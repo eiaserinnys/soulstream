@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import atexit
+import re
 import sys
 from pathlib import Path
 
@@ -140,13 +141,15 @@ def same_line(page, ctx):
     alias = root.get_by_label("별칭 ID", exact=True).last.locator("xpath=ancestor::label[1]/..")
     pairs = {
         "번들 줄": (root.get_by_label("추가할 번들", exact=True), root.get_by_role("button", name="번들 추가", exact=True)),
-        "Atom 행": (atom.get_by_label("깊이", exact=True), atom.get_by_role("button", name="삭제", exact=True)),
-        "별칭 행": (alias.get_by_label("별칭 ID", exact=True), alias.get_by_role("button", name="삭제", exact=True)),
+        "Atom 행": (atom.get_by_label("깊이", exact=True), atom.get_by_role("button", name=re.compile(r"^Atom 컨텍스트 \d+ 삭제$"))),
+        "별칭 행": (alias.get_by_label("별칭 ID", exact=True), alias.get_by_role("button", name=re.compile(r"^별칭 \d+ 삭제$"))),
     }
     differences = {}
     for key, (field, button) in pairs.items():
         a, b = field.bounding_box(), button.bounding_box()
-        differences[key] = {"높이": round(b["height"] - a["height"], 1), "가운데": round(center_y(b) - center_y(a), 1)}
+        differences[key] = {"가운데": round(center_y(b) - center_y(a), 1)}
+        if key == "번들 줄":
+            differences[key]["높이"] = round(b["height"] - a["height"], 1)
     root.get_by_label("추가할 번들", exact=True).evaluate("element => element.scrollIntoView({block: 'start'})")
     page.screenshot(path=str(ctx["out"].parent / f"bundle-atom-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
     pairs["별칭 행"][0].evaluate("element => element.scrollIntoView({block: 'center'})")
@@ -239,6 +242,17 @@ def focus_after_action(page, ctx):
     expect(root.get_by_role("combobox", name="노드 3", exact=True)).to_be_focused()
     root.get_by_role("button", name="노드 연결 3 삭제").click()
     expect(root.get_by_role("combobox", name="노드 2", exact=True)).to_be_focused()
+    for add_name, field_name, delete_name in (
+        ("별칭 추가", "별칭 ID", "별칭 {} 삭제"),
+        ("소스 추가", "Atom node UUID", "Atom 컨텍스트 {} 삭제"),
+    ):
+        fields = root.get_by_label(field_name, exact=True)
+        add = root.get_by_role("button", name=add_name, exact=True)
+        before = fields.count()
+        add.click()
+        expect(fields.nth(before)).to_be_focused()
+        root.get_by_role("button", name=delete_name.format(before + 1), exact=True).click()
+        expect(fields.nth(before - 1) if before else add).to_be_focused()
     return root
 
 
@@ -247,7 +261,7 @@ def keyboard(page, ctx):
     trigger = root.get_by_role("combobox", name="백엔드", exact=True)
     trigger.focus()
     page.keyboard.press("Enter")
-    expect(page.get_by_role("option", name="노드 설정 따름")).to_be_visible()
+    expect(page.get_by_role("option", name="미설정")).to_be_visible()
     page.keyboard.press("Escape")
     expect(trigger).to_be_focused()
     page.keyboard.press("Tab")

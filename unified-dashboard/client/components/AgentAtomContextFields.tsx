@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
-import type { InputHTMLAttributes } from "react";
-import { Button } from "@seosoyoung/soul-ui";
+import { useLayoutEffect, useRef, type InputHTMLAttributes } from "react";
+import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
+import { Trash2 } from "lucide-react";
 
 export type AppliesWhenField = "source" | "node_id" | "folder_id" | "agent" | "backend" | "os" | "card_role";
 export type AtomContextMode = "full" | "index" | "titles";
@@ -50,6 +51,30 @@ export function LabeledInput({ label, value, onChange, labelClassName = "", labe
   );
 }
 
+export function RowDeleteButton({ label, onClick }: { label: string; onClick(): void }) {
+  return (
+    <div className="flex h-9 items-center self-end sm:h-8">
+      <DashboardIconCap size="small" label={label} onClick={onClick}>
+        <Trash2 className="size-4" aria-hidden="true" />
+      </DashboardIconCap>
+    </div>
+  );
+}
+
+export function useRowFocus(rowCount: number) {
+  const rows = useRef<HTMLDivElement>(null);
+  const add = useRef<HTMLDivElement>(null);
+  const rowToFocus = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const index = rowToFocus.current;
+    if (index === null) return;
+    rowToFocus.current = null;
+    const fields = rows.current!.querySelectorAll<HTMLElement>("[data-row-focus]");
+    (fields[Math.min(index, fields.length - 1)] ?? add.current!.querySelector("button")!).focus();
+  }, [rowCount]);
+  return { rows, add, focusRow: (index: number) => { rowToFocus.current = index; } };
+}
+
 export function AgentAtomContextFields({ context, index, onChange, onRemove }: {
   context: AgentAtomContext;
   index: number;
@@ -61,6 +86,7 @@ export function AgentAtomContextFields({ context, index, onChange, onRemove }: {
     <div className="rounded-floor border border-border bg-muted/10 p-3">
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 lg:grid-cols-[minmax(0,1fr)_7rem_5rem_auto]">
         <div className="col-span-full min-w-0 lg:col-span-1"><LabeledInput
+          data-row-focus=""
           label="Atom node UUID"
           value={context.node_id}
           onChange={(value) => onChange({ ...context, node_id: value })}
@@ -88,7 +114,7 @@ export function AgentAtomContextFields({ context, index, onChange, onRemove }: {
             onChange(value === "" ? withoutDepth : { ...context, depth: Number(value) });
           }}
         />
-        <Button type="button" variant="ghost" className="self-end" onClick={onRemove}>{t("agents.delete")}</Button>
+        <RowDeleteButton label={t("agents.context.remove", { number: index + 1 })} onClick={onRemove} />
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-3">
         {CONDITION_FIELDS.map(({ field, label }) => (

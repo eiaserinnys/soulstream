@@ -773,6 +773,93 @@ describe("AgentProfileEditorTab", () => {
     });
   });
 
+  it("shows the always-loaded tools list and sends it in the saved body", async () => {
+    const writes = stubProfiles([{ ...toolLimitProfile, always_load_tools: ["mcp__soulstream__load_skill"] }]);
+    await renderEditor();
+
+    expect(choiceText("처음부터 싣는 도구")).toBe("직접 정함");
+    expect(toolInputs("처음부터 싣는 도구")).toEqual(["mcp__soulstream__load_skill"]);
+
+    clickButtonByLabel("처음부터 싣는 도구: 도구 추가");
+    setInput("처음부터 싣는 도구 2", "  mcp__soulstream__create_card  ");
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes[0]).toMatchObject({
+      always_load_tools: ["mcp__soulstream__load_skill", "mcp__soulstream__create_card"],
+    });
+  });
+
+  it("shows an unset always-loaded tools list and sends null for it", async () => {
+    const writes = stubProfiles([profile]);
+    await renderEditor();
+
+    expect(choiceText("처음부터 싣는 도구")).toBe("미설정");
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes[0]).toMatchObject({ always_load_tools: null });
+  });
+
+  it("deletes list rows and alias rows with named icon buttons and keeps focus on the same row", async () => {
+    const writes = stubProfiles([{
+      ...toolLimitProfile,
+      aliases: [{ id: "first", default_preset: "" }, { id: "second", default_preset: "p" }],
+      disallowed_tools: ["Write", "Read"],
+    }]);
+    await renderEditor();
+    for (const label of ["별칭 1 삭제", "금지 도구 1 삭제"]) {
+      const button = document.body.querySelector(`button[aria-label="${label}"]`);
+      expect(button?.getAttribute("data-slot"), label).toBe("dashboard-icon-cap");
+      expect(button?.textContent, label).toBe("");
+    }
+
+    clickButtonByLabel("별칭 1 삭제");
+    expect((document.activeElement as HTMLInputElement).value).toBe("second");
+    clickButtonByLabel("금지 도구 1 삭제");
+    expect((document.activeElement as HTMLInputElement).value).toBe("Read");
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes[0]).toMatchObject({ aliases: [{ id: "second", default_preset: "p" }], disallowed_tools: ["Read"] });
+  });
+
+  it("focuses a newly added alias or atom source and returns to the add button after deleting it", async () => {
+    stubProfiles([{ ...profile, aliases: [], atom_contexts: [] }]);
+    await renderEditor();
+    const focused = () => document.activeElement as HTMLElement;
+
+    clickButton("별칭 추가");
+    expect(focused().getAttribute("aria-label")).toBe("별칭 ID");
+    clickButton("소스 추가");
+    clickButton("소스 추가");
+    const sources = document.body.querySelectorAll('input[aria-label="Atom node UUID"]');
+    expect(focused()).toBe(sources[1]);
+
+    const remove = document.body.querySelector('button[aria-label="Atom 컨텍스트 1 삭제"]');
+    expect(remove?.getAttribute("data-slot")).toBe("dashboard-icon-cap");
+    expect(remove?.textContent).toBe("");
+    clickButtonByLabel("Atom 컨텍스트 1 삭제");
+    expect(focused().getAttribute("aria-label")).toBe("Atom node UUID");
+    clickButtonByLabel("Atom 컨텍스트 1 삭제");
+    expect(focused().textContent).toBe("소스 추가");
+  });
+
+  it("moves focus the same way when atom sources are added or deleted in the bundle editor", async () => {
+    stubProfiles([profile]);
+    await renderEditor();
+    clickButton("컨텍스트 번들 편집");
+    clickButton("새 번들");
+    const focused = () => document.activeElement as HTMLElement;
+    const sources = () => document.body.querySelectorAll('input[aria-label="Atom node UUID"]');
+
+    clickButton("소스 추가");
+    expect(focused()).toBe(sources()[0]);
+    clickButton("소스 추가");
+    expect(focused()).toBe(sources()[1]);
+    clickButtonByLabel("Atom 컨텍스트 1 삭제");
+    expect(focused()).toBe(sources()[0]);
+    clickButtonByLabel("Atom 컨텍스트 1 삭제");
+    expect(focused().textContent).toBe("소스 추가");
+  });
+
   it("offers the same permission modes as the agent profile contract", async () => {
     const contract = readFileSync(path.resolve(__dirname, "../../../packages/agent-profile-contract/src/profile_schema.ts"), "utf8");
     const declared = contract.match(/CLAUDE_PERMISSION_MODES = \[([^\]]*)\]/)?.[1];
@@ -787,7 +874,7 @@ describe("AgentProfileEditorTab", () => {
     stubProfiles([profile]);
     await renderEditor();
 
-    expect(document.body.textContent).toContain("Claude는 세 칸이 모두 걸립니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 비워 두면 해당 제한을 지정하지 않습니다. 바꾼 값은 새 세션부터 걸립니다.");
+    expect(document.body.textContent).toContain("Claude는 네 칸이 모두 걸리며, 처음부터 싣는 도구는 Claude 세션의 소울스트림 MCP 도구에만 해당합니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 비워 두면 해당 제한을 지정하지 않습니다. 바꾼 값은 새 세션부터 걸립니다.");
   });
 
   const executionProfile = {

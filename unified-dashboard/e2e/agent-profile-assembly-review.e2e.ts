@@ -264,7 +264,7 @@ for (const width of [360, 768]) {
     const box = await input.boundingBox(); const parent = await input.locator("xpath=../../..").boundingBox();
     expect(box).not.toBeNull(); expect(parent).not.toBeNull();
     expect(box!.width).toBeGreaterThan(parent!.width * 0.8);
-    const deleteBox = await page.getByRole("button", { name: "삭제", exact: true }).first().boundingBox();
+    const deleteBox = await page.getByRole("button", { name: "Atom 컨텍스트 1 삭제", exact: true }).first().boundingBox();
     expect(deleteBox!.x + deleteBox!.width).toBeLessThanOrEqual(parent!.x + parent!.width + 1);
     const labels = await input.locator("xpath=../../..").evaluate(grid => {
       const items = Array.from(grid.querySelectorAll(":scope > label, :scope > div > label"));

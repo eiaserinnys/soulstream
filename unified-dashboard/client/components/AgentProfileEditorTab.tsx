@@ -12,6 +12,7 @@ import {
   LabeledInput,
   SectionHeading,
   inputClassName,
+  useRowFocus,
   type AgentAtomContext,
 } from "./AgentAtomContextFields";
 import { AgentContextAssemblyView } from "./AgentContextAssemblyView";
@@ -25,6 +26,7 @@ import { ContextBundleEditor, type ContextBundle } from "./ContextBundleEditor";
 import { ProfileOverviewMatrix } from "./guides/ProfileOverviewMatrix";
 import { useExecNode } from "../lib/skill-guides";
 import { AgentMcpConnectionPane } from "./mcp/AgentMcpConnectionPane";
+import { AgentProfileAliasFields, type AgentProfileAlias } from "./AgentProfileAliasFields";
 import { AgentProfileExecutionFields, executionFrom, type AgentProfileExecution } from "./AgentProfileExecutionFields";
 import { AgentProfileNodeBindingsFields, type AgentProfileNodeBinding } from "./AgentProfileNodeBindingsFields";
 import { AgentProfilePortraitField } from "./AgentProfilePortraitField";
@@ -47,13 +49,8 @@ interface AgentProfile extends AgentProfileToolLimits, AgentProfileExecution {
   updated_at: string;
 }
 
-interface AliasDraft {
-  id: string;
-  default_preset: string;
-}
-
 interface ProfileDraft extends Omit<AgentProfile, "aliases"> {
-  aliases: AliasDraft[];
+  aliases: AgentProfileAlias[];
 }
 
 interface NodeAgent {
@@ -72,6 +69,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
   const [profiles, setProfiles] = useState<AgentProfile[]>([]);
   const [bundles, setBundles] = useState<ContextBundle[]>([]);
   const [draft, setDraft] = useState<ProfileDraft | null>(null);
+  const atomRows = useRowFocus(draft?.atom_contexts.length ?? 0);
   const [managingBundles, setManagingBundles] = useState(false);
   // 한눈에: 프로필 편집 자리 전체를 프로필과 소스의 표로 바꾼다.
   const [overview, setOverview] = useState(false);
@@ -578,44 +576,37 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
             </section>
 
             <section>
-              <SectionHeading
-                title={t("agents.context.atom")}
-                actionLabel={t("agents.context.addSource")}
-                onAction={() => setDraft({ ...draft, atom_contexts: [...draft.atom_contexts, { node_id: "", mode: "full" }] })}
-              />
-              <div className="space-y-3">
+              <div ref={atomRows.add}>
+                <SectionHeading
+                  title={t("agents.context.atom")}
+                  actionLabel={t("agents.context.addSource")}
+                  onAction={() => {
+                    atomRows.focusRow(draft.atom_contexts.length);
+                    setDraft({ ...draft, atom_contexts: [...draft.atom_contexts, { node_id: "", mode: "full" }] });
+                  }}
+                />
+              </div>
+              <div ref={atomRows.rows} className="space-y-3">
                 {draft.atom_contexts.map((context, index) => (
                   <AgentAtomContextFields
                     key={index}
                     context={context}
                     index={index}
                     onChange={(next) => updateContext(draft, setDraft, index, next)}
-                    onRemove={() => setDraft({
-                      ...draft,
-                      atom_contexts: draft.atom_contexts.filter((_, current) => current !== index),
-                    })}
+                    onRemove={() => {
+                      atomRows.focusRow(index);
+                      setDraft({ ...draft, atom_contexts: draft.atom_contexts.filter((_, current) => current !== index) });
+                    }}
                   />
                 ))}
                 {draft.atom_contexts.length === 0 && <p className="text-xs text-muted-foreground">{t("agents.context.noSources")}</p>}
               </div>
             </section>
 
-            <section>
-              <SectionHeading
-                title={t("agents.profile.aliases")}
-                actionLabel={t("agents.profile.addAlias")}
-                onAction={() => setDraft({ ...draft, aliases: [...draft.aliases, { id: "", default_preset: "" }] })}
-              />
-              <div className="space-y-2">
-                {draft.aliases.map((alias, index) => (
-                  <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
-                    <LabeledInput label={t("agents.profile.aliasId")} value={alias.id} onChange={(value) => updateAlias(draft, setDraft, index, { ...alias, id: value })} />
-                    <LabeledInput label={t("agents.profile.aliasPreset")} value={alias.default_preset} placeholder={t("agents.profile.inheritPreset")} onChange={(value) => updateAlias(draft, setDraft, index, { ...alias, default_preset: value })} />
-                    <Button type="button" variant="ghost" className="self-end" onClick={() => setDraft({ ...draft, aliases: draft.aliases.filter((_, current) => current !== index) })}>{t("agents.delete")}</Button>
-                  </div>
-                ))}
-              </div>
-            </section>
+            <AgentProfileAliasFields
+              value={draft.aliases}
+              onChange={(aliases) => setDraft({ ...draft, aliases })}
+            />
 
             <section data-testid="agent-profile-tool-limits">
               <SectionHeading title={t("agents.profile.toolLimit.title")} />
@@ -659,10 +650,6 @@ function profileDraft(profile: AgentProfile): ProfileDraft {
 
 function updateContext(draft: ProfileDraft, setDraft: (draft: ProfileDraft) => void, index: number, context: AgentAtomContext) {
   setDraft({ ...draft, atom_contexts: draft.atom_contexts.map((current, currentIndex) => currentIndex === index ? context : current) });
-}
-
-function updateAlias(draft: ProfileDraft, setDraft: (draft: ProfileDraft) => void, index: number, alias: AliasDraft) {
-  setDraft({ ...draft, aliases: draft.aliases.map((current, currentIndex) => currentIndex === index ? alias : current) });
 }
 
 function moveBundleReference(draft: ProfileDraft, index: number, offset: -1 | 1): ProfileDraft {
