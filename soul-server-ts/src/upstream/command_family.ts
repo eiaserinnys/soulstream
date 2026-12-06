@@ -32,6 +32,42 @@ export class CommandDispatchError extends Error {
   }
 }
 
+export type AckPolicy = "always" | "ifPresent" | "ifRequestId";
+export type ErrorConverter = (err: unknown) => Error | undefined;
+
+export function dispatchErrorFrom<E extends Error & { code?: string }>(
+  errorClass: new (...args: never[]) => E,
+  carryCode = false,
+): ErrorConverter {
+  return (err) =>
+    err instanceof errorClass
+      ? new CommandDispatchError(err.message, carryCode ? err.code : undefined)
+      : undefined;
+}
+
+/**
+ * Runs one command and sends its ack under an explicit per-command policy:
+ * "always" sends, "ifPresent" skips a null ack, "ifRequestId" skips when the
+ * command carries no request id. `convert` maps a domain error to the error
+ * the dispatcher reports; unmatched errors are rethrown unchanged.
+ */
+export async function runCommand<Ack>(
+  send: SendFn,
+  cmd: CommandLike,
+  policy: AckPolicy,
+  run: () => Promise<Ack>,
+  convert: ErrorConverter,
+): Promise<void> {
+  try {
+    const ack = await run();
+    if (policy === "always" || (policy === "ifPresent" ? ack : commandRequestId(cmd))) {
+      await send(ack);
+    }
+  } catch (err) {
+    throw convert(err) ?? err;
+  }
+}
+
 export function commandRequestId(cmd: CommandLike): string {
   return cmd.requestId ?? cmd.request_id ?? "";
 }

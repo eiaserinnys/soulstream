@@ -6,6 +6,9 @@ import { nodeResponseRejection } from "../task/state/node_response_handling.js";
 import { RESUME_REJECTED_CODE, ResumeRejectedError } from "../task/resume_rejected_error.js";
 import {
   CommandDispatchError,
+  dispatchErrorFrom,
+  runCommand,
+  type CommandHandler,
   type CommandHandlerMap,
   type CommandLike,
   type SendFn,
@@ -46,10 +49,14 @@ interface InterventionCommandFamilyDeps {
 export function createInterventionCommandFamily(
   deps: InterventionCommandFamilyDeps,
 ): CommandHandlerMap {
+  const convertDeliveryError = dispatchErrorFrom(DeliveryCommandError);
+  const approveOrReject: CommandHandler = (cmd) =>
+    runCommand(deps.send, cmd, "ifPresent", () => deps.deliveryCommands.toolApproval(cmd as ToolApprovalCommand), convertDeliveryError);
   return {
-    respond: (cmd) => handleRespond(deps, cmd as RespondCommand),
-    approve_tool: (cmd) => handleToolApproval(deps, cmd as ToolApprovalCommand),
-    reject_tool: (cmd) => handleToolApproval(deps, cmd as ToolApprovalCommand),
+    respond: (cmd) =>
+      runCommand(deps.send, cmd, "ifPresent", () => deps.deliveryCommands.respond(cmd as RespondCommand), convertDeliveryError),
+    approve_tool: approveOrReject,
+    reject_tool: approveOrReject,
     ensure_session_running: async (command) => {
       const cmd=command as unknown as InterveneCmd;
       if (!cmd.agentSessionId || !hasPromptInput(cmd.text, cmd.attachment_ids, cmd.attachment_paths) || !cmd.delivery_id) throw new CommandDispatchError("ensure_session_running requires session, text and delivery_id");
@@ -59,46 +66,6 @@ export function createInterventionCommandFamily(
     },
     intervene: (cmd) => handleIntervene(deps, cmd as InterveneCmd),
   };
-}
-
-async function handleRespond(
-  deps: InterventionCommandFamilyDeps,
-  cmd: RespondCommand,
-): Promise<void> {
-  try {
-    const ack = await deps.deliveryCommands.respond(cmd);
-    if (ack) {
-      await deps.send(ack);
-    }
-  } catch (err) {
-    if (err instanceof DeliveryCommandError) {
-      throw new CommandDispatchError(err.message);
-    }
-    throw err;
-  }
-}
-
-/**
- * `approve_tool` / `reject_tool` 명령 — OpenAI Agents SDK RunToolApprovalItem 응답.
- *
- * Approval uses a separate command because `respond` is reserved for Claude
- * AskUserQuestion. DeliveryCommands owns delivery semantics and ACK shape.
- */
-async function handleToolApproval(
-  deps: InterventionCommandFamilyDeps,
-  cmd: ToolApprovalCommand,
-): Promise<void> {
-  try {
-    const ack = await deps.deliveryCommands.toolApproval(cmd);
-    if (ack) {
-      await deps.send(ack);
-    }
-  } catch (err) {
-    if (err instanceof DeliveryCommandError) {
-      throw new CommandDispatchError(err.message);
-    }
-    throw err;
-  }
 }
 
 /**
