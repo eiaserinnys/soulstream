@@ -7,6 +7,7 @@
 
 상태
 - mixed-expanded / received-only / receive-off / collapsed-count / long-email-worst / refresh-error: 화면 상태 단언
+- local-base / local-single / local-one-off / local-three-off: 폰 360, 390에서 로컬 계정 구성 넷이 쌓인 배치이고 잘리지 않는다
 - central-zone: 같은 AccountRow를 쓰는 중앙 구역(오케스트레이터 Claude 풀)이 390, 616, 704, 834에서 그대로 조작을 그린다
 - op14-focus, op15-tab-escape, op16-narrow-overflow, op17-error, op18-resize: ui-design 0절 14~18번 조작 항목
 """
@@ -20,7 +21,7 @@ from playwright.sync_api import expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ipad_parity_settings_claude import (  # noqa: E402
-    CONTROL_PREFIXES, DISABLED_RECEIVED_ID, HEADING, LOCAL_IDS, LOCAL_ROWS_JS, MEASURE_JS, RECEIVED_IDS,
+    CONFIGS, CONTROL_PREFIXES, DISABLED_RECEIVED_ID, HEADING, LOCAL_IDS, LOCAL_ROWS_JS, MEASURE_JS, RECEIVED_IDS,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -57,8 +58,8 @@ def save(ctx, value):
     (ctx['out'] / f"{ctx['name']}-{ctx['width']}-{ctx['theme']}.json").write_text(json.dumps(value, ensure_ascii=False, indent=2))
 
 
-def local_rows(page):
-    return page.evaluate(LOCAL_ROWS_JS, {'local': list(LOCAL_IDS), 'refreshId': 'provider-panel-refresh'})
+def local_rows(page, local_ids=LOCAL_IDS):
+    return page.evaluate(LOCAL_ROWS_JS, {'local': list(local_ids), 'refreshId': 'provider-panel-refresh', 'identityOnly': False})
 
 
 def assert_local_rows_readable(page):
@@ -71,6 +72,25 @@ def controls_stacked(page):
     toggle = page.get_by_test_id(f'claude-account-toggle-{LOCAL_IDS[0]}').bounding_box()
     email = page.get_by_test_id(f'claude-account-row-{LOCAL_IDS[0]}').locator('div[dir]').first.bounding_box()
     return toggle['y'] >= email['y'] + email['height'] - 1
+
+
+def phone_local_config(state, local_ids):
+    def run(page, ctx):
+        open_scene(page, ctx, state)
+        expand(page)
+        rows = local_rows(page, local_ids)
+        save(ctx, {'rows': rows})
+        assert all(not row.get('missing') and row['stacked'] for row in rows), f'폰에서 로컬 행이 쌓이지 않았다 {rows}'
+        assert all(not row['clipped'] and row['sameLine'] for row in rows), f'로컬 행 글이 잘렸거나 조작이 한 줄이 아니다 {rows}'
+        no_overflow(page, ctx['width'])
+        return page.get_by_test_id('provider-row-claude')
+    return run
+
+
+def disabled_rows_allow(*account_ids):
+    selector = ', '.join(f'[data-testid="claude-account-row-{i}"], [data-testid="claude-account-row-{i}"] *' for i in account_ids)
+    return {'rule': 'contrast', 'selector': selector,
+            'why': '꺼진 계정 행은 의도해서 흐리게(opacity) 그린다. 글은 읽히고 이 카드에서 바꾸지 않는다'}
 
 
 def assert_mixed(measured):
@@ -283,6 +303,11 @@ def scenario(probe):
     probe.state('collapsed-count', collapsed_count, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('long-email-worst', long_email, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('refresh-error', refresh_error, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    disabled_local = {'local-one-off': ('review-two',), 'local-three-off': ('review-three',)}
+    for area, (state, _, local_ids) in CONFIGS.items():
+        name = 'local-base' if area == 's-claude-received' else state
+        allow = (*ALLOW, disabled_rows_allow(*disabled_local[name])) if name in disabled_local else ALLOW
+        probe.state(name, phone_local_config(state, local_ids), widths=[360, 390], themes=THEMES, allow=allow)
     probe.state('central-zone', central_zone, widths=[390, 616, 704, 834], themes=THEMES, allow=ALLOW)
     probe.state('op14-focus', focus_after_press, widths=[390, 834], themes=THEMES, allow=ALLOW)
     probe.state('op15-tab-escape', tab_and_escape, widths=[390, 834], themes=THEMES, allow=ALLOW)

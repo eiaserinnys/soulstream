@@ -119,28 +119,34 @@ function receiveSettingsState(state: string | null | undefined): boolean | null 
   return null;
 }
 
+function localReviewAccounts(state: string): ClaudeAccount[] {
+  const [first, second, third] = providerPanelClaudeReviewList.accounts.map(account => ({ ...account, source: 'local' as const }));
+  if (state === 'local-single') return [first!];
+  if (state === 'local-one-off') return [first!, { ...second!, enabled: false }];
+  if (state === 'local-three-off') return [first!, second!, { ...third!, enabled: false }];
+  return [first!, second!];
+}
+
 // 노드 목록에는 그 노드의 로컬 계정과 받기를 켠 동안 받은 중앙 계정이 함께 온다.
 // 받기를 끄면 받은 계정은 목록에서 빠진다.
 export function nodeAccountList(state: string | null | undefined, receive: boolean): ClaudeAccountList | null {
   if (state === 'receive-on') return centralReviewList(receive ? centralReviewAccounts : []);
-  const mixedStates = ['received-mixed', 'received-long', 'received-refresh-error', 'receive-off', 'receive-pending', 'receive-failure', 'receive-settings-error'];
+  const everyReceivedStates = ['received-mixed', 'received-long', 'received-refresh-error', 'local-single', 'local-one-off', 'local-three-off'];
+  const mixedStates = [...everyReceivedStates, 'receive-off', 'receive-pending', 'receive-failure', 'receive-settings-error'];
   if (!state || !mixedStates.includes(state)) return null;
-  const everyReceived = state === 'received-mixed' || state === 'received-long' || state === 'received-refresh-error';
+  const everyReceived = everyReceivedStates.includes(state);
   const worstCase = state === 'received-long'
     ? { email: 'worst-case.received-central-account.with-a-very-long-address+pool@long-subdomain.example.invalid', plan: 'Max 20x with a very long plan name' }
     : {};
   const received = receive
     ? (everyReceived ? centralReviewAccounts : centralReviewAccounts.slice(0, 1)).map(account => ({ ...account, ...worstCase }))
     : [];
-  const accounts = [
-    { ...providerPanelClaudeReviewList.accounts[0]!, source: 'local' as const },
-    { ...providerPanelClaudeReviewList.accounts[1]!, source: 'local' as const },
-    ...received,
-  ];
+  const local = localReviewAccounts(state);
+  const accounts = [...local, ...received];
   return {
     ...providerPanelClaudeReviewList,
     accounts,
-    pool: { ...providerPanelClaudeReviewList.pool!, available_count: 2 + received.filter(account => account.enabled && account.auth_state === 'ok').length, total_count: accounts.length },
+    pool: { ...providerPanelClaudeReviewList.pool!, available_count: local.filter(account => account.enabled).length + received.filter(account => account.enabled && account.auth_state === 'ok').length, total_count: accounts.length },
   };
 }
 

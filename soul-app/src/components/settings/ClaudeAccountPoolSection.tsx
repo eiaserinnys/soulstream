@@ -624,10 +624,11 @@ function AccountRow({ account, controls }: AccountRowProps) {
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
   const [blockWidth, setBlockWidth] = useState<number | null>(null);
   const [controlsWidth, setControlsWidth] = useState<number | null>(null);
-  // 조작 묶음이 행 안쪽 폭의 절반을 넘으면 이메일 아래 줄로 내린다. 못 재었거나 조작이 없으면 기기 종류를 따른다.
-  const compact = controls && blockWidth !== null && controlsWidth !== null
-    ? blockWidth < controlsWidth * 2 + t.cardLayout.padding * 2
-    : phone;
+  const showPriority = controls !== undefined && controls.totalCount > 1 && account.enabled;
+  const fiveControlsWidth = controlsWidth === null ? null
+    : controlsWidth + (showPriority ? 0 : 2 * (t.hitTarget.min + t.spacing.xs));
+  const compact = phone || (controls !== undefined && blockWidth !== null && fiveControlsWidth !== null
+    && blockWidth < fiveControlsWidth * 2 + t.cardLayout.padding * 2);
   const statusLabel = authStateLabel(account);
   const quotaCells = accountQuotaCells(account);
   const dotColor = !account.enabled ? t.colors.textMuted
@@ -654,7 +655,7 @@ function AccountRow({ account, controls }: AccountRowProps) {
         <Switch testID={`claude-account-toggle-${account.id}`} accessibilityLabel={translate('app-settings:claudeAccountPoolSection.value1Usage', { value1: account.email })}
           value={account.enabled} onValueChange={controls.onToggle} disabled={controls.busy}
           trackColor={{ false: t.colors.border, true: t.colors.accent }} />
-        {controls.totalCount > 1 && account.enabled ? <>
+        {showPriority ? <>
           <GlassButton testID={`claude-priority-up-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} disabled={controls.index === 0} busy={controls.busy}
             accessibilityLabel={translate('accounts:claude.moveUp')} onPress={controls.onMoveUp}>
             <Ionicons name="arrow-up" size={t.iconSize.compact} color={t.colors.textSecondary} />

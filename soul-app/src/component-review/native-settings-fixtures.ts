@@ -277,7 +277,8 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
   },
   // The backends screen mounts the legacy Claude provider section, which asks
   // for the account list and auth state before it can render any provider.
-  getClaudeAuthAccounts: async () => (state() === 'claude-received' ? nodeAccountList('received-mixed', true) : null) ?? { mode: 'legacy', accounts: [], pool: null, scoped_pools: {} },
+  getClaudeAuthAccounts: async () => nodeAccountList(state() === 'claude-received' ? 'received-mixed' : state()?.replace(/^claude-/, ''), true)
+    ?? { mode: 'legacy', accounts: [], pool: null, scoped_pools: {} },
   getClaudeAuthStatus: async () => ({ has_token: false }),
   getClaudeProfile: async () => null,
   startClaudeAuth: async () => { throw new Error('공개 예시에서는 실제 계정 로그인을 시작하지 않습니다.'); },
