@@ -23,7 +23,7 @@ test("ignores legacy installation defaults in stored documents", () => {
       { id: "preset-c", label: "C", backend: "antigravity", model: "model-c" },
     ],
     install_defaults: { backends: { claude: "preset-a", codex: "preset-b", antigravity: "preset-c" },
-      profiles: { "card-orchestrator": "preset-a" } },
+      profiles: { "profile-a": "preset-a" } },
   });
   assert.equal("install_defaults" in parsed, false);
 });
