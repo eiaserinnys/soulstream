@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -9,7 +8,7 @@ import { CardExecutionService, type CardExecutionOptions } from "../src/cards/ca
 import { cardRouteErrorResponse } from "../src/cards/card_route_body.js";
 import { ModelPresetAvailabilityService } from "../src/model/model_preset_availability.js";
 import { SessionCreateNodeSelectionError } from "../src/session/session_create_node_selector.js";
-import { appendCardEventTx, prepareCardWorkSchema } from "./card-work-postgres-fixture.js";
+import { appendCardEventTx } from "./card-work-postgres-fixture.js";
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 
@@ -21,11 +20,7 @@ describe("card execution refusal reasons", () => {
   let h: PagePostgresHarness, cards: CardControlPlaneService;
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
-    await prepareCardWorkSchema(h);
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/116_card_execution_requests.sql", import.meta.url), "utf8"));
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql", import.meta.url), "utf8"));
+    h = await createPagePostgresHarness({ currentSchema: true });
     await h.sql`INSERT INTO folders(id,name) VALUES('work','작업')`;
     cards = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: appendCardEventTx },
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: ()=>"node-a" });

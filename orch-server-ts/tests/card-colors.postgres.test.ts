@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { fileURLToPath } from "node:url";
 
 import { CARD_COLOR_KEYS } from "@soulstream/wire-schema/card-colors";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -31,26 +29,23 @@ describe("card post-it color storage over PostgreSQL and HTTP", () => {
 
   afterAll(async () => { await h?.cleanup(); });
 
-  it("backfills existing rows and gives later rows a constrained database default", async () => {
-    const migration = readFileSync(fileURLToPath(new URL(
-      "../../packages/db-schema/sql/migrations/118_card_color.sql",
-      import.meta.url,
-    )), "utf8");
+  it("gives new rows a constrained, non-null database default color", async () => {
+    const [column] = await h.sql<{ is_nullable: string; column_default: string }[]>`
+      SELECT is_nullable, column_default FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'cards' AND column_name = 'color'`;
+    expect(column?.is_nullable).toBe("NO");
+    for (const key of CARD_COLOR_KEYS) expect(column?.column_default).toContain(`'${key}'`);
+    const [check] = await h.sql<{ definition: string }[]>`
+      SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint
+      WHERE conrelid = 'cards'::regclass AND conname = 'cards_color_check'`;
+    for (const key of CARD_COLOR_KEYS) expect(check?.definition).toContain(`'${key}'`);
 
-    try {
-      await h.sql.unsafe("CREATE TEMP TABLE cards (id TEXT PRIMARY KEY)");
-      await h.sql`INSERT INTO cards(id) VALUES ('existing')`;
-      await h.sql.unsafe(migration);
-
-      const existing = await h.sql<{ color: string }[]>`SELECT color FROM cards WHERE id='existing'`;
-      const created = await h.sql<{ color: string }[]>`INSERT INTO cards(id) VALUES ('new') RETURNING color`;
-      expect(CARD_COLOR_KEYS).toContain(existing[0]?.color);
-      expect(CARD_COLOR_KEYS).toContain(created[0]?.color);
-      await expect(h.sql`INSERT INTO cards(id,color) VALUES ('invalid','chartreuse')`).rejects.toThrow();
-      await expect(h.sql`INSERT INTO cards(id,color) VALUES ('null-color',NULL)`).rejects.toThrow();
-    } finally {
-      await h.sql.unsafe("DROP TABLE IF EXISTS pg_temp.cards");
-    }
+    const created = await h.sql<{ color: string }[]>`
+      INSERT INTO cards(id,folder_id,position_key,title) VALUES ('default-color',${folderId},'default-color','default') RETURNING color`;
+    expect(CARD_COLOR_KEYS).toContain(created[0]?.color);
+    await expect(h.sql`INSERT INTO cards(id,folder_id,position_key,title,color) VALUES ('invalid',${folderId},'invalid','invalid','chartreuse')`).rejects.toThrow();
+    await expect(h.sql`INSERT INTO cards(id,folder_id,position_key,title,color) VALUES ('null-color',${folderId},'null-color','null-color',NULL)`).rejects.toThrow();
+    await h.sql`DELETE FROM cards WHERE id='default-color'`;
   }, 60_000);
 
   it("assigns a database color once and preserves it across PATCH, reads, status, and retries", async () => {

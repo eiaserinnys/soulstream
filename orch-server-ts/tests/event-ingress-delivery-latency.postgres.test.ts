@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { queryEventIngressDeliveryLatency, type DeliveryLatencySql } from "../src/node/event_ingress_delivery_latency.js";
@@ -25,9 +24,8 @@ describe("delivery latency query (real Postgres)", () => {
   }
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
+    h = await createPagePostgresHarness({ currentSchema: true });
     sql = h.sql as unknown as DeliveryLatencySql;
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/054_event_ingress_receipts.sql", import.meta.url), "utf8"));
     await h.sql`INSERT INTO sessions (session_id) VALUES ('session-node-a'), ('session-node-b')`;
     await put("node-a", 1, -100, SINCE); // inclusive lower bound and a negative delay
     await put("node-b", 1, 0); // same event_id in another session must not cross-join

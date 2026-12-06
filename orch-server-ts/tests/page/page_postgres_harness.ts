@@ -1,10 +1,10 @@
 import { TEST_SCHEMA_PATTERN } from "../../../packages/db-schema/scripts/postgres-test-policy.mjs";
-import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 
 import { startPostgresTestContainer } from
   "../../../packages/db-schema/scripts/postgres-test-container.mjs";
 import type { LivePostgresSql } from "../../src/runtime/live_db_sql.js";
+import { installCurrentObjects, installCurrentSchema } from "../helpers/schema_test_setup.js";
 
 export interface PagePostgresHarness {
   databaseUrl: string;
@@ -18,15 +18,22 @@ export interface PagePostgresHarness {
   cleanup(): Promise<void>;
 }
 
+export interface PagePostgresHarnessOptions {
+  /** Install the complete current schema.sql instead of the reduced page and card tables. */
+  currentSchema?: boolean;
+}
+
 const TEST_DB_NAME = "page_mutation_test_db";
 const TEST_USER = "page_mutation_test";
 const TEST_PASSWORD = "page_mutation_test";
 
-export async function createPagePostgresHarness(): Promise<PagePostgresHarness> {
+export async function createPagePostgresHarness(
+  options: PagePostgresHarnessOptions = {},
+): Promise<PagePostgresHarness> {
   const externalUrl = process.env.TEST_DATABASE_URL?.trim();
   if (externalUrl) {
     await assertSafeExternalDatabase(externalUrl);
-    return await connect(externalUrl);
+    return await connect(externalUrl, options);
   }
 
   const container = startPostgresTestContainer({
@@ -37,6 +44,7 @@ export async function createPagePostgresHarness(): Promise<PagePostgresHarness> 
   try {
     return await connect(
       `postgres://${TEST_USER}:${TEST_PASSWORD}@127.0.0.1:${container.port}/${TEST_DB_NAME}`,
+      options,
       container.stop,
     );
   } catch (error) {
@@ -45,14 +53,19 @@ export async function createPagePostgresHarness(): Promise<PagePostgresHarness> 
   }
 }
 
-async function connect(url: string, stopContainer?: () => void): Promise<PagePostgresHarness> {
+async function connect(
+  url: string,
+  options: PagePostgresHarnessOptions,
+  stopContainer?: () => void,
+): Promise<PagePostgresHarness> {
   const schema = `page_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   const bootstrapSql = postgres(url, { max: 1, idle_timeout: 1, onnotice: () => {} });
   try {
     await waitForPostgres(bootstrapSql);
     await bootstrapSql.unsafe(`CREATE SCHEMA ${schema}`);
     await bootstrapSql.unsafe(`SET search_path TO ${schema}`);
-    await createSchema(bootstrapSql);
+    if (options.currentSchema) await installCurrentSchema(bootstrapSql);
+    else await createReducedSchema(bootstrapSql);
   } catch (error) {
     await dropSchema(url, schema);
     throw error;
@@ -135,7 +148,7 @@ async function dropSchema(url: string, schema: string): Promise<void> {
   }
 }
 
-async function createSchema(sql: ReturnType<typeof postgres>): Promise<void> {
+async function createReducedSchema(sql: ReturnType<typeof postgres>): Promise<void> {
   await sql.unsafe(`
     CREATE TABLE sessions (
       session_id TEXT PRIMARY KEY,
@@ -428,6 +441,7 @@ CREATE TABLE cards (
     title                TEXT NOT NULL,
     request              TEXT NOT NULL DEFAULT '',
     attachments          JSONB NOT NULL DEFAULT '[]'::jsonb,
+    attachment_refs      JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(attachment_refs) = 'array'),
     items                JSONB NOT NULL DEFAULT '[]'::jsonb,
     now                  JSONB,
     brief                TEXT NOT NULL DEFAULT '',
@@ -500,6 +514,7 @@ CREATE TABLE card_reports (
     format TEXT NOT NULL CHECK (format IN ('markdown','html')),
     body TEXT NOT NULL,
     session_id TEXT REFERENCES sessions(session_id) ON DELETE SET NULL,
+    attachment_refs JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(attachment_refs) = 'array'),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX idx_card_reports_card ON card_reports(card_id, created_at DESC);
@@ -535,6 +550,7 @@ CREATE TABLE card_comments (
     item_id INTEGER,
     question_id TEXT REFERENCES card_questions(id) ON DELETE SET NULL,
     delivered_at TIMESTAMPTZ,
+    attachment_refs JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(attachment_refs) = 'array'),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX idx_card_comments_card ON card_comments(card_id, created_at);
@@ -557,26 +573,11 @@ CREATE TABLE folder_operations (
         REFERENCES events(session_id, id) ON DELETE SET NULL
 );
 CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHERE idempotency_key IS NOT NULL;
-    CREATE TABLE file_assets (
-      id TEXT PRIMARY KEY,
-      storage_key TEXT NOT NULL UNIQUE,
-      original_name TEXT NOT NULL,
-      mime_type TEXT NOT NULL,
-      byte_size BIGINT NOT NULL,
-      width INTEGER,
-      height INTEGER,
-      duration_seconds DOUBLE PRECISION,
-      checksum_sha256 TEXT,
-      upload_status TEXT NOT NULL DEFAULT 'pending',
-      multipart_upload_id TEXT,
-      garbage_collected_at TIMESTAMPTZ,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
   `);
-  await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/116_card_execution_requests.sql",import.meta.url),"utf8"));
-  await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/122_attachment_storage_contract.sql",import.meta.url),"utf8"));
-  await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/176_card_dependencies.sql",import.meta.url),"utf8"));
+  await installCurrentObjects(sql, {
+    tables: ["file_assets", "attachment_legacy_aliases", "card_execution_requests", "card_dependencies"],
+    indexes: ["uq_card_execution_pending", "idx_card_dependencies_on"],
+  });
 }
 
 async function assertSafeExternalDatabase(url: string): Promise<void> {
