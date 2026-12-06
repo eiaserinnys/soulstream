@@ -6,13 +6,10 @@ import {
   createApp,
   createLiveOrchestratorProviderBundle,
   createOrchestratorRuntimeServices,
-  liveFactoryImplementedProviderPaths,
   liveProviderDependencyCategories,
-  liveProviderWiringInventory,
   parseOrchServerConfig,
   type LiveProviderDependencies,
   type NodeConnectionSnapshot,
-  type LiveProviderWiringInventoryEntry,
 } from "../src/index.js";
 import * as attachmentCommitServiceModule from "../src/attachments/attachment_commit_service.js";
 import type {
@@ -97,7 +94,7 @@ describe("live provider factory boundary", () => {
     );
   });
 
-  it("returns the default bundle after the inventory reaches fully implemented", () => {
+  it("returns the default bundle", () => {
     const dependencies = createLiveDependencies();
     const runtimeServices = createRuntimeServices(dependencies);
     const sessionStatisticsRepositoryProvider = vi.fn(
@@ -114,9 +111,6 @@ describe("live provider factory boundary", () => {
       uiEventRepository: createInertUiEventRepository(),
     });
 
-    expect(bundle.implementedProviderPaths).toEqual(
-      liveFactoryImplementedProviderPaths,
-    );
     expect(bundle.attachmentRoutes.transport).toMatchObject({
       uploadAttachment: expect.any(Function),
       legacyUploadAttachment: expect.any(Function),
@@ -356,13 +350,9 @@ describe("live provider factory boundary", () => {
     }
   });
 
-  it("returns implemented runtime and config route providers when the inventory is fully implemented", async () => {
+  it("returns implemented runtime and config route providers", async () => {
     const dependencies = createLiveDependencies();
     const runtimeServices = createRuntimeServices(dependencies);
-    const implementedOnly = liveProviderWiringInventory.filter(
-      (entry): entry is Extract<LiveProviderWiringInventoryEntry, { status: "implemented" }> =>
-        entry.status === "implemented",
-    );
 
     const bundle = createLiveOrchestratorProviderBundle({
       modelCatalog: catalog,
@@ -372,10 +362,8 @@ describe("live provider factory boundary", () => {
       usageSummaryRoutes: createUsageSummaryRoutes(),
       sessionStatisticsRepositoryProvider: createSessionStatisticsRepositoryProvider(),
       uiEventRepository: createInertUiEventRepository(),
-      inventory: implementedOnly,
     });
 
-    expect(bundle.implementedProviderPaths).toEqual(liveFactoryImplementedProviderPaths);
     expect(bundle.atomRoutes.configProvider).toBe(
       bundle.configProviders.atomRoutes.configProvider,
     );

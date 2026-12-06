@@ -124,26 +124,16 @@ import {
   resolveSessionSnapshotOffset,
 } from "../session/session_snapshot_service.js";
 import {
-  liveProviderWiringInventory,
-  type LiveProviderPath,
-  type LiveProviderWiringInventoryEntry,
-} from "./provider_wiring_inventory.js";
-import { LiveProviderFactoryError, liveFactoryImplementedProviderPaths, liveProviderFactoryFailures, validateLiveProviderFactoryInventoryAlignment } from "./live_provider_factory_inventory.js";
-import {
   buildLiveRuntimeProviderBundle,
+  LiveProviderFactoryError,
   type LiveRuntimeProviderBundle,
 } from "./live_runtime_provider_bundle.js";
 
 export {
   LiveProviderFactoryError,
-  liveFactoryImplementedProviderPaths,
-  validateLiveProviderFactoryInventoryAlignment,
   type LiveProviderFactoryFailure,
-  type LiveProviderFactoryFailureStatus,
-  type LiveProviderFactoryInventoryAlignmentResult,
-  type ValidateLiveProviderFactoryInventoryAlignmentInput,
-} from "./live_provider_factory_inventory.js";
-export type { LiveRuntimeProviderBundle } from "./live_runtime_provider_bundle.js";
+  type LiveRuntimeProviderBundle,
+} from "./live_runtime_provider_bundle.js";
 
 export type LiveOrchestratorProviderBundle = {
   readonly authenticatedUserResolvers: LiveAuthenticatedUserResolvers;
@@ -205,7 +195,6 @@ export type LiveOrchestratorProviderBundle = {
   readonly usageSummaryRoutes: LiveUsageSummaryRouteOptions;
   readonly sessionStatisticsRoutes: LiveSessionStatisticsProvider;
   readonly uiEventRoutes: UiEventRouteOptions;
-  readonly implementedProviderPaths: readonly LiveProviderPath[];
 };
 
 export type LiveSessionStatisticsProvider = SessionStatisticsRouteOptions & {
@@ -223,8 +212,6 @@ export type CreateLiveOrchestratorProviderBundleOptions = {
   readonly sessionStatisticsRepositoryProvider: () => Promise<SessionStatisticsRepositoryPort>;
   readonly systemTimezone?: () => string;
   readonly uiEventRepository: UiEventRepository;
-  readonly inventory?: readonly LiveProviderWiringInventoryEntry[];
-  readonly factoryProviderPaths?: readonly LiveProviderPath[];
   readonly resolveAttachmentStorage?: CreateOwnedAttachmentCommitServiceOptions["resolveAttachmentBinding"];
   readonly onAttachmentStorageFailure?: CreateOwnedAttachmentCommitServiceOptions["onStorageFailure"];
   readonly resolveReadStorage?: CreateLiveAttachmentReadOptions["resolveReadStorage"];
@@ -249,59 +236,51 @@ export function createLiveOrchestratorProviderBundle(
   options: CreateLiveOrchestratorProviderBundleOptions,
 ): LiveOrchestratorProviderBundle {
   assertLiveProviderDependencies(options.dependencies);
-  const inventory = options.inventory ?? liveProviderWiringInventory;
-  const factoryProviderPaths =
-    options.factoryProviderPaths ?? liveFactoryImplementedProviderPaths;
-  const alignment = validateLiveProviderFactoryInventoryAlignment({
-    inventory,
-    factoryProviderPaths,
-  });
-  const failures = liveProviderFactoryFailures(alignment, inventory);
-  if (failures.length > 0) {
-    throw new LiveProviderFactoryError(failures);
-  }
+  const { dbCatalogRepository, configProvider } = options.dependencies;
+  const { registry, sessionBridge } = options.runtimeServices;
+  const { dbSqlResolver } = options;
 
   const systemConfigProviders = createLiveSystemConfigRouteProviders({
-    registry: options.runtimeServices.registry,
+    registry,
     nodeHttpClient: options.dependencies.nodeHttpClient,
     portraitAssets: options.dependencies.systemPortraitAssets,
   });
   const configProviders = createLiveConfigRouteProviders(
-    options.dependencies.configProvider,
+    configProvider,
   );
   const nodeClaudeAuthProviders = createLiveNodeClaudeAuthRouteProviders({
-    configProvider: options.dependencies.configProvider,
+    configProvider: configProvider,
     nodeHttpClient: options.dependencies.nodeHttpClient,
   });
   const modelPresetAvailability = new ModelPresetAvailabilityService(
-    options.runtimeServices.registry,
+    registry,
     options.usageSummaryRoutes.service,
     options.modelCatalog,
   );
   const authJwt = createLiveAuthJwtHelper({
-    configProvider: options.dependencies.configProvider,
+    configProvider: configProvider,
   });
   const authorizeUser = createLiveAuthUserAuthorizer({
-    configProvider: options.dependencies.configProvider,
+    configProvider: configProvider,
   });
   let oauthAccessTokenResolver: OAuthAccessTokenResolver | undefined;
-  const resolveOAuthToken: OAuthAccessTokenResolver | undefined = options.dbSqlResolver === undefined
+  const resolveOAuthToken: OAuthAccessTokenResolver | undefined = dbSqlResolver === undefined
     ? undefined
     : async (token) => {
-      const sql = await options.dbSqlResolver!.resolveSql() as unknown as SqlClient;
+      const sql = await dbSqlResolver.resolveSql() as unknown as SqlClient;
       oauthAccessTokenResolver ??= createOAuthAccessTokenResolver(sql, authorizeUser);
       return oauthAccessTokenResolver(token);
     };
-  const ensureLocalOwner = options.dbSqlResolver === undefined
+  const ensureLocalOwner = dbSqlResolver === undefined
     ? undefined
-    : createLocalOwnerEnsurer(options.dbSqlResolver);
+    : createLocalOwnerEnsurer(dbSqlResolver);
   const authenticatedUserResolvers = createLiveAuthenticatedUserResolvers({
     jwt: authJwt,
-    configProvider: options.dependencies.configProvider,
+    configProvider: configProvider,
     ...(ensureLocalOwner === undefined ? {} : { ensureLocalOwner }),
     ...(resolveOAuthToken === undefined ? {} : { resolveOAuthToken }),
     isServiceBearer: async request => {
-      const config = await options.dependencies.configProvider.getConfig();
+      const config = await configProvider.getConfig();
       const token = config.auth_bearer_token;
       return typeof token === "string" && token.length > 0 &&
         verifyServiceBearerAuthorization(request.headers.authorization, {
@@ -311,60 +290,60 @@ export function createLiveOrchestratorProviderBundle(
     },
   });
   const nodeAgentProfileProviders = createLiveNodeAgentProfileRouteProviders({
-    registry: options.runtimeServices.registry,
-    bridge: options.runtimeServices.sessionBridge,
+    registry,
+    bridge: sessionBridge,
     nodeHttpClient: options.dependencies.nodeHttpClient,
-    agentProfileRepository: options.dependencies.dbCatalogRepository.agentProfileRepository,
+    agentProfileRepository: dbCatalogRepository.agentProfileRepository,
     forwardAuth: {
       resolveUser: headers => authenticatedUserResolvers.resolveUserFromHeaders(headers),
-      readJwtSecret: async () => (await options.dependencies.configProvider.getConfig()).jwt_secret,
+      readJwtSecret: async () => (await configProvider.getConfig()).jwt_secret,
       signJwt,
     },
   });
   const dashboardAccessProvider = createLiveDashboardAccessProvider({
-    configProvider: options.dependencies.configProvider,
+    configProvider: configProvider,
     jwt: authJwt,
-    repository: options.dependencies.dbCatalogRepository.adminUsersRepository,
+    repository: dbCatalogRepository.adminUsersRepository,
     verifyDashboardToken: authenticatedUserResolvers.verifyToken,
     resolveOAuthAccess: authenticatedUserResolvers.resolveOAuthAccess,
     nodeCredentials: options.nodeCredentials,
   });
   const sessionResourceAccessProvider = createSessionResourceAccessProvider({
     accessProvider: dashboardAccessProvider,
-    repository: options.dependencies.dbCatalogRepository.sessionResourceAccessRepository,
+    repository: dbCatalogRepository.sessionResourceAccessRepository,
   });
   const cogitoProviders = createLiveCogitoRouteProviders({
-    registry: options.runtimeServices.registry,
-    bridge: options.runtimeServices.sessionBridge,
-    searchProvider: options.dependencies.dbCatalogRepository.cogitoSearchProvider,
+    registry,
+    bridge: sessionBridge,
+    searchProvider: dbCatalogRepository.cogitoSearchProvider,
   });
   const cogitoSearchAccessProvider = createLiveCogitoSearchAccessProvider({
     accessProvider: sessionResourceAccessProvider,
-    repository: options.dependencies.dbCatalogRepository.sessionResourceAccessRepository,
+    repository: dbCatalogRepository.sessionResourceAccessRepository,
   });
   const attachmentProviders = createLiveAttachmentRouteProviders({
-    registry: options.runtimeServices.registry,
-    bridge: options.runtimeServices.sessionBridge,
+    registry,
+    bridge: sessionBridge,
     dashboardAccessProvider,
     sessionResourceAccessProvider,
   });
-  const posterService = options.dbSqlResolver === undefined ? undefined : createAttachmentPosterService({
+  const posterService = dbSqlResolver === undefined ? undefined : createAttachmentPosterService({
     recordDuration: async (id, duration) => {
-      const sql = await options.dbSqlResolver!.resolveSql();
+      const sql = await dbSqlResolver.resolveSql();
       await sql`UPDATE file_assets SET duration_seconds = ${duration} WHERE id = ${id} AND storage_purpose = 'attachment'`;
     },
     warn: (error, id) => console.warn("Attachment poster generation failed", { attachmentId: id, error }),
   });
   const attachmentReadOptions = options.resolveReadStorage && options.readPageAttachmentEvidence
     ? createLiveAttachmentReadOptions({
-        repository: options.dependencies.dbCatalogRepository.attachmentReadRepository,
+        repository: dbCatalogRepository.attachmentReadRepository,
         posterService,
         resolveEmail: authenticatedUserResolvers.resolveEmail,
         resolveReadStorage: options.resolveReadStorage,
         readPageAttachmentEvidence: options.readPageAttachmentEvidence,
         dashboardAccessProvider,
         sessionResourceAccessProvider,
-        folderProvider: options.dependencies.dbCatalogRepository.folderRouteProvider,
+        folderProvider: dbCatalogRepository.folderRouteProvider,
       })
     : undefined;
   if (options.resolveAttachmentStorage !== undefined && attachmentReadOptions === undefined) {
@@ -377,11 +356,11 @@ export function createLiveOrchestratorProviderBundle(
   const commits = commitBinding === undefined
     ? undefined
     : createOwnedAttachmentCommitService({
-        repository: options.dependencies.dbCatalogRepository.attachmentCommitRepository,
+        repository: dbCatalogRepository.attachmentCommitRepository,
         resolveAttachmentBinding: commitBinding,
         onCommitted: async ({ attachmentId, mimeType }) => {
           if (!mimeType.toLowerCase().startsWith("video/") || !posterService) return;
-          const asset = await options.dependencies.dbCatalogRepository.attachmentReadRepository.getAsset(attachmentId);
+          const asset = await dbCatalogRepository.attachmentReadRepository.getAsset(attachmentId);
           const binding = await commitBinding();
           if (asset && binding && asset.storageEndpoint === binding.location.endpoint && asset.storageBucket === binding.location.bucket) {
             await posterService.ensure(asset, binding.storage);
@@ -399,10 +378,10 @@ export function createLiveOrchestratorProviderBundle(
     : createLiveAttachmentUploadOptions({
         resolveEmail: authenticatedUserResolvers.resolveEmail,
         readOptions: attachmentReadOptions!,
-        repository: options.dependencies.dbCatalogRepository.sessionResourceAccessRepository,
+        repository: dbCatalogRepository.sessionResourceAccessRepository,
         access: sessionResourceAccessProvider,
         commits: commits!,
-        commitRepository: options.dependencies.dbCatalogRepository.attachmentCommitRepository,
+        commitRepository: dbCatalogRepository.attachmentCommitRepository,
         resolveBinding: options.resolveAttachmentStorage,
       });
   const attachmentMultipartOptions = options.resolveAttachmentStorage === undefined
@@ -410,19 +389,19 @@ export function createLiveOrchestratorProviderBundle(
     : {
         ...createLiveMultipartAttachmentOptions({
           resolveStorage: options.resolveAttachmentStorage,
-          configProvider: options.dependencies.configProvider,
+          configProvider: configProvider,
           resolveEmail: authenticatedUserResolvers.resolveEmail,
-          repository: options.dependencies.dbCatalogRepository.sessionResourceAccessRepository,
+          repository: dbCatalogRepository.sessionResourceAccessRepository,
           access: sessionResourceAccessProvider,
-          registry: options.runtimeServices.registry,
-          bridge: options.runtimeServices.sessionBridge,
+          registry,
+          bridge: sessionBridge,
         }),
         uploads: attachmentUploadOptions!,
       };
   const attachmentInputAdmission = attachmentReadOptions === undefined || options.findSessionNode === undefined
     ? undefined
     : createLiveAttachmentInputAdmission({
-        repository: options.dependencies.dbCatalogRepository.attachmentReadRepository,
+        repository: dbCatalogRepository.attachmentReadRepository,
         resolveEmail: authenticatedUserResolvers.resolveEmail,
         readService: attachmentReadOptions.service,
         findSessionNode: options.findSessionNode,
@@ -436,7 +415,7 @@ export function createLiveOrchestratorProviderBundle(
         register: createAgentAttachmentRegistration({
           sql: options.agentAttachmentRegistration.sql,
           commit: commits!,
-          readAsset: (id) => options.dependencies.dbCatalogRepository.attachmentReadRepository.getAsset(id),
+          readAsset: (id) => dbCatalogRepository.attachmentReadRepository.getAsset(id),
         }),
         validateSessionOutput: createSessionOutputAttachmentValidation({
           sql: options.agentAttachmentRegistration.sql,
@@ -444,7 +423,7 @@ export function createLiveOrchestratorProviderBundle(
       };
   const workerAttachmentRoutes = (() => {
     const registration = options.agentAttachmentRegistration;
-    const sqlResolver = options.dbSqlResolver;
+    const sqlResolver = dbSqlResolver;
     const resolveReadStorage = options.resolveReadStorage;
     if (registration === undefined || sqlResolver === undefined || resolveReadStorage === undefined) {
       return undefined;
@@ -467,22 +446,21 @@ export function createLiveOrchestratorProviderBundle(
   })();
   const sessionStreamEventFilter = createSessionStreamEventFilter({
     accessProvider: sessionResourceAccessProvider,
-    repository: options.dependencies.dbCatalogRepository.sessionResourceAccessRepository,
+    repository: dbCatalogRepository.sessionResourceAccessRepository,
   });
   const sessionCreateLifecycle = createSessionCreateLifecycle({
     resolveCallerInfo: authenticatedUserResolvers.resolveCallerInfo,
-    boardItems: options.dependencies.dbCatalogRepository.boardItemRouteProvider,
+    boardItems: dbCatalogRepository.boardItemRouteProvider,
     access: sessionResourceAccessProvider,
   });
   const sessionStatisticsProvider = createLiveSessionStatisticsProvider({
     repositoryProvider: options.sessionStatisticsRepositoryProvider,
     accessProvider: dashboardAccessProvider,
-    folderProvider: options.dependencies.dbCatalogRepository.folderRouteProvider,
+    folderProvider: dbCatalogRepository.folderRouteProvider,
     now: () => new Date(),
     modelCatalog: options.modelCatalog,
     systemTimezone: options.systemTimezone ?? (() => "UTC"),
   });
-  const dbSqlResolver = options.dbSqlResolver;
   const cardAssigneeAgentEnricher = dbSqlResolver === undefined ? undefined
     : createCardAssigneeAgentEnricher({
         loadSessions: async (sessionIds) => {
@@ -495,10 +473,10 @@ export function createLiveOrchestratorProviderBundle(
           `;
         },
         serializeSessions: (rows) => {
-          const agentProfiles = options.dependencies.dbCatalogRepository.agentProfileRepository.snapshot();
-          const portraits = options.dependencies.dbCatalogRepository.agentPortraitRepository;
+          const agentProfiles = dbCatalogRepository.agentProfileRepository.snapshot();
+          const portraits = dbCatalogRepository.agentPortraitRepository;
           return rows.map((row) => serializeSessionRow(row, {
-            registry: options.runtimeServices.registry,
+            registry,
             agentProfiles,
             agentPortraitUrl: (agentId) => agentPortraitUrlFor(portraits, agentId),
           }));
@@ -506,21 +484,21 @@ export function createLiveOrchestratorProviderBundle(
       });
 
   const executeProxyOptions: LiveExecuteProxyRouteProviderOptions = {
-    registry: options.runtimeServices.registry,
+    registry,
     router: options.runtimeServices.sessionRouter,
-    bridge: options.runtimeServices.sessionBridge,
+    bridge: sessionBridge,
     sessionEventHub: options.runtimeServices.sessionEventHub,
     modelPresetAvailability,
     modelCatalog: options.modelCatalog,
-    ...(options.dbSqlResolver === undefined ? {} : {
+    ...(dbSqlResolver === undefined ? {} : {
       persistentResume: {
         getSession: async (sessionId: string) => {
-          const sql = await options.dbSqlResolver!.resolveSql();
+          const sql = await dbSqlResolver.resolveSql();
           const rows = await sql<Record<string, unknown>[]>`SELECT * FROM session_get(${sessionId})`;
           return rows[0] ?? null;
         },
         updateSession: async (input) => {
-          const sql = await options.dbSqlResolver!.resolveSql();
+          const sql = await dbSqlResolver.resolveSql();
           await sql`
             UPDATE sessions SET node_id = ${input.nodeId},
               model_preset = ${input.modelPreset}, model = ${input.model},
@@ -549,29 +527,29 @@ export function createLiveOrchestratorProviderBundle(
 
   return {
     agentProfileRoutes: {
-      repository: options.dependencies.dbCatalogRepository.agentProfileRepository,
-      bundleRepository: options.dependencies.dbCatalogRepository.contextBundleRepository,
-      portraits: options.dependencies.dbCatalogRepository.agentPortraitRepository,
+      repository: dbCatalogRepository.agentProfileRepository,
+      bundleRepository: dbCatalogRepository.contextBundleRepository,
+      portraits: dbCatalogRepository.agentPortraitRepository,
     },
     agentPortraitRoutes: {
-      repository: options.dependencies.dbCatalogRepository.agentPortraitRepository,
+      repository: dbCatalogRepository.agentPortraitRepository,
     },
     contextBundleRoutes: {
-      repository: options.dependencies.dbCatalogRepository.contextBundleRepository,
-      profileRepository: options.dependencies.dbCatalogRepository.agentProfileRepository,
+      repository: dbCatalogRepository.contextBundleRepository,
+      profileRepository: dbCatalogRepository.agentProfileRepository,
     },
     authenticatedUserResolvers,
     modelPresetAvailability,
     modelCatalog: options.modelCatalog,
     adminUsersRoutes: {
       provider: createLiveAdminUsersRouteProvider({
-        repository: options.dependencies.dbCatalogRepository.adminUsersRepository,
+        repository: dbCatalogRepository.adminUsersRepository,
         currentEmail: authenticatedUserResolvers.resolveEmail,
         isAdminEmail: dashboardAccessProvider.isAdminEmail,
-        listFolders: options.dependencies.dbCatalogRepository.folderRouteProvider.listFolders,
+        listFolders: dbCatalogRepository.folderRouteProvider.listFolders,
         broadcastAccessChange: () =>
           broadcastCatalogSnapshot(
-            options.dependencies.dbCatalogRepository.folderRouteProvider,
+            dbCatalogRepository.folderRouteProvider,
             options.runtimeServices.sessionBroadcaster,
           ),
       }),
@@ -587,8 +565,8 @@ export function createLiveOrchestratorProviderBundle(
       ...(attachmentMultipartOptions === undefined ? {} : { multipart: attachmentMultipartOptions }),
     },
     attachmentSourceRead: createLiveAttachmentSourceReader({
-      registry: options.runtimeServices.registry,
-      bridge: options.runtimeServices.sessionBridge,
+      registry,
+      bridge: sessionBridge,
     }),
     ...(agentAttachmentRoutes === undefined ? {} : { agentAttachmentRoutes }),
     ...(workerAttachmentRoutes === undefined ? {} : { workerAttachmentRoutes }),
@@ -597,10 +575,10 @@ export function createLiveOrchestratorProviderBundle(
       httpClient: createLiveAuthHttpClient(),
       jwt: authJwt,
       nativeVerifier: createLiveAuthNativeVerifier({
-        configProvider: options.dependencies.configProvider,
+        configProvider: configProvider,
       }),
       resolveTokenAccess: createLiveAuthTokenResolver({
-        configProvider: options.dependencies.configProvider,
+        configProvider: configProvider,
         jwt: authJwt,
         resolveDashboardUser: authenticatedUserResolvers.resolveUser,
         nodeCredentials: options.nodeCredentials,
@@ -611,30 +589,30 @@ export function createLiveOrchestratorProviderBundle(
       resolveNoLoginUser: authenticatedUserResolvers.resolveUser,
     },
     folderRoutes: {
-      provider: options.dependencies.dbCatalogRepository.folderRouteProvider,
+      provider: dbCatalogRepository.folderRouteProvider,
       accessProvider: dashboardAccessProvider,
       resolveDashboardUserId: authenticatedUserResolvers.resolveEmail,
       ...(cardAssigneeAgentEnricher === undefined ? {} : { assigneeAgentEnricher: cardAssigneeAgentEnricher }),
     },
     boardAssetRoutes: {
       provider: withBoardAssetMutationBroadcasts(
-        options.dependencies.dbCatalogRepository.boardAssetRouteProvider,
-        options.dependencies.dbCatalogRepository.folderRouteProvider,
+        dbCatalogRepository.boardAssetRouteProvider,
+        dbCatalogRepository.folderRouteProvider,
         options.runtimeServices.sessionBroadcaster,
       ),
       accessProvider: dashboardAccessProvider,
     },
     boardItemRoutes: {
-      provider: options.dependencies.dbCatalogRepository.boardItemRouteProvider,
+      provider: dbCatalogRepository.boardItemRouteProvider,
       accessProvider: dashboardAccessProvider,
     },
     markdownDocumentRoutes: {
-      provider: options.dependencies.dbCatalogRepository.markdownDocumentRouteProvider,
+      provider: dbCatalogRepository.markdownDocumentRouteProvider,
       accessProvider: dashboardAccessProvider,
     },
     publicStatusRoutes: {
       folderCountsProvider: {
-        ...options.dependencies.dbCatalogRepository.folderCountsProvider,
+        ...dbCatalogRepository.folderCountsProvider,
         resolveAccess: dashboardAccessProvider.resolveAccess,
       },
     },
@@ -643,33 +621,33 @@ export function createLiveOrchestratorProviderBundle(
       resolveJwtUser: authenticatedUserResolvers.resolveUser,
     },
     userPreferencesRoutes: {
-      repository: options.dependencies.dbCatalogRepository.userPreferencesRepository,
+      repository: dbCatalogRepository.userPreferencesRepository,
       resolveAuthenticatedEmail: authenticatedUserResolvers.resolveEmail,
     },
     userBackgroundRoutes: {
-      repository: options.dependencies.dbCatalogRepository.userPreferencesRepository,
+      repository: dbCatalogRepository.userPreferencesRepository,
       resolveAuthenticatedEmail: authenticatedUserResolvers.resolveEmail,
     },
     sessionCatalogRoutes: {
       provider: withSessionCatalogMutationBroadcasts(
-        options.dependencies.dbCatalogRepository.sessionCatalogProvider,
-        options.dependencies.dbCatalogRepository.folderRouteProvider,
+        dbCatalogRepository.sessionCatalogProvider,
+        dbCatalogRepository.folderRouteProvider,
         options.runtimeServices.sessionBroadcaster,
         sessionDeleteTransportFromRouteOptions({
           router: options.runtimeServices.sessionRouter,
-          bridge: options.runtimeServices.sessionBridge,
+          bridge: sessionBridge,
         }),
       ),
       accessProvider: sessionResourceAccessProvider,
     },
-    ...(options.dbSqlResolver ? { sessionWorkspaceRoutes: { accessProvider: sessionResourceAccessProvider, provider: createLiveSessionWorkspaceProvider({ sqlResolver: options.dbSqlResolver, registry: options.runtimeServices.registry, bridge: options.runtimeServices.sessionBridge, modelCatalog: options.modelCatalog }) } } : {}),
+    ...(dbSqlResolver ? { sessionWorkspaceRoutes: { accessProvider: sessionResourceAccessProvider, provider: createLiveSessionWorkspaceProvider({ sqlResolver: dbSqlResolver, registry, bridge: sessionBridge, modelCatalog: options.modelCatalog }) } } : {}),
     runtime: buildLiveRuntimeProviderBundle(
       options.runtimeServices,
       sessionResourceAccessProvider,
       sessionStreamEventFilter,
       authenticatedUserResolvers.resolveCallerInfo,
       sessionCreateLifecycle,
-      options.dependencies.dbCatalogRepository.sessionReviewRepository,
+      dbCatalogRepository.sessionReviewRepository,
       modelPresetAvailability,
       {
         snapshotService: {
@@ -682,7 +660,7 @@ export function createLiveOrchestratorProviderBundle(
               });
             }
             const access = await sessionResourceAccessProvider.resolveAccess({ request });
-            return options.dependencies.dbCatalogRepository.listSessionSnapshots({
+            return dbCatalogRepository.listSessionSnapshots({
               access,
               sessionIds: resolveSessionSnapshotIds(query.session_ids),
               feedOnly: query.feed_only === true,
@@ -700,7 +678,7 @@ export function createLiveOrchestratorProviderBundle(
         const access = await sessionResourceAccessProvider.resolveAccess({ request });
         const feedDisplay = queryBool(request.query, "feed_display");
         const requestedLimit = queryNumber(request.query, "limit");
-        return options.dependencies.dbCatalogRepository.loadSessionSnapshot({
+        return dbCatalogRepository.loadSessionSnapshot({
           access,
           feedOnly: queryBool(request.query, "feed_only"),
           feedDisplay,
@@ -725,7 +703,7 @@ export function createLiveOrchestratorProviderBundle(
     },
     nodeAgentProfileRoutes: {
       ...nodeAgentProfileProviders.nodeAgentProfileRoutes,
-      portraits: options.dependencies.dbCatalogRepository.agentPortraitRepository,
+      portraits: dbCatalogRepository.agentPortraitRepository,
       modelPresetProvider: modelPresetAvailability,
     },
     nodeClaudeAuthRoutes: nodeClaudeAuthProviders.nodeClaudeAuthRoutes,
@@ -738,7 +716,6 @@ export function createLiveOrchestratorProviderBundle(
         resolveCallerInfo: authenticatedUserResolvers.resolveCallerInfo,
       }),
     },
-    implementedProviderPaths: alignment.factoryProviderPaths,
   };
 }
 
