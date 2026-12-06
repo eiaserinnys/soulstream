@@ -13,6 +13,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -53,26 +54,11 @@ trap on_error ERR
 run_step 'Initializing schema' setup_schema "$ROOT"
 write_install_state "$ROOT" completed "$STEP" >> "$LOG" 2>&1
 `;
-// Back to the 171 schema with user rows: the 173 tables gone, the 172 transcript store present.
-const AT_171 = `SET ROLE soulstream;
-        ALTER TABLE pages ADD COLUMN daily_date DATE;
-        CREATE UNIQUE INDEX uq_pages_daily_date ON pages(daily_date) WHERE daily_date IS NOT NULL;
-        ALTER TABLE session_page_bindings ADD COLUMN daily_date DATE NOT NULL;
-DELETE FROM schema_migrations
- WHERE ordinal >= (SELECT ordinal FROM schema_migrations WHERE migration_id = '172_drop_claude_transcript_store.sql');
-DROP TABLE mcp_agent_bindings, mcp_server_icons, mcp_config_revisions, mcp_profiles,
-  mcp_servers, mcp_secrets, mcp_managed_nodes, mcp_config_state;
-CREATE TABLE claude_transcript_entries (
-    id          BIGSERIAL PRIMARY KEY,
-    project_key TEXT NOT NULL,
-    session_id  TEXT NOT NULL,
-    subpath     TEXT NOT NULL DEFAULT '',
-    entry_uuid  TEXT,
-    entry       JSONB NOT NULL,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-INSERT INTO claude_transcript_entries (project_key, session_id, entry) VALUES ('installer', 'session-1', '{}'::jsonb);
+const NEXT_MIGRATION = '002_installer_retire_store.sql';
+const NEXT_MIGRATION_SQL = 'DROP TABLE installer_legacy_store;\n';
+const USER_ROWS = `SET ROLE soulstream;
+CREATE TABLE installer_legacy_store (id BIGSERIAL PRIMARY KEY, entry JSONB NOT NULL);
+INSERT INTO installer_legacy_store (entry) VALUES ('{}'::jsonb);
 INSERT INTO folders (id, name) VALUES ('installer-folder', 'Installer folder');
 INSERT INTO cards (id, folder_id, position_key, title) VALUES ('installer-card', 'installer-folder', 'a0', 'Installer card');
 `;
@@ -167,7 +153,17 @@ describe('the installer schema step on PostgreSQL', { skip }, () => {
     return {
       root, env,
       head,
-      commit: () => { git('-C', root, 'commit', '-q', '--allow-empty', '-m', 'next revision'); return head(); },
+      commitNextMigration: () => {
+        const schema = join(root, 'packages', 'db-schema');
+        const manifestPath = join(schema, 'migration-manifest.json');
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+        manifest.migrations.push({ id: NEXT_MIGRATION, sha256: createHash('sha256').update(NEXT_MIGRATION_SQL).digest('hex') });
+        writeFileSync(manifestPath, JSON.stringify(manifest));
+        writeFileSync(join(schema, 'sql', 'migrations', NEXT_MIGRATION), NEXT_MIGRATION_SQL);
+        git('-C', root, 'add', '-A');
+        git('-C', root, 'commit', '-q', '-m', 'next revision');
+        return head();
+      },
       // RUN names the log and fd 3 files of one run; previous and target are the commits check_repositories recorded.
       run: (run, previous, target) => runBash(SCHEMA_STEP, [], { env: { ...env, RUN: run, PREVIOUS: previous, TARGET: target }, timeout: 240_000 }),
       bash: (command) => runBash(command, [], { env, timeout: 120_000 }),
@@ -189,17 +185,16 @@ describe('the installer schema step on PostgreSQL', { skip }, () => {
       systemctlCalls: () => read(join(units, 'calls.log')),
     };
   }
-  const ledger = () => sql('soulstream', `SELECT string_agg(migration_id || ' ' || release_id, ',' ORDER BY ordinal) FROM schema_migrations WHERE migration_id IN ('172_drop_claude_transcript_store.sql', '173_mcp_central_config.sql');`);
+  const ledger = () => sql('soulstream', `SELECT string_agg(migration_id || ' ' || release_id, ',' ORDER BY ordinal) FROM schema_migrations WHERE migration_id = '${NEXT_MIGRATION}';`);
   const userRows = (database) => sql(database, "SELECT (SELECT count(*) FROM folders WHERE id = 'installer-folder') || ' ' || (SELECT count(*) FROM cards WHERE id = 'installer-card');");
-  const transcriptStore = (database) => sql(database, "SELECT coalesce(to_regclass('public.claude_transcript_entries')::text, 'absent');");
-  const expected = (target) => `172_drop_claude_transcript_store.sql clean-${target.slice(0, 12)},173_mcp_central_config.sql clean-${target.slice(0, 12)}`;
+  const legacyStore = (database) => sql(database, "SELECT coalesce(to_regclass('public.installer_legacy_store')::text, 'absent');");
+  const expected = (target) => `${NEXT_MIGRATION} clean-${target.slice(0, 12)}`;
 
-  // Installs the first revision on the empty database, then takes it back to 171 with user rows.
-  async function installedAt171(c) {
+  async function installedAtBaseline(c) {
     const first = c.head();
     const install = await c.run('install', '', first);
     assert.equal(install.status, 0, c.fd3('install') + c.log('install'));
-    sql('soulstream', AT_171);
+    sql('soulstream', USER_ROWS);
     return first;
   }
 
@@ -219,8 +214,8 @@ describe('the installer schema step on PostgreSQL', { skip }, () => {
 
   test('a non-additive upgrade dumps soulstream once, restores from that dump, and a same-target rerun adds none', async () => {
     const c = newCase('upgrade');
-    const previous = await installedAt171(c);
-    const target = c.commit();
+    const previous = await installedAtBaseline(c);
+    const target = c.commitNextMigration();
     c.units({ 'soulstream-orch.service': 'inactive 0', 'soulstream-worker.service': 'inactive 0', 'soulstream-atom.service': 'active 4100' });
 
     const upgrade = await c.run('upgrade', previous, target);
@@ -238,14 +233,14 @@ describe('the installer schema step on PostgreSQL', { skip }, () => {
     }
     assert.equal(ledger(), expected(target));
     assert.equal(userRows('soulstream'), '1 1');
-    assert.equal(transcriptStore('soulstream'), 'absent');
+    assert.equal(legacyStore('soulstream'), 'absent');
 
     createOwnDatabase(RESTORE_DATABASE);
     const restore = c.state().backups.soulstream.restore_command.replace('<empty_database>', RESTORE_DATABASE);
     const restored = await c.bash(restore);
     assert.equal(restored.status, 0, restored.stderr);
     assert.equal(userRows(RESTORE_DATABASE), '1 1');
-    assert.equal(sql(RESTORE_DATABASE, 'SELECT count(*) FROM claude_transcript_entries;'), '1');
+    assert.equal(sql(RESTORE_DATABASE, 'SELECT count(*) FROM installer_legacy_store;'), '1');
 
     const again = await c.run('again', target, target);
     assert.equal(again.status, 0, c.fd3('again') + c.log('again'));
@@ -257,8 +252,8 @@ describe('the installer schema step on PostgreSQL', { skip }, () => {
   // migration transaction rolls back and the database is as it was when the dump was taken.
   test('a failed apply leaves the services stopped, reports the dump in stderr and the state file, and the same command then completes', async () => {
     const c = newCase('failure');
-    const previous = await installedAt171(c);
-    const target = c.commit();
+    const previous = await installedAtBaseline(c);
+    const target = c.commitNextMigration();
     c.units({ 'soulstream-orch.service': 'inactive 0', 'soulstream-worker.service': 'inactive 0', 'soulstream-atom.service': 'active 4100' });
     c.startOnShow('soulstream-orch.service', 2);
 
@@ -281,7 +276,7 @@ describe('the installer schema step on PostgreSQL', { skip }, () => {
     assert.ok(state.backups.soulstream.restore_command.endsWith(`< '${path}'`));
     assert.equal(c.journal(target).status, 'apply_failed');
     assert.equal(ledger(), '');
-    assert.equal(transcriptStore('soulstream'), 'claude_transcript_entries');
+    assert.equal(legacyStore('soulstream'), 'installer_legacy_store');
 
     const retry = await c.run('retry', target, target);
     assert.equal(retry.status, 0, c.fd3('retry') + c.log('retry'));

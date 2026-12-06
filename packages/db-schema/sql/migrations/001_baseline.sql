@@ -1,0 +1,1 @@
+-- Soulstream baseline: pinned v1 commit 93cf815748fdf6a62fec06a2b45430c354456dbe, schema.sql LF sha256 bb9fd845015d95e4e4af4527bb1fc4cdaa485263a65cb87d5bd712360ee68beb

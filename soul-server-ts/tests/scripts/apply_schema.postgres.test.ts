@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { cpSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import postgres from "postgres";
@@ -14,21 +14,17 @@ import {
   type TestDatabaseLease,
 } from "./database_test_harness.js";
 
-import { restorePreFolderSchema } from "./pre_folder_schema_fixture.js";
+import {
+  LEGACY_V1_REFERENCE_SHA,
+  migrationSha256,
+} from "../../../packages/db-schema/scripts/migration-contract.mjs";
+import { seedLegacyV1Ledger } from "../../../packages/db-schema/tests/fixtures/legacy_v1_ledger.mjs";
 
 import { makeTempDirSync } from "../helpers/temp_dir.js";
 
 const SCRIPT_PATH = fileURLToPath(new URL("../../scripts/apply-schema.mjs", import.meta.url));
 const RELEASE_EXECUTOR_PATH = fileURLToPath(new URL(
   "../../../packages/db-schema/scripts/release-executor.mjs",
-  import.meta.url,
-));
-const PAGE_MODEL_MIGRATION_PATH = fileURLToPath(new URL(
-  "../../../packages/db-schema/sql/migrations/032_page_block_model.sql",
-  import.meta.url,
-));
-const SUPERVISOR_RETIREMENT_MIGRATION_PATH = fileURLToPath(new URL(
-  "../../../packages/db-schema/sql/migrations/053_retire_supervisor.sql",
   import.meta.url,
 ));
 const YAML_PATH = fileURLToPath(
@@ -49,28 +45,8 @@ const TEST_PASSWORD = "apply_schema_secret";
 const migrationManifest = JSON.parse(readFileSync(
   new URL("../../../packages/db-schema/migration-manifest.json", import.meta.url),
   "utf8",
-)) as { migrations?: Array<{ id: string }> };
-if (!Array.isArray(migrationManifest.migrations)) {
-  throw new Error("apply-schema fixture requires a migration manifest");
-}
-const MANIFEST_MIGRATIONS = migrationManifest.migrations;
-if (!MANIFEST_MIGRATIONS.at(-1)) {
-  throw new Error("apply-schema fixture requires at least one migration");
-}
-const MANIFEST_MIGRATION_COUNT = MANIFEST_MIGRATIONS.length;
-const TERMINAL_RETIREMENT_INDEX = MANIFEST_MIGRATIONS.findIndex(
-  (migration) => migration.id === "078_terminal_execution_ownership_retirement.sql",
-);
-if (TERMINAL_RETIREMENT_INDEX < 0) {
-  throw new Error("apply-schema fixture requires the terminal retirement migration boundary");
-}
-const MANIFEST_TAIL_AFTER_TERMINAL_RETIREMENT = MANIFEST_MIGRATIONS
-  .slice(TERMINAL_RETIREMENT_INDEX + 1)
-  .map((migration, index) => ({
-    migration_id: migration.id,
-    ordinal: TERMINAL_RETIREMENT_INDEX + index + 2,
-    applied_kind: "migration",
-  }));
+)) as { migrations: Array<{ id: string; sha256: string }> };
+const MANIFEST_MIGRATION_COUNT = migrationManifest.migrations.length;
 
 const tempDirs: string[] = [];
 const databaseLeases: TestDatabaseLease[] = [];
@@ -343,43 +319,13 @@ describe("apply-schema.mjs", () => {
           'link-invalid-shape', 'block-schema-1', 'inline_page', 0, 0, 8
         )
       `).rejects.toMatchObject({ code: "23514" });
-
-      await sql.unsafe(`
-        ALTER TABLE folders DROP CONSTRAINT folders_project_page_id_fkey;
-        DROP TABLE IF EXISTS planner_starred_page_order;
-        DROP TABLE block_links;
-        DROP TABLE block_operations;
-        DROP TABLE blocks;
-        DROP TABLE pages;
-      `);
-      const pageModelMigration = readFileSync(PAGE_MODEL_MIGRATION_PATH, "utf8");
-      await sql.unsafe(pageModelMigration);
-      notices.length = 0;
-      await sql.unsafe(pageModelMigration);
-      expect(notices.length).toBeGreaterThan(0);
-      expect(notices.every(
-        (notice) => notice.severity === "NOTICE" && notice.code === "42P07",
-      )).toBe(true);
-      const migratedTables = await sql<Array<{ table_name: string }>>`
-        SELECT table_name
-        FROM information_schema.tables
-        WHERE table_schema = 'public'
-          AND table_name IN ('pages', 'blocks', 'block_operations', 'block_links')
-        ORDER BY table_name
-      `;
-      expect(migratedTables.map((row) => row.table_name)).toEqual([
-        "block_links",
-        "block_operations",
-        "blocks",
-        "pages",
-      ]);
     } finally {
       await sql.end({ timeout: 5 });
     }
   });
 
   itWithDatabase(
-    "removes legacy supervisor DB surfaces while preserving transcript and normal delivery",
+    "refuses a ledger short of the pinned v1 ledger and leaves it untouched",
     async () => {
       const { url } = await startPostgres();
       const cwd = writeEnv(url);
@@ -388,126 +334,14 @@ describe("apply-schema.mjs", () => {
 
       const sql = postgres(url, { max: 1, idle_timeout: 1 });
       try {
-        await sql.unsafe(`
-          ALTER TABLE session_deliveries ADD COLUMN supervisor_role TEXT;
+        await seedLegacyV1Ledger(sql);
+        await sql`DELETE FROM schema_migrations WHERE ordinal = 185`;
 
-          CREATE TABLE supervisor_events (
-            source_node TEXT,
-            source_session_id TEXT,
-            source_event_id INTEGER,
-            inserted_at TIMESTAMPTZ
-          );
-          CREATE TABLE supervisor_source_cursors (source_node TEXT);
-          CREATE TABLE supervisor_consumers (supervisor_id TEXT);
-          CREATE TABLE supervisor_registry (role TEXT, last_seen_at TIMESTAMPTZ);
-
-          CREATE INDEX idx_supervisor_events_source
-            ON supervisor_events (source_node, source_session_id, source_event_id);
-          CREATE INDEX idx_supervisor_events_inserted_at
-            ON supervisor_events (inserted_at DESC);
-          CREATE INDEX idx_supervisor_registry_last_seen
-            ON supervisor_registry (last_seen_at DESC);
-
-          CREATE FUNCTION supervisor_event_append(TEXT, TEXT, INTEGER, TEXT, TEXT, TIMESTAMPTZ)
-            RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_event_read_after(BIGINT, INTEGER)
-            RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_source_cursor_set(
-            TEXT, TEXT, INTEGER, INTEGER, INTEGER, INTEGER
-          ) RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_source_cursor_get(TEXT, TEXT)
-            RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_source_cursor_recompute(TEXT, TEXT)
-            RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_consumer_cursor_set(TEXT, BIGINT)
-            RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_consumer_cursor_get(TEXT)
-            RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_registry_set_wake_dispatch_state(
-            TEXT, TEXT, TEXT, INTEGER, TEXT, TIMESTAMPTZ
-          ) RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_registry_record_usage_delta(
-            TEXT, BIGINT, INTEGER, TIMESTAMPTZ
-          ) RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_registry_touch(TEXT, TIMESTAMPTZ)
-            RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_registry_upsert(
-            TEXT, TEXT, BIGINT, BIGINT, TEXT, BIGINT, INTEGER, TIMESTAMPTZ
-          ) RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_registry_get(TEXT)
-            RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_registry_list()
-            RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-          CREATE FUNCTION supervisor_registry_delete(TEXT)
-            RETURNS INTEGER LANGUAGE sql AS 'SELECT 1';
-
-          INSERT INTO session_deliveries (
-            delivery_id, relation_key, intent, source, payload_hash, supervisor_role
-          ) VALUES
-            ('delivery-normal', 'relation-normal', 'completion_notification', 'test', 'hash-1', NULL),
-            ('delivery-supervisor', 'relation-supervisor', 'runtime_followup', 'test', 'hash-2', 'cluster');
-        `);
-
-        await sql.unsafe(readFileSync(SUPERVISOR_RETIREMENT_MIGRATION_PATH, "utf8"));
-
-        const rows = await sql<Array<{
-          supervisor_table_count: number;
-          supervisor_index_count: number;
-          supervisor_function_count: number;
-          supervisor_role_column_count: number;
-          normal_delivery_count: number;
-          supervisor_delivery_count: number;
-          transcript_table: string | null;
-          transcript_function_count: number;
-        }>>`
-          SELECT
-            (
-              SELECT COUNT(*)::int FROM pg_class
-              WHERE relname IN (
-                'supervisor_events', 'supervisor_source_cursors',
-                'supervisor_consumers', 'supervisor_registry'
-              ) AND relkind IN ('r', 'p')
-            ) AS supervisor_table_count,
-            (
-              SELECT COUNT(*)::int FROM pg_class
-              WHERE relname IN (
-                'idx_supervisor_events_source', 'idx_supervisor_events_inserted_at',
-                'idx_supervisor_registry_last_seen'
-              ) AND relkind = 'i'
-            ) AS supervisor_index_count,
-            (
-              SELECT COUNT(*)::int FROM pg_proc WHERE proname LIKE 'supervisor_%'
-            ) AS supervisor_function_count,
-            (
-              SELECT COUNT(*)::int FROM information_schema.columns
-              WHERE table_schema = 'public'
-                AND table_name = 'session_deliveries'
-                AND column_name = 'supervisor_role'
-            ) AS supervisor_role_column_count,
-            (
-              SELECT COUNT(*)::int FROM session_deliveries
-              WHERE delivery_id = 'delivery-normal'
-            ) AS normal_delivery_count,
-            (
-              SELECT COUNT(*)::int FROM session_deliveries
-              WHERE delivery_id = 'delivery-supervisor'
-            ) AS supervisor_delivery_count,
-            to_regclass('public.claude_transcript_entries')::text AS transcript_table,
-            (
-              SELECT COUNT(*)::int FROM pg_proc
-              WHERE proname = 'claude_transcript_append'
-            ) AS transcript_function_count
-        `;
-        expect(rows[0]).toEqual({
-          supervisor_table_count: 0,
-          supervisor_index_count: 0,
-          supervisor_function_count: 0,
-          supervisor_role_column_count: 0,
-          normal_delivery_count: 1,
-          supervisor_delivery_count: 0,
-          transcript_table: null,
-          transcript_function_count: 0,
-        });
+        const refused = runApplySchema(cwd);
+        expect(refused.status).not.toBe(0);
+        expect(`${refused.stdout}\n${refused.stderr}`).toContain(LEGACY_V1_REFERENCE_SHA);
+        expectNoSecretLeak(refused);
+        expect(await readLedgerIds(sql)).toHaveLength(184);
       } finally {
         await sql.end({ timeout: 5 });
       }
@@ -516,7 +350,7 @@ describe("apply-schema.mjs", () => {
   );
 
   itWithDatabase(
-    "applies runtime migrations after the published 044@45 baseline once",
+    "carries a pinned v1 ledger through the baseline and a later migration once",
     async () => {
       const { url } = await startPostgres();
       const cwd = writeEnv(url);
@@ -525,235 +359,26 @@ describe("apply-schema.mjs", () => {
 
       const sql = postgres(url, { max: 2, idle_timeout: 1 });
       try {
-        await resetToPreRuntimeMigrationState(sql);
-        const gatedEnvironment = prepareDatabaseRelease(cwd);
-        const baseline = await sql<Array<{
-          migration_id: string;
-          ordinal: number;
-        }>>`
-          SELECT migration_id, ordinal
-          FROM schema_migrations
-          WHERE ordinal = 45
-        `;
-        expect(baseline).toEqual([{
-          migration_id: "044_session_metadata_search.sql",
-          ordinal: 45,
-        }]);
+        await seedLegacyV1Ledger(sql);
+        const executor = releaseExecutorWithNextMigration("ALTER TABLE users ADD COLUMN next_marker TEXT;\n");
+        const gatedEnvironment = prepareDatabaseRelease(cwd, executor);
 
-        const first = await runMigrationAsync(cwd, "apply", gatedEnvironment);
+        const first = await runMigrationAsync(cwd, "apply", gatedEnvironment, executor);
         expect(first.status, first.stderr || first.stdout).toBe(0);
         expectNoSecretLeak(first);
-
-        const promoted = await sql<Array<{
-          migration_id: string;
-          ordinal: number;
-          applied_kind: string;
-        }>>`
-          SELECT migration_id, ordinal, applied_kind
-          FROM schema_migrations
-          WHERE ordinal >= 46
-          ORDER BY ordinal
-        `;
-        expect(promoted).toEqual([
-          {
-            migration_id: "045_session_deliveries.sql",
-            ordinal: 46,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "046_claude_background_tasks.sql",
-            ordinal: 47,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "047_session_delivery_relation_consumptions.sql",
-            ordinal: 48,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "048_session_model_preset.sql",
-            ordinal: 49,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "049_external_llm_actor.sql",
-            ordinal: 50,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "050_session_id_search_indexed.sql",
-            ordinal: 51,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "051_session_digests.sql",
-            ordinal: 52,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "052_session_review_state_filter.sql",
-            ordinal: 53,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "053_retire_supervisor.sql",
-            ordinal: 54,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "054_event_ingress_receipts.sql",
-            ordinal: 55,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "055_session_effects_and_mutation_receipts.sql",
-            ordinal: 56,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "056_agent_profiles.sql",
-            ordinal: 57,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "057_source_task_item_integrity.sql",
-            ordinal: 58,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "058_session_delete_ydoc_guard.sql",
-            ordinal: 59,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "059_scope_board_seed_items.sql",
-            ordinal: 60,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "060_board_yjs_snapshot_revision.sql",
-            ordinal: 61,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "061_session_terminal_receipt.sql",
-            ordinal: 62,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "062_notification_outbox_hardening.sql",
-            ordinal: 63,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "063_session_rotate_claude_id.sql",
-            ordinal: 64,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "064_event_ingress_receipt_effect_encoding.sql",
-            ordinal: 65,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "065_completion_terminal_revision_fence.sql",
-            ordinal: 66,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "066_session_delivery_enqueue_sequence.sql",
-            ordinal: 67,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "067_execution_ownership_delivery_convergence.sql",
-            ordinal: 68,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "068_execution_owner_recovery_singleflight.sql",
-            ordinal: 69,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "069_execution_reservation_lease_60s.sql",
-            ordinal: 70,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "070_release_manifest_activation_receipts.sql",
-            ordinal: 71,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "071_execution_dead_owner_expiry.sql",
-            ordinal: 72,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "072_owner_null_backfill_identity_guard.sql",
-            ordinal: 73,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "073_sessions_execution_owner_v1.sql",
-            ordinal: 74,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "074_sessions_execution_owner_renew.sql",
-            ordinal: 75,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "075_sessions_execution_owner_release.sql",
-            ordinal: 76,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "076_ownerless_terminal_generation_cas.sql",
-            ordinal: 77,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "077_ownerless_terminal_stale_event_cas.sql",
-            ordinal: 78,
-            applied_kind: "migration",
-          },
-          {
-            migration_id: "078_terminal_execution_ownership_retirement.sql",
-            ordinal: 79,
-            applied_kind: "migration",
-          },
-          ...MANIFEST_TAIL_AFTER_TERMINAL_RETIREMENT,
+        expect([...await sql`
+          SELECT migration_id, ordinal, applied_kind FROM schema_migrations ORDER BY ordinal
+        `].map((row) => ({ ...row }))).toEqual([
+          { migration_id: "001_baseline.sql", ordinal: 1, applied_kind: "bootstrap" },
+          { migration_id: NEXT_MIGRATION_ID, ordinal: 2, applied_kind: "migration" },
         ]);
 
-        const objects = await sql<Array<{
-          deliveries: string | null;
-          background_tasks: string | null;
-          relation_consumptions: string | null;
-          session_digests: string | null;
-        }>>`
-          SELECT
-            to_regclass('session_deliveries')::text AS deliveries,
-            to_regclass('claude_background_tasks')::text AS background_tasks,
-            to_regclass('session_delivery_relation_consumptions')::text
-              AS relation_consumptions,
-            to_regclass('session_digests')::text AS session_digests
-        `;
-        expect(objects[0]).toEqual({
-          deliveries: "session_deliveries",
-          background_tasks: "claude_background_tasks",
-          relation_consumptions: "session_delivery_relation_consumptions",
-          session_digests: "session_digests",
-        });
-
-        const repeated = runMigration(cwd, "apply", gatedEnvironment);
+        const repeated = runMigration(cwd, "apply", gatedEnvironment, executor);
         expect(repeated.status).toBe(0);
         expect(repeated.stdout).toContain('"status":"applied"');
         expectNoSecretLeak(repeated);
 
-        const verified = runMigration(cwd, "verify", gatedEnvironment);
+        const verified = runMigration(cwd, "verify", gatedEnvironment, executor);
         expect(verified.status).toBe(0);
         expect(verified.stdout).toContain('"status":"verified"');
         expectNoSecretLeak(verified);
@@ -774,25 +399,20 @@ describe("apply-schema.mjs", () => {
 
       const sql = postgres(url, { max: 1, idle_timeout: 1 });
       try {
-        await resetToPreRuntimeMigrationState(sql);
-        await sql.unsafe(`
-          CREATE VIEW session_deliveries AS
-          SELECT 'incompatible-object'::text AS delivery_id
-        `);
-        const gatedEnvironment = prepareDatabaseRelease(cwd);
+        await seedLegacyV1Ledger(sql);
+        const before = await readLedgerIds(sql);
+        const executor = releaseExecutorWithNextMigration("DROP TABLE missing_next_table;\n");
+        const gatedEnvironment = prepareDatabaseRelease(cwd, executor);
 
-        const failed = runMigration(cwd, "apply", gatedEnvironment);
+        const failed = runMigration(cwd, "apply", gatedEnvironment, executor);
         expect(failed.status).not.toBe(0);
         expect(failed.stderr).toContain('"ok":false');
         expectNoSecretLeak(failed);
 
-        const ledger = await sql<Array<{ count: number }>>`
-          SELECT COUNT(*)::int AS count
-          FROM schema_migrations
-        `;
-        expect(ledger[0]?.count).toBe(45);
+        expect(before).toHaveLength(185);
+        expect(await readLedgerIds(sql)).toEqual(before);
 
-        const startupVerify = runMigration(cwd, "verify", gatedEnvironment);
+        const startupVerify = runMigration(cwd, "verify", gatedEnvironment, executor);
         expect(startupVerify.status).not.toBe(0);
         expect(startupVerify.stderr).toContain("POST_VERIFY_FAILED");
         expect(startupVerify.stderr).toContain("applied database release phase is required");
@@ -941,8 +561,9 @@ function runMigration(
   cwd: string,
   mode: "apply" | "verify",
   extraEnvironment: Record<string, string> = {},
+  executor = RELEASE_EXECUTOR_PATH,
 ) {
-  return spawnSync(process.execPath, [RELEASE_EXECUTOR_PATH, mode], {
+  return spawnSync(process.execPath, [executor, mode], {
     cwd,
     encoding: "utf8",
     env: minimalEnv(extraEnvironment),
@@ -954,9 +575,10 @@ async function runMigrationAsync(
   cwd: string,
   mode: "apply" | "verify",
   extraEnvironment: Record<string, string> = {},
+  executor = RELEASE_EXECUTOR_PATH,
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
   return await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [RELEASE_EXECUTOR_PATH, mode], {
+    const child = spawn(process.execPath, [executor, mode], {
       cwd,
       env: minimalEnv(extraEnvironment),
     });
@@ -981,22 +603,34 @@ async function runMigrationAsync(
   });
 }
 
-async function resetToPreRuntimeMigrationState(
-  sql: ReturnType<typeof postgres>,
-): Promise<void> {
-  await restorePreFolderSchema(sql);
-  await sql`
-    DELETE FROM schema_migrations
-    WHERE ordinal >= 46
+const NEXT_MIGRATION_ID = "002_test_next.sql";
+
+function releaseExecutorWithNextMigration(nextSql: string): string {
+  const source = fileURLToPath(new URL("../../../packages/db-schema", import.meta.url));
+  const directory = makeTempDirSync("soul-next-migration-");
+  tempDirs.push(directory);
+  const root = realpathSync(directory);
+  cpSync(source, root, {
+    recursive: true,
+    filter: (path) => !["node_modules", "tests"].includes(basename(path)),
+  });
+  symlinkSync(join(source, "node_modules"), join(root, "node_modules"), "junction");
+  writeFileSync(join(root, "sql", "migrations", NEXT_MIGRATION_ID), nextSql, "utf8");
+  writeFileSync(join(root, "migration-manifest.json"), JSON.stringify({
+    schema_version: "soulstream.migrations.v1",
+    migrations: [
+      ...migrationManifest.migrations,
+      { id: NEXT_MIGRATION_ID, sha256: migrationSha256(nextSql) },
+    ],
+  }), "utf8");
+  return join(root, "scripts", "release-executor.mjs");
+}
+
+async function readLedgerIds(sql: ReturnType<typeof postgres>): Promise<string[]> {
+  const rows = await sql<Array<{ migration_id: string }>>`
+    SELECT migration_id FROM schema_migrations ORDER BY ordinal
   `;
-  await sql.unsafe(`
-    DROP TABLE IF EXISTS session_delivery_attempts CASCADE;
-    DROP TABLE IF EXISTS session_delivery_relation_consumptions CASCADE;
-    DROP TABLE IF EXISTS claude_background_tasks CASCADE;
-    DROP TABLE IF EXISTS session_delivery_notification_outbox CASCADE;
-    DROP TABLE IF EXISTS session_deliveries CASCADE;
-    DROP TABLE IF EXISTS session_digests CASCADE;
-  `);
+  return rows.map((row) => row.migration_id);
 }
 
 function minimalEnv(extraEnvironment: Record<string, string> = {}): NodeJS.ProcessEnv {
@@ -1008,7 +642,10 @@ function minimalEnv(extraEnvironment: Record<string, string> = {}): NodeJS.Proce
   };
 }
 
-function prepareDatabaseRelease(cwd: string): Record<string, string> {
+function prepareDatabaseRelease(
+  cwd: string,
+  executor = RELEASE_EXECUTOR_PATH,
+): Record<string, string> {
   const backupDirectory = join(cwd, "backup");
   const receiptPath = join(backupDirectory, "quiescence.json");
   mkdirSync(backupDirectory, { recursive: true });
@@ -1048,7 +685,7 @@ function prepareDatabaseRelease(cwd: string): Record<string, string> {
     state: "migrating",
     quiescence_receipt: JSON.parse(readFileSync(receiptPath, "utf8")),
   }), "utf8");
-  const preflight = spawnSync(process.execPath, [RELEASE_EXECUTOR_PATH, "preflight"], {
+  const preflight = spawnSync(process.execPath, [executor, "preflight"], {
     cwd,
     encoding: "utf8",
     env: minimalEnv(environment),

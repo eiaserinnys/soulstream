@@ -27,7 +27,6 @@ export interface DatabaseReleaseOptions {
   inventoryRead?: () => Promise<import("./database-release-journal.mjs").DatabaseInventory>;
   planRead?: () => Promise<import("./database-release-journal.mjs").DatabasePlan>;
   migrationRun?: (mode: string, options: { env: NodeJS.ProcessEnv; sql?: import("postgres").Sql | null; journalPath?: string; authority?: import("./database-release-installer.mjs").DatabaseReleaseAuthority; systemctlShow?: import("./database-release-installer.mjs").SystemctlShow; platform?: NodeJS.Platform | string; portOpen?: import("./database-release-installer.mjs").PortOpen }) => Promise<unknown>;
-  subphase?: string;
   manifestMigration?: unknown;
   /** Chosen by the CLI from the release files. Defaults to "haniel". */
   authority?: import("./database-release-installer.mjs").DatabaseReleaseAuthority;

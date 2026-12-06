@@ -28,9 +28,24 @@ node packages/db-schema/scripts/migrate.mjs fresh-install
 2. **Upgrading existing databases**: all schema upgrades on existing databases run through `packages/db-schema/scripts/release-executor.mjs` under one of two authorities.
    - **Haniel deployments** (the `deploy/` manifest and database contract pairs) work as before: the default `haniel` authority applies the Haniel release manifest and requires Haniel quiescence evidence.
    - **One-line Linux installs without Haniel** use the `linux-systemd-installer` authority, which turns on only when `--manifest` and `--database-contract` are the repository's own [`install/release-manifest-installer.json`](../../install/release-manifest-installer.json) and [`install/database-release-installer.json`](../../install/database-release-installer.json). Environment variables cannot select it. The executor refuses it on non-Linux hosts, when `HANIEL_DEPLOYMENT_JOURNAL`, `HANIEL_QUIESCENCE_RECEIPT` or `HANIEL_NODE_ID` is set, and when the migration target is not the local `soulstream` database. Before a non-additive apply it reads `soulstream-orch.service` and `soulstream-worker.service` from systemd twice, at apply start and again inside the advisory lock before any DDL, and requires both to be stopped. The installer dumps the database before it applies.
-3. **Quiescence and checksum lock**: the release executor records an atomic `database-release.json` journal and acquires the PostgreSQL advisory lock before applying the checksum-locked migrations in `packages/db-schema/migration-manifest.json`. It requires quiescence evidence for upgrades with schema work unless every pending migration is recognized as additive and there is no bootstrap or required subphase.
-   The `preflight` result reports `pending_count` (planned migrations plus required subphases) and `pending_additive_only`. A nonempty upgrade classified as additive can apply without a stop receipt, allowing overlap and restart filters when supported by Haniel. Unknown or mixed SQL, bootstrap work, required subphases, and older journals retain the quiescence requirement. An empty upgrade skips the migration run and must still pass `verify`. Additive classification does not measure lock duration or resource cost.
+3. **Quiescence and checksum lock**: the release executor records an atomic `database-release.json` journal and acquires the PostgreSQL advisory lock before applying the checksum-locked migrations in `packages/db-schema/migration-manifest.json`. It requires quiescence evidence for upgrades with schema work unless every pending migration is recognized as additive.
+   The `preflight` result reports `pending_count` (planned migrations) and `pending_additive_only`. A nonempty upgrade classified as additive can apply without a stop receipt, allowing overlap and restart filters when supported by Haniel. Unknown or mixed SQL, the baseline rebase, and older journals retain the quiescence requirement. An empty upgrade skips the migration run and must still pass `verify`. Additive classification does not measure lock duration or resource cost.
 4. **Post-start verification and backups**: after migrations succeed and services start, Haniel runs the manifest's post-start readiness checks (including orchestrator `/api/health` and worker `/health` and internal MCP checks). Database backups (such as scheduled `pg_dump` jobs) are operated independently from code deployments.
+
+### The baseline and databases from before it
+
+The migration history starts at `001_baseline.sql`, a comment-only marker for the schema at commit `93cf815748fdf6a62fec06a2b45430c354456dbe`. Later migrations continue from `002_*`.
+
+- A database whose ledger is exactly the 185 rows of that commit is rebased by `apply`: in one transaction the ledger rows are replaced by the single baseline row, and the marker is recorded without being run. Before it deletes them, the executor writes all six ledger columns to `schema-migrations-v1-backup-<timestamp>.tsv` in `HANIEL_BACKUP_DIR`.
+- Any other ledger, including a partial or missing one, stops with an error. Apply that commit first, then upgrade.
+- To go back to a release from before the baseline while the ledger still holds only the baseline row, restore the saved rows with `psql` from the backup folder, then deploy that release. After a `002_*` or later migration has been applied, fix forward instead.
+
+```sql
+BEGIN;
+DELETE FROM schema_migrations;
+\copy schema_migrations (ordinal, migration_id, checksum, release_id, applied_at, applied_kind) FROM 'schema-migrations-v1-backup-<timestamp>.tsv' WITH (FORMAT text, HEADER true)
+COMMIT;
+```
 
 ## Promoting the verified `beta` channel
 

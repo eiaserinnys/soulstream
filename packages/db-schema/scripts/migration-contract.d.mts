@@ -11,9 +11,13 @@ export interface MigrationLedgerRow {
   checksum: string;
 }
 export type SchemaShape = Record<string, string | boolean | null | undefined>;
-export type SchemaState = "empty" | "current" | "pre_cards" | "pre_folder_unification" | "legacy_pre_041" | "legacy_post_041";
+export type SchemaState = "empty" | "current";
 export const MIGRATION_LOCK_NAMESPACE: number;
 export const MIGRATION_LOCK_ID: number;
+export const LEGACY_V1_REFERENCE_SHA: string;
+export const LEGACY_V1_LEDGER_COUNT: number;
+export const LEGACY_V1_LEDGER_DIGEST: string;
+export function computeLedgerDigest(rows: MigrationLedgerRow[]): string;
 export const migrationDirectory: string;
 export const migrationManifestPath: string;
 export const canonicalSchemaPath: string;
@@ -26,4 +30,4 @@ export function readReleaseId(env?: NodeJS.ProcessEnv, options?: { required?: bo
 export function loadMigrationManifest(): Promise<Migration[]>;
 export function validateLedger<T extends Pick<Migration, "id" | "ordinal" | "sha256">>(migrations: T[], rows: MigrationLedgerRow[]): T[];
 export function classifySchemaState(shape: SchemaShape): SchemaState;
-export function buildMigrationPlan<T extends Pick<Migration, "id" | "ordinal" | "sha256">>(migrations: T[], ledger: MigrationLedgerRow[], shape: SchemaShape): { state: SchemaState; bootstrap: T[]; pending: T[] };
+export function buildMigrationPlan<T extends Pick<Migration, "id" | "ordinal" | "sha256">>(migrations: T[], ledger: MigrationLedgerRow[], shape: SchemaShape): { state: SchemaState; bootstrap: T[]; pending: T[]; rebase?: boolean };

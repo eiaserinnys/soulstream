@@ -12,16 +12,6 @@ from typing import Iterable, TextIO
 
 SQL_ROOT = Path("packages/db-schema/sql")
 
-EXEMPT_SQL_PATHS = frozenset(
-    {
-        # Immutable migration already applied in production; changing it would
-        # rewrite migration history.
-        "packages/db-schema/sql/migrations/042_runbook_to_task.sql",
-        # The migration deletes the corresponding Y.Doc before its projection.
-        "packages/db-schema/sql/migrations/177_retire_daily_pages.sql",
-    }
-)
-
 CANONICAL_RATIONALE = (
     "`blocks`/`pages`는 투영이다. SQL로 고치면 페이지를 여는 순간 "
     "Y.Doc 정본이 덮어쓴다."
@@ -232,8 +222,6 @@ def scan_sql_tree(repo_root: Path) -> list[ProjectionDmlViolation]:
 
     for sql_path in sorted(sql_root.rglob("*.sql")):
         relative_path = sql_path.relative_to(repo_root).as_posix()
-        if relative_path in EXEMPT_SQL_PATHS:
-            continue
         violations.extend(
             find_projection_dml(
                 sql_path.read_text(encoding="utf-8"),
