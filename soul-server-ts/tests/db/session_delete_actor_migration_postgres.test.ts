@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -10,7 +8,7 @@ import {
 
 const describePostgres = hasFullSchemaPostgresBackend ? describe : describe.skip;
 
-describePostgres("session delete actor migration PostgreSQL", () => {
+describePostgres("session delete actor history PostgreSQL", () => {
   let harness: FullSchemaPostgresHarness;
 
   beforeAll(async () => {
@@ -22,11 +20,6 @@ describePostgres("session delete actor migration PostgreSQL", () => {
   });
 
   it("preserves agent operation history when deleting its actor session", async () => {
-    await harness.sql.unsafe(`
-      ALTER TABLE block_operations
-      ADD CONSTRAINT block_operations_agent_actor_check
-      CHECK (actor_kind <> 'agent' OR actor_session_id IS NOT NULL)
-    `);
     await harness.sql`
       INSERT INTO sessions (session_id, session_type, status)
       VALUES ('delete-actor-session', 'codex', 'completed')
@@ -81,37 +74,6 @@ describePostgres("session delete actor migration PostgreSQL", () => {
     `;
     expect(before).toBeDefined();
 
-    const deleteError = await harness.sql`
-      SELECT session_delete('delete-actor-session')
-    `.then(() => null, (error: unknown) => error);
-    expect(deleteError).toMatchObject({
-      code: "23514",
-      constraint_name: "block_operations_agent_actor_check",
-    });
-
-    const [rollbackCounts] = await harness.sql<Array<{
-      sessions: number;
-      events: number;
-      operations: number;
-    }>>`
-      SELECT
-        (SELECT COUNT(*)::int FROM sessions
-          WHERE session_id = 'delete-actor-session') AS sessions,
-        (SELECT COUNT(*)::int FROM events
-          WHERE session_id = 'delete-actor-session') AS events,
-        (SELECT COUNT(*)::int FROM block_operations
-          WHERE id = 'delete-actor-operation') AS operations
-    `;
-    expect(rollbackCounts).toEqual({ sessions: 1, events: 1, operations: 1 });
-
-    const migration = readFileSync(
-      new URL(
-        "../../../packages/db-schema/sql/migrations/124_block_operations_actor_session_nullable.sql",
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    await harness.sql.unsafe(migration);
     await harness.sql`SELECT session_delete('delete-actor-session')`;
 
     const [deletedCounts] = await harness.sql<Array<{
