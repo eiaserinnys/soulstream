@@ -4723,7 +4723,7 @@
             "properties": {
               "id": { "type": "string" },
               "label": { "type": "string" },
-              "instance": { "type": "string", "enum": ["atom", "atom-nl"] },
+              "instance": { "type": "string", "minLength": 1 },
               "node_id": { "type": "string" },
               "mode": { "type": "string", "enum": ["full", "index", "titles"] },
               "depth": { "type": "integer", "minimum": 0 },

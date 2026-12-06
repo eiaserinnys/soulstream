@@ -22,6 +22,7 @@ export const nodeCredentialRouteAllowlist: readonly NodeCredentialRouteAllowlist
   { method: "GET", routeUrl: "/api/node/releases/current" },
   { method: "GET", routeUrl: "/api/node/releases/:source_commit" },
   { method: "GET", routeUrl: "/api/agent-profiles/runtime" },
+  { method: "GET", routeUrl: "/api/atom-instances/runtime" },
   { method: "GET", routeUrl: "/api/model-catalog/runtime" },
   { method: "GET", routeUrl: "/api/session-isolation/runtime" },
   { method: "POST", routeUrl: "/api/mcp/host/:tool" },

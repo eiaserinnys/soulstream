@@ -38,6 +38,7 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly agent_characters_dir: string | null;
   readonly soulstream_public_url: string;
   readonly dashboard_user_folder_access_configured: boolean;
+  /** Initial Atom installation inputs; the saved central registry takes precedence. */
   readonly atom_enabled: boolean;
   readonly atom_server_url: string;
   readonly atom_public_url?: string;
@@ -197,7 +198,7 @@ export function loadOrchServerEnvironment(
     soulstream_public_url: publicOrigin(requiredEnvString(env, "SOULSTREAM_PUBLIC_URL")),
     dashboard_user_folder_access_configured:
       (env.DASHBOARD_USER_FOLDER_ACCESS?.trim() ?? "").length > 0,
-    atom_enabled: parseBoolean(env.ATOM_ENABLED, "ATOM_ENABLED", false),
+    atom_enabled: env.ATOM_ENABLED?.trim().toLowerCase() !== "false" && Boolean(env.ATOM_SERVER_URL?.trim()),
     atom_server_url: env.ATOM_SERVER_URL ?? "",
     ...(atomPublicUrl === null ? {} : { atom_public_url: atomPublicUrl }),
     ...(installLanguage === null ? {} : { install_language: installLanguage }),

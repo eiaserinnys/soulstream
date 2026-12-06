@@ -192,6 +192,25 @@ it("omits token estimates in non-included source details", async () => {
 
 afterEach(() => { vi.unstubAllGlobals(); resetAtomPublicUrlForTests(); });
 
+it("opens each source on its own instance and omits unknown links", async () => {
+  const nodeId = "00000000-0000-4000-8000-000000000001";
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ atom_default_instance: "inst-a", atom_public_url: "https://atom-a.test", atom_instances: [
+    { id: "inst-a", label: "A", publicUrl: "https://atom-a.test" }, { id: "inst-b", label: "B", publicUrl: "https://atom-b.test" },
+  ] })));
+  const open = vi.fn(); vi.stubGlobal("open", open);
+  const sources = ["inst-a", "inst-b", "inst-x"].map((instance, index) => ({ node_id: nodeId, instance, title: `Source ${index}`, status: "ok", chars: 4, token_estimate: 1 }));
+  const request = routed(async () => Response.json({ manifest: { sources }, sections: sources.map((_source, index) => ({ spec_index: index, title: `Source ${index}`, markdown: "body" })), assembled: "body", atom_base_url: null }));
+  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  try {
+    flushSync(() => root.render(createElement(AgentContextAssemblyView, { target: { kind: "node", agentId: "agent" }, nodeId: "node-a", initialBackend: "codex", presentOnNode: true, request })));
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-testid="agent-context-source"]')).toHaveLength(3));
+    await vi.waitFor(() => expect(host.querySelectorAll('button[aria-label$="atom에서 열기"]')).toHaveLength(2));
+    const buttons = host.querySelectorAll<HTMLButtonElement>('button[aria-label$="atom에서 열기"]');
+    flushSync(() => buttons[0]!.click()); flushSync(() => buttons[1]!.click());
+    expect(open.mock.calls.map(call => call[0])).toEqual([`https://atom-a.test/#${nodeId}`, `https://atom-b.test/#${nodeId}`]);
+  } finally { flushSync(() => root.unmount()); host.remove(); }
+});
+
 async function renderAtomLinkCase(options: { publicUrl: string | null; baseUrl: string | null }) {
   resetAtomPublicUrlForTests();
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ atom_public_url: options.publicUrl })));

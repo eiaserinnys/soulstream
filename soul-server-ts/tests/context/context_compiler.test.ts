@@ -16,6 +16,7 @@ import {
 
 const silentLogger = pino({ level: "silent" });
 const config: AtomFetchConfig = {
+  defaultId: "inst-a",
   enabled: true,
   serverUrl: "https://atom.test",
   apiKey: "key",
@@ -88,14 +89,14 @@ describe("context compiler golden parity", () => {
       )).toBe(compiled.assembled?.length);
       expect(compiled.materialParts).toContainEqual(expect.objectContaining({
         category: "soulstream_injection",
-        source_key: `source/atom/${golden.spec.nodeId}/0`,
+        source_key: `source/inst-a/${golden.spec.nodeId}/0`,
         approximate_tokens: null,
         estimate_source: null,
       }));
       expect(compiled.sections).toHaveLength(1);
       expect(compiled.sections[0]?.source).toMatchObject({
         id: golden.spec.nodeId,
-        instance: "atom",
+        instance: "inst-a",
         ...golden.spec,
         priority: 0,
         neverTruncate: false,
@@ -143,7 +144,7 @@ describe("context compiler golden parity", () => {
       0,
     )).toBe(compiled.assembled?.length);
     expect(compiled.materialParts).toContainEqual(expect.objectContaining({
-      source_key: "source/atom/node-ok/1",
+      source_key: "source/inst-a/node-ok/1",
       category: "soulstream_injection",
     }));
     expect(compiled.sections).toHaveLength(2);
@@ -209,7 +210,7 @@ describe("context compiler golden parity", () => {
         {
           id: "node-ok",
           label: "atom node: node-ok",
-          instance: "atom",
+          instance: "inst-a",
           node_id: "node-ok",
           mode: "full",
           depth: 5,

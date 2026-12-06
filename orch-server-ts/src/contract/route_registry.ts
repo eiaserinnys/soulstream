@@ -201,6 +201,13 @@ const TYPESCRIPT_ADDITIVE_ROUTES: readonly TypeScriptAdditiveRoute[] = [
   },
   {
     methods: ["GET"],
+    path: "/api/atom-instances/runtime",
+    name: "get_atom_instances_runtime",
+    authRequired: true,
+    family: "control_plane",
+  },
+  {
+    methods: ["GET"],
     path: "/api/model-catalog/runtime",
     name: "get_model_catalog_runtime",
     authRequired: true,
@@ -213,7 +220,7 @@ const TYPESCRIPT_ADDITIVE_ROUTES: readonly TypeScriptAdditiveRoute[] = [
     authRequired: true,
     family: "control_plane",
   },
-  ...(["publish-origins", "skill-catalogs", "system-timezone"] as const).map(path => ({ methods: ["GET", "PUT"] as RouteMethod[], path: `/api/admin/settings/${path}`, name: `admin_${path.replaceAll("-", "_")}_settings`, authRequired: true, family: "control_plane" as const })),
+  ...(["atom-instances", "publish-origins", "skill-catalogs", "system-timezone"] as const).map(path => ({ methods: ["GET", "PUT"] as RouteMethod[], path: `/api/admin/settings/${path}`, name: `admin_${path.replaceAll("-", "_")}_settings`, authRequired: true, family: "control_plane" as const })),
   {
     methods: ["GET", "PUT"],
     path: "/api/admin/settings/default-execution-node",

@@ -1,7 +1,7 @@
 import type { Folder } from '../api/types';
 import type { PlannerBlock } from '../api/plannerTypes';
 
-export type AtomInstance = 'atom' | 'atom-nl';
+export type AtomInstance = string;
 export type AtomRenderMode = 'full' | 'index' | 'titles';
 
 export interface FolderGuidance {
@@ -12,7 +12,7 @@ export interface FolderGuidance {
 
 export interface FolderAtomReference {
   blockId: string | null;
-  instance: AtomInstance;
+  instance?: AtomInstance;
   nodeId: string;
   nodeTitle: string;
   depth: number;
@@ -85,14 +85,13 @@ export function parseFolderPageContext(blocks: readonly PlannerBlock[]): FolderP
 
 export function parseAtomReference(block: PlannerBlock): FolderAtomReference | null {
   if (block.blockType !== 'atom_ref') return null;
-  const instance = stringProperty(block, 'instance') ?? 'atom';
-  if (instance !== 'atom' && instance !== 'atom-nl') return null;
+  const instance = stringProperty(block, 'instance');
   const nodeId = stringProperty(block, 'nodeId');
   if (!nodeId) return null;
   const { depth, limit, mode, titlesOnly } = block.properties;
   return {
     blockId: block.id,
-    instance,
+    ...(instance ? { instance } : {}),
     nodeId,
     nodeTitle: stringProperty(block, 'nodeTitle') ?? stringProperty(block, 'title') ?? stringProperty(block, 'label') ?? nodeId,
     depth: typeof depth === 'number' && Number.isInteger(depth) && depth >= 1 && depth <= 5 ? depth : DEFAULT_ATOM_DEPTH,

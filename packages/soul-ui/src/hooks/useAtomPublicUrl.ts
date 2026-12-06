@@ -30,6 +30,9 @@ export function parseAtomPublicUrl(value: unknown): string | null {
 let currentValue: string | null = null;
 let currentOrigins: string[] = [];
 let currentTimezone = "UTC";
+type AtomInstance = { id: string; label: string; publicUrl: string | null };
+type AtomInstances = { defaultId: string | null; instances: AtomInstance[] | null };
+let currentInstances: AtomInstances = { defaultId: null, instances: null };
 let lastReadAt: number | null = null;
 let inflight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -48,8 +51,17 @@ export function loadAtomPublicUrl(): Promise<void> {
     try {
       const res = await fetch(STATUS_URL);
       if (!res.ok) { setOrigins([]); return; }
-      const data = (await res.json()) as { atom_public_url?: unknown; publish_origins?: unknown; system_timezone?: unknown } | null;
+      const data = (await res.json()) as { atom_public_url?: unknown; atom_instances?: unknown; atom_default_instance?: unknown; publish_origins?: unknown; system_timezone?: unknown } | null;
       setValue(parseAtomPublicUrl(data?.atom_public_url));
+      if (Array.isArray(data?.atom_instances)) {
+        const instances = data.atom_instances.flatMap((entry: unknown) => {
+          if (!entry || typeof entry !== "object") return [];
+          const item = entry as Record<string, unknown>;
+          return typeof item.id === "string" && typeof item.label === "string" ? [{ id: item.id, label: item.label, publicUrl: parseAtomPublicUrl(item.publicUrl) }] : [];
+        });
+        const next = { defaultId: typeof data.atom_default_instance === "string" ? data.atom_default_instance : null, instances };
+        if (JSON.stringify(next) !== JSON.stringify(currentInstances)) { currentInstances = next; for (const listener of [...listeners]) listener(); }
+      }
       setOrigins(validPublishOrigins(data?.publish_origins));
       const timezone = typeof data?.system_timezone === "string" ? data.system_timezone : "UTC";
       if (timezone !== currentTimezone) { currentTimezone = timezone; for (const listener of [...listeners]) listener(); }
@@ -124,11 +136,28 @@ export function useAtomPublicUrl(): string | null {
   return value;
 }
 
+export function useAtomInstances(): AtomInstances {
+  const value = useSyncExternalStore(subscribe, () => currentInstances, () => currentInstances);
+  useEffect(() => {
+    if (lastReadAt === null) void loadAtomPublicUrl();
+    const onVisibility = () => { if (document.visibilityState === "visible") refreshIfStale(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+  return value;
+}
+
+export function atomInstancePublicUrl(registry: AtomInstances, instance: string | undefined, legacyUrl: string | null): string | null {
+  if (registry.instances === null) return instance ? null : legacyUrl;
+  return registry.instances.find(item => item.id === (instance ?? registry.defaultId))?.publicUrl ?? null;
+}
+
 /** 시험 전용: 모듈 상태를 처음으로 되돌린다. */
 export function resetAtomPublicUrlForTests(): void {
   currentValue = null;
   currentOrigins = [];
   currentTimezone = "UTC";
+  currentInstances = { defaultId: null, instances: null };
   lastReadAt = null;
   inflight = null;
   listeners.clear();

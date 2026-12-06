@@ -23,5 +23,5 @@ export { useSessionProvider } from "./useSessionProvider";
 export type { SessionProviderConnectionStatus, UseSessionProviderOptions } from "./useSessionProvider";
 export { useReadPositionSync } from "./useReadPositionSync";
 export { useNotification } from "./useNotification";
-export { useAtomPublicUrl, parseAtomPublicUrl, useSystemTimezone } from "./useAtomPublicUrl";
+export { useAtomPublicUrl, useAtomInstances, atomInstancePublicUrl, parseAtomPublicUrl, useSystemTimezone } from "./useAtomPublicUrl";
 export { mergeSessionSummarySnapshot } from "./session-snapshot-helpers";

@@ -274,20 +274,23 @@ export async function compileAtomContext(
 
 export function prioritizeAtomContextSpecs(args: {
   session: AtomContextSpec[];
-  pageNodeIds: readonly string[];
+  pageNodeIds: readonly ({ instance?: string; nodeId: string } | string)[];
+  defaultInstance?: string | null;
   folder: AtomContextSpec[];
   agent: AtomContextSpec[];
 }): PrioritizedAtomContextSpecs {
   const seenSpecs = new Set<string>();
   const blockedNodeIds = new Set<string>();
   const take = (specs: AtomContextSpec[]): AtomContextSpec[] => specs.filter((spec) => {
-    const key = atomContextSpecKey(spec);
-    if (blockedNodeIds.has(spec.nodeId) || seenSpecs.has(key)) return false;
+    const key = atomContextSpecKey(spec, args.defaultInstance);
+    if (blockedNodeIds.has(JSON.stringify([spec.instance ?? args.defaultInstance ?? null, spec.nodeId])) || seenSpecs.has(key)) return false;
     seenSpecs.add(key);
     return true;
   });
   const session = take(args.session);
-  for (const nodeId of args.pageNodeIds) blockedNodeIds.add(nodeId);
+  for (const node of args.pageNodeIds) blockedNodeIds.add(typeof node === "string"
+    ? JSON.stringify([args.defaultInstance ?? null, node])
+    : JSON.stringify([node.instance ?? args.defaultInstance ?? null, node.nodeId]));
   return { session, folder: take(args.folder), agent: take(args.agent) };
 }
 

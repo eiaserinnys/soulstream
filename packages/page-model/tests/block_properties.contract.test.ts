@@ -6,6 +6,11 @@ import {
 } from "../src/index.js";
 
 describe("page block property contract", () => {
+  it("accepts an absent or arbitrary nonempty atom instance", () => {
+    expect(validatePageBlockProperties("atom_ref", { nodeId: "node-1", instance: "inst-x" })).toBeNull();
+    expect(validatePageBlockProperties("atom_ref", { nodeId: "node-1" })).toBeNull();
+    expect(validatePageBlockProperties("atom_ref", { nodeId: "node-1", instance: "" })).not.toBeNull();
+  });
   it("builds a bound checklist accepted by the canonical runtime validator", () => {
     const properties = checklistFolderBlockProperties(
       { folderId: "task-1", itemId: "item-1" },

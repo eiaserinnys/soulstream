@@ -9,6 +9,7 @@ export interface PreviewDocument { node_id: string; card_id: string | null; titl
 /** 서버는 제목, 부모 제목, 실린 문서를 manifest.sources[i]에 싣는다. 문서 칸이 없는 옛 응답은 documents가 비어 있다. */
 export interface ManifestSource {
   node_id: string;
+  instance?: string;
   mode?: string;
   depth?: number;
   applies_when?: Record<string, unknown>;
@@ -34,6 +35,7 @@ export type RowStatus = ManifestSource["status"] | "duplicate";
 
 export interface Row {
   key: string;
+  instance?: string;
   nodeId: string;
   context: AgentAtomContext;
   origin: string | null;
@@ -57,6 +59,7 @@ export function buildRows(specs: Specs | null, data: PreviewResponse | null, nod
       const manifest = at >= 0 ? sources[at] : null;
       return {
         key: `${index}`,
+        ...(manifest?.instance ? { instance: manifest.instance } : {}),
         nodeId: context.node_id,
         context,
         origin: source,
@@ -73,6 +76,7 @@ export function buildRows(specs: Specs | null, data: PreviewResponse | null, nod
     const manifest = sources[index]!;
     return {
       key: `${section.spec_index}`,
+      ...(manifest.instance ? { instance: manifest.instance } : {}),
       nodeId: manifest.node_id,
       context: { node_id: manifest.node_id, depth: manifest.depth, mode: manifest.mode as AgentAtomContext["mode"], applies_when: manifest.applies_when },
       origin: nodeSettings,

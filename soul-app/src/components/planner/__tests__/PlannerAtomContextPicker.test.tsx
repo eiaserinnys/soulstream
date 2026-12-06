@@ -29,7 +29,6 @@ test('노드 고르기, 깊이 1~5 세그먼트, 제목만 스위치로 정해 �
   fireEvent.press(screen.getByTestId('atom-picker-add-selected'));
 
   expect(onPicked).toHaveBeenCalledWith({
-    instance: 'atom',
     nodeId: 'node-a',
     nodeTitle: '노드 A',
     depth: 5,
@@ -94,13 +93,13 @@ test('기존 참고 자료를 고칠 때는 그 값으로 열리고 저장으로
   const onPicked = jest.fn();
   const api = { listAtomRootNodes: jest.fn().mockResolvedValue([{ id: 'other', title: '다른 노드' }]), listAtomNodeChildren: jest.fn() };
   const screen = render(<PlannerAtomContextPicker visible api={api} onClose={jest.fn()} onPicked={onPicked}
-    initial={{ instance: 'atom-nl', nodeId: 'kept', nodeTitle: '유지할 노드', depth: 2, titlesOnly: true }} />);
+    initial={{ instance: 'inst-b', nodeId: 'kept', nodeTitle: '유지할 노드', depth: 2, titlesOnly: true }} />);
   await act(async () => {});
   expect(screen.getByText('참고 자료 고치기')).toBeTruthy();
   expect(screen.getByTestId('atom-picker-selected-kept')).toBeTruthy();
   expect(screen.getByTestId('settings-segment-atom-picker-depth-2').props.accessibilityState).toEqual(expect.objectContaining({ selected: true }));
   fireEvent.press(screen.getByTestId('settings-segment-atom-picker-depth-4'));
   fireEvent.press(screen.getByText('저장'));
-  expect(onPicked).toHaveBeenCalledWith({ instance: 'atom-nl', nodeId: 'kept', nodeTitle: '유지할 노드', depth: 4, titlesOnly: true });
+  expect(onPicked).toHaveBeenCalledWith({ instance: 'inst-b', nodeId: 'kept', nodeTitle: '유지할 노드', depth: 4, titlesOnly: true });
   await settleTimers();
 });

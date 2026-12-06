@@ -34,13 +34,14 @@ export interface ResolvedPageContext {
   contextItem: ContextItem;
   contextManifest: ContextManifest;
   atomNodeIds: string[];
+  atomReferences?: Array<{ instance?: string; nodeId: string }>;
 }
 
 export type PageContextResolution = NoPageAnchorContext | ResolvedPageContext;
 
 export interface PageContextResolveOptions {
   pageIds?: readonly string[];
-  excludedAtomNodeIds?: readonly string[];
+  excludedAtomNodeIds?: readonly ({ instance?: string; nodeId: string } | string)[];
 }
 
 export const PAGE_CONTEXT_SOURCES_KEY = "page_context_sources";
@@ -140,15 +141,18 @@ export class AncestorPageContextResolver implements PageContextResolver {
         this.logger.warn({ err, pageId: first.pageId }, "page context mount lookup failed");
       }
     }
-    const excludedAtomNodeIds = new Set(options.excludedAtomNodeIds ?? []);
-    const eligibleCandidates = candidates.filter((candidate) => (
-      candidate.category !== "atom_ref" || !excludedAtomNodeIds.has(candidate.nodeId)
+    const key = (instance: string | undefined, nodeId: string) => JSON.stringify([instance ?? atomConfig?.defaultId ?? null, nodeId]);
+    const excludedAtomNodeIds = new Set((options.excludedAtomNodeIds ?? []).map(item => typeof item === "string" ? key(undefined, item) : key(item.instance, item.nodeId)));
+    const eligibleCandidates = candidates.map(candidate => candidate.category === "atom_ref" ? {
+      ...candidate, semanticKey: `atom_ref:${key(candidate.instance, candidate.nodeId)}`,
+    } : candidate).filter((candidate) => (
+      candidate.category !== "atom_ref" || !excludedAtomNodeIds.has(key(candidate.instance, candidate.nodeId))
     ));
-    const atomNodeIds = selectNearestPageContextCandidates(eligibleCandidates)
+    const atomReferences = selectNearestPageContextCandidates(eligibleCandidates)
       .filter((candidate): candidate is AtomRefPageContextCandidate => (
         candidate.category === "atom_ref"
       ))
-      .map((candidate) => candidate.nodeId);
+      .map((candidate) => ({ ...(candidate.instance ? { instance: candidate.instance } : {}), nodeId: candidate.nodeId }));
     const enrichedCandidates = await compilePageAtomCandidates(
       eligibleCandidates,
       atomConfig,
@@ -164,7 +168,8 @@ export class AncestorPageContextResolver implements PageContextResolver {
       kind: "page-context",
       contextItem: assembly.contextItem,
       contextManifest: assembly.contextManifest,
-      atomNodeIds,
+      atomNodeIds: atomReferences.map(reference => reference.nodeId),
+      atomReferences,
     };
   }
 
@@ -352,7 +357,7 @@ function toCandidate(
   const instance = block.properties.instance;
   const rawNodeId = block.properties.nodeId;
   const nodeId = typeof rawNodeId === "string" ? rawNodeId.trim() : "";
-  if ((instance !== "atom" && instance !== "atom-nl") || !nodeId) {
+  if ((instance !== undefined && (typeof instance !== "string" || !instance.trim())) || !nodeId) {
     return null;
   }
   return {
@@ -362,7 +367,7 @@ function toCandidate(
     blockId: block.id,
     positionKey: block.position_key,
     distance,
-    instance,
+    ...(typeof instance === "string" ? { instance } : {}),
     nodeId,
     depth: normalizeAtomDepth(block.properties.depth),
     titlesOnly: block.properties.titlesOnly === true,

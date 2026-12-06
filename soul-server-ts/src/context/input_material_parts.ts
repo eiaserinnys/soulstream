@@ -164,7 +164,7 @@ export function joinInputMaterialSegments(
 export interface ContextSectionForMaterial {
   source: AtomContextSpec & {
     id: string;
-    instance: "atom" | "atom-nl";
+    instance?: string;
   };
   markdown: string | null;
   status: string;
@@ -172,6 +172,7 @@ export interface ContextSectionForMaterial {
 
 export function assembleContextSectionsWithMaterial(
   sections: readonly ContextSectionForMaterial[],
+  config?: import("./atom_context.js").AtomFetchConfig,
 ): InputMaterialTextSegment {
   const rendered = sections.flatMap((section, index) =>
     section.status === "filtered" ? [] : [{ section, index }]);
@@ -180,10 +181,11 @@ export function assembleContextSectionsWithMaterial(
     const entry = rendered[0]!;
     if (entry.section.markdown === null) return { text: "", parts: [] };
     const body = formatAtomMarkdown(entry.section.markdown);
+    const header = contextHeader(entry.section.source.instance, config);
     const headerPart = createInputMaterialFramingPart(
       "context_compiler",
       0,
-      ATOM_CONTEXT_HEADER,
+      header,
     );
     const sourcePart = createInputMaterialPart(
       "soulstream_injection",
@@ -191,11 +193,12 @@ export function assembleContextSectionsWithMaterial(
       body,
     );
     return {
-      text: `${ATOM_CONTEXT_HEADER}${body}`,
+      text: `${header}${body}`,
       parts: [headerPart, sourcePart],
     };
   }
 
+  let defaultHeaderAdded = false;
   const included = rendered.flatMap((entry) => {
     const { section } = entry;
     if (!section.markdown) return [];
@@ -212,15 +215,18 @@ export function assembleContextSectionsWithMaterial(
       `source/${section.source.instance}/${section.source.id}/${entry.index}`,
       body,
     );
-    return [{ prefix, body, sourcePart }];
+    const header = contextHeader(section.source.instance, config);
+    const prefixHeader = header === ATOM_CONTEXT_HEADER
+      ? (defaultHeaderAdded ? "" : `${header}\n`)
+      : header;
+    if (header === ATOM_CONTEXT_HEADER) defaultHeaderAdded = true;
+    return [{ prefix: prefixHeader + prefix, body, sourcePart }];
   });
   if (included.length === 0) return { text: "", parts: [] };
 
-  let text = `${ATOM_CONTEXT_HEADER}\n`;
-  const parts: InputMaterialPartV1[] = [
-    createInputMaterialFramingPart("context_compiler", 0, `${ATOM_CONTEXT_HEADER}\n`),
-  ];
-  let framingIndex = 1;
+  let text = "";
+  const parts: InputMaterialPartV1[] = [];
+  let framingIndex = 0;
   included.forEach((entry, index) => {
     if (index > 0) {
       text += "\n\n";
@@ -233,4 +239,10 @@ export function assembleContextSectionsWithMaterial(
     parts.push(entry.sourcePart);
   });
   return { text, parts };
+}
+
+function contextHeader(instance: string | undefined, config?: import("./atom_context.js").AtomFetchConfig): string {
+  if (!instance || instance === config?.defaultId || !config?.instances) return ATOM_CONTEXT_HEADER;
+  const label = config.instances.find(item => item.id === instance)?.label ?? instance;
+  return `# ${label}\n`;
 }

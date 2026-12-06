@@ -365,6 +365,7 @@ describe("live provider factory boundary", () => {
     );
 
     const bundle = createLiveOrchestratorProviderBundle({
+      atomInstances: () => ({ defaultId: "inst-a", instances: [{ id: "inst-a", label: "A", serverUrl: "https://atom.example.test", publicUrl: null, rootNodeId: "root-node", apiKey: "atom-secret" }] }),
       modelCatalog: catalog,
       nodeCredentials: null,
       dependencies,

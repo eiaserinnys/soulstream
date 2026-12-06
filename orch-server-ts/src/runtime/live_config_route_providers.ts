@@ -9,6 +9,7 @@ import { createAtomPublicUrlResolver } from "../atom/atom_public_url.js";
 import type { AtomRouteConfigProvider } from "../atom/atom_routes.js";
 import type { PublicStatusRouteConfigProvider } from "../public/public_status_routes.js";
 import type { LiveConfigProviderBoundary } from "./live_provider_dependencies.js";
+import type { AtomInstances } from "../settings/atom_instances.js";
 
 type LiveConfigRouteProviderPath =
   | {
@@ -61,6 +62,7 @@ export class LiveConfigProviderError extends Error {
 
 export function createLiveConfigRouteProviders(
   configProvider: LiveConfigProviderBoundary,
+  atomInstances: () => AtomInstances | null = () => null,
 ): LiveConfigRouteProviderBundle {
   const resolveAtomPublicUrl = createAtomPublicUrlResolver();
   return {
@@ -71,12 +73,14 @@ export function createLiveConfigRouteProviders(
     },
     atomRoutes: {
       configProvider: {
-        getConfig: () => atomRouteConfig(configProvider),
+        getConfig: async () => atomRouteConfig(atomInstances()),
+        getInstances: atomInstances,
       },
     },
     publicStatusRoutes: {
       configProvider: {
-        getConfig: () => publicStatusRouteConfig(configProvider, resolveAtomPublicUrl),
+        getConfig: () => publicStatusRouteConfig(configProvider, resolveAtomPublicUrl, atomInstances),
+        getAtomInstances: atomInstances,
       },
     },
   };
@@ -132,16 +136,19 @@ async function authRouteConfig(configProvider: LiveConfigProviderBoundary) {
 async function publicStatusRouteConfig(
   configProvider: LiveConfigProviderBoundary,
   resolveAtomPublicUrl: ReturnType<typeof createAtomPublicUrlResolver>,
+  atomInstances: () => AtomInstances | null,
 ) {
   const route = {
     owner: "public.status",
     path: "publicStatusRoutes.configProvider",
   } as const;
-  const [snapshot, googleClientId, atomEnabled] = await Promise.all([
+  const [snapshot, googleClientId] = await Promise.all([
     configProvider.getConfig(),
     requireString(configProvider, route, "google_client_id"),
-    requireBoolean(configProvider, route, "atom_enabled"),
   ]);
+  const registry = atomInstances();
+  const instance = registry?.instances.find(item => item.id === registry.defaultId);
+  const atomEnabled = Boolean(instance);
   const dashboardAdminPassword = optionalString(
     snapshot,
     route,
@@ -158,37 +165,19 @@ async function publicStatusRouteConfig(
     atomEnabled,
     atomPublicUrl: resolveAtomPublicUrl({
       atomEnabled,
-      atomServerUrl: optionalString(snapshot, route, "atom_server_url"),
-      atomPublicUrl: optionalString(snapshot, route, "atom_public_url"),
+      atomServerUrl: instance?.serverUrl,
+      atomPublicUrl: instance?.publicUrl,
     }),
   };
 }
 
-async function atomRouteConfig(configProvider: LiveConfigProviderBoundary) {
-  const route = {
-    owner: "atom",
-    path: "atomRoutes.configProvider",
-  } as const;
-  const atomEnabled = await requireBoolean(configProvider, route, "atom_enabled");
-  if (!atomEnabled) {
-    return {
-      atomEnabled,
-      atomServerUrl: "",
-      atomApiKey: "",
-      atomRootNodeId: null,
-    };
-  }
-
-  const [snapshot, atomServerUrl, atomApiKey] = await Promise.all([
-    configProvider.getConfig(),
-    requireString(configProvider, route, "atom_server_url"),
-    requireString(configProvider, route, "atom_api_key"),
-  ]);
+function atomRouteConfig(registry: AtomInstances | null) {
+  const instance = registry?.instances.find(item => item.id === registry.defaultId);
   return {
-    atomEnabled,
-    atomServerUrl,
-    atomApiKey,
-    atomRootNodeId: optionalString(snapshot, route, "atom_root_node_id"),
+    atomEnabled: Boolean(instance),
+    atomServerUrl: instance?.serverUrl ?? "",
+    atomApiKey: instance?.apiKey ?? "",
+    atomRootNodeId: instance?.rootNodeId ?? null,
   };
 }
 
@@ -206,25 +195,6 @@ async function requireString(
   if (typeof value !== "string") {
     throw new LiveConfigProviderError([
       failure(route, key, "invalid_type", "string", value),
-    ]);
-  }
-  return value;
-}
-
-async function requireBoolean(
-  configProvider: LiveConfigProviderBoundary,
-  route: LiveConfigRouteProviderPath,
-  key: string,
-): Promise<boolean> {
-  const value = await readRequiredConfig(configProvider, route, key, "boolean");
-  if (value === undefined || value === null) {
-    throw new LiveConfigProviderError([
-      failure(route, key, "missing", "boolean", value),
-    ]);
-  }
-  if (typeof value !== "boolean") {
-    throw new LiveConfigProviderError([
-      failure(route, key, "invalid_type", "boolean", value),
     ]);
   }
   return value;

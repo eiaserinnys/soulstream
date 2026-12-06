@@ -59,6 +59,22 @@ describe("fetchAtomMarkdownResult", () => {
     globalThis.fetch = originalFetch;
   });
 
+  it("selects the registered instance URL and key and rejects an unknown instance", async () => {
+    const fetchMock = vi.mocked(globalThis.fetch).mockResolvedValue(new Response(JSON.stringify({ markdown: "body" }), { status: 200 }));
+    const config = { defaultId: "inst-a", instances: [
+      { id: "inst-a", label: "A", serverUrl: "https://atom-a.test", apiKey: "key-a" },
+      { id: "inst-b", label: "B", serverUrl: "https://atom-b.test", apiKey: "key-b" },
+    ] } as unknown as Parameters<typeof fetchAtomMarkdownResult>[0];
+    const spec = { nodeId: "00000000-0000-4000-8000-000000000001", depth: 1, titlesOnly: false };
+    await fetchAtomMarkdownResult(config, spec, silentLogger);
+    await fetchAtomMarkdownResult(config, { ...spec, instance: "inst-b" } as typeof spec, silentLogger);
+    expect(fetchMock.mock.calls[0]?.[0].toString()).toContain("https://atom-a.test/");
+    expect(fetchMock.mock.calls[1]?.[0].toString()).toContain("https://atom-b.test/");
+    expect((fetchMock.mock.calls[1]?.[1]?.headers as Record<string, string>)["x-api-key"]).toBe("key-b");
+    expect((await fetchAtomMarkdownResult(config, { ...spec, instance: "inst-x" } as typeof spec, silentLogger)).status).toBe("error");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("atom 비활성 → fetch 호출 안 함, null 반환", async () => {
     const fetchMock = vi.mocked(globalThis.fetch);
     const out = await fetchAtomMarkdownResult(

@@ -20,7 +20,7 @@ export interface SessionRefBlockProperties {
 }
 
 export interface AtomRefBlockProperties {
-  instance: "atom" | "atom-nl";
+  instance?: string;
   nodeId: string;
   nodeTitle?: string;
   depth?: number;

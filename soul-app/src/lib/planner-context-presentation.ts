@@ -81,8 +81,6 @@ function contextRows(
         : [];
     }
     if (block.blockType === 'atom_ref') {
-      const instance = stringProperty(block, 'instance') ?? 'atom';
-      if (instance !== 'atom' && instance !== 'atom-nl') return [];
       const nodeId = stringProperty(block, 'nodeId');
       if (!nodeId) return [];
       return [{

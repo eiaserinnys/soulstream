@@ -2,6 +2,7 @@ import type { Logger } from "pino";
 
 import {
   formatAtomContext,
+  formatAtomMarkdown,
   type AtomFetchConfig,
 } from "./atom_context.js";
 import {
@@ -26,6 +27,7 @@ export async function compilePageAtomCandidates(
   );
   const sources = selected.map((candidate) => createContextSource(
     {
+      ...(candidate.instance ? { instance: candidate.instance } : {}),
       nodeId: candidate.nodeId,
       depth: candidate.depth,
       titlesOnly: candidate.titlesOnly,
@@ -35,7 +37,7 @@ export async function compilePageAtomCandidates(
     {
       id: pageAtomSourceId(candidate),
       label: `page atom_ref: ${candidate.nodeId}`,
-      instance: candidate.instance,
+      ...(candidate.instance ? { instance: candidate.instance } : {}),
       priority: -candidate.distance,
       neverTruncate: false,
     },
@@ -59,7 +61,11 @@ export async function compilePageAtomCandidates(
       priority: section.source.priority,
       neverTruncate: section.source.neverTruncate,
       sourceManifest,
-      ...(section.markdown ? { compiledText: formatAtomContext(section.markdown) } : {}),
+      ...(candidate.instance && candidate.instance !== atomConfig?.defaultId && atomConfig?.instances
+        ? { anchorPrefix: `# ${atomConfig.instances.find(item => item.id === candidate.instance)?.label ?? candidate.instance}\n` } : {}),
+      ...(section.markdown ? { compiledText: candidate.instance && candidate.instance !== atomConfig?.defaultId && atomConfig?.instances
+        ? `# ${atomConfig.instances.find(item => item.id === candidate.instance)?.label ?? candidate.instance}\n${formatAtomMarkdown(section.markdown)}`
+        : formatAtomContext(section.markdown) } : {}),
     };
   });
 }

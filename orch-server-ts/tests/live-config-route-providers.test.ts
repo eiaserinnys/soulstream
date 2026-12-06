@@ -170,7 +170,7 @@ describe("live config route provider adapters", () => {
       atom_enabled: true,
     });
 
-    const providers = createLiveConfigRouteProviders(configProvider);
+    const providers = createLiveConfigRouteProviders(configProvider, () => ({ defaultId: "inst-a", instances: [{ id: "inst-a", label: "A", serverUrl: "http://localhost", publicUrl: null, rootNodeId: null, apiKey: "" }] }));
 
     await expect(providers.publicStatusRoutes.configProvider.getConfig()).resolves.toEqual({
       nodeName: "orch-live",
@@ -179,7 +179,7 @@ describe("live config route provider adapters", () => {
       atomPublicUrl: null,
     });
     expect(configProvider.requireConfig).toHaveBeenCalledWith("google_client_id");
-    expect(configProvider.requireConfig).toHaveBeenCalledWith("atom_enabled");
+    expect(configProvider.requireConfig).not.toHaveBeenCalledWith("atom_enabled");
   });
 
   it("treats an empty Python google_client_id as auth disabled", async () => {
@@ -207,7 +207,7 @@ describe("live config route provider adapters", () => {
       atom_root_node_id: "root-node",
     });
 
-    const providers = createLiveConfigRouteProviders(configProvider);
+    const providers = createLiveConfigRouteProviders(configProvider, () => ({ defaultId: "inst-a", instances: [{ id: "inst-a", label: "A", serverUrl: "https://atom.example.test/", publicUrl: null, rootNodeId: "root-node", apiKey: "secret" }] }));
 
     await expect(providers.atomRoutes.configProvider.getConfig()).resolves.toEqual({
       atomEnabled: true,
@@ -215,9 +215,9 @@ describe("live config route provider adapters", () => {
       atomApiKey: "secret",
       atomRootNodeId: "root-node",
     });
-    expect(configProvider.requireConfig).toHaveBeenCalledWith("atom_enabled");
-    expect(configProvider.requireConfig).toHaveBeenCalledWith("atom_server_url");
-    expect(configProvider.requireConfig).toHaveBeenCalledWith("atom_api_key");
+    expect(configProvider.requireConfig).not.toHaveBeenCalledWith("atom_enabled");
+    expect(configProvider.requireConfig).not.toHaveBeenCalledWith("atom_server_url");
+    expect(configProvider.requireConfig).not.toHaveBeenCalledWith("atom_api_key");
   });
 
   it("preserves the Python disabled Atom contract without requiring URL or API key", async () => {
@@ -257,7 +257,7 @@ describe("live config route provider adapters", () => {
     });
   });
 
-  it("fails with typed errors when required Atom config has the wrong type", async () => {
+  it("ignores legacy Atom environment settings when no registry exists", async () => {
     const providers = createLiveConfigRouteProviders(
       createConfigProvider({
         atom_enabled: true,
@@ -266,20 +266,8 @@ describe("live config route provider adapters", () => {
       }),
     );
 
-    await expect(providers.atomRoutes.configProvider.getConfig()).rejects.toBeInstanceOf(
-      LiveConfigProviderError,
-    );
-    await expect(
-      providers.atomRoutes.configProvider.getConfig(),
-    ).rejects.toMatchObject({
-      failures: [
-        {
-          owner: "atom",
-          path: "atomRoutes.configProvider",
-          key: "atom_server_url",
-          reason: "invalid_type",
-        },
-      ],
+    await expect(providers.atomRoutes.configProvider.getConfig()).resolves.toEqual({
+      atomEnabled: false, atomServerUrl: "", atomApiKey: "", atomRootNodeId: null,
     });
   });
 });

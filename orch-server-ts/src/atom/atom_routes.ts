@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
+import type { AtomInstances } from "../settings/atom_instances.js";
 
 export const ATOM_INTEGRATION_DISABLED_DETAIL = "atom integration not enabled";
 export const ATOM_API_UNAVAILABLE_DETAIL = "atom API unavailable";
@@ -12,7 +13,8 @@ export type AtomRouteConfig = {
 };
 
 export type AtomRouteConfigProvider = {
-  getConfig: () => AtomRouteConfig | Promise<AtomRouteConfig>;
+  getConfig: () => AtomRouteConfig | AtomInstances | null | Promise<AtomRouteConfig | AtomInstances | null>;
+  getInstances?: () => AtomInstances | null;
 };
 
 export type AtomHttpRequest = {
@@ -47,8 +49,9 @@ export const atomRouteAuthRequirements = {
 } as const;
 
 export function registerAtomRoutes(app: FastifyInstance, options: AtomRouteOptions): void {
-  app.get("/api/atom/nodes", async (_request, reply) => {
-    const config = await options.configProvider.getConfig();
+  app.get<{ Querystring: { instance?: string } }>("/api/atom/nodes", async (request, reply) => {
+    const config = selectInstance(options.configProvider.getInstances ? options.configProvider.getInstances() : await options.configProvider.getConfig(), request.query.instance);
+    if (config === null) return reply.code(404).send({ code: "ATOM_INSTANCE_NOT_FOUND" });
     if (!isAtomIntegrationEnabled(config)) {
       return routeError(reply, 503, ATOM_INTEGRATION_DISABLED_DETAIL);
     }
@@ -61,10 +64,11 @@ export function registerAtomRoutes(app: FastifyInstance, options: AtomRouteOptio
     });
   });
 
-  app.get<{ Params: { node_id: string } }>(
+  app.get<{ Params: { node_id: string }; Querystring: { instance?: string } }>(
     "/api/atom/nodes/:node_id/children",
     async (request, reply) => {
-      const config = await options.configProvider.getConfig();
+      const config = selectInstance(options.configProvider.getInstances ? options.configProvider.getInstances() : await options.configProvider.getConfig(), request.query.instance);
+      if (config === null) return reply.code(404).send({ code: "ATOM_INSTANCE_NOT_FOUND" });
       if (!isAtomIntegrationEnabled(config)) {
         return routeError(reply, 503, ATOM_INTEGRATION_DISABLED_DETAIL);
       }
@@ -78,6 +82,13 @@ export function registerAtomRoutes(app: FastifyInstance, options: AtomRouteOptio
       );
     },
   );
+}
+
+function selectInstance(value: AtomRouteConfig | AtomInstances | null, id?: string): AtomRouteConfig | null {
+  if (value === null) return { atomEnabled: false, atomServerUrl: "", atomApiKey: "" };
+  if ("atomEnabled" in value) return value;
+  const instance = value.instances.find(item => item.id === (id ?? value.defaultId));
+  return instance ? { atomEnabled: true, atomServerUrl: instance.serverUrl, atomApiKey: instance.apiKey, atomRootNodeId: instance.rootNodeId } : null;
 }
 
 async function fetchAtomChildren(

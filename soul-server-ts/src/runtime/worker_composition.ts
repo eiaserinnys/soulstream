@@ -58,6 +58,7 @@ import { composePurposeDecisionRunner, composeWorkerAdmissionAuthorizer } from "
 export type { WorkerComposition, WorkerCompositionParams } from "./worker_composition_types.js";
 export async function composeWorkerRuntime(params: WorkerCompositionParams): Promise<WorkerComposition> {
   const { env, logger, agentRegistry, mcpConfigService, codexCliPath, antigravityCliPath, agentProfileSource } = params;
+  const atom = params.atomConfig ?? { enabled: false, serverUrl: "", apiKey: "" };
   const modelCatalog = params.modelCatalog;
   let upstreamAdapter: UpstreamAdapter | null = null;
   subscribeModelCatalogReannounce({ store: modelCatalog.presetSecrets, logger, currentAdapter: () => upstreamAdapter });
@@ -153,11 +154,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     {
       nodeId: env.SOULSTREAM_NODE_ID,
       captureAssignedCardContext: createAssignedCardSnapshotRecorder(persistence, logger),
-      atom: {
-        enabled: Boolean(env.ATOM_ENABLED),
-        serverUrl: env.ATOM_SERVER_URL ?? "",
-        apiKey: env.ATOM_API_KEY ?? "",
-      },
+      atom,
       cogito: nodeContextConfig,
       nodeResources: nodeContextConfig,
     },
@@ -375,11 +372,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     contextPreview: {
       nodeId: env.SOULSTREAM_NODE_ID,
       agentRegistry, agentProfileSource,
-      atom: {
-        enabled: Boolean(env.ATOM_ENABLED),
-        serverUrl: env.ATOM_SERVER_URL ?? "",
-        apiKey: env.ATOM_API_KEY ?? "",
-      },
+      atom,
       auth: boardYjsAuth,
       logger,
     },
@@ -410,7 +403,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
       decisionRunner: composePurposeDecisionRunner({
         nodeId: env.SOULSTREAM_NODE_ID, logger, taskManager, persistence, modelCatalog,
         sessionMutations, orch: orchProxyConfig, agentRegistry, agentProfileSource,
-        atom: { enabled: Boolean(env.ATOM_ENABLED), serverUrl: env.ATOM_SERVER_URL ?? "", apiKey: env.ATOM_API_KEY ?? "" },
+        atom,
         settings: { claudeAuthTokenPath: env.CLAUDE_AUTH_TOKEN_PATH,
           claudeExecutable: env.CARD_DECISION_CLAUDE_EXECUTABLE_PATH,
           dockerImage: env.CARD_DECISION_DOCKER_IMAGE,

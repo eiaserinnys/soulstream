@@ -263,7 +263,7 @@ describe("project context server derivation contract", () => {
       }] as never);
 
     const resolve = vi.fn(async (...args: unknown[]) => {
-      const excluded = new Set((args[3] as { excludedAtomNodeIds?: string[] } | undefined)?.excludedAtomNodeIds);
+      const excluded = new Set((args[3] as { excludedAtomNodeIds?: Array<{ nodeId: string }> } | undefined)?.excludedAtomNodeIds?.map(item => item.nodeId));
       return {
         kind: "page-context" as const,
         atomNodeIds: [],

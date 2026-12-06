@@ -410,7 +410,8 @@ export async function createLiveProductionApplication(
   let resetStatistics = () => resetSessionStatisticsTimezone(undefined, deleteStatisticsBatches);
   const installationSettings = new InstallationSettings(async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn, {
     skillCatalogNodeId: config.skill_catalog_node_id || null, domainCatalogNodeId: config.domain_catalog_node_id || null,
-  }, config.system_timezone, () => resetStatistics());
+  }, config.system_timezone, () => resetStatistics(), { enabled: config.atom_enabled, serverUrl: config.atom_server_url,
+    publicUrl: config.atom_public_url ?? null, rootNodeId: config.atom_root_node_id, apiKey: config.atom_api_key });
   await installationSettings.start();
   const persistentDefaults = new PersistentDefaultsSettings(
     async () => await sqlResolver.resolveSql() as unknown as SqlClient, modelCatalog, context.warn,
@@ -835,6 +836,7 @@ export async function createLiveProductionApplication(
       sessionStatisticsRepositoryProvider: async () =>
         (await persistenceRepositoryProvider()).sessionStatistics,
       systemTimezone: installationSettings.systemTimezone,
+      atomInstances: installationSettings.atomInstances,
       findSessionNode: dbCatalogRepository.findSessionOwnerNodeId,
       dbSqlResolver: sqlResolver,
       agentAttachmentRegistration: {
@@ -1117,7 +1119,9 @@ export async function createLiveProductionApplication(
     authorizeUser: outboundAuthorizeUser,
     sessionAccess: outboundSessionAccess,
   };
-  const mcpSkills = { enabled: config.atom_enabled, serverUrl: config.atom_server_url, apiKey: config.atom_api_key,
+  const mcpSkills = { get enabled() { return Boolean(installationSettings.atomInstances()); },
+    get serverUrl() { const settings = installationSettings.atomInstances(); return settings?.instances.find(item => item.id === settings.defaultId)?.serverUrl ?? ""; },
+    get apiKey() { const settings = installationSettings.atomInstances(); return settings?.instances.find(item => item.id === settings.defaultId)?.apiKey ?? ""; },
     get nodeId() { return installationSettings.skillCatalogs().skillCatalogNodeId ?? ""; },
     get catalogsNodeId() { return installationSettings.skillCatalogs().domainCatalogNodeId ?? ""; },
     typesafeApiKey: config.typesafe_api_key, httpClient: createLiveAtomHttpClient({ timeoutMs: 30_000 }) };

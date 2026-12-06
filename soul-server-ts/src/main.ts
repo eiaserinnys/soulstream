@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { AgentRegistry } from "./agent_registry.js";
 import { AgentProfileSource } from "./agent_profile_source.js";
+import { AtomInstanceSource } from "./atom_instance_source.js";
 import { startNodeModelDiscovery } from "./model_discovery/node_discovery.js";
 import { DiscoveredModelStore } from "./model_discovery/store.js";
 import { ModelCatalogCentralSource } from "./model_catalog_central_source.js";
@@ -141,6 +142,9 @@ async function main(): Promise<void> {
     agentRegistry,
   });
   await agentProfileSource.initialize();
+  const atomInstanceSource = new AtomInstanceSource({ cachePath: join(nodeDataDirectory, "atom-instances.json"),
+    runtimeUrl: `${orchProxyConfig.baseUrl}/api/atom-instances/runtime`, headers: orchProxyConfig.headers, logger });
+  await atomInstanceSource.initialize();
   for (const profile of agentRegistry.list()) {
     if (profile.model) {
       logger.warn(
@@ -240,6 +244,7 @@ async function main(): Promise<void> {
       modelCatalogStore,
       modelCatalogPath,
       agentProfileSource,
+      atomConfig: atomInstanceSource.config(),
       nodeStallMonitor,
       releaseActivationState,
     }),
@@ -298,6 +303,7 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "Shutdown signal received");
     agentProfileSource.close();
+    atomInstanceSource.close();
     modelCatalogSource.close();
     modelDiscovery.close();
     if (runtime.claudeRuntimeStartupRecovery) {

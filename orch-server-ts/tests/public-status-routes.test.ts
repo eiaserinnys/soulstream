@@ -18,6 +18,19 @@ const config = parseOrchServerConfig({
 describe("public/status/folder-count route harness", () => {
   const fixtures = loadContractFixtures();
 
+  it("exposes only browser-safe atom instances and the default", async () => {
+    const { app, options } = createHarness();
+    options.configProvider.getConfig = () => ({ authEnabled: true, atomEnabled: true, atomInstances: { defaultId: "inst-a", instances: [
+      { id: "inst-a", label: "A", serverUrl: "https://atom-a.test", publicUrl: "https://atom-a.test", rootNodeId: null, apiKey: "key-a" },
+      { id: "inst-b", label: "B", serverUrl: "https://atom-b.test", publicUrl: "https://atom-b.test", rootNodeId: null, apiKey: "key-b" },
+    ] } });
+    const result = (await app.inject({ url: "/api/status" })).json();
+    expect(result.atom_instances).toEqual([{ id: "inst-a", label: "A", publicUrl: "https://atom-a.test" }, { id: "inst-b", label: "B", publicUrl: "https://atom-b.test" }]);
+    expect(result.atom_default_instance).toBe("inst-a");
+    expect(result.atom_public_url).toBe("https://atom-a.test");
+    await app.close();
+  });
+
   it("keeps Python public/status/folder-count routes disabled on the default app", async () => {
     const app = createApp({ config });
 
@@ -82,6 +95,8 @@ describe("public/status/folder-count route harness", () => {
       healthy: true,
       atom_enabled: true,
       atom_public_url: "https://atom.example.test",
+      atom_instances: [],
+      atom_default_instance: null,
       publish_origins: [],
       system_timezone: "UTC",
     });

@@ -13,15 +13,18 @@ import type {
   PageContextRepository,
 } from "../../src/context/page_context_repository.js";
 import { AncestorPageContextResolver } from "../../src/context/page_context_resolver.js";
+import { prioritizeAtomContextSpecs } from "../../src/context/context_builder_helpers.js";
 import type { BlockDto } from "@soulstream/page-model";
 
 const logger = pino({ level: "silent" });
 const disabledAtomConfig: AtomFetchConfig = {
+  defaultId: "inst-a",
   enabled: false,
   serverUrl: "",
   apiKey: "",
 };
 const enabledAtomConfig: AtomFetchConfig = {
+  defaultId: "inst-a",
   enabled: true,
   serverUrl: "https://atom.test",
   apiKey: "key",
@@ -125,6 +128,30 @@ describe("AncestorPageContextResolver", () => {
     globalThis.fetch = originalFetch;
   });
 
+  it("keeps the same node across instances and reports an unknown instance", async () => {
+    const nodeId = "00000000-0000-4000-8000-000000000001";
+    const fetchMock = vi.mocked(globalThis.fetch).mockImplementation(async input =>
+      new Response(JSON.stringify({ markdown: new URL(input.toString()).host }), { status: 200 }));
+    const config = { defaultId: "inst-a", instances: [
+      { id: "inst-a", label: "A", serverUrl: "https://atom-a.test", apiKey: "key-a" },
+      { id: "inst-b", label: "B", serverUrl: "https://atom-b.test", apiKey: "key-b" },
+    ] } as unknown as AtomFetchConfig;
+    const repo = repository({ anchor: null, pages: { project: page("project", [
+      block("a", null, "atom_ref", "", { instance: "inst-a", nodeId }),
+      block("b", null, "atom_ref", "", { instance: "inst-b", nodeId }),
+      block("x", null, "atom_ref", "", { instance: "inst-x", nodeId }),
+    ]) } });
+    const result = await resolve(repo, 64, config, { pageIds: ["project"] });
+    const items = contentOf(result).items as Array<{ instance: string; markdown?: string }>;
+    expect(items.find(item => item.instance === "inst-a")?.markdown).toContain("atom-a.test");
+    expect(items.find(item => item.instance === "inst-b")?.markdown).toContain("atom-b.test");
+    expect((result as any).contextManifest.sources.find((source: any) => source.instance === "inst-x").status).toBe("error");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const agent = { nodeId, depth: 1, titlesOnly: false };
+    const prioritized = prioritizeAtomContextSpecs({ session: [], folder: [], agent: [agent], pageNodeIds: [{ instance: "inst-b", nodeId }], defaultInstance: "inst-a" } as never);
+    expect(prioritized.agent).toEqual([agent]);
+  });
+
   it("resolves server-derived and legacy page ids without a durable anchor", async () => {
     const repo = repository({
       anchor: null,
@@ -168,7 +195,7 @@ describe("AncestorPageContextResolver", () => {
       pages: {
         project: page("project", [
           block("atom", null, "atom_ref", "", {
-            instance: "atom",
+            instance: "inst-a",
             nodeId: "shared-node",
             depth: 2,
           }),
@@ -198,7 +225,7 @@ describe("AncestorPageContextResolver", () => {
       pages: {
         target: page("target", [
           block("root", null, "guidance", "root", { enabled: true, scope: "root" }, "a"),
-          block("middle", "root", "atom_ref", "", { instance: "atom", nodeId: "node-1" }, "b"),
+          block("middle", "root", "atom_ref", "", { instance: "inst-a", nodeId: "node-1" }, "b"),
           block("leaf", "middle", "guidance", "leaf", { enabled: true, scope: "leaf" }, "c"),
           block("anchor", "leaf", "session_ref", "session", { sessionId: "sess-1", primary: true }, "d"),
         ]),
@@ -213,7 +240,7 @@ describe("AncestorPageContextResolver", () => {
     ]);
     expect(content.items[1]).toMatchObject({
       category: "atom_ref",
-      instance: "atom",
+      instance: "inst-a",
       node_id: "node-1",
       depth: 3,
       titles_only: false,
@@ -239,7 +266,7 @@ describe("AncestorPageContextResolver", () => {
       pages: {
         target: page("target", [
           block("atom", null, "atom_ref", "", {
-            instance: "atom",
+            instance: "inst-a",
             nodeId: rootNode,
             depth: 2,
             mode: "index",
@@ -346,21 +373,21 @@ describe("AncestorPageContextResolver", () => {
       pages: {
         target: page("target", [
           block("max", null, "atom_ref", "", {
-            instance: "atom",
+            instance: "inst-a",
             nodeId: "node-max",
             depth: 99,
             titlesOnly: true,
             limit: 3,
           }),
           block("default", "max", "atom_ref", "", {
-            instance: "atom",
+            instance: "inst-a",
             nodeId: "node-default",
             depth: "not-a-number",
             titlesOnly: "true",
             limit: "3",
           }),
           block("min", "default", "atom_ref", "", {
-            instance: "atom",
+            instance: "inst-a",
             nodeId: "node-min",
             depth: -4,
             limit: 0,
@@ -402,12 +429,12 @@ describe("AncestorPageContextResolver", () => {
       pages: {
         target: page("target", [
           block("far", null, "atom_ref", "", {
-            instance: "atom",
+            instance: "inst-a",
             nodeId: "same-node",
             depth: 5,
           }),
           block("near", "far", "atom_ref", "", {
-            instance: "atom",
+            instance: "inst-a",
             nodeId: "same-node",
             depth: 2,
           }),
@@ -442,7 +469,7 @@ describe("AncestorPageContextResolver", () => {
             scope: "kept",
           }),
           block("atom", "guidance", "atom_ref", "", {
-            instance: "atom",
+            instance: "inst-a",
             nodeId: "node-down",
           }),
           block("anchor", "atom", "session_ref"),

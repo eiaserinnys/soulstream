@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useId, useState } from "react";
 import { Folder, X } from "lucide-react";
-import { AtomNodeSelector, Button, Switch, type AgentInfo } from "@seosoyoung/soul-ui";
+import { AtomNodeSelector, Button, Switch, useAtomInstances, type AgentInfo } from "@seosoyoung/soul-ui";
 
 import type { AssignmentData } from "./AgentNodeAssignmentFields";
 import type { ContextSource, ProjectFormAtomReference } from "./project-form-model";
@@ -9,7 +9,7 @@ import { useNodeModelPresetCatalog } from "../lib/use-node-model-preset-catalog"
 import "./v3-folder-settings.css";
 
 export interface ReferenceDraft {
-  instance: "atom" | "atom-nl";
+  instance?: string;
   nodeId: string;
   nodeTitle: string;
   depth: number;
@@ -18,7 +18,7 @@ export interface ReferenceDraft {
   mode?: "full" | "index" | "titles";
 }
 
-export const NEW_REFERENCE: ReferenceDraft = { instance: "atom", nodeId: "", nodeTitle: "", depth: 3, titlesOnly: false };
+export const NEW_REFERENCE: ReferenceDraft = { nodeId: "", nodeTitle: "", depth: 3, titlesOnly: false };
 const DEPTHS = [1, 2, 3, 4, 5] as const;
 
 export function ContextSourceToggle({ label, value, disabled, onChange }: {
@@ -92,13 +92,14 @@ export function ReferencePicker({ value, request, disabled, selectorOpen, onSele
   onChange(value: ReferenceDraft): void;
 }) {
   const { t } = useTranslation();
+  const { defaultId } = useAtomInstances();
   const nodeLabel = useId();
   const depthLabel = useId();
   return <div className="v3-succession-context-editor v3-reference-picker">
     <section role="group" aria-labelledby={nodeLabel}>
       <strong id={nodeLabel}>{t("folders.settings.node")}</strong>
       <AtomNodeSelector presentation="inline" request={request} value={value.nodeId} selectedTitle={value.nodeTitle}
-        disabled={disabled || value.instance !== "atom"} open={selectorOpen} onOpenChange={onSelectorOpenChange} autoFocus
+        disabled={disabled || Boolean(value.instance && value.instance !== defaultId)} open={selectorOpen} onOpenChange={onSelectorOpenChange} autoFocus
         onStatusChange={onSelectorStatusChange}
         onChange={(nodeId, nodeTitle) => onChange({ ...value, nodeId, nodeTitle })} />
     </section>

@@ -47,6 +47,7 @@ export interface WorkerCompositionParams {
   /** Absolute catalogue path this host advertises to runner children. */
   modelCatalogPath: string;
   agentProfileSource?: NewSessionAgentProfileSource;
+  atomConfig?: import("../context/atom_context.js").AtomFetchConfig;
   nodeStallMonitor?: Pick<
     NodeStallMonitor,
     "beginRunnerOperation" | "sqliteTransactionObserver"

@@ -85,12 +85,7 @@ export interface FollowupContext {
   runningSessionsMarkerUpdate?: RunningSessionsMarkerUpdate;
 }
 
-/** atom 호출 설정 (config.ts env에서 주입). */
-export interface AtomConfig {
-  enabled: boolean;
-  serverUrl: string;
-  apiKey: string;
-}
+export type AtomConfig = import("./atom_context.js").AtomFetchConfig;
 
 /** codex 노드 식별자 (soulstream_item의 current_node_id에 박힘). */
 export interface ContextBuilderConfig {
@@ -279,12 +274,13 @@ export class ExecutionContextBuilder {
       ? { kind: "no-page-anchor" }
       : await this.pageContextResolver.resolve(task, agent, this.cfg.atom, {
           pageIds: folder.projectPageIds,
-          excludedAtomNodeIds: sessionAtomSpecs.map((spec) => spec.nodeId),
+          excludedAtomNodeIds: sessionAtomSpecs.map((spec) => ({ instance: spec.instance, nodeId: spec.nodeId })),
         });
     const pageContextItem = pageContext.kind === "page-context" ? pageContext.contextItem : null;
     const atomSources = prioritizeAtomContextSpecs({
       session: sessionAtomSpecs,
-      pageNodeIds: pageContext.kind === "page-context" ? pageContext.atomNodeIds : [],
+      pageNodeIds: pageContext.kind === "page-context" ? pageContext.atomReferences ?? pageContext.atomNodeIds : [],
+      defaultInstance: this.cfg.atom.defaultId,
       folder: minimal ? [] : folder.atomContextSpecs ?? [],
       agent: extractAgentAtomContextSpecs(agent),
     });

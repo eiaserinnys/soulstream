@@ -21,7 +21,7 @@ interface AtomPickerApi {
 }
 
 export interface PickedAtomReference {
-  instance: AtomInstance;
+  instance?: AtomInstance;
   nodeId: string;
   nodeTitle: string;
   depth: number;
@@ -77,7 +77,7 @@ export function PlannerAtomContextPicker({ visible, api, initial = null, onClose
     if (!selected || !canConfirm || confirmed.current) return;
     confirmed.current = true;
     onPicked({
-      instance: initial?.instance ?? 'atom',
+      ...(initial?.instance ? { instance: initial.instance } : {}),
       nodeId: selected.id,
       nodeTitle: selected.title,
       depth: Number(depth),

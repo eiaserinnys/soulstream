@@ -44,7 +44,7 @@ export type ContextSourceStatus = AtomFetchStatus | "filtered";
 export interface ContextSource extends AtomContextSpec {
   id: string;
   label: string;
-  instance: "atom" | "atom-nl";
+  instance?: string;
   priority: number;
   neverTruncate: boolean;
 }
@@ -79,7 +79,7 @@ export interface PageContextTruncation {
 export interface ContextManifestSource {
   id: string;
   label: string;
-  instance: "atom" | "atom-nl";
+  instance: string;
   node_id: string;
   mode: ContextRenderMode;
   depth: number;
@@ -124,7 +124,7 @@ export function createContextSource(
     ...spec,
     id: overrides.id ?? spec.nodeId,
     label: overrides.label ?? `atom node: ${spec.nodeId}`,
-    instance: overrides.instance ?? "atom",
+    ...(overrides.instance ?? spec.instance ? { instance: overrides.instance ?? spec.instance } : {}),
     priority: overrides.priority ?? 0,
     neverTruncate: overrides.neverTruncate ?? false,
   };
@@ -453,6 +453,8 @@ export async function compileContextSources(
   parameters: ContextFilterParameters = {},
   options: ContextCompileOptions = {},
 ): Promise<ContextCompilationResult> {
+  if (config.instances && !config.defaultId) sources = sources.filter(source => source.instance !== undefined);
+  sources = sources.map(source => ({ ...source, ...(source.instance ?? config.defaultId ? { instance: source.instance ?? config.defaultId! } : {}) }));
   const decisions = filterContextSources(sources, parameters, logger, options);
   const rendered = await renderContextSources(config, decisions.included, logger);
   const renderedBySource = new Map(rendered.map((section) => [section.source, section]));
@@ -469,7 +471,7 @@ export async function compileContextSources(
       : renderedBySource.get(source)!
   ));
   const annotated = annotateContextSections(observed);
-  const assembly = assembleContextSectionsWithMaterial(annotated);
+  const assembly = assembleContextSectionsWithMaterial(annotated, config);
   const assembled = assembly.text || null;
   return {
     sections: annotated,

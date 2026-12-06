@@ -32,7 +32,7 @@ export function projectAtomProperties(input: AtomReferenceInput, blocks: readonl
     : {};
   const properties: Record<string, unknown> = {
     ...previous,
-    instance: input.instance?.trim() || "atom",
+    ...(input.instance?.trim() ? { instance: input.instance.trim() } : {}),
     nodeId,
     nodeTitle: input.nodeTitle.trim() || nodeId,
     depth: input.depth,
@@ -41,6 +41,7 @@ export function projectAtomProperties(input: AtomReferenceInput, blocks: readonl
     ...(input.mode !== undefined ? { mode: input.mode } : {}),
   };
   if (input.limit == null) delete properties.limit;
+  if (input.instance !== undefined && !input.instance.trim()) delete properties.instance;
   if (input.mode === undefined) delete properties.mode;
   return properties;
 }

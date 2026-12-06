@@ -222,6 +222,7 @@ export type CreateLiveOrchestratorProviderBundleOptions = {
   readonly usageSummaryRoutes: LiveUsageSummaryRouteOptions;
   readonly sessionStatisticsRepositoryProvider: () => Promise<SessionStatisticsRepositoryPort>;
   readonly systemTimezone?: () => string;
+  readonly atomInstances?: () => import("../settings/atom_instances.js").AtomInstances | null;
   readonly uiEventRepository: UiEventRepository;
   readonly inventory?: readonly LiveProviderWiringInventoryEntry[];
   readonly factoryProviderPaths?: readonly LiveProviderPath[];
@@ -268,6 +269,7 @@ export function createLiveOrchestratorProviderBundle(
   });
   const configProviders = createLiveConfigRouteProviders(
     options.dependencies.configProvider,
+    options.atomInstances,
   );
   const nodeClaudeAuthProviders = createLiveNodeClaudeAuthRouteProviders({
     configProvider: options.dependencies.configProvider,

@@ -11,9 +11,10 @@ async function setup(install = { skillCatalogNodeId: null as string | null, doma
   const publishDb = defaultExecutionNodeDb();
   const catalogDb = defaultExecutionNodeDb();
   const timezoneDb = defaultExecutionNodeDb();
+  const atomDb = defaultExecutionNodeDb();
   const sql = Object.assign(async (strings: TemplateStringsArray, ...args: unknown[]) => {
     const key = strings.join("?").includes("UPDATE") ? args[2] : args[0];
-    const selected = (key === "publish_origins" ? publishDb.sql : key === "system_timezone" ? timezoneDb.sql : catalogDb.sql) as unknown as (strings: TemplateStringsArray, ...args: unknown[]) => Promise<unknown>;
+    const selected = (key === "publish_origins" ? publishDb.sql : key === "system_timezone" ? timezoneDb.sql : key === "atom_instances" ? atomDb.sql : catalogDb.sql) as unknown as (strings: TemplateStringsArray, ...args: unknown[]) => Promise<unknown>;
     return selected(strings, ...args);
   }, { json: (value: unknown) => value });
   const service = new InstallationSettings(async () => sql as never, vi.fn(), install);
@@ -26,6 +27,49 @@ async function setup(install = { skillCatalogNodeId: null as string | null, doma
     app.inject({ method: "PUT", url: `/api/admin/settings/${key}`, payload: { value, expectedVersion } });
   return { service, get, put, catalogDb, timezoneDb, sql };
 }
+
+const atomInstance = { id: "inst-a", label: "A", serverUrl: "https://atom-a.test", publicUrl: null, rootNodeId: null, apiKey: "key-a" };
+
+it("keeps atom keys write-only and validates the registry", async () => {
+  const f = await setup();
+  const value = { instances: [atomInstance], defaultId: "inst-a" };
+  expect((await f.put("atom-instances", value, 0)).statusCode).toBe(200);
+  const saved = await f.get("atom-instances");
+  expect(saved.value.instances[0]).toEqual({ id: "inst-a", label: "A", serverUrl: "https://atom-a.test", publicUrl: null, rootNodeId: null, apiKeySet: true });
+  expect((await f.put("atom-instances", saved.value, 1)).statusCode).toBe(200);
+  expect(f.service.atomInstances()!.instances[0]!.apiKey).toBe("key-a");
+  for (const invalid of [
+    { instances: [atomInstance, { ...atomInstance, id: "INST-A" }], defaultId: "inst-a" },
+    { instances: [atomInstance], defaultId: "inst-x" },
+    { instances: [{ ...atomInstance, serverUrl: "file:///tmp/a" }], defaultId: "inst-a" },
+  ]) expect((await f.put("atom-instances", invalid, 2)).statusCode).toBe(422);
+  expect((await f.put("atom-instances", value, 0)).statusCode).toBe(409);
+});
+
+it("seeds the first atom install input only when the setting is absent", async () => {
+  const f = await setup();
+  const input = { enabled: true, serverUrl: "https://atom-a.test", publicUrl: null, rootNodeId: null, apiKey: "key-a" };
+  const seeded = new InstallationSettings(async () => f.sql as never, vi.fn(), undefined, undefined, undefined, input);
+  services.push(seeded);
+  await seeded.start();
+  expect((await seeded.get("atom_instances")).version).toBe(1);
+  const restarted = new InstallationSettings(async () => f.sql as never, vi.fn(), undefined, undefined, undefined, { ...input, serverUrl: "invalid" });
+  services.push(restarted);
+  await restarted.start();
+  expect(restarted.atomInstances()!.instances[0]!.serverUrl).toBe("https://atom-a.test");
+});
+
+it("allows authenticated users and agent sessions to manage atom settings", async () => {
+  const f = await setup();
+  const app = Fastify();
+  registerInstallationSettingsRoutes(app, { service: f.service, currentEmail: () => "user@example.test", isAdminEmail: () => false });
+  expect((await app.inject({ url: "/api/admin/settings/atom-instances" })).statusCode).toBe(200);
+  await app.close();
+  const agentApp = Fastify();
+  registerInstallationSettingsRoutes(agentApp, { service: f.service, agentActor: () => "agent:fixture", currentEmail: () => null, isAdminEmail: () => false });
+  expect((await agentApp.inject({ url: "/api/admin/settings/atom-instances" })).statusCode).toBe(200);
+  await agentApp.close();
+});
 
 describe("installation settings", () => {
   it("defaults to UTC, saves a valid timezone and rejects invalid or stale writes", async () => {

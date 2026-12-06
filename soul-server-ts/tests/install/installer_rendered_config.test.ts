@@ -33,9 +33,9 @@ describe("installer configuration", () => {
       expect(parsed.SOULSTREAM_BACKENDS).toEqual(backends.split(","));
       expect(parsed.CLAUDE_ACCOUNT_POOL_ENABLED).toBe(true);
       expect(Boolean(parsed.CLAUDE_AUTH_TOKEN_PATH)).toBe(backends.split(",").includes("claude"));
-      expect(parsed.ATOM_ENABLED).toBe(true);
-      expect(parsed.ATOM_SERVER_URL).toBe("http://127.0.0.1:4200");
-      expect(parsed.ATOM_API_KEY).toBe(API_KEY);
+      expect(raw.ATOM_ENABLED).toBe("true");
+      expect(raw.ATOM_SERVER_URL).toBe("http://127.0.0.1:4200");
+      expect(raw.ATOM_API_KEY).toBe(API_KEY);
       expect(raw.AGENT_COMMON_FILES_DIR).toBe(join(root, ".local", "agent-common"));
       expect(raw.CLAUDE_CODE_EXECPATH).toBeUndefined();
       expect(raw.CODEX_CLI_PATH).toBeUndefined();

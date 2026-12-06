@@ -7,16 +7,20 @@ import {
   type BoardAccessFolderRecord,
 } from "../board/board_access.js";
 import type { PublicDatabaseSchemaProvider } from "./database_schema_provider.js";
+import type { AtomInstances } from "../settings/atom_instances.js";
+import { resolveAtomPublicUrl } from "../atom/atom_public_url.js";
 
 export type PublicStatusRouteConfig = {
   nodeName?: string | null;
   authEnabled: boolean;
   atomEnabled: boolean;
   atomPublicUrl?: string | null;
+  atomInstances?: AtomInstances | null;
 };
 
 export type PublicStatusRouteConfigProvider = {
   getConfig: () => PublicStatusRouteConfig | Promise<PublicStatusRouteConfig>;
+  getAtomInstances?: () => AtomInstances | null;
 };
 
 export type PublicStatusFolderCounts =
@@ -107,11 +111,17 @@ export function registerPublicStatusRoutes(
   app.get("/api/status", async () => {
     const config = await options.configProvider.getConfig();
     const lifecycle = await options.lifecycle?.snapshot();
+    const registry = options.configProvider.getAtomInstances ? options.configProvider.getAtomInstances() : config.atomInstances;
+    const instances = registry?.instances.map(instance => ({ id: instance.id, label: instance.label,
+      publicUrl: resolveAtomPublicUrl({ atomEnabled: true, atomServerUrl: instance.serverUrl, atomPublicUrl: instance.publicUrl }) })) ?? [];
+    const defaultId = registry?.defaultId ?? null;
     return {
       is_draining: lifecycle?.draining ?? false,
       healthy: lifecycle?.healthy ?? true,
-      atom_enabled: config.atomEnabled,
-      atom_public_url: config.atomPublicUrl ?? null,
+      atom_enabled: registry === undefined ? config.atomEnabled : instances.length > 0,
+      atom_public_url: registry === undefined ? config.atomPublicUrl ?? null : instances.find(instance => instance.id === defaultId)?.publicUrl ?? null,
+      atom_instances: instances,
+      atom_default_instance: defaultId,
       publish_origins: options.publishOrigins?.() ?? [],
       system_timezone: options.systemTimezone?.() ?? "UTC",
     };

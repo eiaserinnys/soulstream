@@ -73,7 +73,7 @@ describe('folder context inheritance (web project-context-inheritance와 같은 
       guidance: [{ blockId: 'g-on', text: '지침', scope: 'project' }],
       atomReferences: [{
         blockId: 'a', instance: 'atom', nodeId: 'n1', nodeTitle: '노드', depth: 2, titlesOnly: true, limit: 7, mode: 'index',
-      }],
+      }, expect.objectContaining({ blockId: 'a-other', instance: 'other', nodeId: 'n2' })],
       sessionDefaults: [{ blockId: 'd', scope: 'session', agentId: 'agent-q', nodeId: 'node-m', modelPreset: null }],
     });
   });

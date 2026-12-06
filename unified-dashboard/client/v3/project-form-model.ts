@@ -7,7 +7,7 @@ export type ContextSource = "inherit" | "own";
 export interface ProjectFormAtomReference {
   blockId: string | null;
   draftId?: string;
-  instance: "atom" | "atom-nl";
+  instance?: string;
   nodeId: string;
   nodeTitle: string;
   depth: number;

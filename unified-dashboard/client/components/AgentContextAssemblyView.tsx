@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 // 상시 목록의 스킬은 아래에 따로 모아 연결과 진단을 함께 보인다. 본문은 같은 자리에서 연다.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Copy, ExternalLink, RotateCw } from "lucide-react";
-import { Button, ContextContentRenderer, DashboardIconCap, FrameLoading, FrameNotice, useAtomPublicUrl, useSystemTimezone } from "@seosoyoung/soul-ui";
+import { Button, ContextContentRenderer, DashboardIconCap, FrameLoading, FrameNotice, useAtomPublicUrl, useAtomInstances, atomInstancePublicUrl, useSystemTimezone } from "@seosoyoung/soul-ui";
 
 import { conditionSummary, inputClassName, type AgentAtomContext } from "./AgentAtomContextFields";
 import { formatChars, reportTime as formatReport, skillsByEntryCard as indexSkills, useSkillGuides, type SkillGuide } from "../lib/skill-guides";
@@ -88,7 +88,10 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
   const displayedData = data ?? lastData.current;
   // 브라우저가 열 수 있는 주소(오케스트레이터)를 먼저 쓰고, 없으면 워커가 준 주소를 쓴다.
   const publicAtomUrl = useAtomPublicUrl();
-  const atomBaseUrl = publicAtomUrl ?? displayedData?.atom_base_url ?? null;
+  const atomInstances = useAtomInstances();
+  const legacyAtomUrl = publicAtomUrl ?? displayedData?.atom_base_url ?? null;
+  const atomBaseUrl = atomInstancePublicUrl(atomInstances, undefined, legacyAtomUrl);
+  const rowAtomUrl = (row: Row) => atomInstancePublicUrl(atomInstances, row.instance, atomBaseUrl);
   const nodeSettings = t("agents.profile.nodeSettings");
   const rows = useMemo(() => buildRows(specs, displayedData, nodeSettings), [specs, displayedData, nodeSettings]);
   const skillsByEntryCard = useMemo(
@@ -156,7 +159,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
         view.kind === "skill" && selectedRow ? (
           <SkillOriginal nodeId={nodeId} request={request} atomBaseUrl={atomBaseUrl} skillNodeId={view.nodeId} name={view.name} parentTitle={rowTitle(selectedRow)} parentRow={selectedRow} parentState={state} onRetryParent={() => setAttempt(value => value + 1)} onBack={() => { returnFocus.current = "skill"; setView({ kind: "source", key: selectedRow.key }); }} />
         ) : (
-          <SourceDetail row={selectedRow} data={displayedData} skillsByEntryCard={skillsByEntryCard} atomBaseUrl={atomBaseUrl} requestState={state} focusSkill={returnFocus.current === "skill"}
+          <SourceDetail row={selectedRow} data={displayedData} skillsByEntryCard={skillsByEntryCard} atomBaseUrl={selectedRow ? rowAtomUrl(selectedRow) : null} requestState={state} focusSkill={returnFocus.current === "skill"}
             onBack={() => back(view.kind === "all" ? "all" : selectedRow?.key ?? null)}
             onOpenSkill={skill => selectedRow && open({ kind: "skill", key: selectedRow.key, nodeId: skill.nodeId, name: skill.name })}
             onRetry={() => setAttempt(value => value + 1)} />
@@ -206,7 +209,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
                 inactive={state.status === "error"}
                 ready={data !== null}
                 expanded={expanded.has(row.key)}
-                atomBaseUrl={atomBaseUrl}
+                atomBaseUrl={rowAtomUrl(row)}
                 skillsByEntryCard={skillsByEntryCard}
                 refs={rowRefs}
                 onToggle={() => row.documents !== null ? toggle(row.key) : open({ kind: "source", key: row.key })}

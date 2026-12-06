@@ -27,7 +27,7 @@ export interface GuidancePageContextCandidate extends CandidateBase {
 
 export interface AtomRefPageContextCandidate extends CandidateBase {
   category: "atom_ref";
-  instance: "atom" | "atom-nl";
+  instance?: string;
   nodeId: string;
   depth: number;
   titlesOnly: boolean;
@@ -36,6 +36,7 @@ export interface AtomRefPageContextCandidate extends CandidateBase {
   priority?: number;
   neverTruncate?: boolean;
   compiledText?: string;
+  anchorPrefix?: string;
   sourceManifest?: ContextManifestSource;
 }
 
@@ -122,7 +123,9 @@ export class DefaultPageContextAssembler implements PageContextAssembler {
           && !candidate.compiledText
           && candidate.sourceManifest?.status === "error";
         const atomAnchor = candidate.category === "atom_ref"
-          ? formatAtomContext(renderRootDrilldownAnchor(candidate.nodeId, candidate.nodeId))
+          ? candidate.anchorPrefix !== undefined
+            ? `${candidate.anchorPrefix}${renderRootDrilldownAnchor(candidate.nodeId, candidate.nodeId)}`
+            : formatAtomContext(renderRootDrilldownAnchor(candidate.nodeId, candidate.nodeId))
           : undefined;
         const atomContent = candidate.category === "atom_ref"
           ? candidate.compiledText ?? (anchorReplacesBody ? atomAnchor : undefined)

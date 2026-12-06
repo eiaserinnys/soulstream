@@ -1,7 +1,7 @@
 import { isRecord } from "@soulstream/wire-schema/json-record";
 
 export interface InitialFolderAtomReference {
-  instance: "atom" | "atom-nl";
+  instance?: string;
   nodeId: string;
   nodeTitle: string;
   depth: number;
@@ -25,7 +25,7 @@ export interface InitialFolderContext {
 export interface InitialFolderContextWire {
   guidance?: string;
   atom_references?: Array<{
-    instance: "atom" | "atom-nl";
+    instance?: string;
     node_id: string;
     node_title: string;
     depth: number;
@@ -85,7 +85,7 @@ export function parseInitialFolderContextWire(value: unknown): InitialFolderCont
     if (!isRecord(candidate)) {
       return { ok: false, error: `initial_context.atom_references[${index}] must be an object` };
     }
-    if (candidate.instance !== "atom" && candidate.instance !== "atom-nl") {
+    if (candidate.instance !== undefined && !trimmedString(candidate.instance)) {
       return { ok: false, error: `initial_context.atom_references[${index}].instance invalid` };
     }
     const nodeId = trimmedString(candidate.node_id);
@@ -109,7 +109,7 @@ export function parseInitialFolderContextWire(value: unknown): InitialFolderCont
       return { ok: false, error: `initial_context.atom_references[${index}].mode invalid` };
     }
     atomReferences.push({
-      instance: candidate.instance,
+      ...(typeof candidate.instance === "string" ? { instance: candidate.instance } : {}),
       nodeId,
       nodeTitle,
       depth: candidate.depth as number,
@@ -139,7 +139,7 @@ export function serializeInitialFolderContext(
   if (!context) return undefined;
   const guidance = context.guidance.trim();
   const atomReferences = context.atomReferences.map((reference) => ({
-    instance: reference.instance,
+    ...(reference.instance ? { instance: reference.instance } : {}),
     node_id: reference.nodeId.trim(),
     node_title: reference.nodeTitle.trim(),
     depth: reference.depth,

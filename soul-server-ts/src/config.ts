@@ -179,16 +179,6 @@ export const EnvSchema = z
     CLAUDE_BACKGROUND_RETENTION_CAP_MS: z.coerce
       .number().int().positive().default(3_600_000),
     /**
-     * context_builder: atom MCP HTTP API 설정.
-     * 모두 optional — 미설정 시 atom 호출 skip (graceful, turn 진행에 영향 없음).
-     */
-    ATOM_ENABLED: z
-      .union([z.literal("true"), z.literal("false")])
-      .transform((v) => v === "true")
-      .optional(),
-    ATOM_SERVER_URL: z.string().optional(),
-    ATOM_API_KEY: z.string().optional(),
-    /**
      * MCP Streamable HTTP 서버 활성화 플래그. Codex CLI 등 MCP 클라이언트용 진입점.
      * default false — 명시 활성화 필수. Python `/cogito-mcp/sse`와 *별개*(공존).
      */

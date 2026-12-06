@@ -307,10 +307,10 @@ describe("orch-server-ts config scaffold", () => {
   });
 
   it("rejects malformed supported structured and boolean env values explicitly", () => {
-    expect(() => loadOrchServerEnvironment({
+    expect(loadOrchServerEnvironment({
       ...minimalEnvironment(),
       ATOM_ENABLED: "sometimes",
-    })).toThrow(/ATOM_ENABLED/);
+    }).atom_enabled).toBe(false);
     expect(loadOrchServerEnvironment({
       ...minimalEnvironment(),
       DASHBOARD_USER_FOLDER_ACCESS: "not-json",

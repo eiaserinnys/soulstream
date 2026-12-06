@@ -1,7 +1,7 @@
 import { translate } from '../i18n/appI18n';
 
 export interface InitialFolderAtomReference {
-  instance: 'atom' | 'atom-nl';
+  instance?: string;
   nodeId: string;
   nodeTitle: string;
   depth: number;
@@ -23,7 +23,7 @@ export interface InitialFolderContext {
 interface InitialFolderContextWire {
   guidance?: string;
   atom_references?: Array<{
-    instance: 'atom' | 'atom-nl';
+    instance?: string;
     node_id: string;
     node_title: string;
     depth: number;
@@ -53,7 +53,7 @@ export function serializeInitialFolderContext(
       throw new Error(translate('app-planner:error.atomDepthRange'));
     }
     return {
-      instance: reference.instance,
+      ...(reference.instance ? { instance: reference.instance } : {}),
       node_id: nodeId,
       node_title: nodeTitle,
       depth: reference.depth,

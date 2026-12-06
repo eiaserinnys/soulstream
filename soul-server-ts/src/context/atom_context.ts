@@ -29,6 +29,7 @@ export const ATOM_CONTEXT_HEADER =
   "compile_subtree(node_id)\n";
 
 export interface AtomContextSpec {
+  instance?: string;
   nodeId: string;
   depth: number;
   titlesOnly: boolean;
@@ -39,9 +40,10 @@ export interface AtomContextSpec {
   appliesWhen?: Record<string, unknown>;
 }
 
-export function atomContextSpecKey(spec: AtomContextSpec): string {
+export function atomContextSpecKey(spec: AtomContextSpec, defaultInstance?: string | null): string {
   return JSON.stringify([
     spec.nodeId,
+    spec.instance ?? defaultInstance ?? null,
     spec.depth,
     spec.titlesOnly,
     spec.includeIds ?? null,
@@ -88,6 +90,8 @@ export interface AtomFetchConfig {
   serverUrl: string;
   apiKey: string;
   enabled: boolean;
+  defaultId?: string | null;
+  instances?: readonly { id: string; label: string; serverUrl: string; apiKey: string }[];
 }
 
 export type AtomFetchStatus = "ok" | "empty" | "error";
@@ -103,6 +107,16 @@ export async function fetchAtomMarkdownResult(
   spec: AtomContextSpec,
   logger: AtomContextLogger,
 ): Promise<AtomFetchResult> {
+  if (config.instances) {
+    const instanceId = spec.instance ?? config.defaultId;
+    if (!instanceId && !config.instances.length) return { status: "empty", markdown: null };
+    const instance = config.instances.find(item => item.id === instanceId);
+    if (!instance) {
+      logger.warn({ nodeId: spec.nodeId }, `[atom] instance ${instanceId} is not registered`);
+      return { status: "error", markdown: null };
+    }
+    config = { enabled: true, serverUrl: instance.serverUrl, apiKey: instance.apiKey };
+  }
   if (!config.enabled || !config.serverUrl) return { status: "empty", markdown: null };
   const url = new URL(
     `${config.serverUrl.replace(/\/$/, "")}/api/tree/${spec.nodeId}/compile`,

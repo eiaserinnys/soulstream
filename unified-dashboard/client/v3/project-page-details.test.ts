@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { fetchProjectPageDetails, parseProjectPageDetails } from "./project-page-details";
 
 describe("project page details", () => {
+  it("keeps references to unknown instances", () => {
+    expect(parseProjectPageDetails([block("atom_ref", "", { instance: "inst-x", nodeId: "node-1" })]).atomReferences)
+      .toEqual([expect.objectContaining({ instance: "inst-x", nodeId: "node-1" })]);
+  });
   it("extracts guidance, atom references, and session defaults from project blocks", () => {
     expect(parseProjectPageDetails([
       block("guidance", "프로젝트 지침", { enabled: true, scope: "project" }),
