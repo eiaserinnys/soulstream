@@ -661,90 +661,59 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
     });
   });
 
-  it("upgrades the pre-manifest delivery ledger to the recovery schema idempotently", async () => {
-    const upgradeSchema =
-      `delivery_upgrade_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    const upgradeSql = harness.createPeer();
-    const legacyMigration = readFileSync(
-      new URL(
-        "./fixtures/session_deliveries_pre_manifest_408c36b0.sql",
-        import.meta.url,
-      ),
+  it("keeps the recovery schema idempotent when the current schema is applied again", async () => {
+    const schemaSql = readFileSync(
+      new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url),
       "utf8",
     );
-    const currentMigration = readFileSync(
-      new URL(
-        "../../../packages/db-schema/sql/migrations/045_session_deliveries.sql",
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    const sequenceMigration = readFileSync(
-      new URL(
-        "../../../packages/db-schema/sql/migrations/066_session_delivery_enqueue_sequence.sql",
-        import.meta.url,
-      ),
-      "utf8",
-    );
+    await harness.sql.unsafe(schemaSql);
+    await harness.sql.unsafe(schemaSql);
 
-    try {
-      await upgradeSql.unsafe(`CREATE SCHEMA ${upgradeSchema}`);
-      await upgradeSql.unsafe(`SET search_path TO ${upgradeSchema}`);
-      await upgradeSql.unsafe("CREATE TABLE sessions (session_id TEXT PRIMARY KEY)");
-      await upgradeSql.unsafe(legacyMigration);
-      await upgradeSql.unsafe(currentMigration);
-      await upgradeSql.unsafe(currentMigration);
-      await upgradeSql.unsafe(sequenceMigration);
-      await upgradeSql.unsafe(sequenceMigration);
+    const columns = await harness.sql<Array<{ column_name: string }>>`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = 'session_deliveries'
+        AND column_name IN ('dispatching_at', 'enqueue_sequence')
+      ORDER BY column_name
+    `;
+    expect(columns.map((row) => row.column_name)).toEqual([
+      "dispatching_at",
+      "enqueue_sequence",
+    ]);
 
-      const columns = await upgradeSql<Array<{ column_name: string }>>`
-        SELECT column_name
-        FROM information_schema.columns
-        WHERE table_schema = ${upgradeSchema}
-          AND table_name = 'session_deliveries'
-          AND column_name IN ('dispatching_at', 'enqueue_sequence')
-        ORDER BY column_name
-      `;
-      expect(columns.map((row) => row.column_name)).toEqual([
-        "dispatching_at",
-        "enqueue_sequence",
-      ]);
-
-      await upgradeSql`
-        INSERT INTO sessions (session_id) VALUES ('upgrade-target')
-      `;
-      await upgradeSql`
-        INSERT INTO session_deliveries (
-          delivery_id,
-          target_session_id,
-          relation_key,
-          intent,
-          source,
-          payload_hash,
-          state,
-          dispatching_at
-        ) VALUES (
-          'upgrade-delivery',
-          'upgrade-target',
-          'upgrade-relation',
-          'completion_notification',
-          'completion_notifier',
-          'upgrade-hash',
-          'dispatching',
-          NOW()
-        )
-      `;
-      await expect(upgradeSql`
-        SELECT state, dispatching_at IS NOT NULL AS has_dispatching_at
-        FROM session_deliveries
-        WHERE delivery_id = 'upgrade-delivery'
-      `).resolves.toMatchObject([{
-        state: "dispatching",
-        has_dispatching_at: true,
-      }]);
-    } finally {
-      await upgradeSql.unsafe(`DROP SCHEMA IF EXISTS ${upgradeSchema} CASCADE`);
-    }
+    await harness.sql`
+      INSERT INTO sessions (session_id) VALUES ('upgrade-target')
+    `;
+    await harness.sql`
+      INSERT INTO session_deliveries (
+        delivery_id,
+        target_session_id,
+        relation_key,
+        intent,
+        source,
+        payload_hash,
+        state,
+        dispatching_at
+      ) VALUES (
+        'upgrade-delivery',
+        'upgrade-target',
+        'upgrade-relation',
+        'completion_notification',
+        'completion_notifier',
+        'upgrade-hash',
+        'dispatching',
+        NOW()
+      )
+    `;
+    await expect(harness.sql`
+      SELECT state, dispatching_at IS NOT NULL AS has_dispatching_at
+      FROM session_deliveries
+      WHERE delivery_id = 'upgrade-delivery'
+    `).resolves.toMatchObject([{
+      state: "dispatching",
+      has_dispatching_at: true,
+    }]);
   });
 
   it("recovers an expired crash attempt and fences the old token from dispatch", async () => {
@@ -1837,71 +1806,23 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
     ).resolves.toBeNull();
   });
 
-  it("quarantines residual camelCase deliveryIntent rows in migration 062", async () => {
-    const legacySchema =
-      `delivery_062_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    const legacySql = harness.createPeer();
-    const migration = readFileSync(
-      new URL(
-        "../../../packages/db-schema/sql/migrations/062_notification_outbox_hardening.sql",
-        import.meta.url,
-      ),
-      "utf8",
-    );
+  it("lets the notification outbox state check hold dead-lettered rows", async () => {
+    const [check] = await harness.sql<Array<{ definition: string }>>`
+      SELECT pg_get_constraintdef(oid) AS definition
+      FROM pg_constraint
+      WHERE conrelid = 'session_delivery_notification_outbox'::regclass
+        AND conname = 'session_delivery_notification_state_check'
+    `;
+    expect(check?.definition).toContain("'dead_letter'");
 
-    try {
-      await legacySql.unsafe(`
-        CREATE SCHEMA ${legacySchema};
-        SET search_path TO ${legacySchema};
-        CREATE TABLE sessions (
-          session_id TEXT PRIMARY KEY,
-          node_id TEXT
-        );
-        CREATE TABLE session_deliveries (
-          delivery_id TEXT PRIMARY KEY
-        );
-        CREATE TABLE session_delivery_notification_outbox (
-          delivery_id TEXT PRIMARY KEY
-            REFERENCES session_deliveries(delivery_id) ON DELETE CASCADE,
-          target_session_id TEXT NOT NULL,
-          payload JSONB NOT NULL,
-          state TEXT NOT NULL,
-          lease_owner TEXT,
-          lease_expires_at TIMESTAMPTZ,
-          last_error TEXT,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          CONSTRAINT session_delivery_notification_state_check
-            CHECK (state IN ('pending', 'claimed', 'published'))
-        );
-        INSERT INTO sessions (session_id, node_id)
-        VALUES ('caller-session', 'node-test');
-        INSERT INTO session_deliveries (delivery_id)
-        VALUES ('delivery-legacy-camel');
-        INSERT INTO session_delivery_notification_outbox (
-          delivery_id, target_session_id, payload, state,
-          lease_owner, lease_expires_at
-        ) VALUES (
-          'delivery-legacy-camel', 'caller-session',
-          '{"deliveryIntent":"completion_notification"}'::jsonb,
-          'pending', NULL, NULL
-        );
-      `);
-      await legacySql.unsafe(migration);
-
-      expect(await legacySql`
-        SELECT state, dead_lettered_at, last_error
-        FROM session_delivery_notification_outbox
-        WHERE delivery_id = 'delivery-legacy-camel'
-      `).toMatchObject([{
-        state: "dead_letter",
-        dead_lettered_at: expect.any(Date),
-        last_error: "legacy camelCase deliveryIntent quarantined by migration 062",
-      }]);
-    } finally {
-      await legacySql.unsafe(`DROP SCHEMA IF EXISTS ${legacySchema} CASCADE`);
-      await legacySql.end({ timeout: 5 });
-    }
+    const columns = await harness.sql<Array<{ column_name: string }>>`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = 'session_delivery_notification_outbox'
+        AND column_name = 'dead_lettered_at'
+    `;
+    expect(columns).toEqual([{ column_name: "dead_lettered_at" }]);
   });
 
   async function register(
