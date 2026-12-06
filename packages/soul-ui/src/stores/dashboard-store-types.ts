@@ -95,9 +95,6 @@ export interface DashboardState {
   /** 뷰 모드 — URL 해시에서 파생. */
   viewMode: DashboardViewMode;
 
-  /** 피드 스크롤 오프셋 (뷰 전환 시 위치 복원용) */
-  feedScrollOffset: number;
-
   /** 활성 세션 (현재 보고 있는 세션) */
   activeSessionKey: string | null;
   activeSession: SessionDetail | null;
@@ -140,9 +137,6 @@ export interface DashboardState {
 
   /** New Session 모달 열림 상태 */
   isNewSessionModalOpen: boolean;
-
-  /** New Session 모달을 연 진입 경로 ('folder': 폴더 뷰, 'feed': 피드 뷰) */
-  newSessionSource: "folder" | "feed";
 
   /** 특정 진입점에서 New Session 모달에 주입하는 초기 선택값 */
   newSessionDefaults: NewSessionDefaults | null;
@@ -188,12 +182,6 @@ export interface DashboardState {
 
   /** 세션 다중 선택 ID 집합 */
   selectedSessionIds: Set<string>;
-
-  /** Shift+클릭 범위 기준점 */
-  lastSelectedSessionId: string | null;
-
-  /** 인라인 편집 중인 세션 */
-  editingSessionId: string | null;
 
   /** 모바일 활성 탭 */
   activeTab: MobileTab;
@@ -330,10 +318,7 @@ export interface DashboardActions {
   ) => void;
 
   // New Session 모달
-  openNewSessionModal: (
-    source?: "folder" | "feed",
-    defaults?: NewSessionDefaults | null,
-  ) => void;
+  openNewSessionModal: (defaults?: NewSessionDefaults | null) => void;
   closeNewSessionModal: () => void;
 
   // 상태 초기화
@@ -371,22 +356,16 @@ export interface DashboardActions {
   ) => void;
   setHistoryCursor: (snapshot: HistoryCursorSnapshot | null) => void;
 
-  // 뷰 모드 (URL 동기화 전용)
-  setViewMode: (mode: DashboardViewMode) => void;
-  setFeedScrollOffset: (offset: number) => void;
+  // 폴더 워크스페이스
   openFolderWorkspace: (folderId: string, parentFolderId?: string | null) => void;
 
   // 카탈로그
   setCatalog: (catalog: CatalogState) => void;
   selectFolder: (folderId: string | null) => void;
-  clearSelectedFolder: () => void;
   moveSessionsToFolder: (sessionIds: string[], folderId: string | null) => void;
   renameSession: (sessionId: string, displayName: string | null) => void;
   addFolder: (folder: CatalogFolder) => void;
-  setBoardItemsForFolder: (folderId: string, boardItems: CatalogBoardItem[]) => void;
-  setBoardItemsForContainer: (container: BoardContainerRef, boardItems: CatalogBoardItem[]) => void;
   addBoardItem: (boardItem: CatalogBoardItem) => void;
-  updateBoardItemPosition: (boardItemId: string, x: number, y: number) => void;
   removeBoardItem: (boardItemId: string) => void;
   updateFolderName: (folderId: string, name: string) => void;
   updateFolderSettings: (
@@ -396,12 +375,6 @@ export interface DashboardActions {
   removeFolder: (folderId: string) => void;
   /** 폴더 부모/순서 낙관적 갱신 */
   reorderFolders: (items: CatalogFolderReorderItem[]) => void;
-
-  // 폴더 정렬 모드
-  setFolderSortMode: (mode: FolderSortMode) => void;
-
-  // 폴더 보드 레이아웃 (folder page id 키, 부분 병합 저장)
-  setFolderBoardLayout: (folderPageId: string, patch: Partial<FolderBoardLayoutSnapshot>) => void;
 
   // 모바일 탭 전환
   setActiveTab: (tab: MobileTab) => void;
@@ -426,12 +399,5 @@ export interface DashboardActions {
   clearActiveSession: () => void;
 
   // 다중 선택
-  toggleSessionSelection: (
-    id: string,
-    ctrlKey: boolean,
-    shiftKey: boolean,
-    folderSessions?: SessionSummary[],
-  ) => void;
   clearSelection: () => void;
-  setEditingSession: (id: string | null) => void;
 }

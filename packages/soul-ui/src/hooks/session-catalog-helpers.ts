@@ -77,17 +77,6 @@ export function mergeCatalogBoardItemsDelta(
   return changed ? boardItems : current;
 }
 
-export function applyCatalogDisplayNames(
-  sessions: SessionSummary[],
-  catalog: CatalogState | null,
-): SessionSummary[] {
-  if (!catalog?.sessions) return sessions;
-  return sessions.map((session) => applyCatalogSessionDisplayName(
-    session,
-    catalog.sessions[session.agentSessionId],
-  ));
-}
-
 export function applyCatalogDisplayName(
   session: SessionSummary,
   catalog: CatalogState,

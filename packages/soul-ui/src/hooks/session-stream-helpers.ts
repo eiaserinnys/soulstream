@@ -33,7 +33,6 @@ export {
 } from "./session-snapshot-helpers";
 export { normalizeSessionStatus } from "../shared/session-status";
 export {
-  applyCatalogDisplayNames,
   mergeCatalogBoardItemsDelta,
   mergeCatalogSessionsDelta,
   mergeSessionAssignmentsFromSummaries,
