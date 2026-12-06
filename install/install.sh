@@ -526,12 +526,11 @@ installer_text_path() {
   printf '%s/seed/locales/%s/installer.json' "$install_dir" "$INSTALL_LANG"
 }
 
-# Copies the bundled skill scripts into the shared folder. Files the user added there are kept; files with the same
-# path as a bundled file are replaced on every run.
 sync_common_files() {
   local root=$1 source=$1/install/common-files
   [[ -d "$source" ]] || { printf 'Missing bundled skill scripts: %s\n' "$source" >&2; return 1; }
-  cp -a "$source/." "$root/.local/agent-common/"
+  cp -a "$source/." "$root/.local/agent-common/" || return 1
+  cp -a "$root/scripts/check-ui-css.mjs" "$root/.local/agent-common/skills/html-make/scripts/check-ui-css.mjs"
 }
 
 # Sets DASHBOARD_URL, DASHBOARD_CORS and ATOM_URL_FOR_BROWSER for the orchestrator env file: the option, else the

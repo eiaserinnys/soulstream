@@ -33,6 +33,7 @@ it("uses the installer-rendered environment and actual catalog-free manifest", a
   mkdirSync(join(root, "config"), { recursive: true });
   const names = ["skill_catalog", "domain_catalog", "common_rules", "common_rules_extra", "common_rules_templates", "codex_rules", "claude_common_rules", "coding_common_rules", "coding_common_rules_extra", "card_work_skill_body", "node_model_selection_body", "projects_root", "mistakes_root"];
   cpSync(resolve("../install/common-files"), join(root, "install/common-files"), { recursive: true });
+  cpSync(resolve("../scripts/check-ui-css.mjs"), join(root, "scripts/check-ui-css.mjs"));
   writeFileSync(join(root, "config", ".atom-seed-map.json"), JSON.stringify(Object.fromEntries(names.map((n, i) => [n, `${(i + 1).toString(16).padStart(8, "0")}-aaaa-4bbb-8ccc-${String(i + 1).padStart(12, "0")}`]))));
   writeFileSync(join(root, ".atom-api-key"), "test-atom-key_0123456789abcdef\n");
   try {

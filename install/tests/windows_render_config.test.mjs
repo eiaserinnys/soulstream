@@ -140,9 +140,11 @@ test('the Node renderer owns AGENT_COMMON_FILES_DIR, syncs the bundle and keeps 
     mkdirSync(join(bundleDir, 'skills', 'my-custom'), { recursive: true });
     writeFileSync(join(bundleDir, 'skills', 'my-custom', 'run.mjs'), 'console.log("mine");\n');
     writeFileSync(checker, '// edited\n');
+    const updated = Buffer.concat([readFileSync(resolve('scripts/check-ui-css.mjs')), Buffer.from('// next revision\n')]);
+    writeFileSync(join(root, 'scripts', 'check-ui-css.mjs'), updated);
     renderConfig(options);
     assert.equal(readFileSync(join(bundleDir, 'skills', 'my-custom', 'run.mjs'), 'utf8'), 'console.log("mine");\n');
-    assert.ok(readFileSync(checker).equals(readFileSync(resolve('scripts/check-ui-css.mjs'))), 'a bundled file is restored');
+    assert.ok(readFileSync(checker).equals(updated), 'the installed checker follows the checkout script');
     assert.equal(readFileSync(join(home, 'workspace', 'AGENTS.md'), 'utf8').includes('$AGENT_COMMON_FILES_DIR/skills/<skill>/'), true);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
