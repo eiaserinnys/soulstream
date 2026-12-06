@@ -101,7 +101,7 @@ function DuoMainLayoutReview({ frameId }: { frameId: keyof typeof PAS_LAYOUT_FRA
     <DuoTopBandContext.Provider value={frameId.startsWith('inner-portrait')}>
     <SafeAreaFrameContext.Provider value={{ x: 0, y: 0, width: frame.width, height: frame.height }}>
       <SafeAreaInsetsContext.Provider value={frame.insets}>
-        <DuoSideBandContext.Provider value={duo}>
+        <PhoneRailModeContext.Provider value={phone}><DuoSideBandContext.Provider value={duo}>
           <PersistentSessionProvider>
           <NavigationContainer ref={navigationRef}
             theme={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: t.colors.background } }}
@@ -142,7 +142,7 @@ function DuoMainLayoutReview({ frameId }: { frameId: keyof typeof PAS_LAYOUT_FRA
             <EntryShellAlertHarness />
           </NavigationContainer>
           </PersistentSessionProvider>
-        </DuoSideBandContext.Provider>
+        </DuoSideBandContext.Provider></PhoneRailModeContext.Provider>
       </SafeAreaInsetsContext.Provider>
     </SafeAreaFrameContext.Provider>
     </DuoTopBandContext.Provider>

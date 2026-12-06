@@ -99,7 +99,8 @@ HEADER_JS = r"""
     title: box(title), titleText: title ? title.textContent : null,
     titleEllipsis: titleStyle ? titleStyle.textOverflow : null,
     titleClipped: title ? title.scrollWidth > title.clientWidth : null,
-    titleLines: title ? title.getClientRects().length : null,
+    titleLines: title ? Math.round(title.getBoundingClientRect().height / parseFloat(titleStyle.lineHeight)) : null,
+    titleClamp: titleStyle ? titleStyle.webkitLineClamp : null,
   };
 }
 """
@@ -271,11 +272,11 @@ def capture_narrow_long(run: Run, long_base: str) -> None:
         if ok:
             buttons = [metrics[key] for key in ("files", "menu", "close") if metrics[key]]
             ok = (all(b["right"] <= metrics["header"]["right"] + EDGE_TOLERANCE for b in buttons)
-                  and metrics["title"]["right"] <= metrics["files"]["left"] + EDGE_TOLERANCE
+                  and metrics["title"]["top"] >= max(b["bottom"] for b in buttons) - EDGE_TOLERANCE
                   and metrics["title"]["left"] >= metrics["header"]["left"]
-                  and metrics["titleEllipsis"] == "ellipsis" and metrics["titleLines"] == 1
+                  and metrics["titleEllipsis"] == "ellipsis" and metrics["titleClamp"] == "3" and metrics["titleLines"] <= 3
                   and metrics["headerScroll"]["scrollWidth"] <= metrics["headerScroll"]["clientWidth"])
-        run.check("616x900 long session name: header buttons stay inside, title ellipsizes on one line", ok, metrics)
+        run.check("616x900 long session name: buttons stay inside, title below ellipsizes at three lines", ok, metrics)
     except Exception as error:  # noqa: BLE001
         run.missing("chat-long-title", NARROW[0], f"failed: {str(error).splitlines()[0]}")
     finally:

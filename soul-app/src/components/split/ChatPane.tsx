@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useMemo, useRef, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, Text, StyleSheet, TouchableOpacity, Platform, findNodeHandle } from 'react-native';
+import { View, Text, StyleSheet, Platform, findNodeHandle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUIStore } from '../../store/uiStore';
@@ -11,7 +11,7 @@ import { CardManuscriptFrame } from '../chat/CardManuscriptFrame';
 import { getSessionDisplayName } from '../../lib/session-display-name';
 import { useTokens, type DesignTokens } from '../../theme';
 import { createSurfaceRoles } from '../../theme/surfaceRoles';
-import { TabletPaneHeader } from './TabletPaneHeader';
+import { PanelHeaderButton, TabletPaneHeader } from './TabletPaneHeader';
 import { resolveChatPaneMinimumBottomPadding } from './tabletShellInsets';
 import { useDuoSideBand } from '../../navigation/duoSideBand';
 import { useRegisterDuoRailOverride } from '../../navigation/phoneRailActions';
@@ -81,56 +81,29 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
 
   return (
     <View style={styles.container}>
-      <TabletPaneHeader
-        testID="tablet-chat-header"
-        style={styles.headerSurface}
-      >
-        {filesOpen && sessionId ? <>
-          <LiquidGlassButton iconOnly variant="plain" accessibilityLabel={translate('app-planner:split.backToChat')} onPress={() => setFilesOpen(false)}><Ionicons name="arrow-back" size={t.iconSize.navigation} color={t.colors.textPrimary} /></LiquidGlassButton>
-          <FilesTitle header={filesHeader} /><View style={styles.spacer} /><RefreshButton header={filesHeader} />
-        </> : <>
-        {!duo ? headerLeading : null}
-        {sessionId ? (
-          <>
-            <StatusDot status={session?.status} />
-            <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
-              {getSessionDisplayName(session, sessionId)}
-            </Text>
-            <View style={styles.spacer} />
-            {presentation === 'manuscript' ? <LiquidGlassButton iconOnly variant={showDetails ? 'paper' : 'plain'} accessibilityLabel={translate('sessions:workDetails')} accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined} contentStyle={showDetails ? { backgroundColor: t.colors.secondaryAction } : undefined} onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
-            <LiquidGlassButton iconOnly variant="plain" accessibilityLabel={translate('sessions:sessionFiles')} onPress={() => setFilesOpen(true)}><Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton>
+      {filesOpen && sessionId ? <TabletPaneHeader testID="tablet-chat-header" style={styles.headerSurface}>
+        <LiquidGlassButton iconOnly variant="plain" accessibilityLabel={translate('app-planner:split.backToChat')} onPress={() => setFilesOpen(false)}><Ionicons name="arrow-back" size={t.iconSize.navigation} color={t.colors.textPrimary} /></LiquidGlassButton>
+        <FilesTitle header={filesHeader} /><View style={styles.spacer} /><RefreshButton header={filesHeader} />
+      </TabletPaneHeader> : <TabletPaneHeader testID="tablet-chat-header" style={styles.headerSurface} twoLine={{
+        leading: !duo ? headerLeading : null,
+        chips: session?.status ? <StatusDot status={session.status} /> : null,
+        actions: sessionId ? <>            {presentation === 'manuscript' ? <PanelHeaderButton icon="list-outline" color={showDetails ? t.colors.secondaryActionText : t.colors.textSecondary} accessibilityLabel={translate('sessions:workDetails')} accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined} onPress={() => setDetails({ sessionId, visible: !showDetails })} /> : null}
+            <PanelHeaderButton icon="folder-open-outline" color={t.colors.textSecondary} accessibilityLabel={translate('sessions:sessionFiles')} onPress={() => setFilesOpen(true)} />
             <View ref={sessionMenuAnchor} collapsable={false}>
-              <LiquidGlassButton iconOnly variant="plain" accessibilityLabel={translate('app-shell:chatScreen.sessionMenu')} onPress={() => menus.openSessionMenu({
+              <PanelHeaderButton icon="ellipsis-horizontal" color={t.colors.textSecondary} accessibilityLabel={translate('app-shell:chatScreen.sessionMenu')} onPress={() => menus.openSessionMenu({
                 sessionId,
                 anchor: Platform.OS === 'ios' ? findNodeHandle(sessionMenuAnchor.current) ?? undefined : undefined,
-              })}><Ionicons name="ellipsis-horizontal" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton>
+              })} />
             </View>
-            {/* 챗 닫기 — 우측 패널을 빈 상태로 되돌리고 싶을 때 사용. */}
-            {!duo ? <TouchableOpacity
+            {!duo ? <PanelHeaderButton icon="close" color={t.colors.textMuted}
               testID="tablet-chat-close"
-              style={styles.closeButton}
               onPress={onClose ?? (() => useUIStore.getState().setActiveSessionId(null))}
               accessibilityLabel={translate('app-cards:folder.closeChat')}
-            >
-              <Ionicons
-                name="close-outline"
-                color={t.colors.textMuted}
-                size={t.iconSize.prominent}
-              />
-            </TouchableOpacity> : null}
-          </>
-        ) : (
-          <>
-            <Ionicons
-              name="chatbubble-ellipses-outline"
-              color={t.colors.textMuted}
-              size={t.iconSize.standard}
-            />
-            <Text style={styles.titleEmpty}>{translate('folders:mobile.chat')}</Text>
-          </>
-        )}
-        </>}
-      </TabletPaneHeader>
+            /> : null}
+          </> : null,
+        title: sessionId ? <Text testID="tablet-chat-title" style={styles.title} numberOfLines={3} lineBreakStrategyIOS="hangul-word" ellipsizeMode="tail">{getSessionDisplayName(session, sessionId)}</Text>
+          : <Text style={styles.titleEmpty}>{translate('folders:mobile.chat')}</Text>,
+      }} />}
 
       {filesOpen && sessionId ? <SessionFilesContent sessionId={sessionId} active={active} onHeader={setFilesHeader} /> : presentation === 'manuscript' && !sessionId ? <View style={styles.empty}><Text style={styles.titleEmpty}>{cardSessionCount === 0 ? translate('sessions:noStartedSessions') : translate('sessions:chooseSession')}</Text></View> : <View style={{ flex: 1 }}>
         {presentation === 'manuscript' ? <CardManuscriptFrame>{chat}</CardManuscriptFrame> : chat}
@@ -167,11 +140,5 @@ function makeStyles(t: DesignTokens) {
       fontWeight: '500',
     },
     spacer: { flex: 1 },
-    closeButton: {
-      minWidth: t.hitTarget.min,
-      minHeight: t.hitTarget.min,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
   });
 }

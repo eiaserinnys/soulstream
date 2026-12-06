@@ -19,18 +19,18 @@ from playwright.sync_api import Page
 
 from parity_harness import FRAMES, NARROW, BundleServer, Run, compose_tiles, ensure_sidebar, visible
 
-FIXTURE = b"if('entryShell'===t)return Z;"
+FIXTURE = b"if('entryShell'===t)return q;"
 ADMIN = b"if(p(!1),!o||!S||!h)return()=>{t=!0};"
 SETTINGS_FIXTURE = (
-    b"if('entryShell'===t)return{...Z,...u,...x,...(0,A.createUsageStatsReviewApi)(),"
-    b"getCard:Z.getCard,listCards:Z.listCards,listCompletedCards:Z.listCompletedCards,getCatalog:Z.getCatalog,"
-    b"getFeedPage:Z.getFeedPage,getSessionsByIds:Z.getSessionsByIds,catalogStreamUrl:Z.catalogStreamUrl,"
-    b"nodeStreamUrl:Z.nodeStreamUrl,getStarredFolders:Z.getStarredFolders,getPersistentSession:Z.getPersistentSession};")
+    b"if('entryShell'===t)return{...q,...u,...E,...(0,I.createUsageStatsReviewApi)(),"
+    b"getCard:q.getCard,listCards:q.listCards,listCompletedCards:q.listCompletedCards,getCatalog:q.getCatalog,"
+    b"getFeedPage:q.getFeedPage,getSessionsByIds:q.getSessionsByIds,catalogStreamUrl:q.catalogStreamUrl,"
+    b"nodeStreamUrl:q.nodeStreamUrl,getStarredFolders:q.getStarredFolders,getPersistentSession:q.getPersistentSession};")
 SUBSTITUTIONS = {FIXTURE: SETTINGS_FIXTURE, ADMIN: b"if(p(!0),!0)return()=>{t=!0};"}
 NO_PAS = {**SUBSTITUTIONS, FIXTURE: SETTINGS_FIXTURE.replace(
-    b"getPersistentSession:Z.getPersistentSession};",
-    b"getPersistentSession:Z.getPersistentSession,"
-    b"listPersistentSessions:async()=>({...(await x.listPersistentSessions()),sessions:[],total:0})};")}
+    b"getPersistentSession:q.getPersistentSession};",
+    b"getPersistentSession:q.getPersistentSession,"
+    b"listPersistentSessions:async()=>({...(await E.listPersistentSessions()),sessions:[],total:0})};")}
 
 W704 = ("ipad-704", 704, 900)
 W768 = ("ipad-768", 768, 1024)

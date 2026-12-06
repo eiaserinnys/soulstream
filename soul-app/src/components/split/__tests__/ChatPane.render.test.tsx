@@ -88,7 +88,7 @@ test.each([
   expect(screen.getByTestId('chat-body').props.active).toBe(false);
 
   const title = screen.getByText('채팅 제목');
-  expect(title.props.numberOfLines).toBe(1);
+  expect(title.props.numberOfLines).toBe(3);
   expect(title.props.ellipsizeMode).toBe('tail');
   expect(title.props.allowFontScaling).not.toBe(false);
   expect(StyleSheet.flatten(title.props.style)).toEqual(expect.objectContaining({

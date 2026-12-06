@@ -12,7 +12,7 @@ import { createSurfaceRoles, useTokens, type DesignTokens } from '../../theme';
 import { LiquidGlassButton } from '../LiquidGlassButton';
 import { AppGlassCard } from '../AppGlassCard';
 import { RootSectionHeaderTitle } from '../navigation/RootSectionHeaderTitle';
-import { TabletPaneHeader } from './TabletPaneHeader';
+import { PanelHeaderButton, PanelHeaderGroup, TabletPaneHeader } from './TabletPaneHeader';
 import { SessionSearchField } from '../search/SessionSearchField';
 import { useSearchStore } from '../../store/searchStore';
 import { SettingsSegmentedControl } from '../settings/SettingsSegmentedControl';
@@ -100,7 +100,24 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
     <View style={styles.container}>
       {!duo ? <TabletPaneHeader
         testID="tablet-main-header"
-        style={[folderHeaderFilled && !effectiveShowSearch && styles.folderHeaderRow, topInsetPadding && {
+        twoLine={folderHeaderFilled && !effectiveShowSearch ? {
+          leading: onMenuPress ? (
+          <PanelHeaderButton
+            icon="menu"
+            onPress={onMenuPress}
+            accessibilityLabel={translate('app-shell:appContextMenu.menu')}
+          />
+        ) : null,
+          actions: <PanelHeaderGroup>
+        <TabletHeaderSlotOutlet slot={folderHeaderSlot} render={(folderHeader) => folderHeader?.actions} />
+        {view === 'board' && !effectiveShowSearch ? <CardBoardHeaderActions cardDisplay={cardDisplay} refreshing={boardRefreshing}
+          panelHeader slotTestID="tablet-board-header-refresh-slot" compact={compactHeader} overflowOpen={overflowOpen}
+          onToggleOverflow={() => setOverflowOpen(open => !open)} onCreate={() => boardRef.current?.openCreate()} onExpand={() => boardRef.current?.openExpanded()} /> : null}
+        <TabletPersistentEntry panelHeader />
+        </PanelHeaderGroup>,
+          title: <TabletHeaderSlotOutlet slot={folderHeaderSlot} render={(folderHeader) => folderHeader ? <View testID="tablet-main-title">{folderHeader.title}</View> : null} />,
+        } : undefined}
+        style={[topInsetPadding && {
           paddingTop: t.tabletShell.header.paddingVertical + insets.top,
           minHeight: t.tabletShell.header.minHeight + insets.top,
         }]}
@@ -276,7 +293,6 @@ function makeStyles(t: DesignTokens) {
   return StyleSheet.create({
     container: { flex: 1 },
     title: { flex: 1, flexShrink: 1 },
-    folderHeaderRow: { alignItems: 'flex-start' },
     folderTitle: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: t.spacing.sm },
     folderIcon: { height: t.hitTarget.min, justifyContent: 'center' },
     headerAction: {

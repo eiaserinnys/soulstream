@@ -430,6 +430,19 @@ def check_card_title(run: Run) -> None:
               return el ? getComputedStyle(el).wordBreak : null;
             }""")
             run.check(f"{frame_id}: card detail title breaks between words", word_break == "keep-all", word_break)
+            layout = page.get_by_test_id('card-detail-header').filter(visible=True).first.evaluate("""el => {
+              const box = id => el.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+              const row = box('panel-header-controls'), title = box('panel-header-title');
+              const text = el.querySelector('[data-testid="card-detail-title"]');
+              return row && title && text ? { rowBottom: row.bottom, titleTop: title.top,
+                titleWidth: title.width, headerWidth: el.clientWidth,
+                padding: parseFloat(getComputedStyle(el).paddingLeft) + parseFloat(getComputedStyle(el).paddingRight),
+                clamp: getComputedStyle(text).webkitLineClamp } : null;
+            }""")
+            run.check(f"{frame_id}: card title fills the row below controls", bool(layout)
+                      and layout['titleTop'] >= layout['rowBottom'] - 1
+                      and abs(layout['titleWidth'] - (layout['headerWidth'] - layout['padding'])) <= 1
+                      and layout['clamp'] == '3', layout)
         except Exception as error:  # noqa: BLE001
             run.notes.append(f"card title {frame_id}: {failure(error)}")
         finally:

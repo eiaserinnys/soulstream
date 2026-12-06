@@ -5,8 +5,7 @@
 단언 (ce3bff35 번들에서는 R1과 R2의 여러 줄 단언이 실패하는 것이 정상이다)
 - R1: 1210, 834 서랍, 616 서랍에서 사이드바 중요 작업 이름 칸이 156 이상이고 「공개 예시 프로젝트」가 잘리지 않는다.
   상태 글자는 한 줄이고 오른쪽 끝이 254다. 중요 작업 상자의 끝선은 33, 271이다.
-- R2: 1210과 1133 가로에서 폴더 제목이 한 줄, 두 줄, 세 줄, 편집 중 여러 줄일 때 ☆, •••, PAS의 세로 가운데가
-  제목 첫 줄 가운데와 1 이내, 폴더 아이콘은 2 이내다.
+- R2: 1210과 1133 가로에서 폴더 제목이 한 줄, 두 줄, 세 줄, 편집 중 여러 줄일 때 ☆, •••, PAS는 정렬되고 제목은 그 아래에 있다.
 아이폰 중요 작업 탭 그림(r3-starred-phone)은 `check_phone_unchanged`가 고치기 전과 화소를 비교한다.
 """
 from __future__ import annotations
@@ -23,7 +22,7 @@ STATUS_RIGHT = 254
 SHEET_EDGES = (33, 271)
 MINI_LANDSCAPE = ("ipad-mini-landscape", 1133, 744)
 ONE_LINE = "공개 예시 폴더 01"
-TWO_LINES = "엠버 앤 블레이드 로어 설정 정리 작업"
+TWO_LINES = "가로 화면에서 제목이 넓은 줄을 채우고 두 줄로 접히는 공개 예시 폴더 제목을 확인합니다"
 THREE_LINES = "아이패드 가로 바깥 머리에서 아주 긴 폴더 이름이 단추를 밀어내지 않고 줄바꿈과 말줄임으로 끝나는지 보는 공개 예시 폴더"
 
 STARRED_JS = r"""
@@ -69,10 +68,10 @@ HEADER_JS = r"""
     firstLine = rects.length ? (rects[0].top + rects[0].bottom) / 2 : null;
     lines = new Set(rects.map((rect) => Math.round(rect.top))).size;
   }
-  const titleRow = (input || read) ? (input || pick('task-workspace-tablet-title-read')).parentElement : null;
-  let icon = titleRow ? titleRow.firstElementChild : null;
-  while (icon && icon.firstElementChild) icon = icon.firstElementChild;
-  return { editing: !!input, lines, firstLine, icon: center(icon), star: center(pick('task-workspace-starred-toggle')),
+  const controls = pick('panel-header-controls')?.getBoundingClientRect();
+  const title = pick('panel-header-title')?.getBoundingClientRect();
+  return { editing: !!input, lines, firstLine, controlsBottom: controls?.bottom, titleTop: title?.top,
+    star: center(pick('task-workspace-starred-toggle')),
     menu: center(pick('folder-workspace-menu')), pas: center(pick('tablet-persistent-entry')) };
 }
 """
@@ -125,10 +124,10 @@ def open_folder(page: Page, width: int, name: str) -> None:
 
 
 def aligned(m: dict | None) -> bool:
-    if not m or m["firstLine"] is None or None in (m["star"], m["menu"], m["pas"], m["icon"]):
+    if not m or m["firstLine"] is None or None in (m["star"], m["menu"], m["pas"], m["controlsBottom"], m["titleTop"]):
         return False
-    return all(abs(m[key] - m["firstLine"]) <= 1 for key in ("star", "menu", "pas")) \
-        and abs(m["icon"] - m["firstLine"]) <= 2
+    return all(abs(m[key] - m["star"]) <= 1 for key in ("menu", "pas")) \
+        and m["titleTop"] >= m["controlsBottom"] - 1
 
 
 def capture_multiline_header(run: Run) -> None:
@@ -136,7 +135,7 @@ def capture_multiline_header(run: Run) -> None:
         frame_id, width, _ = frame
         for case, title, edit in (("one", ONE_LINE, False), ("two", TWO_LINES, False),
                                   ("three", THREE_LINES, False), ("edit", THREE_LINES, True)):
-            name = f"{frame_id}: outer header {case}-line title keeps icon and buttons on the first line"
+            name = f"{frame_id}: outer header {case}-line title sits below aligned buttons"
             query = "" if title == ONE_LINE else "&folderTitle=" + quote(title)
             page = run.open(frame, query)
             try:
