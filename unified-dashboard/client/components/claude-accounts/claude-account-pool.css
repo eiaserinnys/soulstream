@@ -373,6 +373,19 @@
   border-top: 1px solid var(--border);
 }
 
+.c724-pool-group-label {
+  margin: 0;
+  padding-top: var(--v3-space-3);
+  border-top: 1px solid var(--border);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  color: var(--muted-foreground);
+}
+
+.c724-pool-group-label + .c724-pool-account-item {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .c724-pool-account-item .c724-account-row {
   padding: 0;
   border: 0;

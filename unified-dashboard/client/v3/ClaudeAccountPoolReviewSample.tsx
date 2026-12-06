@@ -383,6 +383,7 @@ export const CENTRAL_REVIEW_SCENES = [
   "login-failed",
   "loading",
   "failure",
+  "received-mixed",
   "receive-off",
   "receive-pending",
   "receive-failure",
@@ -468,7 +469,7 @@ function centralAccountList(): ClaudeAccountList {
 }
 
 function centralNodeAccounts(scene: CentralReviewScene): ClaudeAccountList {
-  const localAccounts: ClaudeAccount[] = scene === "receive-off" || scene === "receive-pending" || scene === "receive-failure" || scene === "receive-settings-error"
+  const localAccounts: ClaudeAccount[] = scene === "received-mixed" || scene === "receive-off" || scene === "receive-pending" || scene === "receive-failure" || scene === "receive-settings-error"
     ? [
       {
         id: "local-4f1e2d3c",
@@ -502,7 +503,7 @@ function centralNodeAccounts(scene: CentralReviewScene): ClaudeAccountList {
       },
     ]
     : [];
-  const centralAccounts = scene === "empty"
+  const centralAccounts = scene === "empty" || scene === "receive-off"
     ? []
     : centralAccountList().accounts.map((account) => ({ ...account, source: "central" as const }));
   const total = localAccounts.length + centralAccounts.length;

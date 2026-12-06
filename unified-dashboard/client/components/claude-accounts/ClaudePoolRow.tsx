@@ -105,6 +105,11 @@ export function ClaudePoolRow(props: Props) {
     () => isCentral ? orderedAccounts : orderedAccounts.filter((account) => account.source !== "central"),
     [isCentral, orderedAccounts],
   );
+  // 노드가 받은 중앙 계정. 순위와 조작에서는 빼고 읽기 전용 묶음으로만 보인다.
+  const receivedAccounts = useMemo(
+    () => isCentral ? [] : orderedAccounts.filter((account) => account.source === "central"),
+    [isCentral, orderedAccounts],
+  );
   const enabledCount = accounts.filter((account) => account.enabled).length;
   const [expanded, setExpanded] = useState(false);
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null);
@@ -356,7 +361,7 @@ export function ClaudePoolRow(props: Props) {
         {!expanded && unconfigured
           ? <Button size="sm" disabled={busyAccountId !== null || loginFlow !== null} onClick={() => void beginLogin()}>{t("accounts.common.connect")}</Button>
           : null}
-        {!expanded && !unconfigured ? <span className="c724-meta-inline">{t("accounts.claude.accountCount", { number: accounts.length })}</span> : null}
+        {!expanded && !unconfigured ? <span className="c724-meta-inline">{t("accounts.claude.accountCount", { number: accounts.length + receivedAccounts.length })}</span> : null}
         <DashboardIconCap size="small" label={expanded ? t("accounts.claude.collapseAccounts") : t("accounts.claude.expandAccounts")} aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
           {expanded ? <ChevronUp className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}
         </DashboardIconCap>
@@ -367,7 +372,7 @@ export function ClaudePoolRow(props: Props) {
       {!isCentral && centralReceiveRow ? centralReceiveRow : null}
       {notice ? <p className="c724-pool-notice" role="status">{notice}</p> : null}
       {actionError ? <p className="c724-pool-error" role="alert" data-v3-selectable-content="true">{actionError}</p> : null}
-      <div className="c724-account-list">
+      {accounts.length > 0 ? <div className="c724-account-list">
         {accounts.map((account, index) => <div key={account.id} className="c724-pool-account-item">
           <ClaudeAccountRow
             account={account}
@@ -386,7 +391,13 @@ export function ClaudePoolRow(props: Props) {
             onDelete={() => void deleteAccount(account.id)}
           />
         </div>)}
-      </div>
+      </div> : null}
+      {receivedAccounts.length > 0 ? <div className="c724-account-list">
+        <p className="c724-pool-group-label">{t("accounts.claude.centralPool")}</p>
+        {receivedAccounts.map((account) => <div key={account.id} className="c724-pool-account-item">
+          <ClaudeAccountRow account={account} nowMs={nowMs} readOnly />
+        </div>)}
+      </div> : null}
     </div> : loading ? <ProviderQuotaSkeleton /> : slots.some((slot) => slot !== null)
       ? <ProviderQuotaGrid slots={slots} label={t("accounts.claude.usage")} />
       : null}
