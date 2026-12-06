@@ -37,7 +37,7 @@ function tempDirectory(prefix: string) {
 }
 
 describe("database release CLI and direct writer boundaries", () => {
-  it("loads a paired database sidecar as the single writer and subphase contract", async () => {
+  it("loads a paired database sidecar as the single writer contract", async () => {
     const directory = tempDirectory("release-cli-contract-");
     const manifestPath = join(directory, "release-manifest.json");
     const contractPath = join(directory, "database-release.json");
@@ -48,7 +48,7 @@ describe("database release CLI and direct writer boundaries", () => {
     writeFileSync(contractPath, JSON.stringify({
       schema_version: "soulstream.database-release-manifest.v2",
       affected_services: ["writer"],
-      required_subphases: ["board"],
+      required_subphases: [],
     }), "utf8");
     const env: Record<string, string> = {};
     const observed: Record<string, string>[] = [];
@@ -68,10 +68,35 @@ describe("database release CLI and direct writer boundaries", () => {
     expect(observed).toHaveLength(1);
     expect(observed[0]).toMatchObject({
       HANIEL_DATABASE_AFFECTED_SERVICES: '["writer"]',
-      HANIEL_DATABASE_REQUIRED_SUBPHASES: '["board"]',
       HANIEL_MANIFEST_DIGEST: expect.stringMatching(/^[a-f0-9]{64}$/),
       HANIEL_DATABASE_CONTRACT_DIGEST: expect.stringMatching(/^[a-f0-9]{64}$/),
     });
+  });
+
+  it("rejects a database sidecar that requires unknown subphases before invoking the runner", async () => {
+    const directory = tempDirectory("release-cli-subphase-");
+    const manifestPath = join(directory, "release-manifest.json");
+    const contractPath = join(directory, "database-release.json");
+    writeFileSync(manifestPath, JSON.stringify({ environment_service: "writer", migration: {} }), "utf8");
+    writeFileSync(contractPath, JSON.stringify({
+      schema_version: "soulstream.database-release-manifest.v2",
+      affected_services: ["writer"],
+      required_subphases: ["board"],
+    }), "utf8");
+    const errors: string[] = [];
+    let invoked = 0;
+    const code = await runDatabaseReleaseCli(async () => {
+      invoked += 1;
+      return { ok: true };
+    }, {
+      argv: ["probe", "--manifest", manifestPath, "--database-contract", contractPath],
+      env: {},
+      stdout: () => undefined,
+      stderr: (line: string) => errors.push(line),
+    });
+    expect(code).toBe(1);
+    expect(invoked).toBe(0);
+    expect(JSON.parse(errors[0]!)).toMatchObject({ ok: false, error: { code: "JOURNAL_GATE_FAILED" } });
   });
 
   it("fails closed when a Haniel manifest is not paired with its database sidecar", async () => {
@@ -117,7 +142,6 @@ describe("database release CLI and direct writer boundaries", () => {
     ["HANIEL_MANIFEST_DIGEST", "0".repeat(64)],
     ["HANIEL_DATABASE_CONTRACT_DIGEST", "1".repeat(64)],
     ["HANIEL_DATABASE_AFFECTED_SERVICES", '["poisoned-writer"]'],
-    ["HANIEL_DATABASE_REQUIRED_SUBPHASES", '["poisoned-subphase"]'],
   ])("rejects poisoned %s before invoking the release runner", async (name, value) => {
     const env: Record<string, string> = { [name]: value };
     const errors: string[] = [];

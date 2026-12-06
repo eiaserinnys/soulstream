@@ -5,7 +5,7 @@ import {
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   databaseReleaseJournalPath,
@@ -23,14 +23,6 @@ const JOURNAL_MODULE = pathToFileURL(fileURLToPath(new URL(
   "../../../packages/db-schema/scripts/database-release-journal.mjs",
   import.meta.url,
 ))).href;
-const EXECUTOR_MODULE = pathToFileURL(fileURLToPath(new URL(
-  "../../../packages/db-schema/scripts/release-executor.mjs",
-  import.meta.url,
-))).href;
-const EXECUTOR = fileURLToPath(new URL(
-  "../../../packages/db-schema/scripts/release-executor.mjs",
-  import.meta.url,
-));
 const directories: string[] = [];
 
 afterEach(() => {
@@ -49,7 +41,6 @@ function environment(backupDirectory: string, requestId = "request-1") {
   return {
     HANIEL_BACKUP_DIR: backupDirectory,
     HANIEL_DATABASE_OPERATION: "fresh_install",
-    HANIEL_DATABASE_REQUIRED_SUBPHASES: '["sample_documents"]',
     HANIEL_DATABASE_AFFECTED_SERVICES: '["soulstream-orch-server"]',
     HANIEL_DEPLOY_REPO: "soulstream",
     HANIEL_DEPLOYMENT_JOURNAL: join(backupDirectory, "haniel-deployment.json"),
@@ -87,37 +78,7 @@ function migration() {
   };
 }
 
-async function prepareSqlAppliedRelease(backupDirectory: string) {
-  const env = environment(backupDirectory);
-  const pending = [migration()];
-  let ledger: Array<Record<string, unknown>> = [];
-  await runDatabaseRelease("preflight", {
-    env,
-    inventoryRead: async () => inventory(),
-    planRead: async () => plan(pending, ledger),
-  });
-  writeFileSync(env.HANIEL_DEPLOYMENT_JOURNAL, JSON.stringify({
-    repo: env.HANIEL_DEPLOY_REPO,
-    request_id: env.HANIEL_REQUEST_ID,
-    target_head: env.HANIEL_TARGET_HEAD,
-    operation: "fresh_install",
-    expected_operation: "fresh_install",
-    manifest_digest: env.HANIEL_MANIFEST_DIGEST,
-    database_journal_path: databaseReleaseJournalPath(env),
-    state: "migrating",
-  }), "utf8");
-  await runDatabaseRelease("apply", {
-    env,
-    inventoryRead: async () => ledger.length ? inventory("1".repeat(64), 1) : inventory(),
-    planRead: async () => plan(ledger.length ? [] : pending, ledger),
-    migrationRun: async () => {
-      ledger = pending.map((item) => ({ ...item, release_id: env.HANIEL_RELEASE_ID }));
-    },
-  });
-  return env;
-}
-
-describe.sequential("database release cross-process and subphase boundaries", () => {
+describe.sequential("database release cross-process boundaries", () => {
   it("reads existing journals with the former writer_services field", async () => {
     const backupDirectory = directory("release-legacy-service-field-");
     mkdirSync(backupDirectory, { recursive: true });
@@ -333,39 +294,6 @@ describe.sequential("database release cross-process and subphase boundaries", ()
     },
   );
 
-  it("holds the phase lease across the actual subphase child and attaches terminal retry", async () => {
-    const backupDirectory = directory("release-subphase-process-");
-    const env = await prepareSqlAppliedRelease(backupDirectory);
-    expect((await readDatabaseReleaseJournal(databaseReleaseJournalPath(env))).status)
-      .toBe("sql_applied");
-
-    const marker = join(backupDirectory, "child-marker.txt");
-    const child = `
-      import { writeFileSync } from "node:fs";
-      import { assertDatabaseReleaseSubphaseGate } from ${JSON.stringify(EXECUTOR_MODULE)};
-      await assertDatabaseReleaseSubphaseGate({
-        env: process.env, subphase: "sample_documents"
-      });
-      writeFileSync(${JSON.stringify(marker)}, "entered");
-      process.stdout.write("child-json-one\\nchild-json-two\\n");
-    `;
-    const report = await runDatabaseRelease("run-subphase", {
-      env,
-      subphase: "sample_documents",
-      childCommand: [process.execPath, "--input-type=module", "-e", child],
-    });
-    expect(readFileSync(marker, "utf8")).toBe("entered");
-    expect(report).toMatchObject({ status: "applied" });
-
-    const runner = vi.fn();
-    await expect(runDatabaseRelease("run-subphase", {
-      env,
-      subphase: "sample_documents",
-      subphaseRun: runner,
-    })).resolves.toMatchObject({ status: "applied" });
-    expect(runner).not.toHaveBeenCalled();
-  });
-
   it("recovers an orphan reclaim claim after the owning child exits", async () => {
     const backupDirectory = directory("release-orphan-reclaim-claim-");
     const lockPath = join(backupDirectory, "database-release.lock");
@@ -392,58 +320,6 @@ describe.sequential("database release cross-process and subphase boundaries", ()
     await releaseDatabaseReleaseLease(lease);
   });
 
-  it("keeps an actual crashed document child incomplete and permits a gated retry", async () => {
-    const backupDirectory = directory("release-subphase-crash-");
-    const env = await prepareSqlAppliedRelease(backupDirectory);
-    const failedChild = `
-      import { assertDatabaseReleaseSubphaseGate } from ${JSON.stringify(EXECUTOR_MODULE)};
-      await assertDatabaseReleaseSubphaseGate({
-        env: process.env, subphase: "sample_documents"
-      });
-      process.stderr.write("document mutation crashed");
-      process.exit(17);
-    `;
-    await expect(runDatabaseRelease("run-subphase", {
-      env,
-      subphase: "sample_documents",
-      childCommand: [process.execPath, "--input-type=module", "-e", failedChild],
-    })).rejects.toThrow("SUBPHASE_FAILED");
-    expect(await readDatabaseReleaseJournal(databaseReleaseJournalPath(env))).toMatchObject({
-      status: "subphase_started",
-      active_subphase_token_digest: null,
-      completed_subphases: [],
-    });
-
-    const marker = join(backupDirectory, "retried-document-child.txt");
-    const retryChild = `
-      import { writeFileSync } from "node:fs";
-      import { assertDatabaseReleaseSubphaseGate } from ${JSON.stringify(EXECUTOR_MODULE)};
-      await assertDatabaseReleaseSubphaseGate({
-        env: process.env, subphase: "sample_documents"
-      });
-      writeFileSync(${JSON.stringify(marker)}, "completed");
-    `;
-    await expect(runDatabaseRelease("run-subphase", {
-      env,
-      subphase: "sample_documents",
-      childCommand: [process.execPath, "--input-type=module", "-e", retryChild],
-    })).resolves.toMatchObject({ status: "applied" });
-    expect(readFileSync(marker, "utf8")).toBe("completed");
-  });
-
-  it("emits one executor JSON result while suppressing child stdout", async () => {
-    const backupDirectory = directory("release-single-result-");
-    const env = await prepareSqlAppliedRelease(backupDirectory);
-    const result = spawnSync(process.execPath, [EXECUTOR,
-      "run-subphase", "--subphase", "sample_documents", "--",
-      process.execPath, "-e", "console.log('child noise'); console.log('more noise')",
-    ], { encoding: "utf8", env, timeout: 10_000 });
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stderr).toBe("");
-    expect(result.stdout.trim().split("\n")).toHaveLength(1);
-    expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, status: "applied" });
-    expect(result.stdout).not.toContain("noise");
-  });
 });
 
 function nodeChild(source: string, extraEnv: Record<string, string>) {

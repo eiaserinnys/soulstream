@@ -49,18 +49,13 @@ async function loadManifestContract(manifestPath, databaseContractPath, env) {
     && new Set(value).size === value.length;
   if (!isStringList(contract.affected_services) || contract.affected_services.length === 0
     || !contract.affected_services.includes(manifest.environment_service)
-    || !isStringList(contract.required_subphases)) {
+    || !isStringList(contract.required_subphases) || contract.required_subphases.length > 0) {
     throw new Error("JOURNAL_GATE_FAILED: database release contract identity is invalid");
   }
   assignCanonicalEnvironmentValue(
     env,
     "HANIEL_DATABASE_AFFECTED_SERVICES",
     JSON.stringify(contract.affected_services),
-  );
-  assignCanonicalEnvironmentValue(
-    env,
-    "HANIEL_DATABASE_REQUIRED_SUBPHASES",
-    JSON.stringify(contract.required_subphases),
   );
   assignCanonicalEnvironmentValue(
     env,
@@ -89,13 +84,10 @@ export async function runDatabaseReleaseCli(
       databaseContractPath,
       contract: loaded?.contract ?? null,
     });
-    const separator = args.indexOf("--");
     stdout(serializeDatabaseReleaseResult(await runDatabaseRelease(command, {
       env,
       authority,
       manifestMigration: loaded?.migration ?? null,
-      subphase: optionArgument(args, "--subphase"),
-      childCommand: separator < 0 ? undefined : args.slice(separator + 1),
     }), env));
     return 0;
   } catch (error) {

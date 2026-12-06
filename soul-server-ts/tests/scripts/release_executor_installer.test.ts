@@ -233,7 +233,6 @@ describe.sequential("linux-systemd-installer database release authority", () => 
       ...installerEnvironment(root),
       HANIEL_DATABASE_AUTHORITY: "linux-systemd-installer",
       HANIEL_DATABASE_AFFECTED_SERVICES: JSON.stringify(UNITS),
-      HANIEL_DATABASE_REQUIRED_SUBPHASES: "[]",
       HANIEL_MANIFEST_DIGEST: "a".repeat(64),
       HANIEL_DATABASE_CONTRACT_DIGEST: "b".repeat(64),
     };
@@ -493,7 +492,7 @@ describe.sequential("linux-systemd-installer database release authority", () => 
   it("accepts only preflight, apply and verify under the installer authority", async () => {
     const root = tempDirectory("release-installer-commands-");
     const env = installerEnvironment(root);
-    for (const command of ["probe", "recover", "initialize", "run-subphase"]) {
+    for (const command of ["probe", "recover", "initialize"]) {
       const observed = await runCli(command, { ...env }, fakeDatabase(MIXED_PLAN).options);
       expect(observed.code).toBe(1);
       expect(observed.output).toContain("installer authority accepts only preflight, apply and verify");

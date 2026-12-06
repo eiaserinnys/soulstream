@@ -34,11 +34,6 @@ def _migration_sql(name: str) -> str:
     return migration_path.read_text(encoding="utf-8")
 
 
-def _rollback_sql(name: str) -> str:
-    rollback_path = Path(__file__).resolve().parents[1] / "sql" / "rollback" / name
-    return rollback_path.read_text(encoding="utf-8")
-
-
 def _function_sql(sql: str, signature: str) -> str:
     start = sql.index(signature)
     end = sql.index("$$;", start) + len("$$;")

@@ -41,4 +41,3 @@ export function inspectUserObjectInventory(sql: postgres.Sql): Promise<Required<
 export function fingerprintInventory(inventory: DatabaseInventory): string;
 export function assertDatabaseReleaseIdentity<T extends DatabaseReleaseJournal>(journal: T, identity: Record<string, unknown>): T;
 export function assertDatabaseReleaseApplyGate(options: { env: NodeJS.ProcessEnv; operation: string; plan: DatabasePlan; inventory: DatabaseInventory; authority?: DatabaseReleaseAuthority; systemctlShow?: SystemctlShow; platform?: NodeJS.Platform | string; portOpen?: PortOpen }): Promise<DatabaseReleaseJournal>;
-export function releaseJournalDirectory(env?: NodeJS.ProcessEnv): string;
