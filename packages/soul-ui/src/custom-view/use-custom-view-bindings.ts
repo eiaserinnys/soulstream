@@ -1,10 +1,9 @@
 import { useCardStore } from "../cards/card-store";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { CardRow } from "../cards/card-types";
 
 import type { CustomViewBindingData } from "./CustomViewRenderer";
-import { useCustomViewStore, type CustomViewProjection } from "../stores/custom-view-store";
 import { useDashboardStore } from "../stores/dashboard-store";
 import { useFolderCardStore, type FolderSnapshot } from "../stores/folder-card-store";
 
@@ -79,19 +78,4 @@ export function useCustomViewBindings(): CustomViewBindingData {
     });
     return buildBindings(taskSnapshots.map(snapshot=>({...snapshot,cards:bindingCards.filter(card=>card.folderId===snapshot.folder.id)})), sessions);
   }, [catalog?.sessionList, catalog?.sessions, taskById, cards]);
-}
-
-/** 커스텀 뷰 문서를 로드하고 projection을 반환한다 (패널·타일 공용). */
-export function useCustomViewDocument(customViewId: string | null): CustomViewProjection | undefined {
-  const projection = useCustomViewStore((s) => (customViewId ? s.byId[customViewId] : undefined));
-  const loadCustomView = useCustomViewStore((s) => s.loadCustomView);
-
-  useEffect(() => {
-    if (!customViewId) return;
-    const controller = new AbortController();
-    void loadCustomView(customViewId, { signal: controller.signal });
-    return () => controller.abort();
-  }, [customViewId, loadCustomView]);
-
-  return projection;
 }

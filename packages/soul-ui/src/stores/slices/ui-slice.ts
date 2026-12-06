@@ -10,9 +10,7 @@ import type { DashboardState, DashboardActions } from "../dashboard-store-types"
 export type UISlice = Pick<
   DashboardState,
   | "viewMode"
-  | "feedScrollOffset"
   | "isNewSessionModalOpen"
-  | "newSessionSource"
   | "newSessionDefaults"
   | "activeRightTab"
   | "activeBoardDocumentId"
@@ -28,8 +26,6 @@ export type UISlice = Pick<
     | "setActiveBoardDocument"
     | "setActiveCustomView"
     | "openFolderWorkspace"
-    | "setViewMode"
-    | "setFeedScrollOffset"
     | "setActiveTab"
     | "setLeftNavigationMode"
   >;
@@ -41,9 +37,7 @@ export const createUISlice: StateCreator<
   UISlice
 > = (set) => ({
   viewMode: "feed",
-  feedScrollOffset: 0,
   isNewSessionModalOpen: false,
-  newSessionSource: "folder",
   newSessionDefaults: null,
   activeRightTab: "chat",
   activeBoardDocumentId: null,
@@ -51,12 +45,8 @@ export const createUISlice: StateCreator<
   activeTab: "feed",
   leftNavigationMode: "folders",
 
-  openNewSessionModal: (source = "folder", defaults = null) =>
-    set({
-      isNewSessionModalOpen: true,
-      newSessionSource: source,
-      newSessionDefaults: defaults,
-    }),
+  openNewSessionModal: (defaults = null) =>
+    set({ isNewSessionModalOpen: true, newSessionDefaults: defaults }),
   closeNewSessionModal: () =>
     set({ isNewSessionModalOpen: false, newSessionDefaults: null }),
 
@@ -76,15 +66,6 @@ export const createUISlice: StateCreator<
       leftNavigationMode: "folders",
       activeTab: "folder",
     }),
-
-  setViewMode: (mode) =>
-    set((state) => ({
-      viewMode: mode,
-      leftNavigationMode:
-        mode === "feed" ? "feed" : mode === "folder" ? "folders" : state.leftNavigationMode,
-    })),
-
-  setFeedScrollOffset: (offset) => set({ feedScrollOffset: offset }),
 
   setActiveTab: (activeTab) => set({ activeTab }),
 

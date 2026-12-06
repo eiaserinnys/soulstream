@@ -662,7 +662,7 @@ describe("dashboard-store", () => {
     });
 
     it("should keep and clear new session defaults", () => {
-      useDashboardStore.getState().openNewSessionModal("feed", {
+      useDashboardStore.getState().openNewSessionModal({
         folderId: "folder-parent",
         nodeId: "node-parent",
         agentId: "agent-parent",

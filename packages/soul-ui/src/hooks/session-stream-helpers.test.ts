@@ -8,7 +8,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { InfiniteData } from "@tanstack/react-query";
 import type { CatalogState, SessionSummary } from "../shared/types";
-import { applyCatalogDisplayNames, applySessionCreated, applySessionUpdated, applySessionDeleted, buildSessionUpdates, countLoadedSessionsForQuery, dedupeSessionSnapshots, filterFeedSessions, mergeCatalogBoardItemsDelta, mergeCatalogSessionsDelta, mergeSessionAssignmentsFromSummaries, mergeSessionCreatedSummary, normalizeSessionStatus, preserveCatalogSessionList, reconcileSessionPagesForCatalog, removeSessionFromCatalogSessionList, shouldApplySessionCreatedToCache, updateSessionInCatalogSessionList, upsertSessionAssignmentInCatalog, upsertSessionInCatalogSessionList, type SessionPage } from "./session-stream-helpers";
+import { applySessionCreated, applySessionUpdated, applySessionDeleted, buildSessionUpdates, countLoadedSessionsForQuery, dedupeSessionSnapshots, filterFeedSessions, mergeCatalogBoardItemsDelta, mergeCatalogSessionsDelta, mergeSessionAssignmentsFromSummaries, mergeSessionCreatedSummary, normalizeSessionStatus, preserveCatalogSessionList, reconcileSessionPagesForCatalog, removeSessionFromCatalogSessionList, shouldApplySessionCreatedToCache, updateSessionInCatalogSessionList, upsertSessionAssignmentInCatalog, upsertSessionInCatalogSessionList, type SessionPage } from "./session-stream-helpers";
 import { normalizeSessionStatus as normalizeSharedSessionStatus } from "../shared/session-status";
 import type { SessionUpdatedStreamEvent } from "../shared/stream-events";
 import { toSessionSummary } from "../shared/mappers";
@@ -630,39 +630,6 @@ describe("normalizeSessionStatus", () => {
   it("알 수 없는 값은 unknown으로 정규화한다", () => {
     expect(normalizeSessionStatus("paused")).toBe("unknown");
     expect(normalizeSessionStatus(null)).toBe("unknown");
-  });
-});
-
-describe("applyCatalogDisplayNames", () => {
-  it("catalog assignment이 없어도 provider가 넘긴 세션을 탈락시키지 않는다", () => {
-    const sessions = [makeSession("s1", { prompt: "hello" })];
-    const result = applyCatalogDisplayNames(sessions, {
-      folders: [{ status: "open", version: 1, archived: false, id: "folder-1", name: "Folder", sortOrder: 0 }],
-      sessions: {},
-    });
-
-    expect(result).toHaveLength(1);
-    expect(result[0].agentSessionId).toBe("s1");
-  });
-
-  it("displayName override만 적용한다", () => {
-    const sessions = [makeSession("s1", { prompt: "hello" })];
-    const result = applyCatalogDisplayNames(sessions, {
-      folders: [{ status: "open", version: 1, archived: false, id: "folder-1", name: "Folder", sortOrder: 0 }],
-      sessions: { s1: { folderId: "folder-1", displayName: "Pinned" } },
-    });
-
-    expect(result[0].displayName).toBe("Pinned");
-  });
-
-  it("catalog의 null displayName은 세션 요약에서 이전 이름을 지운다", () => {
-    const sessions = [makeSession("s1", { displayName: "Old name" })];
-    const result = applyCatalogDisplayNames(sessions, {
-      folders: [],
-      sessions: { s1: { folderId: null, displayName: null } },
-    });
-
-    expect(result[0]?.displayName).toBeNull();
   });
 });
 
