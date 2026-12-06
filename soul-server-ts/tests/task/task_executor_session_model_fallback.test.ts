@@ -30,6 +30,7 @@ import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeCodexEngine } from "../helpers/task_fixture.js";
 
 const logger = pino({ level: "silent" });
 const agent: AgentProfile = {
@@ -102,49 +103,43 @@ function stubAdvertisedPresets(): void {
 }
 
 function limitEngine(backendId: EnginePort["backendId"]): EnginePort {
-  return {
+  return makeCodexEngine(async function* () {
+    const mapper = new AntigravityEventMapper("quota-turn");
+    mapper.accept({ event: "result", result: {
+      status: "ERROR",
+      error: "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 54h42m58s.",
+    } });
+    for (const event of mapper.terminal({ code: 1, signal: null }, false)) yield event;
+    throw new Error("quota exhausted");
+  }, {
     backendId,
     intervene: async () => ({
-      status: "not_delivered",
-      mechanism: "unsupported",
-      reason: "not_supported",
-    } as const),
+    status: "not_delivered",
+    mechanism: "unsupported",
+    reason: "not_supported",
+  } as const),
     workspaceDir: "/tmp/antigravity",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      const mapper = new AntigravityEventMapper("quota-turn");
-      mapper.accept({ event: "result", result: {
-        status: "ERROR",
-        error: "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 54h42m58s.",
-      } });
-      for (const event of mapper.terminal({ code: 1, signal: null }, false)) yield event;
-      throw new Error("quota exhausted");
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  });
 }
 
 function completingEngine(backendId: EnginePort["backendId"], nativeSessionId: string): EnginePort {
-  return {
+  return makeCodexEngine(async function* () {
+    yield { type: "session", session_id: nativeSessionId } as SSEEventPayload;
+    yield {
+      type: "complete",
+      result: "다이제스트 완료",
+      usage: {},
+      timestamp: Date.now() / 1_000,
+    } as unknown as SSEEventPayload;
+  }, {
     backendId,
     intervene: async () => ({
-      status: "not_delivered",
-      mechanism: "unsupported",
-      reason: "not_supported",
-    } as const),
+    status: "not_delivered",
+    mechanism: "unsupported",
+    reason: "not_supported",
+  } as const),
     workspaceDir: "/tmp/workspace",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      yield { type: "session", session_id: nativeSessionId } as SSEEventPayload;
-      yield {
-        type: "complete",
-        result: "다이제스트 완료",
-        usage: {},
-        timestamp: Date.now() / 1_000,
-      } as unknown as SSEEventPayload;
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  });
 }
 
 function makeContextBuilder() {

@@ -12,18 +12,15 @@ import { TaskDeliveryConsumption } from
 import { TaskDeliveryTurnReceipt } from
   "../../src/task/task_delivery_turn_receipt.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "session-1",
     prompt: "turn",
-    status: "running",
     codexThreadId: "sdk-session-1",
-    createdAt: new Date(),
     lastEventId: 41,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 function runtimeFollowup(): InterventionMessage {

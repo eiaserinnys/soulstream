@@ -4,18 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TaskInitialMessagePublisher } from "../../src/task/task_initial_message_publisher.js";
 import type { ContextManifest } from "../../src/context/compiler/index.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-initial",
     prompt: "사용자 요청",
-    status: "running",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
     lastEventId: 3,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeSubject(options: {

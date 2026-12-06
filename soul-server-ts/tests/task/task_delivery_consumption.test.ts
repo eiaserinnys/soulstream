@@ -3,17 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 
 import { TaskDeliveryConsumption } from "../../src/task/task_delivery_consumption.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "caller-1",
     prompt: "delivery turn",
-    status: "running",
     createdAt: new Date("2026-07-26T00:00:00Z"),
     lastEventId: 91,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 function makeMessage(): InterventionMessage {

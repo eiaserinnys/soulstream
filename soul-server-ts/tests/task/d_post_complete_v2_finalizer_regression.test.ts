@@ -12,6 +12,7 @@ import type { Task } from "../../src/task/task_models.js";
 import { RunningInterventionTransition } from
   "../../src/task/task_running_intervention_transition.js";
 import { TaskTurnInputBuilder } from "../../src/task/task_turn_input_builder.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 /**
  * 260824 evidence: events 2349/2350/2352 recorded assistant result + complete at 14:36:39Z.
@@ -250,17 +251,17 @@ describe("D post-complete V2 finalizer regression", () => {
   });
 });
 
-function makeTask(agentSessionId: string, overrides: Partial<Task> = {}): Task {
-  return {
+function makeTask(
+  agentSessionId: string,
+  overrides: Partial<Task> = {},
+): Task {
+  return makeTaskFixture({
     agentSessionId,
     prompt: "D regression",
-    status: "running",
     createdAt: new Date("2026-08-24T14:36:00.000Z"),
     lastEventId: 2352,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeAgent(): AgentProfile {

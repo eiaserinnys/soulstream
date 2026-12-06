@@ -21,6 +21,7 @@ import {
 import { ResumeRejectedError } from "../../src/task/resume_rejected_error.js";
 import type { SessionNotificationPublisher } from "../../src/task/task_session_notification.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function activeRunner(): NonNullable<Task["runner"]> {
   return {
@@ -31,17 +32,15 @@ function activeRunner(): NonNullable<Task["runner"]> {
 }
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-intervention",
     prompt: "original prompt",
-    status: "running",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
     lastEventId: 7,
     lastReadEventId: 3,
-    interventionQueue: [],
     runner: activeRunner(),
     ...overrides,
-  };
+  });
 }
 
 function activationBarrier(promise: Promise<void>): NonNullable<Task["executionActivation"]> {

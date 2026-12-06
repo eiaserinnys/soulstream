@@ -9,6 +9,7 @@ import { EventOutboxDeadLetterError, EventOutboxQuarantinedError }
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeCodexEngine } from "../helpers/task_fixture.js";
 
 function makeSubject(
   respond: () => Promise<unknown>,
@@ -17,13 +18,9 @@ function makeSubject(
   Object.assign(double.persistence, {
     enqueueRunningTransitionAndWaitForApplication: vi.fn(respond),
   });
-  const engine = {
-    backendId: "codex",
+  const engine = makeCodexEngine(async function* () {}, {
     workspaceDir: "/tmp/a",
-    async *execute() {},
-    async interrupt() { return true; },
-    async close() {},
-  } as unknown as EnginePort;
+  }) as unknown as EnginePort;
   const executor = makeTaskExecutor({
     engineFactory: () => engine,
     db: { updateSession: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,

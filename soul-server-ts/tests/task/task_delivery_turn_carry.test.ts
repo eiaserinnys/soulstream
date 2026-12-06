@@ -1,7 +1,3 @@
-
-const unsupportedEngineIntervention = async () => ({
-  status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
-} as const);
 /**
  * Reproduction evidence from the unfixed code (main, bc9958d25e), run on
  * 2026-11-18 with:
@@ -41,6 +37,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const agent: AgentProfile = {
   id: "codex-default",
@@ -50,16 +47,13 @@ const agent: AgentProfile = {
 };
 
 function makeTask(queue: InterventionMessage[] = []): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "session-carry",
     prompt: "original prompt",
-    status: "running",
     profileId: agent.id,
     createdAt: new Date("2026-11-18T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
     interventionQueue: queue,
-  };
+  });
 }
 
 function makeMocks() {
@@ -154,19 +148,12 @@ function makeTurnEngine(
   prompts: string[],
 ): () => EnginePort {
   let turn = 0;
-  const engine: EnginePort = {
-    backendId: "codex",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/codex-default",
-    async *execute(params): AsyncIterable<SSEEventPayload> {
-      const build = turns[Math.min(turn, turns.length - 1)];
-      turn += 1;
-      prompts.push(params.prompt);
-      yield* build!(task);
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  const engine: EnginePort = makeCodexEngine(async function* (params) {
+    const build = turns[Math.min(turn, turns.length - 1)];
+    turn += 1;
+    prompts.push(params.prompt);
+    yield* build!(task);
+  });
   return () => engine;
 }
 

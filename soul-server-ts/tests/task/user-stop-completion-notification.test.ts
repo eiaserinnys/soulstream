@@ -17,22 +17,19 @@ import { TaskLifecycleTransition } from
   "../../src/task/task_lifecycle_transition.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { TaskManager } from "../../src/task/task_manager.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "child-sess-1",
-    prompt: "hi",
-    status: "running",
     callerSessionId: "parent-sess-1",
     createdAt: new Date("2026-11-12T01:00:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
     lastAssistantText: "작업 중 남긴 마지막 답변",
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makePersistence() {

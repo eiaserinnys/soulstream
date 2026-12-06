@@ -10,14 +10,13 @@ import {
 } from "../../src/task/state/node_response_handling.js";
 import { EventOutboxDeadLetterError, EventOutboxQuarantinedError }
   from "../../src/upstream/event_outbox_pump_protocol.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 const EVENT_ID = 8;
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
+  return makeTaskFixture({
     status: "completed",
     terminationReason: "completed_ok",
     completedAt: new Date("2026-11-13T01:00:00.000Z"),
@@ -28,10 +27,8 @@ function makeTask(overrides: Partial<Task> = {}): Task {
       executionCommandId: "execute-1",
     },
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function canonical(

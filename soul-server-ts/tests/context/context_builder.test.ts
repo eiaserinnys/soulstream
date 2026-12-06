@@ -30,6 +30,7 @@ import {
   type PageContextResolver,
 } from "../../src/context/page_context_resolver.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -52,17 +53,11 @@ const codexAgent: AgentProfile = {
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
+  return makeTaskFixture({
     prompt: "user prompt",
-    status: "running",
     profileId: "codex-default",
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 it('injects the persisted report on initial PAS context rather than stale task metadata', async () => {

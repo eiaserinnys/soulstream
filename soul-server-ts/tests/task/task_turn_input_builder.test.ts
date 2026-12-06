@@ -22,6 +22,7 @@ import { buildDeliveryInputUuid } from "@soulstream/wire-schema/delivery";
 import { TaskInitialMessagePublisher } from "../../src/task/task_initial_message_publisher.js";
 import type { Task } from "../../src/task/task_models.js";
 import { createInputMaterialPart } from "../../src/context/input_material_parts.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const claudeAgent: AgentProfile = {
   id: "claude-default",
@@ -38,16 +39,12 @@ const codexAgent: AgentProfile = {
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-turn-input",
     prompt: "사용자 요청",
-    status: "running",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeContext(overrides: Partial<PreparedContext> = {}): PreparedContext {

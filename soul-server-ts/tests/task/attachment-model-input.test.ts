@@ -25,6 +25,7 @@ import type { Task } from "../../src/task/task_models.js";
 import type { ExecutionContextBuilder } from "../../src/context/context_builder.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const CACHE_ROOT = join(tmpdir(), "soulstream-attachment-model-input-boundary-245");
 const SESSION_ID = "session-1";
@@ -108,17 +109,13 @@ function makeAttachmentFixture() {
 }
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: SESSION_ID,
     prompt: "Inspect the supplied files",
-    status: "running",
     profileId: claudeAgent.id,
     createdAt: new Date("2026-10-16T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeBuilder(materializer: ReturnType<typeof createAttachmentMaterializer>) {

@@ -27,6 +27,7 @@ import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeClaudeEngine, makeCodexEngine } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -793,15 +794,10 @@ describe("TaskManager.deliverToolApproval", () => {
     task.status = "running";
     markDurablyRunning(task);
     const deliverToolApproval = vi.fn().mockResolvedValue({ status: "delivered" });
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "codex",
+    task.runner = createInProcessTaskRunnerRuntime(makeCodexEngine(async function* () {}, {
       workspaceDir: "/tmp/agents",
-      intervene: async () => ({ status: "not_delivered", mechanism: "unsupported", reason: "not_supported" } as const),
-      async *execute(): AsyncIterable<never> {},
-      async interrupt() { return true; },
-      async close() {},
       deliverToolApproval,
-    } as EnginePort & SupportsToolApproval);
+    }) as EnginePort & SupportsToolApproval);
 
     const result = await tm.deliverToolApproval({
       agentSessionId: "sess-approval",
@@ -843,14 +839,9 @@ describe("TaskManager.deliverToolApproval", () => {
       profileId: "codex-default",
     });
     task.status = "running";
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "codex",
+    task.runner = createInProcessTaskRunnerRuntime(makeCodexEngine(async function* () {}, {
       workspaceDir: "/tmp/codex",
-      intervene: async () => ({ status: "not_delivered", mechanism: "unsupported", reason: "not_supported" } as const),
-      async *execute(): AsyncIterable<never> {},
-      async interrupt() { return true; },
-      async close() {},
-    } as EnginePort);
+    }) as EnginePort);
 
     await expect(tm.deliverToolApproval({
       agentSessionId: "sess-no-approval",
@@ -1114,14 +1105,10 @@ describe("TaskManager.deliverInputResponse", () => {
     task.status = "running";
     markDurablyRunning(task);
     const deliverInputResponse = vi.fn().mockResolvedValue({ status: "delivered" });
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "claude",
+    task.runner = createInProcessTaskRunnerRuntime(makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/claude",
       deliverInputResponse,
-      async *execute() {},
-      async interrupt() { return true; },
-      async close() {},
-    } as unknown as EnginePort);
+    }) as unknown as EnginePort);
 
     const result = await tm.deliverInputResponse({
       agentSessionId: "sess-ask",
@@ -1157,14 +1144,10 @@ describe("TaskManager.deliverInputResponse", () => {
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, persistence);
     const task = await tm.createTask({ agentSessionId: "sess-ask", prompt: "p", profileId: "claude-agent-q" });
     task.status = "running";
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "claude",
+    task.runner = createInProcessTaskRunnerRuntime(makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/claude",
       deliverInputResponse: vi.fn().mockResolvedValue({ status: engineStatus }),
-      async *execute() {},
-      async interrupt() { return true; },
-      async close() {},
-    } as unknown as EnginePort);
+    }) as unknown as EnginePort);
     enqueueEvent.mockClear();
 
     const result = await tm.deliverInputResponse({
@@ -1212,13 +1195,9 @@ describe("TaskManager.deliverInputResponse", () => {
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
     const task = await tm.createTask({ agentSessionId: "sess-codex", prompt: "p", profileId: "codex-default" });
     task.status = "running";
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "codex",
+    task.runner = createInProcessTaskRunnerRuntime(makeCodexEngine(async function* () {}, {
       workspaceDir: "/tmp/codex",
-      async *execute() {},
-      async interrupt() { return true; },
-      async close() {},
-    } as unknown as EnginePort);
+    }) as unknown as EnginePort);
 
     await expect(tm.deliverInputResponse({
       agentSessionId: "sess-codex",
@@ -1651,14 +1630,10 @@ describe("TaskManager.addIntervention (B-4)", () => {
       status: "delivered",
       mechanism: "active_turn",
     });
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "codex",
+    task.runner = createInProcessTaskRunnerRuntime(makeCodexEngine(async function* () {}, {
       workspaceDir: "/tmp/codex",
-      async *execute(): AsyncIterable<never> {},
-      async interrupt() { return true; },
-      async close() {},
       intervene,
-    } as unknown as EnginePort);
+    }) as unknown as EnginePort);
     vi.spyOn(task.runner.dispatcher, "hasActiveExecution").mockReturnValue(true);
 
     const result = await tm.addIntervention(
@@ -1704,14 +1679,10 @@ describe("TaskManager.addIntervention (B-4)", () => {
       mechanism: "interrupt_then_next_turn",
       reason: "next_turn_required",
     });
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "claude",
+    task.runner = createInProcessTaskRunnerRuntime(makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/claude",
-      async *execute(): AsyncIterable<never> {},
-      async interrupt() { return true; },
-      async close() {},
       intervene,
-    } as unknown as EnginePort);
+    }) as unknown as EnginePort);
     vi.spyOn(task.runner.dispatcher, "hasActiveExecution").mockReturnValue(true);
 
     const result = await tm.addIntervention(

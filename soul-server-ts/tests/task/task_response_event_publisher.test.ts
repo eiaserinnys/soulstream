@@ -3,22 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ResponseEventPublisher } from "../../src/task/task_response_event_publisher.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-response",
     prompt: "waiting for response",
-    status: "running",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     executionRegistration: {
       registrationId: "registration:sess-response",
       executionCommandId: "command:sess-response",
     },
     ...overrides,
-  };
+  });
 }
 
 function makeSubject(options: {

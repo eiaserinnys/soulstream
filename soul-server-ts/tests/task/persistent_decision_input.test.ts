@@ -19,14 +19,14 @@ import { buildPersistentDecisionInput } from "../../src/task/persistent_decision
 import { DEFAULT_CONFIG } from "../../src/task/persistent_decision_config.js";
 import { SessionDataHostClient } from "../../src/control_plane/session_data_host_client.js";
 import { buildPersistentGenerationMetadataEntry } from "../../src/task/task_metadata.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const now = new Date("2026-10-06T00:00:00.000Z");
 
 function makeTask(): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "session-1",
     prompt: "hello",
-    status: "running",
     persistent: true,
     modelPreset: "claude-sigma",
     persistentGeneration: { number: 3 },
@@ -39,9 +39,7 @@ function makeTask(): Task {
     }],
     createdAt: new Date("2026-10-05T00:00:00.000Z"),
     lastEventId: 500,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 function makeUsage(weeklyUsedPercent: number, shortUsedPercent: number, weeklyWindow = "7d") {

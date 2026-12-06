@@ -28,6 +28,7 @@ import {
   type UnifiedExternalMessageObservation,
 } from "./task_intervention_unified_external_message_oracle.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -133,40 +134,36 @@ async function observeIdle(
     backend: "codex",
     workspace_dir: "/workspace/unified",
   } satisfies AgentProfile;
-  const engine: EnginePort = {
-    backendId: "codex",
+  const engine: EnginePort = makeCodexEngine(async function* (params) {
+    if (params.prompt === text) {
+      eventOrder.push("model_input");
+      modelInputDeliveryIds.push(deliveryId);
+    }
+    if (axis.intent === "runtime_followup") {
+      if (!params.inputUuid) {
+        throw new Error("runtime follow-up model input requires an exact input UUID");
+      }
+      const result = {
+        type: "result",
+        success: true,
+        output: "runtime follow-up consumed",
+        timestamp: 1,
+      } as const;
+      attachClaudeResultReceiptMetadata(result, { inputUuid: params.inputUuid });
+      yield result;
+    }
+    task.lastAssistantText = "idle next turn";
+    yield { type: "assistant_message", content: "idle next turn", timestamp: 1 };
+  }, {
     workspaceDir: agent.workspace_dir,
-    async *execute(params) {
-      if (params.prompt === text) {
-        eventOrder.push("model_input");
-        modelInputDeliveryIds.push(deliveryId);
-      }
-      if (axis.intent === "runtime_followup") {
-        if (!params.inputUuid) {
-          throw new Error("runtime follow-up model input requires an exact input UUID");
-        }
-        const result = {
-          type: "result",
-          success: true,
-          output: "runtime follow-up consumed",
-          timestamp: 1,
-        } as const;
-        attachClaudeResultReceiptMetadata(result, { inputUuid: params.inputUuid });
-        yield result;
-      }
-      task.lastAssistantText = "idle next turn";
-      yield { type: "assistant_message", content: "idle next turn", timestamp: 1 };
-    },
     async intervene() {
-      return {
-        status: "not_delivered",
-        mechanism: "interrupt_then_next_turn",
-        reason: "next_turn_required",
-      };
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+    return {
+      status: "not_delivered",
+      mechanism: "interrupt_then_next_turn",
+      reason: "next_turn_required",
+    };
+  },
+  });
   const executor = makeTaskExecutor({
     engineFactory: () => engine,
     db: {} as never,
@@ -296,30 +293,27 @@ function makeRunningSubject(
     state.naturalReleaseCount += 1;
     state.events.push({ deliveryId: "foreground", event: "natural_release" });
   });
-  const engine: EnginePort = {
+  const engine: EnginePort = makeCodexEngine(async function* () {}, {
     backendId: backend,
     workspaceDir: "/workspace/unified",
-    async *execute() {},
     async intervene(input) {
-      const deliveryId = requireParam(input.turnOrigin?.id, "turnOrigin.id");
-      state.interveneIds.push(deliveryId);
-      if (backend === "claude") {
-        state.interruptIds.push(deliveryId);
-        state.events.push({ deliveryId, event: "interrupt" });
-        return {
-          status: "not_delivered",
-          mechanism: "interrupt_then_next_turn",
-          reason: "next_turn_required",
-        };
-      }
-      state.modelInputIds.push(deliveryId);
-      state.consumedIds.push(deliveryId);
-      state.events.push({ deliveryId, event: "active_turn_model_input" });
-      return { status: "delivered", mechanism: "active_turn" };
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+    const deliveryId = requireParam(input.turnOrigin?.id, "turnOrigin.id");
+    state.interveneIds.push(deliveryId);
+    if (backend === "claude") {
+      state.interruptIds.push(deliveryId);
+      state.events.push({ deliveryId, event: "interrupt" });
+      return {
+        status: "not_delivered",
+        mechanism: "interrupt_then_next_turn",
+        reason: "next_turn_required",
+      };
+    }
+    state.modelInputIds.push(deliveryId);
+    state.consumedIds.push(deliveryId);
+    state.events.push({ deliveryId, event: "active_turn_model_input" });
+    return { status: "delivered", mechanism: "active_turn" };
+  },
+  });
   const dispatcher = {
     hasActiveExecution: vi.fn().mockReturnValue(true),
   };
@@ -488,7 +482,7 @@ function makeTask(
   agentSessionId: string,
   status: "running" | "completed" | "error" | "interrupted",
 ): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId,
     prompt: "foreground prompt",
     status,
@@ -497,8 +491,7 @@ function makeTask(
     terminalEventId: status === "running" ? undefined : 7,
     lastEventId: 7,
     lastReadEventId: 3,
-    interventionQueue: [],
-  };
+  });
 }
 
 function emptyRuntimeObservation(): RuntimeObservation {

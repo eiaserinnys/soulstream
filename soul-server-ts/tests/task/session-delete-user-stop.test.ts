@@ -19,21 +19,18 @@ import type {
   RegisterSessionDeliveryResult,
 } from "@soulstream/wire-schema/session-delivery";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-delete-1",
-    prompt: "hi",
-    status: "running",
     callerSessionId: "parent-sess-1",
     createdAt: new Date("2026-11-12T01:00:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeRunner(events: string[]) {

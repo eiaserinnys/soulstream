@@ -23,10 +23,7 @@ import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-
-const unsupportedEngineIntervention = async () => ({
-  status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
-} as const);
+import { makeClaudeEngine, makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const logger = pino({ level: "silent" });
 const agent: AgentProfile = {
@@ -37,10 +34,9 @@ const agent: AgentProfile = {
 };
 
 function makeTask(): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "persistent-1",
     prompt: "hello",
-    status: "running",
     profileId: agent.id,
     persistent: true,
     modelPreset: "claude-sigma",
@@ -69,11 +65,8 @@ function makeTask(): Task {
       },
     }],
     claudeContextUsage: { usedTokens: 1_000, maxTokens: 200_000 },
-    createdAt: new Date(),
     lastEventId: 2,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 function makeModelCatalog(): Pick<ModelCatalog, "resolve" | "snapshot"> {
@@ -129,16 +122,9 @@ function makeUsage(weeklyWindow = "7d"): ProviderLimits {
 }
 
 function makeEngine(events: SSEEventPayload[]): EnginePort {
-  return {
-    backendId: "codex",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/codex-default",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      for (const event of events) yield event;
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  return makeCodexEngine(async function* () {
+    for (const event of events) yield event;
+  });
 }
 
 function makeContextBuilder() {
@@ -846,23 +832,16 @@ describe("TaskExecutor persistent decision wiring", () => {
     rememberProviderUsageObservation("antigravity", makeUsage());
     rememberProviderUsageObservation("codex", makeUsage("168h"));
     const requestRollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-default",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield {
-          type: "error",
-          error_code: "claude_rate_limit_stop_failure",
-          message: "Claude account pool exhausted",
-          fatal: true,
-          timestamp: Date.now() / 1_000,
-        } as SSEEventPayload;
-        throw new Error("Claude account pool exhausted");
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield {
+        type: "error",
+        error_code: "claude_rate_limit_stop_failure",
+        message: "Claude account pool exhausted",
+        fatal: true,
+        timestamp: Date.now() / 1_000,
+      } as SSEEventPayload;
+      throw new Error("Claude account pool exhausted");
+    }, { workspaceDir: "/tmp/claude-default" });
     const executor = taskExecutor(task, runtime, () => engine);
 
     const execution = executor.startNewExecution(task, agent);
@@ -1106,45 +1085,31 @@ describe("TaskExecutor persistent decision wiring", () => {
 });
 
 function antigravityQuotaEngine(): EnginePort {
-  return {
-    backendId: "antigravity",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/antigravity",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      const mapper = new AntigravityEventMapper("quota-turn");
-      mapper.accept({ event: "result", result: {
-        status: "ERROR",
-        error: "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 54h42m58s.",
-      } });
-      for (const event of mapper.terminal({ code: 1, signal: null }, false)) yield event;
-      throw new Error("quota exhausted");
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  return makeCodexEngine(async function* () {
+    const mapper = new AntigravityEventMapper("quota-turn");
+    mapper.accept({ event: "result", result: {
+      status: "ERROR",
+      error: "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 54h42m58s.",
+    } });
+    for (const event of mapper.terminal({ code: 1, signal: null }, false)) yield event;
+    throw new Error("quota exhausted");
+  }, { backendId: "antigravity", workspaceDir: "/tmp/antigravity" });
 }
 
 function limitHitEngine(resetAt: string): EnginePort {
-  return {
-    backendId: "codex",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/codex-default",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      yield { type: "credential_alert", status: "rejected", timestamp: Date.now() / 1_000 } as SSEEventPayload;
-      yield {
-        type: "error",
-        message: "quota exhausted",
-        error_code: "codex_usage_limit_exceeded",
-        rate_limit_type: "five_hour",
-        resets_at: resetAt,
-        fatal: true,
-        timestamp: Date.now() / 1_000,
-      } as SSEEventPayload;
-      throw new Error("quota exhausted");
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  return makeCodexEngine(async function* () {
+    yield { type: "credential_alert", status: "rejected", timestamp: Date.now() / 1_000 } as SSEEventPayload;
+    yield {
+      type: "error",
+      message: "quota exhausted",
+      error_code: "codex_usage_limit_exceeded",
+      rate_limit_type: "five_hour",
+      resets_at: resetAt,
+      fatal: true,
+      timestamp: Date.now() / 1_000,
+    } as SSEEventPayload;
+    throw new Error("quota exhausted");
+  });
 }
 
 function makeResumeScheduleRuntime(persistence: ReturnType<typeof makeEventPersistenceTestDouble>["persistence"]) {

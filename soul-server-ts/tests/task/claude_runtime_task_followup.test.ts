@@ -20,6 +20,7 @@ import type { Task } from "../../src/task/task_models.js";
 import type { TaskManager } from "../../src/task/task_manager.js";
 import { buildClaudeBackgroundGenerationIdentity } from
   "../../src/task/claude_background_generation_identity.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -40,22 +41,15 @@ function sdkResultPayload(
 }
 
 function makeTask(): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
+  return makeTaskFixture({
     profileId: "claude-agent-q",
     codexThreadId: "sdk-sess-1",
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     claudeRuntime: {
       sessionState: "idle",
       updatedAt: Date.now(),
       tasks: {},
     },
-  };
+  });
 }
 
 function makeNativeTranscriptReconciliation(

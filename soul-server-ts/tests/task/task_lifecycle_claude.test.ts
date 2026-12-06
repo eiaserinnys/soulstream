@@ -44,6 +44,7 @@ import {
   removeClaudeResumeTranscriptFixture,
 } from "./claude_resume_transcript_fixture.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger: Logger = pino({ level: "silent" });
 const resumeTranscriptRoots: string[] = [];
@@ -60,17 +61,12 @@ const claudeAgent: AgentProfile = {
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-lc",
     prompt: "첫 발화",
-    status: "running",
     profileId: claudeAgent.id,
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeMocks() {

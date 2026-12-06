@@ -5,23 +5,20 @@ import { TaskLifecycleRoute } from "../../src/task/task_lifecycle_route.js";
 import { TaskLifecycleTransition } from "../../src/task/task_lifecycle_transition.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
 /** DB 줄에서 지연 로더가 올린 러너 없는 running task다. */
 function makeHydratedRunningTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-hydrated",
-    prompt: "hi",
-    status: "running",
     hydratedFromDb: true,
     callerSessionId: "parent-session",
     createdAt: new Date("2026-11-13T01:00:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeHarness(task: Task) {

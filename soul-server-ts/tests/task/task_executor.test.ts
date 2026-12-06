@@ -71,6 +71,7 @@ import {
 } from "./card1266_request_cells_harness.js";
 import { stopTask } from "./card1266_request_cells_steps.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeClaudeEngine, makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -104,33 +105,17 @@ function makeFakeEngine(
   events: SSEEventPayload[],
   opts: { throwAt?: number } = {},
 ): EnginePort {
-  return {
-    backendId: "codex",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/codex-default",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      const total = Math.max(events.length, (opts.throwAt ?? -1) + 1);
-      for (let i = 0; i < total; i++) {
-        if (opts.throwAt === i) throw new Error("engine boom");
-        if (i < events.length) yield events[i]!;
-      }
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  return makeCodexEngine(async function* () {
+    const total = Math.max(events.length, (opts.throwAt ?? -1) + 1);
+    for (let i = 0; i < total; i++) {
+      if (opts.throwAt === i) throw new Error("engine boom");
+      if (i < events.length) yield events[i]!;
+    }
+  });
 }
 
 function makeTask(): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
-    profileId: agent.id,
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  return makeTaskFixture({ profileId: agent.id });
 }
 
 function makeMocks() {
@@ -1097,23 +1082,16 @@ describe("TaskExecutor.startNewExecution", () => {
     } as never);
     const task = makeTask();
     let turn = 0;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        turn += 1;
-        if (turn === 1) {
-          yield { type: "session", session_id: "dead-letter-race" } as SSEEventPayload;
-          task.interventionQueue.push(activeMessage);
-        } else if (turn === 2) {
-          task.interventionQueue.push(successorMessage);
-        }
-        yield { type: "complete", result: `turn-${turn}`, timestamp: turn } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* () {
+      turn += 1;
+      if (turn === 1) {
+        yield { type: "session", session_id: "dead-letter-race" } as SSEEventPayload;
+        task.interventionQueue.push(activeMessage);
+      } else if (turn === 2) {
+        task.interventionQueue.push(successorMessage);
+      }
+      yield { type: "complete", result: `turn-${turn}`, timestamp: turn } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({
       engineFactory: () => engine,
       ...mocks,
@@ -1305,23 +1283,16 @@ describe("TaskExecutor.startNewExecution", () => {
     };
     const task = makeTask();
     task.interventionQueue.push(message);
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        // Re-admitted while the turn runs; the turn still ends without a receipt.
-        task.interventionQueue.push(message);
-        yield {
-          type: "error",
-          message: "resume timed out",
-          fatal: true,
-          timestamp: 1,
-        } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* () {
+      // Re-admitted while the turn runs; the turn still ends without a receipt.
+      task.interventionQueue.push(message);
+      yield {
+        type: "error",
+        message: "resume timed out",
+        fatal: true,
+        timestamp: 1,
+      } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({
       engineFactory: () => engine,
       ...mocks,
@@ -1466,17 +1437,10 @@ describe("TaskExecutor.startNewExecution", () => {
   it("신규 task attachmentPaths → user_message.attachments 보존 + 이미지 path는 engine params로 전달", async () => {
     const mocks = makeMocks();
     let capturedImageAttachmentPaths: string[] | undefined;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedImageAttachmentPaths = params.imageAttachmentPaths;
-        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      capturedImageAttachmentPaths = params.imageAttachmentPaths;
+      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.attachmentPaths = ["/tmp/incoming/sess/a.jpeg", "/tmp/incoming/sess/readme.txt"];
@@ -1493,17 +1457,10 @@ describe("TaskExecutor.startNewExecution", () => {
   it("task.reasoningEffort를 engine.execute params로 전달한다", async () => {
     const mocks = makeMocks();
     let capturedReasoningEffort: string | undefined;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedReasoningEffort = params.reasoningEffort;
-        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      capturedReasoningEffort = params.reasoningEffort;
+      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.reasoningEffort = "low";
@@ -1516,22 +1473,15 @@ describe("TaskExecutor.startNewExecution", () => {
   it("Claude task oauthToken을 task-level extraEnv로 전달하고 semantic assistant history를 영속한다", async () => {
     const mocks = makeMocks();
     let capturedExtraEnv: Record<string, string> | undefined;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedExtraEnv = params.extraEnv;
-        yield { type: "session", session_id: "claude-sess-1" } as SSEEventPayload;
-        yield { type: "text_start", timestamp: 1 } as SSEEventPayload;
-        yield { type: "text_delta", text: "claude says hi", timestamp: 1 } as SSEEventPayload;
-        yield { type: "text_end", timestamp: 1 } as SSEEventPayload;
-        yield { type: "assistant_message", content: "claude says hi", timestamp: 1 } as SSEEventPayload;
-        yield { type: "complete", result: "claude says hi", timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      capturedExtraEnv = params.extraEnv;
+      yield { type: "session", session_id: "claude-sess-1" } as SSEEventPayload;
+      yield { type: "text_start", timestamp: 1 } as SSEEventPayload;
+      yield { type: "text_delta", text: "claude says hi", timestamp: 1 } as SSEEventPayload;
+      yield { type: "text_end", timestamp: 1 } as SSEEventPayload;
+      yield { type: "assistant_message", content: "claude says hi", timestamp: 1 } as SSEEventPayload;
+      yield { type: "complete", result: "claude says hi", timestamp: 1 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.profileId = claudeAgent.id;
@@ -1584,17 +1534,10 @@ describe("TaskExecutor.startNewExecution", () => {
 
   it.each([true, false])("fatal error event (throws=%s) persists the error and finalizes as error_aborted", async (throws) => {
     const mocks = makeMocks();
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield { type: "error", message: "claude boom", fatal: true, timestamp: 1 } as SSEEventPayload;
-        if (throws) throw new Error("claude boom");
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield { type: "error", message: "claude boom", fatal: true, timestamp: 1 } as SSEEventPayload;
+      if (throws) throw new Error("claude boom");
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.profileId = claudeAgent.id;
@@ -1626,45 +1569,38 @@ describe("TaskExecutor.startNewExecution", () => {
 
   it("Claude rate-limit StopFailure fatal event finalizes as limit_hit without a persistent timeout", async () => {
     const mocks = makeMocks();
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield {
-          type: "credential_alert",
-          status: "rejected",
-          rate_limit_type: "five_hour",
-          timestamp: 1,
-        } as SSEEventPayload;
-        yield {
-          type: "assistant_error",
-          error_type: "rate_limit",
-          timestamp: 2,
-        } as SSEEventPayload;
-        yield {
-          type: "assistant_message",
-          content: "You've hit your usage limit.",
-          timestamp: 3,
-        } as SSEEventPayload;
-        yield {
-          type: "claude_runtime_hook_event",
-          hook_event_name: "StopFailure",
-          hook_input: { error: "rate_limit" },
-          timestamp: 4,
-        } as SSEEventPayload;
-        yield {
-          type: "error",
-          message: "Claude foreground turn stopped after a rate-limit rejection.",
-          error_code: "claude_rate_limit_stop_failure",
-          fatal: true,
-          timestamp: 5,
-        } as SSEEventPayload;
-        throw new Error("Claude foreground turn stopped after a rate-limit rejection.");
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield {
+        type: "credential_alert",
+        status: "rejected",
+        rate_limit_type: "five_hour",
+        timestamp: 1,
+      } as SSEEventPayload;
+      yield {
+        type: "assistant_error",
+        error_type: "rate_limit",
+        timestamp: 2,
+      } as SSEEventPayload;
+      yield {
+        type: "assistant_message",
+        content: "You've hit your usage limit.",
+        timestamp: 3,
+      } as SSEEventPayload;
+      yield {
+        type: "claude_runtime_hook_event",
+        hook_event_name: "StopFailure",
+        hook_input: { error: "rate_limit" },
+        timestamp: 4,
+      } as SSEEventPayload;
+      yield {
+        type: "error",
+        message: "Claude foreground turn stopped after a rate-limit rejection.",
+        error_code: "claude_rate_limit_stop_failure",
+        fatal: true,
+        timestamp: 5,
+      } as SSEEventPayload;
+      throw new Error("Claude foreground turn stopped after a rate-limit rejection.");
+    });
     const deliveryRecorder = {
       recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(true),
@@ -1737,33 +1673,26 @@ describe("TaskExecutor.startNewExecution", () => {
   it("Codex usage-limit stop events finalize as error with limit_hit", async () => {
     const mocks = makeMocks();
     const message = "You've hit your usage limit. Try again after the reset.";
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: agent.workspace_dir,
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield {
-          type: "credential_alert",
-          status: "rejected",
-          timestamp: 1,
-          raw_event_type: "error",
-        } as SSEEventPayload;
-        yield {
-          type: "error",
-          message,
-          fatal: true,
-          will_retry: false,
-          error_code: "codex_usage_limit_exceeded",
-          rate_limit_type: "seven_day",
-          resets_at: "2026-09-26T08:23:50.000Z",
-          timestamp: 2,
-          raw_event_type: "error",
-        } as SSEEventPayload;
-        throw new Error(message);
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* () {
+      yield {
+        type: "credential_alert",
+        status: "rejected",
+        timestamp: 1,
+        raw_event_type: "error",
+      } as SSEEventPayload;
+      yield {
+        type: "error",
+        message,
+        fatal: true,
+        will_retry: false,
+        error_code: "codex_usage_limit_exceeded",
+        rate_limit_type: "seven_day",
+        resets_at: "2026-09-26T08:23:50.000Z",
+        timestamp: 2,
+        raw_event_type: "error",
+      } as SSEEventPayload;
+      throw new Error(message);
+    }, { workspaceDir: agent.workspace_dir });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.profileId = agent.id;
@@ -1792,47 +1721,40 @@ describe("TaskExecutor.startNewExecution", () => {
 
   it("Claude runtime timeout fatal event clears pending runtime and finalizes as error", async () => {
     const mocks = makeMocks();
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield {
-          type: "claude_runtime_session_state",
-          state: "running",
-          session_id: "claude-sess-timeout",
-        } as SSEEventPayload;
-        yield {
-          type: "claude_runtime_task_started",
-          task_id: "task-bg-timeout",
-          task_type: "bash",
-        } as SSEEventPayload;
-        yield {
-          type: "debug",
-          message: "Claude runtime drain timed out after 30ms; closing query.",
-        } as SSEEventPayload;
-        yield {
-          type: "claude_runtime_task_notification",
-          task_id: "task-bg-timeout",
-          status: "failed",
-          summary: "Claude runtime drain timed out after 30ms; closing query.",
-        } as SSEEventPayload;
-        yield {
-          type: "claude_runtime_session_state",
-          state: "idle",
-          session_id: "claude-sess-timeout",
-        } as SSEEventPayload;
-        yield {
-          type: "error",
-          message: "Claude runtime drain timed out after 30ms; closing query.",
-          error_code: "claude_runtime_timeout",
-          fatal: true,
-        } as SSEEventPayload;
-        throw new Error("Claude runtime drain timed out after 30ms; closing query.");
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield {
+        type: "claude_runtime_session_state",
+        state: "running",
+        session_id: "claude-sess-timeout",
+      } as SSEEventPayload;
+      yield {
+        type: "claude_runtime_task_started",
+        task_id: "task-bg-timeout",
+        task_type: "bash",
+      } as SSEEventPayload;
+      yield {
+        type: "debug",
+        message: "Claude runtime drain timed out after 30ms; closing query.",
+      } as SSEEventPayload;
+      yield {
+        type: "claude_runtime_task_notification",
+        task_id: "task-bg-timeout",
+        status: "failed",
+        summary: "Claude runtime drain timed out after 30ms; closing query.",
+      } as SSEEventPayload;
+      yield {
+        type: "claude_runtime_session_state",
+        state: "idle",
+        session_id: "claude-sess-timeout",
+      } as SSEEventPayload;
+      yield {
+        type: "error",
+        message: "Claude runtime drain timed out after 30ms; closing query.",
+        error_code: "claude_runtime_timeout",
+        fatal: true,
+      } as SSEEventPayload;
+      throw new Error("Claude runtime drain timed out after 30ms; closing query.");
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.profileId = claudeAgent.id;
@@ -1867,16 +1789,9 @@ describe("TaskExecutor.startNewExecution", () => {
 
   it("idle Claude runtime with lingering unmarked task completes without pending-after-turn fatal", async () => {
     const mocks = makeMocks();
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.profileId = claudeAgent.id;
@@ -1929,16 +1844,9 @@ describe("TaskExecutor.startNewExecution", () => {
 
   it("active Claude runtime session after turn emits recoverable fatal error and finalizes", async () => {
     const mocks = makeMocks();
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.profileId = claudeAgent.id;
@@ -2147,18 +2055,11 @@ describe("TaskExecutor.startNewExecution", () => {
     const mocks = makeMocks();
     const turnStarted = deferred<void>();
     const finishTurn = deferred<void>();
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute() {
-        turnStarted.resolve();
-        yield { type: "session", session_id: "thr-1" } as SSEEventPayload;
-        await finishTurn.promise;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* () {
+      turnStarted.resolve();
+      yield { type: "session", session_id: "thr-1" } as SSEEventPayload;
+      await finishTurn.promise;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     executor.startNewExecution(task, agent);
@@ -3787,31 +3688,24 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       hasOnIntervention: boolean;
     }> = [];
     let executeCalls = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        executeCalls += 1;
-        captured.push({
-          prompt: params.prompt,
-          resumeSessionId: params.resumeSessionId,
-          hasOnIntervention: "onIntervention" in params,
-        });
-        if (executeCalls === 1) {
-          yield { type: "session", session_id: "claude-sess-1" } as SSEEventPayload;
-          started.resolve();
-          await release.promise;
-          yield { type: "text_delta", text: "first turn", timestamp: 2 } as SSEEventPayload;
-          yield { type: "complete", result: "done", timestamp: 3 } as SSEEventPayload;
-          return;
-        }
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      executeCalls += 1;
+      captured.push({
+        prompt: params.prompt,
+        resumeSessionId: params.resumeSessionId,
+        hasOnIntervention: "onIntervention" in params,
+      });
+      if (executeCalls === 1) {
         yield { type: "session", session_id: "claude-sess-1" } as SSEEventPayload;
-        yield { type: "complete", result: "done", timestamp: 4 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+        started.resolve();
+        await release.promise;
+        yield { type: "text_delta", text: "first turn", timestamp: 2 } as SSEEventPayload;
+        yield { type: "complete", result: "done", timestamp: 3 } as SSEEventPayload;
+        return;
+      }
+      yield { type: "session", session_id: "claude-sess-1" } as SSEEventPayload;
+      yield { type: "complete", result: "done", timestamp: 4 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, claudeAgent);
@@ -3853,29 +3747,22 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       imageAttachmentPaths: string[] | undefined;
       hasOnIntervention: boolean;
     }> = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured.push({
-          prompt: params.prompt,
-          imageAttachmentPaths: params.imageAttachmentPaths,
-          hasOnIntervention: "onIntervention" in params,
-        });
-        if (captured.length === 1) {
-          yield { type: "session", session_id: "claude-sess-1" } as SSEEventPayload;
-          started.resolve();
-          await release.promise;
-          yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
-          return;
-        }
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      captured.push({
+        prompt: params.prompt,
+        imageAttachmentPaths: params.imageAttachmentPaths,
+        hasOnIntervention: "onIntervention" in params,
+      });
+      if (captured.length === 1) {
         yield { type: "session", session_id: "claude-sess-1" } as SSEEventPayload;
-        yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+        started.resolve();
+        await release.promise;
+        yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
+        return;
+      }
+      yield { type: "session", session_id: "claude-sess-1" } as SSEEventPayload;
+      yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, claudeAgent);
@@ -3916,25 +3803,18 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.profileId = claudeAgent.id;
     const capturedSystemPrompts: Array<string | undefined> = [];
     let turnCount = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedSystemPrompts.push(params.systemPrompt);
-        if (turnCount === 0) {
-          turnCount += 1;
-          yield { type: "session", session_id: "claude-sess-1" } as SSEEventPayload;
-          task.interventionQueue.push({ text: "follow up", user: "u" });
-          yield { type: "complete", result: "first done", timestamp: 1 } as SSEEventPayload;
-          return;
-        }
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      capturedSystemPrompts.push(params.systemPrompt);
+      if (turnCount === 0) {
         turnCount += 1;
-        yield { type: "complete", result: "second done", timestamp: 2 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+        yield { type: "session", session_id: "claude-sess-1" } as SSEEventPayload;
+        task.interventionQueue.push({ text: "follow up", user: "u" });
+        yield { type: "complete", result: "first done", timestamp: 1 } as SSEEventPayload;
+        return;
+      }
+      turnCount += 1;
+      yield { type: "complete", result: "second done", timestamp: 2 } as SSEEventPayload;
+    });
     const fakeBuilder = {
       build: vi.fn(async () => ({
         effectiveSystemPrompt: "folder prompt\n\nagent prompt",
@@ -3977,25 +3857,18 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const task = makeTask();
     let turnCount = 0;
     const onInterventionFlags: boolean[] = [];
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        onInterventionFlags.push("onIntervention" in params);
-        if (turnCount === 0) {
-          turnCount += 1;
-          yield { type: "session", session_id: "thr-1" } as SSEEventPayload;
-          task.interventionQueue.push({ text: "queued for next turn", user: "u" });
-          yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
-          return;
-        }
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      onInterventionFlags.push("onIntervention" in params);
+      if (turnCount === 0) {
         turnCount += 1;
-        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 2 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+        yield { type: "session", session_id: "thr-1" } as SSEEventPayload;
+        task.interventionQueue.push({ text: "queued for next turn", user: "u" });
+        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+        return;
+      }
+      turnCount += 1;
+      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 2 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, agent);
@@ -4027,32 +3900,24 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const captured: { turn: number; resumeSessionId: string | undefined }[] = [];
 
     const task = makeTask();
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      // eslint-disable-next-line require-yield
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured.push({
-          turn: turnCount,
-          resumeSessionId: params?.resumeSessionId,
-        });
-        const events = turnCount === 0 ? turn1 : turn2;
-        turnCount += 1;
-        // turn 1 첫 이벤트(session) 처리 후 외부에서 큐 push를 시뮬레이션:
-        // turn 1 drain이 끝나기 전에 마지막 이벤트 직후 push (concurrent 시뮬레이션 어렵지만,
-        // 본 테스트는 *turn 종료 시 queue 확인* 흐름이 정합인지 보는 것이라 yield 이전 push로 등가).
-        if (turnCount === 1) {
-          // turn 1 끝나기 전에 queue에 push (외부 intervene이 들어왔다고 가정)
-          task.interventionQueue.push({ text: "continue", user: "u" });
-        }
-        for (const ev of events) {
-          yield ev;
-        }
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      captured.push({
+        turn: turnCount,
+        resumeSessionId: params?.resumeSessionId,
+      });
+      const events = turnCount === 0 ? turn1 : turn2;
+      turnCount += 1;
+      // turn 1 첫 이벤트(session) 처리 후 외부에서 큐 push를 시뮬레이션:
+      // turn 1 drain이 끝나기 전에 마지막 이벤트 직후 push (concurrent 시뮬레이션 어렵지만,
+      // 본 테스트는 *turn 종료 시 queue 확인* 흐름이 정합인지 보는 것이라 yield 이전 push로 등가).
+      if (turnCount === 1) {
+        // turn 1 끝나기 전에 queue에 push (외부 intervene이 들어왔다고 가정)
+        task.interventionQueue.push({ text: "continue", user: "u" });
+      }
+      for (const ev of events) {
+        yield ev;
+      }
+    });
     const factory = vi.fn(() => engine);
     const executor = makeTaskExecutor({ engineFactory: factory, ...mocks });
 
@@ -4127,32 +3992,25 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const task = makeTask();
     let turnCount = 0;
 
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        turnCount += 1;
-        if (turnCount === 1) {
-          task.interventionQueue.push({ text: "resume after idle", user: "u" });
-          yield {
-            type: "claude_runtime_session_state",
-            state: "running",
-            session_id: "claude-sess-idle-after-intervention",
-          } as SSEEventPayload;
-          yield {
-            type: "claude_runtime_session_state",
-            state: "idle",
-            session_id: "claude-sess-idle-after-intervention",
-          } as SSEEventPayload;
-          yield { type: "complete", result: "first turn", timestamp: 1 } as SSEEventPayload;
-          return;
-        }
-        yield { type: "complete", result: "second turn", timestamp: 2 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      turnCount += 1;
+      if (turnCount === 1) {
+        task.interventionQueue.push({ text: "resume after idle", user: "u" });
+        yield {
+          type: "claude_runtime_session_state",
+          state: "running",
+          session_id: "claude-sess-idle-after-intervention",
+        } as SSEEventPayload;
+        yield {
+          type: "claude_runtime_session_state",
+          state: "idle",
+          session_id: "claude-sess-idle-after-intervention",
+        } as SSEEventPayload;
+        yield { type: "complete", result: "first turn", timestamp: 1 } as SSEEventPayload;
+        return;
+      }
+      yield { type: "complete", result: "second turn", timestamp: 2 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     task.profileId = claudeAgent.id;
 
@@ -4175,19 +4033,12 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const mocks = makeMocks();
     const task = makeTask();
 
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        // 첫 yield 후 외부 intervention 도착 시뮬레이션
-        yield { type: "session", session_id: "thr-1" } as SSEEventPayload;
-        task.interventionQueue.push({ text: "pending", user: "u" });
-        throw new Error("engine boom");
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* () {
+      // 첫 yield 후 외부 intervention 도착 시뮬레이션
+      yield { type: "session", session_id: "thr-1" } as SSEEventPayload;
+      task.interventionQueue.push({ text: "pending", user: "u" });
+      throw new Error("engine boom");
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     executor.startNewExecution(task, agent);
     await task.executionPromise;
@@ -4230,31 +4081,24 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     };
     task.interventionQueue.push(interruptedDelivery);
 
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        turnCount += 1;
-        if (turnCount === 1) {
-          yield {
-            type: "assistant_message",
-            content: "partial",
-            timestamp: 1,
-          } as SSEEventPayload;
-          task.interventionQueue.push(successorDelivery);
-          throw new Error("aborted_streaming: read ECONNRESET");
-        }
-        expect(params.runnerInterventionId).toBe("delivery-successor-1");
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      turnCount += 1;
+      if (turnCount === 1) {
         yield {
-          type: "complete",
-          result: "continued in the same execution",
-          timestamp: 2,
+          type: "assistant_message",
+          content: "partial",
+          timestamp: 1,
         } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+        task.interventionQueue.push(successorDelivery);
+        throw new Error("aborted_streaming: read ECONNRESET");
+      }
+      expect(params.runnerInterventionId).toBe("delivery-successor-1");
+      yield {
+        type: "complete",
+        result: "continued in the same execution",
+        timestamp: 2,
+      } as SSEEventPayload;
+    });
     const factory = vi.fn(() => engine);
     const executor = makeTaskExecutor({
       engineFactory: factory,
@@ -4296,18 +4140,11 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
       recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
     };
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        executeInputs.push(params);
-        yield { type: "assistant_message", content: "all heard", timestamp: 1 } as unknown as SSEEventPayload;
-        yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      executeInputs.push(params);
+      yield { type: "assistant_message", content: "all heard", timestamp: 1 } as unknown as SSEEventPayload;
+      yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({
       engineFactory: () => engine,
       ...mocks,
@@ -4396,18 +4233,11 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.codexThreadId = "claude-existing";
     task.interventionQueue.push({ text: "resume", user: "u" });
     const capturedResumeIds: Array<string | undefined> = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedResumeIds.push(params.resumeSessionId);
-        yield { type: "session", session_id: "claude-new-should-not-overwrite" } as SSEEventPayload;
-        yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      capturedResumeIds.push(params.resumeSessionId);
+      yield { type: "session", session_id: "claude-new-should-not-overwrite" } as SSEEventPayload;
+      yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, claudeAgent);
@@ -4430,18 +4260,11 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.interventionQueue.push({ text: "resume", user: "u" });
     const capturedSystemPrompts: Array<string | undefined> = [];
     const capturedPrompts: string[] = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedSystemPrompts.push(params.systemPrompt);
-        capturedPrompts.push(params.prompt);
-        yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      capturedSystemPrompts.push(params.systemPrompt);
+      capturedPrompts.push(params.prompt);
+      yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
+    });
     const fakeBuilder = {
       build: vi.fn(async () => ({
         effectiveSystemPrompt: "resume system prompt",
@@ -4489,34 +4312,27 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.codexThreadId = "claude-over-limit";
     task.interventionQueue.push({ text: "resume this work", user: "u" });
     const captured: EngineExecuteParams[] = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured.push(params);
-        if (captured.length === 1) {
-          yield {
-            timestamp: 1,
-            type: "result",
-            success: false,
-            output: "Prompt is too long",
-            terminal_reason: "prompt_too_long",
-          } as SSEEventPayload;
-          yield {
-            type: "error",
-            message: "Prompt is too long",
-            fatal: false,
-            error_code: "claude_prompt_too_long",
-          } as SSEEventPayload;
-          return;
-        }
-        yield { type: "session", session_id: "claude-fresh" } as SSEEventPayload;
-        yield { type: "complete", result: "recovered" } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      captured.push(params);
+      if (captured.length === 1) {
+        yield {
+          timestamp: 1,
+          type: "result",
+          success: false,
+          output: "Prompt is too long",
+          terminal_reason: "prompt_too_long",
+        } as SSEEventPayload;
+        yield {
+          type: "error",
+          message: "Prompt is too long",
+          fatal: false,
+          error_code: "claude_prompt_too_long",
+        } as SSEEventPayload;
+        return;
+      }
+      yield { type: "session", session_id: "claude-fresh" } as SSEEventPayload;
+      yield { type: "complete", result: "recovered" } as SSEEventPayload;
+    });
     const fakeBuilder = {
       build: vi.fn(),
       buildFollowupContext: vi.fn(async (_task, _agent, options) => ({
@@ -4581,27 +4397,20 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.codexThreadId = "claude-missing-transcript";
     task.interventionQueue.push({ text: "이어서 작업해", user: "u" });
     const captured: EngineExecuteParams[] = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured.push(params);
-        if (captured.length === 1) {
-          yield {
-            type: "error",
-            message: "이전 Claude 대화 기록 파일이 없어 새 대화로 이어 갑니다. 세션 스토리를 첫 입력에 넣습니다.",
-            fatal: false,
-            error_code: "claude_resume_transcript_missing",
-          } as SSEEventPayload;
-          return;
-        }
-        yield { type: "session", session_id: "claude-fresh" } as SSEEventPayload;
-        yield { type: "complete", result: "recovered" } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      captured.push(params);
+      if (captured.length === 1) {
+        yield {
+          type: "error",
+          message: "이전 Claude 대화 기록 파일이 없어 새 대화로 이어 갑니다. 세션 스토리를 첫 입력에 넣습니다.",
+          fatal: false,
+          error_code: "claude_resume_transcript_missing",
+        } as SSEEventPayload;
+        return;
+      }
+      yield { type: "session", session_id: "claude-fresh" } as SSEEventPayload;
+      yield { type: "complete", result: "recovered" } as SSEEventPayload;
+    });
     const storyDb = {
       getGenerationCheckpointMaterial: vi.fn(async () => ({
         story: {
@@ -4723,27 +4532,19 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.codexThreadId = "claude-large-jump";
     const compact = vi.fn().mockResolvedValue(compactResult);
     const captured: EngineExecuteParams[] = [];
-    const engine: EnginePort & SupportsCompact = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured.push(params);
-        if (captured.length === 1) {
-          task.interventionQueue.push({ text: "x".repeat(60_000), user: "u" });
-          yield {
-            type: "context_usage",
-            used_tokens: 840_000,
-            max_tokens: 1_000_000,
-            percent: 84,
-          } as SSEEventPayload;
-        }
-        yield { type: "complete", result: "done" } as SSEEventPayload;
-      },
-      compact,
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort & SupportsCompact = makeClaudeEngine(async function* (params) {
+      captured.push(params);
+      if (captured.length === 1) {
+        task.interventionQueue.push({ text: "x".repeat(60_000), user: "u" });
+        yield {
+          type: "context_usage",
+          used_tokens: 840_000,
+          max_tokens: 1_000_000,
+          percent: 84,
+        } as SSEEventPayload;
+      }
+      yield { type: "complete", result: "done" } as SSEEventPayload;
+    }, { compact });
     const fakeBuilder = {
       build: vi.fn(async () => ({ combinedContextItems: [], assembledPrompt: task.prompt })),
       buildFollowupContext: vi.fn(async () => ({ contextItems: [] })),
@@ -4833,17 +4634,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
           { type: "complete", result: "recovered" } as SSEEventPayload,
         ];
       };
-      const engine: EnginePort & SupportsCompact = {
-        backendId: "claude",
-        intervene: unsupportedEngineIntervention,
-        workspaceDir: "/tmp/claude-agent-q",
-        async *execute(params): AsyncIterable<SSEEventPayload> {
-          for (const event of eventsForTurn(params)) yield event;
-        },
-        compact,
-        async interrupt() { return true; },
-        async close() {},
-      };
+      const engine: EnginePort & SupportsCompact = makeClaudeEngine(async function* (params) {
+        for (const event of eventsForTurn(params)) yield event;
+      }, { compact });
       const fakeBuilder = {
         build: vi.fn(async () => ({ combinedContextItems: [], assembledPrompt: task.prompt })),
         buildFollowupContext: vi.fn(async () => ({ contextItems: [] })),
@@ -4901,25 +4694,18 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.codexThreadId = "claude-over-limit";
     task.interventionQueue.push({ text: "resume once", user: "u" });
     const captured: EngineExecuteParams[] = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured.push(params);
-        if (captured.length === 2) {
-          yield { type: "session", session_id: "claude-fresh" } as SSEEventPayload;
-        }
-        yield {
-          type: "error",
-          message: "Prompt is too long",
-          fatal: false,
-          error_code: "claude_prompt_too_long",
-        } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      captured.push(params);
+      if (captured.length === 2) {
+        yield { type: "session", session_id: "claude-fresh" } as SSEEventPayload;
+      }
+      yield {
+        type: "error",
+        message: "Prompt is too long",
+        fatal: false,
+        error_code: "claude_prompt_too_long",
+      } as SSEEventPayload;
+    });
     const fakeBuilder = {
       build: vi.fn(),
       buildFollowupContext: vi.fn(async () => ({
@@ -4951,25 +4737,18 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.codexThreadId = "claude-missing-transcript";
     task.interventionQueue.push({ text: "resume once", user: "u" });
     const captured: EngineExecuteParams[] = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured.push(params);
-        if (captured.length === 2) {
-          yield { type: "session", session_id: "claude-fresh" } as SSEEventPayload;
-        }
-        yield {
-          type: "error",
-          message: "이전 Claude 대화 기록 파일이 없어 새 대화로 이어 갑니다. 세션 스토리를 첫 입력에 넣습니다.",
-          fatal: false,
-          error_code: "claude_resume_transcript_missing",
-        } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      captured.push(params);
+      if (captured.length === 2) {
+        yield { type: "session", session_id: "claude-fresh" } as SSEEventPayload;
+      }
+      yield {
+        type: "error",
+        message: "이전 Claude 대화 기록 파일이 없어 새 대화로 이어 갑니다. 세션 스토리를 첫 입력에 넣습니다.",
+        fatal: false,
+        error_code: "claude_resume_transcript_missing",
+      } as SSEEventPayload;
+    });
     const fakeBuilder = {
       build: vi.fn(),
       buildFollowupContext: vi.fn(async () => ({ contextItems: [] })),
@@ -5008,18 +4787,11 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.pendingClaudeBackendRolloverFrom = "claude-over-limit";
     task.interventionQueue.push({ text: "durable failed input", user: "u" });
     const captured: EngineExecuteParams[] = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured.push(params);
-        yield { type: "session", session_id: "claude-fresh" } as SSEEventPayload;
-        yield { type: "complete", result: "recovered" } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      captured.push(params);
+      yield { type: "session", session_id: "claude-fresh" } as SSEEventPayload;
+      yield { type: "complete", result: "recovered" } as SSEEventPayload;
+    });
     const fakeBuilder = {
       buildFollowupContext: vi.fn(async () => ({ contextItems: [] })),
       buildBackendRolloverContext: vi.fn(async () => ({ contextItems: [] })),
@@ -5066,17 +4838,10 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.claudeBackendRolloverCycleFrom = "claude-over-limit";
     task.interventionQueue.push({ text: "resume rotated backend", user: "u" });
     const captured: EngineExecuteParams[] = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured.push(params);
-        yield { type: "complete", result: "cycle completed" } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      captured.push(params);
+      yield { type: "complete", result: "cycle completed" } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, claudeAgent);
@@ -5097,31 +4862,24 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.codexThreadId = "claude-old";
     task.interventionQueue.push({ text: "first exhaustion", user: "u" });
     const captured: EngineExecuteParams[] = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured.push(params);
-        if (captured.length === 1 || captured.length === 3) {
-          yield {
-            type: "error",
-            message: "Prompt is too long",
-            fatal: false,
-            error_code: "claude_prompt_too_long",
-          } as SSEEventPayload;
-          return;
-        }
-        const freshSessionId = captured.length === 2 ? "claude-fresh-1" : "claude-fresh-2";
-        yield { type: "session", session_id: freshSessionId } as SSEEventPayload;
-        if (captured.length === 2) {
-          task.interventionQueue.push({ text: "second independent exhaustion", user: "u" });
-        }
-        yield { type: "complete", result: "recovered" } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      captured.push(params);
+      if (captured.length === 1 || captured.length === 3) {
+        yield {
+          type: "error",
+          message: "Prompt is too long",
+          fatal: false,
+          error_code: "claude_prompt_too_long",
+        } as SSEEventPayload;
+        return;
+      }
+      const freshSessionId = captured.length === 2 ? "claude-fresh-1" : "claude-fresh-2";
+      yield { type: "session", session_id: freshSessionId } as SSEEventPayload;
+      if (captured.length === 2) {
+        task.interventionQueue.push({ text: "second independent exhaustion", user: "u" });
+      }
+      yield { type: "complete", result: "recovered" } as SSEEventPayload;
+    });
     const fakeBuilder = {
       buildFollowupContext: vi.fn(async () => ({ contextItems: [] })),
       buildBackendRolloverContext: vi.fn(async () => ({ contextItems: [] })),
@@ -5153,28 +4911,21 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.codexThreadId = "claude-over-limit";
     task.interventionQueue.push({ text: "unsafe replay", user: "u" });
     const execute = vi.fn();
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        execute();
-        yield {
-          type: "tool_start",
-          tool_name: "Bash",
-          tool_input: { command: "side effect" },
-          tool_use_id: "tool-1",
-        } as SSEEventPayload;
-        yield {
-          type: "error",
-          message: "Prompt is too long",
-          fatal: false,
-          error_code: "claude_prompt_too_long",
-        } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      execute();
+      yield {
+        type: "tool_start",
+        tool_name: "Bash",
+        tool_input: { command: "side effect" },
+        tool_use_id: "tool-1",
+      } as SSEEventPayload;
+      yield {
+        type: "error",
+        message: "Prompt is too long",
+        fatal: false,
+        error_code: "claude_prompt_too_long",
+      } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, claudeAgent);
@@ -5191,23 +4942,15 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.profileId = claudeAgent.id;
     task.codexThreadId = "claude-session-1";
     const compact = vi.fn().mockResolvedValue(undefined);
-    const engine: EnginePort & SupportsCompact = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield {
-          type: "context_usage",
-          used_tokens: 850_000,
-          max_tokens: 1_000_000,
-          percent: 85,
-        } as SSEEventPayload;
-        yield { type: "complete", result: "done" } as SSEEventPayload;
-      },
-      compact,
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort & SupportsCompact = makeClaudeEngine(async function* () {
+      yield {
+        type: "context_usage",
+        used_tokens: 850_000,
+        max_tokens: 1_000_000,
+        percent: 85,
+      } as SSEEventPayload;
+      yield { type: "complete", result: "done" } as SSEEventPayload;
+    }, { compact });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, claudeAgent);
@@ -5231,22 +4974,15 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const task = makeTask();
     task.profileId = claudeAgent.id;
     task.codexThreadId = "claude-session-1";
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield {
-          type: "context_usage",
-          used_tokens: 123_456,
-          max_tokens: 200_000,
-          percent: 61.7,
-        } as SSEEventPayload;
-        yield { type: "complete", result: "done" } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield {
+        type: "context_usage",
+        used_tokens: 123_456,
+        max_tokens: 200_000,
+        percent: 61.7,
+      } as SSEEventPayload;
+      yield { type: "complete", result: "done" } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, claudeAgent);
@@ -5291,16 +5027,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       maxTokens: 200_000,
       observedAtMs: 1_763_000_000_000,
     };
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield { type: "complete", result: "done" } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield { type: "complete", result: "done" } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, claudeAgent);
@@ -5323,22 +5052,15 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.profileId = claudeAgent.id;
     task.codexThreadId = "claude-session-1";
     mocks.enqueueMetadataEffect.mockRejectedValueOnce(new Error("db down"));
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield {
-          type: "context_usage",
-          used_tokens: 123_456,
-          max_tokens: 200_000,
-          percent: 61.7,
-        } as SSEEventPayload;
-        yield { type: "complete", result: "done" } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield {
+        type: "context_usage",
+        used_tokens: 123_456,
+        max_tokens: 200_000,
+        percent: 61.7,
+      } as SSEEventPayload;
+      yield { type: "complete", result: "done" } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({
       engineFactory: () => engine,
       ...mocks,
@@ -5426,22 +5148,15 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const mocks = makeMocks();
     const task = makeTask();
     task.profileId = claudeAgent.id;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield {
-          type: "compact",
-          trigger: "auto",
-          message: "context compacted",
-          timestamp: 1,
-        } as SSEEventPayload;
-        yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield {
+        type: "compact",
+        trigger: "auto",
+        message: "context compacted",
+        timestamp: 1,
+      } as SSEEventPayload;
+      yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, claudeAgent);
@@ -5468,30 +5183,23 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const capturedSystemPrompts: Array<string | undefined> = [];
     const capturedPrompts: string[] = [];
     let turnCount = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedSystemPrompts.push(params.systemPrompt);
-        capturedPrompts.push(params.prompt);
-        turnCount += 1;
-        if (turnCount === 1) {
-          yield {
-            type: "compact",
-            trigger: "auto",
-            message: "context compacted",
-            timestamp: 1,
-          } as SSEEventPayload;
-          task.interventionQueue.push({ text: "after compact", user: "u" });
-          yield { type: "complete", result: "first", timestamp: 2 } as SSEEventPayload;
-          return;
-        }
-        yield { type: "complete", result: "second", timestamp: 3 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      capturedSystemPrompts.push(params.systemPrompt);
+      capturedPrompts.push(params.prompt);
+      turnCount += 1;
+      if (turnCount === 1) {
+        yield {
+          type: "compact",
+          trigger: "auto",
+          message: "context compacted",
+          timestamp: 1,
+        } as SSEEventPayload;
+        task.interventionQueue.push({ text: "after compact", user: "u" });
+        yield { type: "complete", result: "first", timestamp: 2 } as SSEEventPayload;
+        return;
+      }
+      yield { type: "complete", result: "second", timestamp: 3 } as SSEEventPayload;
+    });
     const fakeBuilder = {
       build: vi.fn(async () => ({
         effectiveSystemPrompt: "initial system",
@@ -5565,29 +5273,21 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       task.interventionQueue.push({ text: "arrived during compact", user: "browser" });
       return undefined;
     });
-    const engine: EnginePort & SupportsCompact = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedPrompts.push(params.prompt);
-        turnCount += 1;
-        executionOrder.push(`execute-${turnCount}`);
-        if (turnCount === 1) {
-          task.interventionQueue.push({ text: "already queued", user: "alice" });
-          yield {
-            type: "context_usage",
-            used_tokens: firstTurnUsedTokens,
-            max_tokens: maxContextTokens,
-            percent: (firstTurnUsedTokens / maxContextTokens) * 100,
-          } as SSEEventPayload;
-        }
-        yield { type: "complete", result: `turn ${turnCount}` } as SSEEventPayload;
-      },
-      compact,
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort & SupportsCompact = makeClaudeEngine(async function* (params) {
+      capturedPrompts.push(params.prompt);
+      turnCount += 1;
+      executionOrder.push(`execute-${turnCount}`);
+      if (turnCount === 1) {
+        task.interventionQueue.push({ text: "already queued", user: "alice" });
+        yield {
+          type: "context_usage",
+          used_tokens: firstTurnUsedTokens,
+          max_tokens: maxContextTokens,
+          percent: (firstTurnUsedTokens / maxContextTokens) * 100,
+        } as SSEEventPayload;
+      }
+      yield { type: "complete", result: `turn ${turnCount}` } as SSEEventPayload;
+    }, { compact });
     const fakeBuilder = {
       build: vi.fn(async () => ({ combinedContextItems: [], assembledPrompt: task.prompt })),
       buildFollowupContext: vi.fn(async () => ({ contextItems: [] })),
@@ -5636,18 +5336,10 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     task.codexThreadId = "claude-no-preturn-compact";
     const compact = vi.fn();
     const captured: Array<{ prompt: string; queue: InterventionMessage[] }> = [];
-    const engine: EnginePort & SupportsCompact = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured.push({ prompt: params.prompt, queue: [...task.interventionQueue] });
-        yield { type: "complete", result: "done" } as SSEEventPayload;
-      },
-      compact,
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort & SupportsCompact = makeClaudeEngine(async function* (params) {
+      captured.push({ prompt: params.prompt, queue: [...task.interventionQueue] });
+      yield { type: "complete", result: "done" } as SSEEventPayload;
+    }, { compact });
     const queuedRuntimeFollowup: InterventionMessage = {
       text: "runtime follow-up remains queued",
       user: "system",
@@ -5853,17 +5545,10 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
       { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
     ];
     let capturedPrompt: string | undefined;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedPrompt = params.prompt;
-        for (const e of events) yield e;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      capturedPrompt = params.prompt;
+      for (const e of events) yield e;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();  // task.prompt = "hi" (원래 prompt)
     task.interventionQueue.push({ text: "new message", user: "u" });
@@ -5879,18 +5564,11 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
     ];
     let capturedPrompt = "";
     let capturedImageAttachmentPaths: string[] | undefined;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedPrompt = params.prompt;
-        capturedImageAttachmentPaths = params.imageAttachmentPaths;
-        for (const e of events) yield e;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      capturedPrompt = params.prompt;
+      capturedImageAttachmentPaths = params.imageAttachmentPaths;
+      for (const e of events) yield e;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.interventionQueue.push({
@@ -5914,18 +5592,11 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
     ];
     let capturedPrompt = "";
     let capturedImageAttachmentPaths: string[] | undefined;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedPrompt = params.prompt;
-        capturedImageAttachmentPaths = params.imageAttachmentPaths;
-        for (const e of events) yield e;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      capturedPrompt = params.prompt;
+      capturedImageAttachmentPaths = params.imageAttachmentPaths;
+      for (const e of events) yield e;
+    });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.interventionQueue.push({
@@ -6075,18 +5746,11 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
     const mocks = makeMocks();
     let capturedPrompt: string | undefined;
     let capturedSystemPrompt: string | undefined;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedPrompt = params.prompt;
-        capturedSystemPrompt = params.systemPrompt;
-        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      capturedPrompt = params.prompt;
+      capturedSystemPrompt = params.systemPrompt;
+      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+    });
     const fakeBuilder = makeFakeContextBuilder({
       effectiveSystemPrompt: "folder prompt\n\nagent prompt",
       combinedContextItems: [
@@ -6291,23 +5955,16 @@ describe("TaskExecutor persistent generation rollover", () => {
     };
     const sessionMutations = { setModelSelection: vi.fn().mockResolvedValue(undefined) };
     let capturedParams: EngineExecuteParams | undefined;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedParams = params;
-        yield { type: "session", session_id: "native-new" } as SSEEventPayload;
-        yield {
-          type: "complete",
-          usage: {},
-          timestamp: 1,
-          first_call: { input_tokens: 246708, cached_input_tokens: 245563 },
-        } as unknown as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      capturedParams = params;
+      yield { type: "session", session_id: "native-new" } as SSEEventPayload;
+      yield {
+        type: "complete",
+        usage: {},
+        timestamp: 1,
+        first_call: { input_tokens: 246708, cached_input_tokens: 245563 },
+      } as unknown as SSEEventPayload;
+    });
     const engineFactory = vi.fn((_profile: AgentProfile, backend?: string) => engine);
     const executor = makeTaskExecutor({
       engineFactory,
@@ -6408,17 +6065,10 @@ describe("TaskExecutor persistent generation rollover", () => {
     const run = async (withPendingGeneration: boolean) => {
       const mocks = makeMocks();
       let capturedParams: EngineExecuteParams | undefined;
-      const engine: EnginePort = {
-        backendId: "codex",
-        intervene: unsupportedEngineIntervention,
-        workspaceDir: "/tmp/codex-default",
-        async *execute(params): AsyncIterable<SSEEventPayload> {
-          capturedParams = params;
-          yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
-        },
-        async interrupt() { return true; },
-        async close() {},
-      };
+      const engine: EnginePort = makeCodexEngine(async function* (params) {
+        capturedParams = params;
+        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+      });
       const modelCatalog = {
         resolve: vi.fn(),
         snapshot: vi.fn(() => ({
@@ -6552,23 +6202,16 @@ describe("TaskExecutor persistent generation rollover", () => {
       })),
     };
     let capturedParams: EngineExecuteParams | undefined;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedParams = params;
-        yield { type: "session", session_id: "native-new" } as SSEEventPayload;
-        yield {
-          type: "complete",
-          usage: {},
-          timestamp: 1,
-          first_call: { input_tokens: 246708, cached_input_tokens: 245563 },
-        } as unknown as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      capturedParams = params;
+      yield { type: "session", session_id: "native-new" } as SSEEventPayload;
+      yield {
+        type: "complete",
+        usage: {},
+        timestamp: 1,
+        first_call: { input_tokens: 246708, cached_input_tokens: 245563 },
+      } as unknown as SSEEventPayload;
+    });
     const sessionMutations = { setModelSelection: vi.fn().mockResolvedValue(undefined) };
     const executor = makeTaskExecutor({
       engineFactory: () => engine,
@@ -6643,18 +6286,11 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     const mocks = makeMocks();
     let capturedSystemPrompt: string | undefined;
     let capturedPrompt: string | undefined;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedSystemPrompt = params.systemPrompt;
-        capturedPrompt = params.prompt;
-        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      capturedSystemPrompt = params.systemPrompt;
+      capturedPrompt = params.prompt;
+      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+    });
     const fakeBuilder = makeFakeContextBuilder({
       effectiveSystemPrompt: "you are agent-q",
       combinedContextItems: [],
@@ -6679,18 +6315,11 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     const mocks = makeMocks();
     let capturedSystemPrompt: string | undefined;
     let capturedPrompt: string | undefined;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-default",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedSystemPrompt = params.systemPrompt;
-        capturedPrompt = params.prompt;
-        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      capturedSystemPrompt = params.systemPrompt;
+      capturedPrompt = params.prompt;
+      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+    });
     const fakeBuilder = makeFakeContextBuilder({
       effectiveSystemPrompt: "you are codex",
       combinedContextItems: [],
@@ -6714,17 +6343,10 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
   it("claude backend: agents.yaml allowedTools/disallowedTools/maxTurns를 engine.execute params로 forward", async () => {
     const mocks = makeMocks();
     let capturedParams: Record<string, unknown> = {};
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedParams = { ...params };
-        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      capturedParams = { ...params };
+      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+    });
     const claudeAgentWithOpts: AgentProfile = {
       ...claudeAgent,
       allowed_tools: ["Read", "Bash"],
@@ -6745,17 +6367,10 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
   it("claude backend: task-level 도구/MCP 옵션이 agents.yaml보다 우선한다", async () => {
     const mocks = makeMocks();
     let capturedParams: Record<string, unknown> = {};
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedParams = { ...params };
-        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      capturedParams = { ...params };
+      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+    });
     const claudeAgentWithOpts: AgentProfile = {
       ...claudeAgent,
       allowed_tools: ["Read"],

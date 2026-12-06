@@ -30,6 +30,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 const agent: AgentProfile = {
@@ -42,7 +43,7 @@ const agent: AgentProfile = {
 type TerminalDeliveryState = "consumed" | "delivered" | "dead_letter";
 
 function makeTerminalTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "session-d-reconciliation",
     prompt: "previous prompt",
     status: "completed",
@@ -52,9 +53,8 @@ function makeTerminalTask(overrides: Partial<Task> = {}): Task {
     lastEventId: 10,
     terminalEventId: 10,
     lastReadEventId: 10,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeLedgerGate(terminalStates: Map<string, TerminalDeliveryState>) {

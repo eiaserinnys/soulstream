@@ -21,6 +21,7 @@ import {
 } from "../engine/claude_sdk_persistent_test_harness.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -32,16 +33,12 @@ const agent: AgentProfile = {
 };
 
 function makeTask(sessionId: string): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: sessionId,
     prompt: "foreground work",
-    status: "running",
     profileId: agent.id,
     createdAt: new Date("2026-08-29T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 function assistantMessage(sessionId: string, text: string): SDKMessage {

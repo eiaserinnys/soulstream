@@ -18,10 +18,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-
-const unsupportedEngineIntervention = async () => ({
-  status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
-} as const);
+import { makeClaudeEngine, makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 /**
  * 카드 #1266 U5a 차 (운영 길): 지시를 러너에 넘기려다 큐로 되돌아온 뒤 task가 잊히면 그 지시는
@@ -49,16 +46,11 @@ const FOLLOWUP_DELIVERY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const HANDED_DELIVERY = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 function makeTask(): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-u5a-handoff",
-    prompt: "hi",
-    status: "running",
     profileId: claudeAgent.id,
     createdAt: new Date("2026-11-14T01:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 function ledgerRow(deliveryId: string) {
@@ -188,22 +180,15 @@ describe("card #1266 U5a 차: an instruction that came back to the queue after a
 
     let turn = 0;
     let queuedWhenForgotten: string[] = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        turn += 1;
-        if (turn === 2) {
-          // 첫 턴이 끝나 넘긴 지시가 큐로 되돌아온 뒤, 러너를 거두며 task가 잊힌다.
-          queuedWhenForgotten = task.interventionQueue.map((message) => message.deliveryId ?? "");
-          subject.manager.forgetRunnerRecoveryTask(task);
-        }
-        yield { type: "complete", result: "", timestamp: turn } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      turn += 1;
+      if (turn === 2) {
+        // 첫 턴이 끝나 넘긴 지시가 큐로 되돌아온 뒤, 러너를 거두며 task가 잊힌다.
+        queuedWhenForgotten = task.interventionQueue.map((message) => message.deliveryId ?? "");
+        subject.manager.forgetRunnerRecoveryTask(task);
+      }
+      yield { type: "complete", result: "", timestamp: turn } as SSEEventPayload;
+    });
     const executor = makeExecutor(engine);
     handBothInFirstTurn(executor, task, followupMessage, handed);
 
@@ -228,22 +213,15 @@ describe("card #1266 U5a 차: an instruction that came back to the queue after a
     task.interventionQueue.push(followupMessage, handed);
 
     let turn = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        turn += 1;
-        if (turn === 1) {
-          // 턴이 도는 동안 같은 delivery가 다른 객체로 다시 들어온다.
-          task.interventionQueue.push({ ...handed });
-        }
-        if (turn === 2) subject.manager.forgetRunnerRecoveryTask(task);
-        yield { type: "complete", result: "", timestamp: turn } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      turn += 1;
+      if (turn === 1) {
+        // 턴이 도는 동안 같은 delivery가 다른 객체로 다시 들어온다.
+        task.interventionQueue.push({ ...handed });
+      }
+      if (turn === 2) subject.manager.forgetRunnerRecoveryTask(task);
+      yield { type: "complete", result: "", timestamp: turn } as SSEEventPayload;
+    });
     const executor = makeExecutor(engine);
     handBothInFirstTurn(executor, task, followupMessage, handed);
 
@@ -425,26 +403,19 @@ describe("runner handoff mark for an instruction that waited for the next turn",
       handoffCallsAfterQueue?: number;
     } = {};
     let turn = 0;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/codex-agent-q",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        turn += 1;
-        callOrder.push(`execute:${turn}`);
-        if (turn === 1) {
-          observed.firstResult = await world.manager.addIntervention(
-            queuedIntervention(world.task.agentSessionId),
-            vi.fn(),
-          );
-          observed.stateAfterQueue = world.rows.get(QUEUED_DELIVERY)?.state;
-          observed.handoffCallsAfterQueue = world.repository.markRunnerHandoff.mock.calls.length;
-        }
-        yield { type: "complete", result: "", timestamp: turn } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* () {
+      turn += 1;
+      callOrder.push(`execute:${turn}`);
+      if (turn === 1) {
+        observed.firstResult = await world.manager.addIntervention(
+          queuedIntervention(world.task.agentSessionId),
+          vi.fn(),
+        );
+        observed.stateAfterQueue = world.rows.get(QUEUED_DELIVERY)?.state;
+        observed.handoffCallsAfterQueue = world.repository.markRunnerHandoff.mock.calls.length;
+      }
+      yield { type: "complete", result: "", timestamp: turn } as SSEEventPayload;
+    }, { workspaceDir: "/tmp/codex-agent-q" });
     const executor = makeLedgerExecutor(engine, world.manager.getDeliveryConsumptionRecorder());
     executor.startNewExecution(world.task, codexAgent);
     return { observed, engineTurns: () => turn };

@@ -19,23 +19,16 @@ import {
   createExecutionActivation,
   type Task,
 } from "../../src/task/task_models.js";
-
-const unsupportedEngineIntervention = async () => ({
-  status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
-} as const);
+import { makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
+  return makeTaskFixture({
     status: "completed",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
     completedAt: new Date("2026-05-23T01:05:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeLogger(): Logger {
@@ -74,14 +67,9 @@ function makeFinalizer(deps: {
 }
 
 function makeEngine(close: () => Promise<void>): EnginePort {
-  return {
-    backendId: "codex",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/codex-default",
-    async *execute() {},
-    async interrupt() { return true; },
+  return makeCodexEngine(async function* () {}, {
     close,
-  };
+  });
 }
 
 function deferred<T>() {

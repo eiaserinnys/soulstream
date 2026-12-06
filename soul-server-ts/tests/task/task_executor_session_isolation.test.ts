@@ -29,6 +29,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeClaudeEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -40,17 +41,12 @@ const claudeAgent: AgentProfile = {
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
+  return makeTaskFixture({
     prompt: "initial prompt",
-    status: "running",
     profileId: claudeAgent.id,
     createdAt: new Date("2026-11-09T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeMocks() {
@@ -70,29 +66,24 @@ function makeEngine(
   turns: EngineExecuteParams[],
   onExecute?: () => void,
 ): EnginePort {
-  return {
-    backendId: "claude",
-    workspaceDir: "/tmp/claude-agent-q",
-    async *execute(params): AsyncIterable<SSEEventPayload> {
-      turns.push(params);
-      onExecute?.();
-      yield {
-        type: "assistant_message",
-        content: "done",
-        timestamp: 1,
-      } as SSEEventPayload;
-      yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
-    },
-    async interrupt() { return true; },
-    async close() {},
+  return makeClaudeEngine(async function* (params) {
+    turns.push(params);
+    onExecute?.();
+    yield {
+      type: "assistant_message",
+      content: "done",
+      timestamp: 1,
+    } as SSEEventPayload;
+    yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
+  }, {
     async intervene() {
-      return {
-        status: "not_delivered",
-        mechanism: "interrupt_then_next_turn",
-        reason: "next_turn_required",
-      };
-    },
-  };
+    return {
+      status: "not_delivered",
+      mechanism: "interrupt_then_next_turn",
+      reason: "next_turn_required",
+    };
+  },
+  });
 }
 
 function makeExecutor(

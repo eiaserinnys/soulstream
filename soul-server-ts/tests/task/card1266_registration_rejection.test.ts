@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { SessionDB } from "../../src/db/session_db.js";
-import type { EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
+import type { EnginePort } from "../../src/engine/protocol.js";
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
 import type { RunnerProcessRuntimeFactory } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
@@ -14,10 +14,7 @@ import {
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-
-const unsupportedEngineIntervention = async () => ({
-  status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
-} as const);
+import { makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const agent: AgentProfile = {
   id: "codex-default",
@@ -34,27 +31,11 @@ const PROOF = {
 };
 
 function fakeEngine(): EnginePort {
-  return {
-    backendId: "codex",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/codex-default",
-    async *execute(): AsyncIterable<SSEEventPayload> {},
-    async interrupt() { return true; },
-    async close() {},
-  };
+  return makeCodexEngine(async function* () {});
 }
 
 function makeTask(): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "initializing",
-    profileId: agent.id,
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  return makeTaskFixture({ status: "initializing", profileId: agent.id });
 }
 
 function canonicalSession(status = "running") {

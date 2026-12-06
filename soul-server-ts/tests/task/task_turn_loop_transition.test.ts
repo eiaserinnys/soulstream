@@ -9,6 +9,7 @@ import { createInProcessTaskRunnerRuntime } from
   "../../src/runner/task_runner_runtime.js";
 import type { Task } from "../../src/task/task_models.js";
 import { resolveTurnLoopTransition } from "../../src/task/task_turn_loop_transition.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const codexAgent: AgentProfile = {
   id: "codex-default",
@@ -18,17 +19,7 @@ const codexAgent: AgentProfile = {
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
-    profileId: codexAgent.id,
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
-    ...overrides,
-  };
+  return makeTaskFixture({ profileId: codexAgent.id, ...overrides });
 }
 
 describe("Task turn loop transition", () => {
