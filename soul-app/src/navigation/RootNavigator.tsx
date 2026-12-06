@@ -1,3 +1,4 @@
+import { usePublishOriginsSync } from '../store/publishOriginsStore';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Alert,
@@ -105,6 +106,7 @@ export function RootNavigator({
   );
   useUsageWidgetDeepLink(device, usageDestinationReady);
   useAgentPortraitSync();
+  usePublishOriginsSync();
 
   useEffect(() => {
     const refresh = () => setUiStoreHydrated(

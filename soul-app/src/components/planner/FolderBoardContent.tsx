@@ -1,3 +1,4 @@
+import { usePublishOrigins } from '../../store/publishOriginsStore';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -296,6 +297,7 @@ function InlineCustomView({
   styles: ReturnType<typeof makeStyles>;
 }) {
   const { t: translate } = useTranslation();
+  const origins = usePublishOrigins();
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const openContentLink = useOpenContentLink();
   const [document, setDocument] = useState<CustomViewDocument | null>(null);
@@ -323,8 +325,8 @@ function InlineCustomView({
   return (
     <WebView
       testID="task-board-custom-view"
-      source={{ html: renderCustomViewHtml(document.html, bindings) }}
-      {...webViewContentLinks(serverUrl, openContentLink)}
+      source={{ html: renderCustomViewHtml(document.html, bindings, origins) }}
+      {...webViewContentLinks(serverUrl, openContentLink, origins)}
       javaScriptEnabled
       allowFileAccess={false}
       scrollEnabled

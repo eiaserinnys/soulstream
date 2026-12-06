@@ -40,3 +40,9 @@ test('문서 렌더러는 기본 color-scheme을 CSP 뒤, 작성자 스타일 �
   expect(authorStyle).toBeGreaterThan(baseStyle);
   expect(html).not.toContain('background-color:Canvas');
 });
+
+test('설정된 출처만 프레임에 허용하고 빈 목록에서는 차단한다', () => {
+  const bindings = buildCustomViewBindings(null, {});
+  expect(renderCustomViewHtml('<p>test</p>', bindings, ['https://pages.example.test'])).toContain('frame-src https://pages.example.test;');
+  expect(renderDocumentHtml('<p>test</p>', bindings, [])).toContain("frame-src 'none';");
+});

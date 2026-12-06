@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DOMAIN_CATALOG_NODE_ID, DEFAULT_SKILL_CATALOG_NODE_ID } from "../src/skills/skill_catalog.js";
 
 import {
   ORCH_SERVER_ENVIRONMENT_VARIABLES,
@@ -115,8 +114,8 @@ describe("orch-server-ts config scaffold", () => {
       atom_server_url: "https://atom.example.com",
       atom_api_key: "atom-key",
       atom_root_node_id: "root-node",
-      skill_catalog_node_id: DEFAULT_SKILL_CATALOG_NODE_ID,
-      domain_catalog_node_id: DEFAULT_DOMAIN_CATALOG_NODE_ID,
+      skill_catalog_node_id: "",
+      domain_catalog_node_id: "",
       auth_bearer_token: "bearer-token",
       cors_allowed_origins: ["https://one.example", "https://two.example"],
       google_client_id: "google-client",
@@ -183,7 +182,7 @@ describe("orch-server-ts config scaffold", () => {
       dashboard_user_folder_access_configured: false,
       atom_enabled: false,
       atom_root_node_id: null,
-      domain_catalog_node_id: DEFAULT_DOMAIN_CATALOG_NODE_ID,
+      domain_catalog_node_id: "",
       auth_bearer_token: "",
       cors_allowed_origins: [],
       google_client_id: "",

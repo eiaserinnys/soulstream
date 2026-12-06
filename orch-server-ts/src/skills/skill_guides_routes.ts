@@ -6,7 +6,6 @@ import type { RecurringJobRouteActorResolver } from "../recurring-jobs/recurring
 import type { RecurringJobService } from "../recurring-jobs/service.js";
 import { RecurringJobError } from "../recurring-jobs/types.js";
 import {
-  DEFAULT_DOMAIN_CATALOG_NODE_ID,
   loadAtomNodeBody,
   loadDomainCatalog,
   loadSkillCatalog,
@@ -30,13 +29,13 @@ export const skillGuidesRouteAuthRequirements = {
 export function registerSkillGuidesRoutes(app: FastifyInstance, options: SkillGuidesRouteOptions): void {
   const atom = { enabled: options.skills.enabled, serverUrl: options.skills.serverUrl, apiKey: options.skills.apiKey };
   const logger = options.skills.logger ?? app.log;
-  const catalogNodeId = options.skills.catalogsNodeId ?? DEFAULT_DOMAIN_CATALOG_NODE_ID;
 
   app.get("/api/skill-guides", async (_request, reply) => {
     try {
+      if (!options.skills.nodeId || !options.skills.catalogsNodeId) throw new Error("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
       const [skills, catalogs, stored] = await Promise.all([
         loadSkillCatalog({ nodeId: options.skills.nodeId, atom, logger, httpClient: options.skills.httpClient }),
-        loadDomainCatalog({ nodeId: catalogNodeId, atom, logger, httpClient: options.skills.httpClient }),
+        loadDomainCatalog({ nodeId: options.skills.catalogsNodeId!, atom, logger, httpClient: options.skills.httpClient }),
         options.store.get(),
       ]);
       return reply.send(mergeSkillGuides(skills, catalogs, stored));
@@ -48,6 +47,7 @@ export function registerSkillGuidesRoutes(app: FastifyInstance, options: SkillGu
   app.get<{ Params: { name: string } }>("/api/skill-guides/:name/body", async (request, reply) => {
     let skill;
     try {
+      if (!options.skills.nodeId || !options.skills.catalogsNodeId) throw new Error("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
       const catalog = await loadSkillCatalog({ nodeId: options.skills.nodeId, atom, logger, httpClient: options.skills.httpClient });
       const wanted = request.params.name.trim().toLowerCase();
       skill = catalog.find((entry) => entry.name.trim().toLowerCase() === wanted);

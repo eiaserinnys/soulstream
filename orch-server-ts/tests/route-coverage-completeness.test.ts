@@ -199,6 +199,7 @@ function createAllOptInRouteApp() {
     antigravityBackendRoutes: inert,
     sessionIsolationRoutes: inert,
     defaultExecutionNodeRoutes: inert,
+    installationSettingsRoutes: inert,
     summarySettingsRoutes: inert,
     cardDispatchSettingsRoutes: inert,
     cardOrchestrationRoutes: inert,

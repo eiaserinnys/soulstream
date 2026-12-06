@@ -4,7 +4,7 @@ import { cardRouteErrorResponse, listCardRouteBody } from "../src/cards/card_rou
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import type { McpCallContext, McpHostOptions } from "../src/mcp/types.js";
 import { createLiveAtomHttpClient } from "../src/runtime/live_atom_route_provider.js";
-import { DEFAULT_DOMAIN_CATALOG_NODE_ID, parseSkillCatalogMarkdown } from "../src/skills/skill_catalog.js";
+import { parseSkillCatalogMarkdown } from "../src/skills/skill_catalog.js";
 
 // Same service-port fixture style as mcp-host-routes.test.ts. These cases replace
 // the worker's direct legacy callback tests; SDK/HTTP/PG snapshots live in the worker tests.
@@ -816,7 +816,7 @@ composition: bundle
 function skillsHarness(
   nodeId: string,
   apiKey = "typesafe-test-key",
-  catalogsNodeId = DEFAULT_DOMAIN_CATALOG_NODE_ID,
+  catalogsNodeId = "22222222-2222-4222-8222-222222222222",
   scoreByName: Record<string, number> = {},
   domainMarkdown = domainCatalogMarkdown,
   skillMarkdown = atomMarkdown,
@@ -876,7 +876,7 @@ describe("search_skills MCP execution", () => {
     const h = skillsHarness(
       "99999999-2222-4333-8444-555555555555",
       "typesafe-test-key",
-      DEFAULT_DOMAIN_CATALOG_NODE_ID,
+      "22222222-2222-4222-8222-222222222222",
       {},
       domainCatalogMarkdown,
       `${atomMarkdown}\n<!-- truncated: 200 chars omitted -->`,
@@ -973,7 +973,7 @@ describe("load_skill MCP execution", () => {
       active_bindings: [],
       pins: [],
     });
-    expect(h.fetchMock.mock.calls.some(([input]) => new URL(input.toString()).pathname.endsWith(`/tree/${DEFAULT_DOMAIN_CATALOG_NODE_ID}/compile`))).toBe(false);
+    expect(h.fetchMock.mock.calls.some(([input]) => new URL(input.toString()).pathname.endsWith(`/tree/${"22222222-2222-4222-8222-222222222222"}/compile`))).toBe(false);
     expect(h.fetchMock.mock.calls.filter(([input]) => input.toString() === "https://api.typesafe.ai/v1/systemone")).toHaveLength(0);
     const bodyCompile = h.fetchMock.mock.calls.find(([input]) => new URL(input.toString()).pathname.endsWith(`/tree/${SLACK_BODY_NODE_ID}/compile`));
     expect(new URL(bodyCompile![0].toString()).searchParams.get("depth")).toBe("0");
@@ -983,7 +983,7 @@ describe("load_skill MCP execution", () => {
     const h = skillsHarness(
       "99999999-3333-4333-8444-555555555555",
       "typesafe-test-key",
-      DEFAULT_DOMAIN_CATALOG_NODE_ID,
+      "22222222-2222-4222-8222-222222222222",
       {},
       domainCatalogMarkdown,
       `${atomMarkdown}\n<!-- truncated: 200 chars omitted -->`,

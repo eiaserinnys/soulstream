@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { inputControlClassName, inputFieldClassName } from "@seosoyoung/soul-ui/components/ui/input";
 
 /**
@@ -199,19 +199,27 @@ export function SettingsField({ label, hideLabel = false, children }: { label: s
 }
 
 /** 여러 줄 입력. 한 줄 입력(soul-ui Input)과 같은 표면과 포커스 모양을 쓰고 크기 조절은 끈다. */
-export function SettingsMultilineField({ label, labelHidden = false, value, rows = 5, placeholder, maxLength, onChange }: {
+export function SettingsMultilineField({ label, labelHidden = false, value, rows = 5, placeholder, maxLength, textareaRef, disabled, ariaInvalid, ariaDescribedBy, onChange }: {
   label: string;
   labelHidden?: boolean;
   value: string;
   rows?: number;
   placeholder?: string;
   maxLength?: number;
+  textareaRef?: Ref<HTMLTextAreaElement>;
+  disabled?: boolean;
+  ariaInvalid?: boolean;
+  ariaDescribedBy?: string;
   onChange(value: string): void;
 }) {
   return (
     <SettingsField label={label} hideLabel={labelHidden}>
       <span className={inputControlClassName} data-slot="input-control">
         <textarea
+          ref={textareaRef}
+          disabled={disabled}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
           aria-label={label}
           rows={rows}
           value={value}

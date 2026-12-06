@@ -1,3 +1,4 @@
+import { usePublishOrigins } from '../store/publishOriginsStore';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -93,6 +94,7 @@ export function AttachmentPreviewModal({ item, items = [item], initialIndex = 0,
 }
 
 function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView; textContent?: AttachmentTextContent }) {
+  const origins = usePublishOrigins();
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const openContentLink = useOpenContentLink(item.readContext);
   const t = useTokens();
@@ -233,8 +235,8 @@ function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView;
   }, [previewIdentity, retryKey, textContent, html, markdown, mediaKind, pdf]);
 
   const htmlDocument = useMemo(
-    () => state.kind === 'html' ? renderDocumentHtml(state.text, CUSTOM_VIEW_BINDINGS) : null,
-    [state],
+    () => state.kind === 'html' ? renderDocumentHtml(state.text, CUSTOM_VIEW_BINDINGS, origins) : null,
+    [state, origins],
   );
   // The document page uses the whole frame; text and states keep the padded, centered box.
   const fullBleed = (state.kind === 'html' && state.text.length > 0)
@@ -341,7 +343,7 @@ function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView;
     if (current.kind === 'html') {
       return <>
         <WebView testID="attachment-preview-html" source={{ html: htmlDocument ?? '' }}
-          {...webViewContentLinks(serverUrl, openContentLink)} javaScriptEnabled allowFileAccess={false}
+          {...webViewContentLinks(serverUrl, openContentLink, origins)} javaScriptEnabled allowFileAccess={false}
           scrollEnabled style={{ flex: 1, width: '100%', backgroundColor: LIGHT_COLORS.background }} />
         {current.truncated ? <Text style={{ ...roles.metadata, color: roles.textMuted, padding: tokens.spacing.sm }}>{translate('app-chat:attachment.truncated')}</Text> : null}
       </>;

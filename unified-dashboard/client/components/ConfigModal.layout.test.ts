@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const dirtyState = vi.hoisted(() => ({ value: false }));
+const dirtyState = vi.hoisted(() => ({ value: false, isAdmin: true }));
 
 const settingsPayload = vi.hoisted(() => ({
   categories: [
@@ -59,7 +59,7 @@ vi.mock("@seosoyoung/soul-ui", async (importOriginal) => {
       user: {
         email: "admin@example.com",
         name: "Admin",
-        isAdmin: true,
+        isAdmin: dirtyState.isAdmin,
       },
       refreshAuthStatus: vi.fn(),
       logout: vi.fn(),
@@ -84,6 +84,7 @@ vi.mock("../hooks/useConfigSettings", () => ({
 }));
 
 import { ConfigModal } from "./ConfigModal";
+import { CONFIG_TABS } from "./config/configTabs";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 
 function renderModal() {
@@ -126,8 +127,17 @@ describe("ConfigModal layout", () => {
     ({ container, root } = renderModal());
     await settleConfigModal();
     const names = [...document.querySelectorAll('[data-testid="config-category-nav"] button')].map(button => button.textContent);
+    expect(CONFIG_TABS).toHaveLength(23);
     expect(names.indexOf('MCP')).toBeGreaterThanOrEqual(0);
     expect(names.indexOf('에이전트 프로필')).toBe(names.indexOf('MCP') - 1);
+  });
+
+  it("hides installation settings from non-administrators", async () => {
+    dirtyState.isAdmin = false;
+    ({ container, root } = renderModal());
+    await settleConfigModal();
+    const names = [...document.querySelectorAll('[data-testid="config-category-nav"] button')].map(button => button.textContent);
+    expect(names).not.toContain("설치 환경");
   });
 
   it("keeps the outer panel from scrolling the settings columns together", async () => {
@@ -140,6 +150,7 @@ describe("ConfigModal layout", () => {
 
   beforeEach(() => {
     dirtyState.value = false;
+    dirtyState.isAdmin = true;
     vi.stubGlobal("CSS", { supports: vi.fn(() => false) });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -209,7 +220,7 @@ describe("ConfigModal layout", () => {
       ["화면과 읽기", "외부 에이전트", "접속 링크", "웹훅"],
       ["영구 에이전트 세션", "영구 세션 기본 모델", "요약", "카드 실행", "반복 작업"],
       ["에이전트 프로필", "MCP", "스킬과 카탈로그", "모델 카탈로그", "코딩 에이전트 연결", "Git과 저장소", "노드", "노드 배치와 격리"],
-      ["세션 통계", "사용 로그", "요청 검수", "사용자", "파일 저장소", "General Settings", "Runtime"],
+      ["세션 통계", "사용 로그", "요청 검수", "사용자", "파일 저장소", "설치 환경", "General Settings", "Runtime"],
     ]);
     expect(document.body.querySelector('[data-slot="dialog-description"]')).toBeNull();
     expect(nav?.querySelector('[aria-current="page"]')?.textContent).toBe("화면과 읽기");

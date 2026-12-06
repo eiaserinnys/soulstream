@@ -213,6 +213,7 @@ const TYPESCRIPT_ADDITIVE_ROUTES: readonly TypeScriptAdditiveRoute[] = [
     authRequired: true,
     family: "control_plane",
   },
+  ...(["publish-origins", "skill-catalogs"] as const).map(path => ({ methods: ["GET", "PUT"] as RouteMethod[], path: `/api/admin/settings/${path}`, name: `admin_${path.replaceAll("-", "_")}_settings`, authRequired: true, family: "control_plane" as const })),
   {
     methods: ["GET", "PUT"],
     path: "/api/admin/settings/default-execution-node",

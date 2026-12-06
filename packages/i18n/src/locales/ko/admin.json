@@ -330,5 +330,18 @@
       "loadError": "격리 문서를 불러오지 못했습니다.",
       "saveError": "격리 문서를 저장하지 못했습니다."
     }
+  },
+  "installation": {
+    "originsTitle": "발행 출처",
+    "originsDescription": "프레임에 표시할 출처를 한 줄에 하나씩 입력합니다.",
+    "catalogsTitle": "스킬과 도메인 카탈로그",
+    "catalogsDescription": "카탈로그의 atom 노드 ID를 정합니다. 비우면 미설정입니다.",
+    "skillId": "스킬 카탈로그 ID",
+    "domainId": "도메인 카탈로그 ID",
+    "loadError": "설정을 불러오지 못했습니다.",
+    "saveError": "설정을 저장하지 못했습니다.",
+    "invalid": "입력 형식을 확인하세요.",
+    "invalidOriginLine": "{{line}}번째 줄: 출처는 https://호스트[:포트] 꼴로 적습니다. 경로와 쿼리는 넣지 않습니다.",
+    "invalidCatalog": "UUID 형식으로 입력하세요."
   }
 }

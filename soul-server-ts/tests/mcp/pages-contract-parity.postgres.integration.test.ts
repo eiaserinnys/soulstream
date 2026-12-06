@@ -117,7 +117,7 @@ describe("pages/live/skills MCP host roundtrip", () => {
     pageOptions.service = service;
     await service.createPage({ page: { id: "seed", title: "Seed", dailyDate: null }, actor: { actorKind: "agent", actorSessionId: "agent-session", actorUserId: null }, idempotencyKey: "create_page:agent-session:seed", initialCommand: { type: "replace_page_markdown", blocks: [{ id: "seed-block", parentId: null, positionKey: "a0", type: "paragraph", text: "[[Seed]]", properties: {}, collapsed: false }] } });
     const nodeId = randomUUID();
-    Object.assign(skillOptions, { nodeId, enabled: query !== "disabled", typesafeApiKey: query === "missing-key" ? "" : "typesafe" });
+    Object.assign(skillOptions, { nodeId, catalogsNodeId: randomUUID(), enabled: query !== "disabled", typesafeApiKey: query === "missing-key" ? "" : "typesafe" });
   }
   async function call(name: string, input: Record<string, unknown>, ctx: McpRequestContext) {
     const server = new McpServer({ name: "parity", version: "1" });

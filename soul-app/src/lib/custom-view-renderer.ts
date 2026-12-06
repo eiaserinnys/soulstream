@@ -1,6 +1,6 @@
 import type { FolderSnapshot } from '../api/cardTypes';
 import type { Session } from '../api/types';
-import { CUSTOM_VIEW_CSP, type CustomViewBindingRecord } from '../../../packages/soul-ui/src/lib/custom-view-binding';
+import { customViewCsp, type CustomViewBindingRecord } from '../../../packages/soul-ui/src/lib/custom-view-binding';
 
 export interface CustomViewBindings {
   cards: Record<string, CustomViewBindingRecord>;
@@ -42,12 +42,13 @@ export function buildCustomViewBindings(
 export function renderCustomViewHtml(
   html: string,
   bindings: CustomViewBindings,
+  origins: readonly string[] = [],
 ): string {
   const fragment = html.replace(SOUL_BIND_RE, (_match, raw: string) => {
     const attrs = parseAttributes(raw);
     return escapeHtml(bindingValue(attrs, bindings));
   });
-  const meta = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${escapeAttribute(CUSTOM_VIEW_CSP)}">`;
+  const meta = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${escapeAttribute(customViewCsp(origins))}">`;
   if (/<head[\s>]/i.test(fragment)) {
     return fragment.replace(/<head([^>]*)>/i, `<head$1>${meta}`);
   }
@@ -60,8 +61,9 @@ export function renderCustomViewHtml(
 export function renderDocumentHtml(
   html: string,
   bindings: CustomViewBindings,
+  origins: readonly string[] = [],
 ): string {
-  return renderCustomViewHtml(html, bindings).replace(
+  return renderCustomViewHtml(html, bindings, origins).replace(
     /(<meta http-equiv="Content-Security-Policy"[^>]*>)/i,
     '$1<style>:where(:root){color-scheme:light;}</style>',
   );

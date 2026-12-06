@@ -330,5 +330,18 @@
       "loadError": "Could not load the isolation document.",
       "saveError": "Could not save the isolation document."
     }
+  },
+  "installation": {
+    "originsTitle": "Publish origins",
+    "originsDescription": "Enter one frame origin per line.",
+    "catalogsTitle": "Skill and domain catalogs",
+    "catalogsDescription": "Set atom node IDs for catalogs. Leave blank to unset.",
+    "skillId": "Skill catalog ID",
+    "domainId": "Domain catalog ID",
+    "loadError": "Could not load settings.",
+    "saveError": "Could not save settings.",
+    "invalid": "Check the input format.",
+    "invalidOriginLine": "Line {{line}}: use https://host[:port], without a path or query.",
+    "invalidCatalog": "Enter a UUID."
   }
 }

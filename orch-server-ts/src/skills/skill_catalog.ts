@@ -8,8 +8,6 @@ export type { AtomNodeMetadata, LoadedAtomBody, LoadAtomNodeBodyInput } from "./
 
 export interface AtomFetchConfig { enabled: boolean; serverUrl: string; apiKey: string }
 
-export const DEFAULT_SKILL_CATALOG_NODE_ID = "9542295f-6f69-4e7f-95cd-7ce0fbe3512b";
-export const DEFAULT_DOMAIN_CATALOG_NODE_ID = "a715cf8f-dfa8-4300-b922-5ca231cac6ca";
 export const DEFAULT_MIN_JEV_SCORE = 0.25;
 const CACHE_TTL_MS = 60_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -271,6 +269,7 @@ async function fetchCatalogMarkdown(
   { nodeId, atom, logger, httpClient }: LoadSkillCatalogInput,
   logLabel: string,
 ): Promise<CatalogFetch> {
+  if (!nodeId) return { failure: "설정 창 설치 환경 탭에서 카탈로그를 정하세요." };
   if (!atom.enabled || !atom.serverUrl) return { failure: "Atom is not configured" };
   try {
     const url = new URL(`${atom.serverUrl.replace(/\/$/, "")}/api/tree/${nodeId}/compile`);

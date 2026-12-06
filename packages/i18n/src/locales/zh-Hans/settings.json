@@ -94,6 +94,10 @@
     "file_storage": {
       "label": "文件存储",
       "description": "连接用于保存附件的存储服务。"
+    },
+    "installation": {
+      "label": "安装环境",
+      "description": "设置发布来源和目录。"
     }
   },
   "groups": {

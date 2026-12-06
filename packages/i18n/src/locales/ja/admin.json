@@ -330,5 +330,18 @@
       "loadError": "分離ドキュメントを読み込めませんでした。",
       "saveError": "分離ドキュメントを保存できませんでした。"
     }
+  },
+  "installation": {
+    "originsTitle": "公開元",
+    "originsDescription": "フレームの公開元を1行に1つ入力します。",
+    "catalogsTitle": "スキルとドメインカタログ",
+    "catalogsDescription": "カタログのatomノードIDを設定します。空欄は未設定です。",
+    "skillId": "スキルカタログID",
+    "domainId": "ドメインカタログID",
+    "loadError": "設定を読み込めませんでした。",
+    "saveError": "設定を保存できませんでした。",
+    "invalid": "入力形式を確認してください。",
+    "invalidOriginLine": "{{line}}行目: https://ホスト[:ポート]形式で入力し、パスとクエリは含めないでください。",
+    "invalidCatalog": "UUID形式で入力してください。"
   }
 }

@@ -94,6 +94,10 @@
     "file_storage": {
       "label": "ファイルストレージ",
       "description": "添付ファイルを保存するストレージに接続します。"
+    },
+    "installation": {
+      "label": "インストール環境",
+      "description": "公開元とカタログを設定します。"
     }
   },
   "groups": {

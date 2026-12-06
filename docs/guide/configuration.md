@@ -47,10 +47,8 @@ endpoint remains unavailable until login and consent are integrated.
 - `ATOM_PUBLIC_URL`: optional address a browser can open to reach Atom. `GET /api/status` returns it as `atom_public_url` (`string | null`), and the dashboard uses it for "open in atom" links. It is chosen in this order: `null` when `ATOM_ENABLED` is not `true`; otherwise `ATOM_PUBLIC_URL` when it is not empty; otherwise `ATOM_SERVER_URL` when its host is not a loopback host (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`); otherwise `null`. Only `http` or `https` absolute URLs are accepted (a trailing `/` is removed); any other `ATOM_PUBLIC_URL` is ignored with one warning in the log. `ATOM_SERVER_URL` keeps its meaning as the server-to-server address. The Linux installer writes `http://127.0.0.1:4200` in password mode (the SSH tunnel forwards that port) and `https://<MagicDNS name>:8443` in Tailscale mode. In password mode `--atom-public-url` sets it, and rerunning the installer in password mode keeps the value now in the file, including one you edited by hand. In Tailscale mode every run writes it again from the current tailnet name.
 - `ATOM_API_KEY`: API key for Atom requests. The Linux installer issues a write-scoped agent key and keeps it in `/home/soulstream/soulstream/.atom-api-key` (`0600`).
 - `ATOM_ROOT_NODE_ID`: root node ID for Atom tree lookups. The Linux installer does not set it.
-- `SKILL_CATALOG_NODE_ID`: Atom node ID for the shared skill catalog.
-- `DOMAIN_CATALOG_NODE_ID`: Atom node ID for domain catalogs used by `load_skill`.
-
-The Linux installer always writes `SKILL_CATALOG_NODE_ID` and `DOMAIN_CATALOG_NODE_ID`, taking the values from the seed map `config/.atom-seed-map.json` written when the default instructions are loaded. When the map has no value (for example, because Atom already had a tree), the line is written with an empty value: the orchestrator still starts, and `search_skills` and `load_skill` return a catalog lookup error until you set the node IDs. Leaving the lines out would fall back to built-in node IDs that do not exist on a new Atom installation.
+- `SKILL_CATALOG_NODE_ID`: initial Atom node ID for the shared skill catalog.
+- `DOMAIN_CATALOG_NODE_ID`: initial Atom node ID for domain catalogs used by `load_skill`.
 - `TYPESAFE_API_KEY`: optional API key for Jev reranking in expanded session search (when absent, expanded search returns partial RRF results; see [`orch-server-ts/docs/session-search-deployment.md`](../../orch-server-ts/docs/session-search-deployment.md)).
 - `CODEX_CLI_PATH`: optional path override for the Codex CLI binary on ephemeral routes.
 - `AGY_CLI_PATH`: optional path override for the Antigravity (`agy`) CLI binary.
@@ -59,6 +57,8 @@ The Linux installer always writes `SKILL_CATALOG_NODE_ID` and `DOMAIN_CATALOG_NO
 - `USAGE_SUMMARY_SHARED_ACCOUNTS`: optional shared account grouping configuration for provider usage aggregation.
 - `SOUL_RUNNER_PROCESS_ENABLED`: enables isolated runner child processes.
 - `SOUL_RUNNER_LEASE_TIMEOUT_MS`: lease timeout in milliseconds for runner processes.
+
+The installer writes these IDs from the seed map as initial inputs. When no catalog setting exists and either ID is set, the orchestrator copies them into central settings once. Later changes belong in Settings > Installation. If the catalogs are unset, catalog tools return an instruction to configure them.
 
 ### Orchestrator external MCP ingress
 
