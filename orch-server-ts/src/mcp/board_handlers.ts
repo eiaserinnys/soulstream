@@ -21,165 +21,125 @@ export const boardHandlers = {
   browse_folder: async (o, a, c) => {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ folder_id, session_cursor, session_limit, cursor, limit, include_archived }) => {
-      try {
-        const result = await service.catalog.browseFolder({
-          folderId: folder_id,
-          sessionCursor: session_cursor ?? 0,
-          sessionLimit: session_limit ?? 20,
-          cursor,
-          limit,
-          includeArchived: include_archived,
-        });
-        return jsonResult({
-          folder_id,
-          folder: result.folder,
-          child_folders: result.childFolders,
-          sessions: result.sessions,
-          sessions_page: result.sessionsPage,
-          board_items: result.boardItems,
-          items: await serializeItems(result.items, o, c),
-          items_page: result.itemsPage,
-          counts: result.counts,
-        });
-      } catch (err) {
-        return errorResult(err instanceof Error ? err.message : String(err));
-      }
+      const result = await service.catalog.browseFolder({
+        folderId: folder_id,
+        sessionCursor: session_cursor ?? 0,
+        sessionLimit: session_limit ?? 20,
+        cursor,
+        limit,
+        includeArchived: include_archived,
+      });
+      return jsonResult({
+        folder_id,
+        folder: result.folder,
+        child_folders: result.childFolders,
+        sessions: result.sessions,
+        sessions_page: result.sessionsPage,
+        board_items: result.boardItems,
+        items: await serializeItems(result.items, o, c),
+        items_page: result.itemsPage,
+        counts: result.counts,
+      });
     };
     return call(a);
   },
   move_folder: async (o, a, c) => {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ folder_id, parent_folder_id }) => {
-      try {
-        await service.catalog.setFolderParent(
-          folder_id,
-          parent_folder_id ?? null,
-        );
-        return jsonResult({ ok: true });
-      } catch (err) {
-        return errorResult(err instanceof Error ? err.message : String(err));
-      }
+      await service.catalog.setFolderParent(
+        folder_id,
+        parent_folder_id ?? null,
+      );
+      return jsonResult({ ok: true });
     };
     return call(a);
   },
   delete_folder: async (o, a, c) => {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ folder_id }) => {
-      try {
-        await service.catalog.deleteFolder(folder_id);
-        return jsonResult({ ok: true });
-      } catch (err) {
-        return errorResult(err instanceof Error ? err.message : String(err));
-      }
+      await service.catalog.deleteFolder(folder_id);
+      return jsonResult({ ok: true });
     };
     return call(a);
   },
   move_sessions_to_folder: async (o, a, c) => {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ session_ids, folder_id }) => {
-      try {
-        await service.catalog.moveSessionsToFolder(
-          session_ids,
-          folder_id ?? null,
-        );
-        return jsonResult({ ok: true, moved: session_ids.length });
-      } catch (err) {
-        return errorResult(err instanceof Error ? err.message : String(err));
-      }
+      await service.catalog.moveSessionsToFolder(
+        session_ids,
+        folder_id ?? null,
+      );
+      return jsonResult({ ok: true, moved: session_ids.length });
     };
     return call(a);
   },
   create_markdown_document: async (o, a, c) => {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ folder_id, title, body, x, y }) => {
-      try {
-        const result = await service.catalog.createMarkdownDocument({
-          folderId: folder_id,
-          title,
-          body: body ?? "",
-          x,
-          y,
-        });
-        return jsonResult(result);
-      } catch (err) {
-        return errorResult(err instanceof Error ? err.message : String(err));
-      }
+      const result = await service.catalog.createMarkdownDocument({
+        folderId: folder_id,
+        title,
+        body: body ?? "",
+        x,
+        y,
+      });
+      return jsonResult(result);
     };
     return call(a);
   },
   get_markdown_document: async (o, a, c) => {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ document_id }) => {
-      try {
-        const document = await service.catalog.getMarkdownDocument(document_id);
-        if (!document) return errorResult("document not found");
-        return jsonResult(document);
-      } catch (err) {
-        return errorResult(err instanceof Error ? err.message : String(err));
-      }
+      const document = await service.catalog.getMarkdownDocument(document_id);
+      if (!document) return errorResult("document not found");
+      return jsonResult(document);
     };
     return call(a);
   },
   update_markdown_document: async (o, a, c) => {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ document_id, expected_version, title, body }) => {
-      try {
-        if (title === undefined && body === undefined) {
-          return errorResult("No fields to update");
-        }
-        const document = await service.catalog.updateMarkdownDocument(
-          document_id,
-          {
-            expectedVersion: expected_version,
-            ...(title !== undefined ? { title } : {}),
-            ...(body !== undefined ? { body } : {}),
-          },
-        );
-        if (!document) return errorResult("document not found");
-        return jsonResult(document);
-      } catch (err) {
-        return errorResult(err instanceof Error ? err.message : String(err));
+      if (title === undefined && body === undefined) {
+        return errorResult("No fields to update");
       }
+      const document = await service.catalog.updateMarkdownDocument(
+        document_id,
+        {
+          expectedVersion: expected_version,
+          ...(title !== undefined ? { title } : {}),
+          ...(body !== undefined ? { body } : {}),
+        },
+      );
+      if (!document) return errorResult("document not found");
+      return jsonResult(document);
     };
     return call(a);
   },
   delete_markdown_document: async (o, a, c) => {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ document_id }) => {
-      try {
-        await service.catalog.deleteMarkdownDocument(document_id);
-        return jsonResult({ ok: true, document_id });
-      } catch (err) {
-        return errorResult(err instanceof Error ? err.message : String(err));
-      }
+      await service.catalog.deleteMarkdownDocument(document_id);
+      return jsonResult({ ok: true, document_id });
     };
     return call(a);
   },
   get_folder_system_prompt: async (o, a, c) => {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ folder_id }) => {
-      try {
-        const prompt =
-          await service.catalog.getFolderSystemPrompt(folder_id);
-        return jsonResult({ folder_id, system_prompt: prompt });
-      } catch (err) {
-        return errorResult(err instanceof Error ? err.message : String(err));
-      }
+      const prompt =
+        await service.catalog.getFolderSystemPrompt(folder_id);
+      return jsonResult({ folder_id, system_prompt: prompt });
     };
     return call(a);
   },
   set_folder_system_prompt: async (o, a, c) => {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ folder_id, system_prompt }) => {
-      try {
-        await service.catalog.setFolderSystemPrompt(
-          folder_id,
-          system_prompt ?? null,
-        );
-        return jsonResult({ ok: true });
-      } catch (err) {
-        return errorResult(err instanceof Error ? err.message : String(err));
-      }
+      await service.catalog.setFolderSystemPrompt(
+        folder_id,
+        system_prompt ?? null,
+      );
+      return jsonResult({ ok: true });
     };
     return call(a);
   },
@@ -225,7 +185,7 @@ function services(options: McpHostOptions, context: McpCallContext) {
     views: new CustomViewService(local.store, local.mutations, broadcaster) };
 }
 async function run(fn: () => Promise<unknown>) {
-  try { return jsonResult(await fn()); } catch (error) { return errorResult(error instanceof Error ? error.message : String(error)); }
+  return jsonResult(await fn());
 }
 async function serializeItems(items: FolderBrowseItem[], options: McpHostOptions, context: McpCallContext) {
   const profilesByNode = new Map<string, ReturnType<McpHostOptions["board"]["listAgentProfiles"]>>();

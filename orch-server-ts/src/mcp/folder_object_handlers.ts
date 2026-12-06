@@ -48,7 +48,7 @@ async function query(options: FolderControlPlaneHostRouteOptions, operation: str
   try { return jsonResult(await request(options, operation, body)); }
   catch (error) {
     if (operation === "get_folder" && (error as { statusCode?: number }).statusCode === 404) return jsonResult(null);
-    return errorResult(error instanceof Error ? error.message : String(error));
+    throw error;
   }
 }
 
