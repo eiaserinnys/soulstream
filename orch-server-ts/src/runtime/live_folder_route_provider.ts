@@ -1,11 +1,16 @@
 import type { CatalogSessionAssignment } from "@soulstream/wire-schema/catalog";
-import { asRecord } from "@soulstream/wire-schema/json-record";
 import {
   type FolderRecord,
   type FolderRouteProvider,
 } from "../folders/folder_routes.js";
 import type { PublicStatusFolderCountsProvider } from "../public/public_status_routes.js";
 import type { LiveDbSqlResolver } from "./live_db_sql.js";
+import {
+  coercedNumberOrUndefined,
+  nonEmptyStringOrNull,
+  recordOrEmptyFromJson,
+  timestampTextOrUndefined,
+} from "../http/input_helpers.js";
 
 export type LiveFolderProvider = FolderRouteProvider &
   Pick<PublicStatusFolderCountsProvider, "getFolderCounts" | "listFolders"> & {
@@ -43,7 +48,7 @@ export function createLiveFolderProvider(
         LIMIT 1
       `;
       if (rows.length === 0) return undefined;
-      return stringOrNull(rows[0]?.folder_id ?? rows[0]?.folderId);
+      return nonEmptyStringOrNull(rows[0]?.folder_id ?? rows[0]?.folderId);
     },
     async listSessionAssignmentsByIds(sessionIds) {
       if (sessionIds.length === 0) return {};
@@ -63,11 +68,11 @@ export function createLiveFolderProvider(
         WHERE id = ANY(${[...pageIds]}::text[])
       `;
       return rows.flatMap((row) => {
-        const pageId = stringOrNull(row.id);
+        const pageId = nonEmptyStringOrNull(row.id);
         return pageId === null ? [] : [{
           pageId,
           starred: row.starred === true,
-          version: numberValue(row.version) ?? null,
+          version: coercedNumberOrUndefined(row.version) ?? null,
         }];
       });
     },
@@ -79,7 +84,7 @@ export function createLiveFolderProvider(
         WHERE item_type = 'session' AND item_id = ${sessionId}
       `;
       return rows.flatMap((row) => {
-        const id = stringOrNull(row.id);
+        const id = nonEmptyStringOrNull(row.id);
         return id === null ? [] : [id];
       });
     },
@@ -92,8 +97,8 @@ export function createLiveFolderProvider(
       `;
       return new Map(
         rows.map((row) => [
-          stringOrNull(row.folder_id ?? row.folderId),
-          numberValue(row.count) ?? 0,
+          nonEmptyStringOrNull(row.folder_id ?? row.folderId),
+          coercedNumberOrUndefined(row.count) ?? 0,
         ]),
       );
     },
@@ -101,21 +106,21 @@ export function createLiveFolderProvider(
 }
 
 function serializeFolderRow(row: Record<string, unknown>): FolderRecord[] {
-  const id = stringOrNull(row.id);
+  const id = nonEmptyStringOrNull(row.id);
   if (id === null) return [];
   const folder: FolderRecord = {
     id,
     name: String(row.name ?? ""),
-    sortOrder: numberValue(row.sort_order ?? row.sortOrder) ?? 0,
-    parentFolderId: stringOrNull(row.parent_folder_id ?? row.parentFolderId),
-    projectPageId: stringOrNull(row.project_page_id ?? row.projectPageId),
-    settings: objectValue(row.settings),
+    sortOrder: coercedNumberOrUndefined(row.sort_order ?? row.sortOrder) ?? 0,
+    parentFolderId: nonEmptyStringOrNull(row.parent_folder_id ?? row.parentFolderId),
+    projectPageId: nonEmptyStringOrNull(row.project_page_id ?? row.projectPageId),
+    settings: recordOrEmptyFromJson(row.settings),
     archived: Boolean(row.archived),
     status: row.status, version: Number(row.version),
   };
-  const createdAt = timestampString(row.created_at ?? row.createdAt);
+  const createdAt = timestampTextOrUndefined(row.created_at ?? row.createdAt);
   if (createdAt !== undefined) folder.createdAt = createdAt;
-  const updatedAt = timestampString(row.updated_at ?? row.updatedAt);
+  const updatedAt = timestampTextOrUndefined(row.updated_at ?? row.updatedAt);
   if (updatedAt !== undefined) folder.updatedAt = updatedAt;
   return [folder];
 }
@@ -123,36 +128,10 @@ function serializeFolderRow(row: Record<string, unknown>): FolderRecord[] {
 function sessionAssignmentEntry(
   row: Record<string, unknown>,
 ): Array<[string, CatalogSessionAssignment]> {
-  const sessionId = stringOrNull(row.session_id ?? row.sessionId);
+  const sessionId = nonEmptyStringOrNull(row.session_id ?? row.sessionId);
   if (sessionId === null) return [];
   return [[sessionId, {
-    folderId: stringOrNull(row.folder_id ?? row.folderId),
-    displayName: stringOrNull(row.display_name ?? row.displayName),
+    folderId: nonEmptyStringOrNull(row.folder_id ?? row.folderId),
+    displayName: nonEmptyStringOrNull(row.display_name ?? row.displayName),
   }]];
-}
-
-function stringOrNull(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function numberValue(value: unknown): number | undefined {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-function objectValue(value: unknown): Record<string, unknown> {
-  if (typeof value === "string") {
-    try {
-      const parsed: unknown = JSON.parse(value);
-      return objectValue(parsed);
-    } catch {
-      return {};
-    }
-  }
-  return asRecord(value) ?? {};
-}
-
-function timestampString(value: unknown): string | undefined {
-  if (value instanceof Date) return value.toISOString();
-  return typeof value === "string" ? value : undefined;
 }

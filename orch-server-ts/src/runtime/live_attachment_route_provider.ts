@@ -33,6 +33,7 @@ import {
   type SessionCommandTransportBridge,
 } from "../session/session_command_transport.js";
 import type { LiveDashboardAccessProvider } from "./live_dashboard_access_provider.js";
+import { errorMessageOf } from "../turn-summary/error_chain.js";
 
 export type LiveAttachmentRouteProviderBundle = Pick<
   AttachmentRouteOptions,
@@ -349,7 +350,7 @@ function mapAttachmentCommandError(error: unknown): unknown {
     return new AttachmentTransportTimeoutError(error.message);
   }
   if (error instanceof NodeCommandTransportError || isDisconnectedError(error)) {
-    return connectionError(errorMessage(error));
+    return connectionError(errorMessageOf(error));
   }
   return error;
 }
@@ -361,7 +362,7 @@ function isDisconnectedError(error: unknown): boolean {
   ) {
     return true;
   }
-  return errorMessage(error).startsWith("node is not connected:");
+  return errorMessageOf(error).startsWith("node is not connected:");
 }
 
 function validateExpectedSize(expectedSize: number): void {
@@ -384,10 +385,6 @@ function validateCumulativeSize(size: number): void {
 
 function connectionError(message: string): AttachmentTransportConnectionError {
   return new AttachmentTransportConnectionError(message);
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function defaultUploadIdGenerator(): string {

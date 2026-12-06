@@ -4,6 +4,7 @@ import type {
   SessionFeedState,
 } from "@soulstream/wire-schema/session-feed-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import { coercedNonNegativeIntegerOrZero, nonEmptyStringOrNull } from "../http/input_helpers.js";
 
 export const SESSION_FEED_PROMPT_LIMIT = 200;
 
@@ -112,11 +113,11 @@ export function projectSessionFeedSummary(
   summary.pendingAttentions = Array.isArray(summary.pendingAttentions)
     ? summary.pendingAttentions
     : [];
-  summary.attentionRevision = nonNegativeInteger(summary.attentionRevision);
+  summary.attentionRevision = coercedNonNegativeIntegerOrZero(summary.attentionRevision);
   summary.recentNotices = Array.isArray(summary.recentNotices)
     ? summary.recentNotices
     : [];
-  summary.notificationWatermark = nonNegativeInteger(summary.notificationWatermark);
+  summary.notificationWatermark = coercedNonNegativeIntegerOrZero(summary.notificationWatermark);
   summary.noticesTruncated = summary.noticesTruncated === true;
   return summary;
 }
@@ -133,7 +134,7 @@ export function projectSessionFeedUpdate(
   agent_session_id: string;
   [key: string]: unknown;
 }) | null {
-  const sessionId = stringValue(update.agent_session_id ?? update.agentSessionId);
+  const sessionId = nonEmptyStringOrNull(update.agent_session_id ?? update.agentSessionId);
   if (sessionId === null) return null;
   const projected: {
     type: "session_updated";
@@ -191,15 +192,6 @@ function timestampMs(value: unknown): number | undefined {
 function positiveInteger(value: unknown): number | undefined {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
-}
-
-function nonNegativeInteger(value: unknown): number {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
-}
-
-function stringValue(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
 }
 
 function truncateCodepoints(value: string, limit: number): string {

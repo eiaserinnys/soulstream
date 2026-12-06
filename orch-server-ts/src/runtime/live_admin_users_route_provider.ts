@@ -13,6 +13,7 @@ import {
   readSessionReviewPolicy,
   updateSessionReviewPolicy,
 } from "../system/session_review_policy.js";
+import { anyStringOrNull, normalizeEmailOrEmpty } from "../http/input_helpers.js";
 
 export type LiveAdminUsersRepository = DashboardUserRepository & Pick<
   AdminUsersRouteProvider,
@@ -41,7 +42,7 @@ export function createLiveAdminUsersRepository(
   options: CreateLiveAdminUsersRepositoryOptions,
 ): LiveAdminUsersRepository {
   async function findAdminUser(email: string): Promise<AdminDashboardUser | null> {
-    const normalizedEmail = normalizeEmail(email);
+    const normalizedEmail = normalizeEmailOrEmpty(email);
     if (!normalizedEmail) return null;
     const rows = await (await options.sqlResolver.resolveSql())`
       SELECT email, display_name, is_admin, allowed_folder_ids, created_at, created_by
@@ -70,11 +71,11 @@ export function createLiveAdminUsersRepository(
         const rows = await (await options.sqlResolver.resolveSql())`
           INSERT INTO users (email, display_name, is_admin, allowed_folder_ids, created_by)
           VALUES (
-            ${normalizeEmail(input.email)},
+            ${normalizeEmailOrEmpty(input.email)},
             ${cleanDisplayName(input.displayName)},
             ${input.isAdmin},
             ${normalizeFolderIds(input.allowedFolderIds)}::TEXT[],
-            ${normalizeEmail(input.createdBy)}
+            ${normalizeEmailOrEmpty(input.createdBy)}
           )
           RETURNING email, display_name, is_admin, allowed_folder_ids, created_at, created_by
         `;
@@ -116,7 +117,7 @@ export function createLiveAdminUsersRepository(
     async deleteUser(email) {
       const rows = await (await options.sqlResolver.resolveSql())`
         DELETE FROM users
-        WHERE email = ${normalizeEmail(email)}
+        WHERE email = ${normalizeEmailOrEmpty(email)}
         RETURNING email
       `;
       if (rows[0] === undefined) throw userNotFoundError();
@@ -125,7 +126,7 @@ export function createLiveAdminUsersRepository(
       const rows = await (await options.sqlResolver.resolveSql())`
         SELECT COUNT(*) AS count
         FROM users
-        WHERE is_admin = TRUE AND email <> ${normalizeEmail(email)}
+        WHERE is_admin = TRUE AND email <> ${normalizeEmailOrEmpty(email)}
       `;
       return numberValue(rows[0]?.count) >= 1;
     },
@@ -163,14 +164,14 @@ export function createLiveAdminUsersRouteProvider(
 
 function adminUserFromRow(row: Record<string, unknown>): AdminDashboardUser {
   return {
-    email: normalizeEmail(row.email),
-    displayName: stringOrNull(row.display_name ?? row.displayName),
+    email: normalizeEmailOrEmpty(row.email),
+    displayName: anyStringOrNull(row.display_name ?? row.displayName),
     isAdmin: row.is_admin === true || row.isAdmin === true,
     allowedFolderIds: normalizeFolderIds(
       row.allowed_folder_ids ?? row.allowedFolderIds,
     ),
     createdAt: timestampString(row.created_at ?? row.createdAt),
-    createdBy: stringOrNull(row.created_by ?? row.createdBy),
+    createdBy: anyStringOrNull(row.created_by ?? row.createdBy),
   };
 }
 
@@ -196,10 +197,6 @@ function cleanDisplayName(value: string | null | undefined): string | null {
   return text.length === 0 ? null : text;
 }
 
-function normalizeEmail(value: unknown): string {
-  return typeof value === "string" ? value.trim().toLowerCase() : "";
-}
-
 function normalizeFolderIds(value: unknown): string[] {
   const values = Array.isArray(value) ? value : [];
   const seen = new Set<string>();
@@ -221,10 +218,6 @@ function timestampString(value: unknown): string {
   }
   if (typeof value === "string" && value.length > 0) return value;
   throw new Error("users.created_at must be a timestamp");
-}
-
-function stringOrNull(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
 }
 
 function numberValue(value: unknown): number {

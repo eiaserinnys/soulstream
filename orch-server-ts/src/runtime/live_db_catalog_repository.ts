@@ -82,6 +82,7 @@ import {
   loadSessionFeedStates,
   sessionFeedStateOrEmpty,
 } from "../session/session_feed_state_repository.js";
+import { coercedNumberOrUndefined, nonEmptyStringOrNull } from "../http/input_helpers.js";
 
 export type LiveDbCatalogRepository = {
   readonly agentProfileRepository: AgentProfileRepository;
@@ -254,7 +255,7 @@ export function createLiveDbCatalogRepository(
       const state = sessionFeedStateOrEmpty(feedStates, sessionId);
       const filteredState = folderExcludesNotifications(
         folders,
-        stringOrNull(row.folder_id ?? row.folderId),
+        nonEmptyStringOrNull(row.folder_id ?? row.folderId),
       )
         ? {
             ...state,
@@ -330,7 +331,7 @@ export function createLiveDbCatalogRepository(
         LIMIT ${pageLimit}
         OFFSET ${pageOffset}
       `;
-      const total = numberValue(countRows[0]?.count) ?? 0;
+      const total = coercedNumberOrUndefined(countRows[0]?.count) ?? 0;
       const pageHasMore = pageOffset + sessionRows.length < total;
       return {
         sessions: await serializeSessionRows(sql, sessionRows, true),
@@ -381,7 +382,7 @@ export function createLiveDbCatalogRepository(
         : [];
       const accessibleRows = access.restricted
         ? targetedRows.filter((row) =>
-            isBoardFolderAllowed(access, folders, stringOrNull(row.folder_id))
+            isBoardFolderAllowed(access, folders, nonEmptyStringOrNull(row.folder_id))
           )
         : [...targetedRows];
       if (feedOnly) {
@@ -425,7 +426,7 @@ export function createLiveDbCatalogRepository(
         sessionRows,
         input.compact === true || input.feedOnly === true,
       ),
-      total: numberValue(countRows[0]?.count) ?? sessionRows.length,
+      total: coercedNumberOrUndefined(countRows[0]?.count) ?? sessionRows.length,
     };
   }
   return {
@@ -502,7 +503,7 @@ export function createLiveDbCatalogRepository(
       const row = rows[0];
       if (row === undefined) return undefined;
       return {
-        sessionType: stringOrNull(row.session_type),
+        sessionType: nonEmptyStringOrNull(row.session_type),
         reviewRequired: row.review_required === true,
       };
     },
@@ -513,7 +514,7 @@ export function createLiveDbCatalogRepository(
         WHERE session_id = ${sessionId}
         LIMIT 1
       `;
-      return stringOrNull(rows[0]?.node_id);
+      return nonEmptyStringOrNull(rows[0]?.node_id);
     },
     async findRescuableSessionOwnerNodeId(sessionId) {
       const rows = await (await sqlResolver.resolveSql())`
@@ -526,7 +527,7 @@ export function createLiveDbCatalogRepository(
           )
         LIMIT 1
       `;
-      return stringOrNull(rows[0]?.node_id);
+      return nonEmptyStringOrNull(rows[0]?.node_id);
     },
     async close() {
       await sqlResolver.close();
@@ -570,8 +571,8 @@ function createSessionResourceAccessRepository(
       if (row === undefined) return null;
       return {
         sessionId: String(row.session_id ?? sessionId),
-        folderId: stringOrNull(row.folder_id),
-        sessionType: stringOrNull(row.session_type),
+        folderId: nonEmptyStringOrNull(row.folder_id),
+        sessionType: nonEmptyStringOrNull(row.session_type),
       };
     },
     async listFoldersForAccess() {
@@ -673,8 +674,8 @@ function createSessionCatalogProvider(
       `;
       if (!rows[0]) return null;
       return {
-        nodeId: stringOrNull(rows[0].node_id),
-        status: stringOrNull(rows[0].status),
+        nodeId: nonEmptyStringOrNull(rows[0].node_id),
+        status: nonEmptyStringOrNull(rows[0].status),
       };
     },
     async deleteSession(sessionId) {
@@ -699,22 +700,13 @@ function createSessionCatalogProvider(
 }
 
 function folderAccessRecord(row: Record<string, unknown>): BoardAccessFolderRecord[] {
-  const id = stringOrNull(row.id);
+  const id = nonEmptyStringOrNull(row.id);
   if (id === null) return [];
   return [{
     id,
-    parentFolderId: stringOrNull(row.parent_folder_id ?? row.parentFolderId),
+    parentFolderId: nonEmptyStringOrNull(row.parent_folder_id ?? row.parentFolderId),
     settings: row.settings,
   }];
-}
-
-function stringOrNull(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function numberValue(value: unknown): number | undefined {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function folderExcludesNotifications(

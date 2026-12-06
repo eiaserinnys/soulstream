@@ -13,7 +13,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import type { ContextBundleRecord, ContextBundleRepository } from "./context_bundle_routes.js";
 import { projectAgentPortrait, type AgentPortraitRepository } from "./agent_portrait_model.js";
-import { parseAtomContexts, type AgentAtomContext, type AtomContextsParse } from "./atom_contexts.js";
+import { invalid, parseAtomContexts, type AgentAtomContext, type AtomContextsParse } from "./atom_contexts.js";
 
 import { parseProfileExecution, projectProfileExecution, projectRuntimeExecution, resolveProfileExecution } from "./agent_profile_execution.js";
 
@@ -426,7 +426,7 @@ export function expectedVersion(body: unknown): AtomContextsParse<number> {
   return isRecord(body) ? positiveInteger(body.expected_version, "expected_version") : invalid("expected_version is required");
 }
 
-function nullableExpectedVersion(value: unknown): AtomContextsParse<number | null> {
+export function nullableExpectedVersion(value: unknown): AtomContextsParse<number | null> {
   if (value === null) return { ok: true, value: null };
   return positiveInteger(value, "expected_version");
 }
@@ -459,10 +459,6 @@ export function detectPortraitMime(data: Buffer): SupportedPortraitMime | null {
   if (data.subarray(0, 4).toString() === "RIFF" && data.subarray(8, 12).toString() === "WEBP") return "image/webp";
   if (data.subarray(0, 4).toString() === "GIF8") return "image/gif";
   return null;
-}
-
-function invalid<T>(error: string): AtomContextsParse<T> {
-  return { ok: false, error };
 }
 
 function sendRepositoryError(reply: FastifyReply, error: unknown): FastifyReply {

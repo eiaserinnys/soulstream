@@ -10,6 +10,7 @@ import {
   type AttachmentReadService,
 } from "./attachment_read_service.js";
 import type { AttachmentStorageLogger } from "./attachment_storage_retry.js";
+import { errorMessageOf } from "../turn-summary/error_chain.js";
 
 export type AttachmentReadRouteOptions = {
   readonly resolveActor: (request: FastifyRequest) => Promise<AttachmentReadActor>;
@@ -250,7 +251,7 @@ export function readOptionalAttachmentContext(
       ),
     };
   } catch (error) {
-    return { ok: false, error: errorMessage(error) };
+    return { ok: false, error: errorMessageOf(error) };
   }
 }
 
@@ -282,14 +283,10 @@ export function sendAttachmentReadError(reply: FastifyReply, error: unknown): Fa
   return reply.code(503).send({ detail: "Attachment read is unavailable" });
 }
 
-function statusFromError(error: unknown): number | undefined {
+export function statusFromError(error: unknown): number | undefined {
   if (typeof error !== "object" || error === null || !("statusCode" in error)) return undefined;
   const value = error.statusCode;
   return typeof value === "number" && value >= 400 && value <= 599 ? value : undefined;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function safeErrorDetail(statusCode: number): string {

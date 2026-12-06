@@ -30,6 +30,8 @@ import {
   type ClaudePoolAvailabilityAccount,
 } from "./claude_account_pool_observation.js";
 import { providerRequestKey, resolveProviderOwners } from "./usage_summary_account_groups.js";
+import { errorMessageOf } from "../turn-summary/error_chain.js";
+import { anyStringOrEmpty } from "../http/input_helpers.js";
 
 export const USAGE_SUMMARY_NODE_TIMEOUT_MS = 46_000;
 
@@ -432,7 +434,7 @@ export class UsageSummaryService {
         this.onWarning(
           firstError === undefined
             ? `Usage summary collection failed for node ${node.nodeId} (${reasons})`
-            : `Usage summary collection failed for node ${node.nodeId} (${reasons}): ${errorMessage(firstError)}`,
+            : `Usage summary collection failed for node ${node.nodeId} (${reasons}): ${errorMessageOf(firstError)}`,
           firstError,
         );
       }
@@ -593,7 +595,7 @@ export class UsageSummaryService {
     );
     const response = await this.bridge.sendPendingCommand({ node, command });
     if (response.success !== true) {
-      throw new Error(stringValue(response.error) || `Provider usage failed for node ${nodeId}`);
+      throw new Error(anyStringOrEmpty(response.error) || `Provider usage failed for node ${nodeId}`);
     }
     return response;
   }
@@ -697,14 +699,6 @@ function advertisesOpencodeGoUsage(node: NodeConnectionSnapshot): boolean {
     typeof preset === "object" && preset !== null
     && (preset as { usage_provider?: unknown }).usage_provider === "opencode_go",
   );
-}
-
-function stringValue(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function assertPositiveInteger(value: number, label: string): void {

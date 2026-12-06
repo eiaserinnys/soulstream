@@ -24,6 +24,7 @@ import {
   type AttachmentStorageLogger,
   type AttachmentStorageRetryWait,
 } from "./attachment_storage_retry.js";
+import { normalizeEmailText } from "../http/input_helpers.js";
 
 export type AttachmentReadActor =
   | { readonly kind: "user"; readonly email: string }
@@ -426,12 +427,12 @@ async function scopeEvidence(
 function isOwner(actor: AttachmentReadActor, asset: AttachmentAssetRow): boolean {
   if (actor.kind === "user") {
     return asset.ownerKind === "user_email" && asset.ownerKey !== null &&
-      normalizeEmail(asset.ownerKey) === normalizeEmail(actor.email);
+      normalizeEmailText(asset.ownerKey) === normalizeEmailText(actor.email);
   }
   return asset.ownerKind === "agent_session" &&
     asset.ownerKey === actor.trustedCallerSessionId &&
     actor.trustedCallerSessionId.trim().length > 0 &&
-    normalizeEmail(actor.ownerEmail).length > 0;
+    normalizeEmailText(actor.ownerEmail).length > 0;
 }
 
 export function projectAttachmentDescriptor(asset: AttachmentAssetRow): AttachmentDescriptor {
@@ -455,10 +456,6 @@ function projectMetadata(asset: AttachmentAssetRow): AttachmentMetadataResponse 
     descriptor: projectAttachmentDescriptor(asset),
     upload_status: asset.uploadStatus,
   };
-}
-
-function normalizeEmail(value: string): string {
-  return value.trim().toLowerCase();
 }
 
 async function readAssetBinding(resolve: CreateAttachmentReadServiceOptions["resolveReadStorage"], asset: AttachmentAssetRow): Promise<AttachmentReadStorageBinding> {

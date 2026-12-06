@@ -2,6 +2,11 @@ import { asRecord } from "@soulstream/wire-schema/json-record";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { parseChildSessionRelationKey } from
   "./turn_summary_speaker.js";
+import {
+  coercedPositiveIntegerOrNull,
+  nonEmptyStringOrNull,
+  parseJsonOrKeep,
+} from "../http/input_helpers.js";
 
 const EXTERNAL_INPUT_TYPES = ["user_message", "intervention_sent"] as const;
 
@@ -52,13 +57,13 @@ export async function loadTurnSummaryStartEvidence(
   }
   if (
     start?.eventType !== "session_notification" ||
-    stringValue(start.payload.delivery_intent) !== "completion_notification"
+    nonEmptyStringOrNull(start.payload.delivery_intent) !== "completion_notification"
   ) {
     return { kind: "system_notification", evidenceState: "complete" };
   }
 
   const currentRelation = parseChildSessionRelationKey(
-    stringValue(start.payload.relation_key) ?? undefined,
+    nonEmptyStringOrNull(start.payload.relation_key) ?? undefined,
   );
   if (currentRelation === undefined) {
     return missingCompletionEvidence("legacy_missing_relation");
@@ -67,11 +72,11 @@ export async function loadTurnSummaryStartEvidence(
   const previousNotifications = parentEvents.filter((event) =>
     event.id < turnStartEventId &&
     event.eventType === "session_notification" &&
-    stringValue(event.payload.delivery_intent) === "completion_notification"
+    nonEmptyStringOrNull(event.payload.delivery_intent) === "completion_notification"
   );
   const parsedPrevious = previousNotifications.map((event) =>
     parseChildSessionRelationKey(
-      stringValue(event.payload.relation_key) ?? undefined,
+      nonEmptyStringOrNull(event.payload.relation_key) ?? undefined,
     )
   );
   const sameChildPrevious = parsedPrevious.filter(
@@ -100,7 +105,7 @@ export async function loadTurnSummaryStartEvidence(
   const terminalStatusByRevision = new Map<number, string>();
   for (const event of childEvents) {
     if (event.eventType !== "session_ended") continue;
-    const status = stringValue(event.payload.status);
+    const status = nonEmptyStringOrNull(event.payload.status);
     if (status !== null) {
       terminalStatusByRevision.set(event.id, status.toLowerCase());
     }
@@ -189,31 +194,13 @@ function completionEvidence(overrides: Partial<{
 }
 
 function normalizeChildEvent(row: Record<string, unknown>): EvidenceEvent | null {
-  const id = positiveInteger(row.id);
+  const id = coercedPositiveIntegerOrNull(row.id);
   if (id === null) return null;
   return {
     id,
     eventType: String(row.event_type ?? ""),
-    payload: asRecord(parseJsonValue(row.payload)) ?? {},
+    payload: asRecord(parseJsonOrKeep(row.payload)) ?? {},
   };
-}
-
-function parseJsonValue(value: unknown): unknown {
-  if (typeof value !== "string") return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return value;
-  }
-}
-
-function stringValue(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function positiveInteger(value: unknown): number | null {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 function isDefined<T>(value: T | null): value is T {

@@ -1,6 +1,7 @@
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 
 import type { ClaudeCentralAccountRecord, ClaudeCentralAuthState } from "./types.js";
+import { anyStringOrNull } from "../http/input_helpers.js";
 
 export type UpsertCentralLoginInput = {
   readonly id: string;
@@ -174,19 +175,19 @@ function accountRecord(row: Row | undefined): ClaudeCentralAccountRecord {
   return {
     id: String(row.id),
     email: String(row.email),
-    plan: nullableString(row.plan),
+    plan: anyStringOrNull(row.plan),
     enabled: row.enabled === true,
     priority: Number(row.priority ?? 0),
-    accessToken: nullableString(row.access_token),
-    refreshToken: nullableString(row.refresh_token),
-    expiresAt: nullableIso(row.expires_at),
+    accessToken: anyStringOrNull(row.access_token),
+    refreshToken: anyStringOrNull(row.refresh_token),
+    expiresAt: isoValue(row.expires_at),
     tokenLifetimeSec: row.token_lifetime_sec === null || row.token_lifetime_sec === undefined
       ? null
       : Number(row.token_lifetime_sec),
-    scopes: nullableString(row.scopes),
+    scopes: anyStringOrNull(row.scopes),
     authState: authState(row.auth_state),
-    reloginReason: nullableString(row.relogin_reason),
-    refreshedAt: nullableIso(row.refreshed_at),
+    reloginReason: anyStringOrNull(row.relogin_reason),
+    refreshedAt: isoValue(row.refreshed_at),
     createdAt: isoValue(row.created_at) ?? "",
     updatedAt: isoValue(row.updated_at) ?? "",
   };
@@ -194,14 +195,6 @@ function accountRecord(row: Row | undefined): ClaudeCentralAccountRecord {
 
 function authState(value: unknown): ClaudeCentralAuthState {
   return value === "needs_relogin" ? "needs_relogin" : "ok";
-}
-
-function nullableString(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
-}
-
-function nullableIso(value: unknown): string | null {
-  return isoValue(value);
 }
 
 function isoValue(value: unknown): string | null {

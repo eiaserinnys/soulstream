@@ -6,6 +6,7 @@ import type {
   SessionConversationTurn,
 } from "../session/session_conversation_context.js";
 import type { LiveDbSqlResolver, LivePostgresSql } from "./live_db_sql.js";
+import { coercedPositiveIntegerOrNull } from "../http/input_helpers.js";
 
 const TURN_START_EVENT_TYPES = [
   "user_message",
@@ -100,7 +101,7 @@ async function resolveAnchorStartId(
   match: EventRow | null,
 ): Promise<number | null> {
   const summaryStartId = match?.event_type === "turn_summary"
-    ? positiveInteger(asRecord(parseJson(match.payload))?.turn_start_event_id)
+    ? coercedPositiveIntegerOrNull(asRecord(parseJson(match.payload))?.turn_start_event_id)
     : null;
   if (summaryStartId !== null) {
     const rows = await sql`
@@ -112,7 +113,7 @@ async function resolveAnchorStartId(
       LIMIT 1
       /* conversation_context_anchor */
     `;
-    return positiveInteger(rows[0]?.id);
+    return coercedPositiveIntegerOrNull(rows[0]?.id);
   }
   const upperBound = eventId;
   const rows = upperBound === null
@@ -135,7 +136,7 @@ async function resolveAnchorStartId(
         LIMIT 1
         /* conversation_context_anchor */
       `;
-  return positiveInteger(rows[0]?.id);
+  return coercedPositiveIntegerOrNull(rows[0]?.id);
 }
 
 async function readTurnStartWindow(
@@ -169,7 +170,7 @@ async function readTurnStartWindow(
     ORDER BY id ASC
     /* conversation_context_turn_starts */
   `;
-  return rows.map((row) => positiveInteger(row.id)).filter(isNumber);
+  return rows.map((row) => coercedPositiveIntegerOrNull(row.id)).filter(isNumber);
 }
 
 async function readNextBoundary(
@@ -187,7 +188,7 @@ async function readNextBoundary(
     LIMIT 1
     /* conversation_context_next_boundary */
   `;
-  return positiveInteger(rows[0]?.id);
+  return coercedPositiveIntegerOrNull(rows[0]?.id);
 }
 
 async function readTurnNumbers(
@@ -232,12 +233,12 @@ async function readTurnNumbers(
     finalResponseEventId: number | null;
   }>();
   for (const row of rows) {
-    const startId = positiveInteger(row.turn_start_event_id);
-    const turnNumber = positiveInteger(row.turn_number);
+    const startId = coercedPositiveIntegerOrNull(row.turn_start_event_id);
+    const turnNumber = coercedPositiveIntegerOrNull(row.turn_number);
     if (startId === null || turnNumber === null) continue;
     summaries.set(startId, {
       turnNumber,
-      finalResponseEventId: positiveInteger(row.final_response_event_id),
+      finalResponseEventId: coercedPositiveIntegerOrNull(row.final_response_event_id),
     });
   }
   return summaries;
@@ -285,7 +286,7 @@ function buildTurns(
     const nextStartId = startIds[index + 1] ?? Number.POSITIVE_INFINITY;
     const messages = rows
       .filter((row) => {
-        const id = positiveInteger(row.id);
+        const id = coercedPositiveIntegerOrNull(row.id);
         return id !== null && id >= startId && id < nextStartId;
       })
       .map(normalizeConversationMessage)
@@ -307,7 +308,7 @@ function buildTurns(
 }
 
 function normalizeConversationMessage(row: EventRow): SessionConversationMessage | null {
-  const eventId = positiveInteger(row.id);
+  const eventId = coercedPositiveIntegerOrNull(row.id);
   const eventType = String(row.event_type ?? "");
   const payload = asRecord(parseJson(row.payload)) ?? {};
   if (eventId === null) return null;
@@ -354,11 +355,6 @@ function parseJson(value: unknown): unknown {
   } catch {
     return {};
   }
-}
-
-function positiveInteger(value: unknown): number | null {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 function isNumber(value: number | null): value is number {

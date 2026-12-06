@@ -6,9 +6,10 @@ import type { FolderProjectIdentityService } from "./folder_project_identity_ser
 import { executeFolderOperation, folderOperationSchemas, readFolderSnapshot, type FolderOperation } from "./folder_operations.js";
 import { serializeCardRow } from "./folder_contracts.js";
 import { folderOperationError } from "./folder_workspace_routes.js";
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance } from "fastify";
 
 import { verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
+import { sendDetailError } from "../http/route_validation.js";
 import type { NodeCredentialResolver } from "../node_credentials/types.js";
 import type { FolderControlPlaneService } from "./folder_control_plane_service.js";
 
@@ -51,13 +52,13 @@ export function registerFolderControlPlaneHostRoute(
         },
       );
       if (!authorization.ok) {
-        return errorReply(reply, authorization.statusCode, "UNAUTHORIZED", `bearer token is ${authorization.reason}`);
+        return sendDetailError(reply, authorization.statusCode, "UNAUTHORIZED", `bearer token is ${authorization.reason}`);
       }
       const body = asRecord(request.body);
-      if (!body) return errorReply(reply, 422, "INVALID_FOLDER_REQUEST", "body must be an object");
+      if (!body) return sendDetailError(reply, 422, "INVALID_FOLDER_REQUEST", "body must be an object");
       const operation = request.params.operation;
       if (!operations.has(operation)) {
-        return errorReply(reply, 404, "FOLDER_OPERATION_NOT_FOUND", `unknown operation: ${operation}`);
+        return sendDetailError(reply, 404, "FOLDER_OPERATION_NOT_FOUND", `unknown operation: ${operation}`);
       }
       try {
         const result = await executeFolderHostOperation(options, operation, body);
@@ -171,7 +172,4 @@ function stringArray(body: Record<string, unknown>, key: string): string[] {
 }
 function statusError(statusCode: number, message: string): Error & { statusCode: number } {
   return Object.assign(new Error(message), { statusCode });
-}
-function errorReply(reply: FastifyReply, status: number, code: string, message: string) {
-  return reply.code(status).send({ detail: { error: { code, message } } });
 }

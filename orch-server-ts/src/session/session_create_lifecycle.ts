@@ -10,6 +10,7 @@ import {
   firstAllowedSessionFolderId,
   type SessionResourceAccessProvider,
 } from "./session_resource_access.js";
+import { nonEmptyStringOrNull } from "../http/input_helpers.js";
 
 export type SessionCallerInfoResolver = (
   request: FastifyRequest | ServiceCaller,
@@ -79,9 +80,9 @@ async function prepareSessionCreate(
   optionalString(body, "folderId");
 
   delete payload.sourceSessionId;
-  if (sourceSessionId && !stringOrNull(payload.folderId)) {
+  if (sourceSessionId && !nonEmptyStringOrNull(payload.folderId)) {
     const sourceItem = await options.boardItems.getPrimarySessionBoardItem(sourceSessionId);
-    const inherited = stringOrNull(sourceItem?.folderId);
+    const inherited = nonEmptyStringOrNull(sourceItem?.folderId);
     if (inherited !== null) payload.folderId = inherited;
   }
 
@@ -91,7 +92,7 @@ async function prepareSessionCreate(
     accessEmail,
   });
   if (access.restricted) {
-    let folderId = stringOrNull(payload.folderId);
+    let folderId = nonEmptyStringOrNull(payload.folderId);
     if (folderId === null) {
       folderId = firstAllowedSessionFolderId(access, await options.boardItems.listFolders());
       if (folderId !== null) payload.folderId = folderId;
@@ -137,11 +138,7 @@ function optionalString(object: JsonObject, key: string): string | undefined {
 }
 
 function callerInfoEmail(callerInfo: JsonObject | null | undefined): string | null {
-  return stringOrNull(callerInfo?.email);
-}
-
-function stringOrNull(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
+  return nonEmptyStringOrNull(callerInfo?.email);
 }
 
 function normalizeLifecycleError(error: unknown): SessionCreateLifecycleError {

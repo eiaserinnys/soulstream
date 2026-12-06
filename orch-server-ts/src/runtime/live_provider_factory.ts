@@ -128,6 +128,8 @@ import {
   LiveProviderFactoryError,
   type LiveRuntimeProviderBundle,
 } from "./live_runtime_provider_bundle.js";
+import { coercedNumberOrUndefined } from "../http/input_helpers.js";
+import { queryValue } from "../http/route_validation.js";
 
 export {
   LiveProviderFactoryError,
@@ -779,20 +781,12 @@ function assertLiveProviderDependencies(
 }
 
 function queryBool(query: unknown, key: string): boolean {
-  if (typeof query !== "object" || query === null || !(key in query)) return false;
-  const value = (query as Record<string, unknown>)[key];
-  const raw = Array.isArray(value) ? value[0] : value;
-  return (
-    typeof raw === "string" &&
-    ["1", "true", "yes", "on"].includes(raw.toLowerCase())
-  );
+  const raw = queryValue(query, key);
+  return typeof raw === "string" && ["1", "true", "yes", "on"].includes(raw.toLowerCase());
 }
 
 function queryNumber(query: unknown, key: string): number | undefined {
-  if (typeof query !== "object" || query === null || !(key in query)) return undefined;
-  const value = (query as Record<string, unknown>)[key];
-  const raw = Array.isArray(value) ? value[0] : value;
+  const raw = queryValue(query, key);
   if (typeof raw !== "string" || raw.length === 0) return undefined;
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) ? parsed : undefined;
+  return coercedNumberOrUndefined(raw);
 }

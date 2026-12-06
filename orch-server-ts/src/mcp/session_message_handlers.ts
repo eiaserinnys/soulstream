@@ -4,6 +4,7 @@ import { jsonResult, type sessionMessageTools } from "@soulstream/mcp-contract";
 import { SERVICE_CALLER } from "../auth/service_caller.js";
 import { executeSessionIntervention } from "../session/session_action_command_routes.js";
 import type { McpToolHandler } from "./types.js";
+import { nonEmptyStringOrNull } from "../http/input_helpers.js";
 
 export const sessionMessageHandlers = {
   send_message_to_session: async (options, args, context) => {
@@ -44,9 +45,9 @@ export const sessionMessageHandlers = {
         const delivered = typeof ack.delivered === "boolean" || ack.delivered === null ? ack.delivered : null;
         return jsonResult({ ok: true, detail: {
           relayed: true, target_session_id: targetSessionId, local_error: null,
-          delivered, outcome: stringOrNull(ack.outcome),
-          reason: stringOrNull(ack.reason) ?? (delivered === null ? "orch returned no intervene verdict" : null),
-          consume_when: stringOrNull(ack.consumeWhen ?? ack.consume_when),
+          delivered, outcome: nonEmptyStringOrNull(ack.outcome),
+          reason: nonEmptyStringOrNull(ack.reason) ?? (delivered === null ? "orch returned no intervene verdict" : null),
+          consume_when: nonEmptyStringOrNull(ack.consumeWhen ?? ack.consume_when),
           queue_position: typeof ack.queuePosition === "number" ? ack.queuePosition
             : typeof ack.queue_position === "number" ? ack.queue_position : null,
           delivery_id: deliveryId,
@@ -58,7 +59,3 @@ export const sessionMessageHandlers = {
     return jsonResult({ ok: false, error: null, fallback_error: fallbackError });
   },
 } satisfies Record<keyof typeof sessionMessageTools, McpToolHandler>;
-
-function stringOrNull(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}

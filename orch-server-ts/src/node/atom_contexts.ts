@@ -34,6 +34,6 @@ export function parseAtomContexts(value: unknown): AtomContextsParse<AgentAtomCo
   return { ok: true, value: result };
 }
 
-function invalid<T>(error: string): AtomContextsParse<T> {
+export function invalid<T>(error: string): AtomContextsParse<T> {
   return { ok: false, error };
 }
