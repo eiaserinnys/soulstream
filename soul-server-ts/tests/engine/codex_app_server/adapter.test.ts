@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
+import { sampleModelCatalog } from "../../helpers/model_catalog.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
 import pino, { type Logger } from "pino";
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 
 import {
   AppServerRpcError,
@@ -177,7 +175,7 @@ function threadResponse(threadId: string): ThreadStartResponse {
 function initializeResponse(): InitializeResponse {
   return {
     userAgent: "codex-cli/0.133.0",
-    codexHome: "/home/eias/.codex",
+    codexHome: "/home/user/.codex",
     platformFamily: "unix",
     platformOs: "linux",
   };
@@ -216,10 +214,7 @@ function rateLimitsResponse(resetsAt: number) {
   };
 }
 
-const MODEL_CATALOG = parseModelCatalogYaml(readFileSync(
-  fileURLToPath(new URL("../../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf8",
-));
+const MODEL_CATALOG = sampleModelCatalog();
 
 function makeAdapter(
   client = new FakeClient(),
@@ -446,7 +441,7 @@ describe("CodexAppServerEngineAdapter", () => {
       {
         workspaceDir: "/work",
         internalMcpUrl: "http://127.0.0.1:3106/mcp/internal",
-        agentId: "writer-seosoyoung-codex",
+        agentId: "writer-agent-s-codex",
         client: new FakeClient(),
         resolvedMcpServers: [
           {
@@ -467,7 +462,7 @@ describe("CodexAppServerEngineAdapter", () => {
     expect(warn).toHaveBeenCalledOnce();
     expect(warn).toHaveBeenCalledWith(
       {
-        agentId: "writer-seosoyoung-codex",
+        agentId: "writer-agent-s-codex",
         serverName: "example-sse-server",
         transport: "sse",
         reason:
@@ -589,7 +584,7 @@ describe("CodexAppServerEngineAdapter", () => {
     const { adapter, client } = makeAdapter(new FakeClient(), () => MODEL_CATALOG);
     const framesPromise = (async () => {
       const frames = [];
-      for await (const frame of adapter.executeFrames({ prompt: "hello", model: "gpt-6.1-sol" })) {
+      for await (const frame of adapter.executeFrames({ prompt: "hello", model: "codex-model-c" })) {
         frames.push(frame);
       }
       return frames;
@@ -659,8 +654,8 @@ describe("CodexAppServerEngineAdapter", () => {
         output_tokens: 5,
         reasoning_output_tokens: 0,
       },
-      model: "gpt-6.1-sol",
-      turn_cost_usd: 0.004951,
+      model: "codex-model-c",
+      turn_cost_usd: 0.00799,
     });
   });
 

@@ -26,7 +26,7 @@ const buildInput: ReleaseManifestBuildInput = {
   codexExecutable: { kind: "codex", path: "/usr/bin/codex", identity: "sha256-codex" },
 };
 
-const catalogPath = "/clone/packages/model-catalog/data/model-catalog.yaml";
+const catalogPath = "/clone/fixtures/catalog.json";
 
 const schema = JSON.parse(readFileSync(
   new URL("../../../packages/wire-schema/src/upstream.schema.json", import.meta.url),

@@ -1,3 +1,4 @@
+import { sampleModelCatalog } from "../helpers/model_catalog.js";
 import { CLAUDE_COMPACT_INSTRUCTIONS } from "../../src/engine/claude_compact_instructions.js";
 import {
   SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
@@ -6,12 +7,10 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 
 import { ClaudeSdkClient } from "../../src/engine/claude_adapter.js";
 import { readClaudeBackgroundProvenance } from
@@ -33,10 +32,7 @@ import {
 import { makeTempDirSync } from "../helpers/temp_dir.js";
 
 const silentLogger = pino({ level: "silent" });
-const MODEL_CATALOG = parseModelCatalogYaml(readFileSync(
-  fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf8",
-));
+const MODEL_CATALOG = sampleModelCatalog();
 const getModelCatalog = () => MODEL_CATALOG;
 
 async function runSdkClientMessages(
@@ -1002,7 +998,7 @@ describe("ClaudeSdkClient", () => {
       {
         type: "assistant",
         message: {
-          model: "claude-opus-5-5",
+          model: "claude-model-a",
           usage: {
             input_tokens: 4,
             output_tokens: 5,
@@ -1029,7 +1025,7 @@ describe("ClaudeSdkClient", () => {
             cache_creation_input_tokens: 1_141,
           }],
         },
-        modelUsage: { "claude-opus-5-5": { contextWindow: 1_000_000 } },
+        modelUsage: { "claude-model-a": { contextWindow: 1_000_000 } },
       }),
     ]);
 
@@ -1042,7 +1038,7 @@ describe("ClaudeSdkClient", () => {
     const completeEvent = events.find((event) => event.type === "complete");
     expect(completeEvent).toMatchObject({
       type: "complete",
-      model: "claude-opus-5-5",
+      model: "claude-model-a",
     });
     expect(completeEvent?.turnCostUsd).toBeUndefined();
   });
@@ -1052,7 +1048,7 @@ describe("ClaudeSdkClient", () => {
       {
         type: "assistant",
         message: {
-          model: "claude-opus-5-5",
+          model: "claude-model-a",
           content: [{ type: "text", text: "done" }],
         },
         parent_tool_use_id: null,
@@ -1077,8 +1073,8 @@ describe("ClaudeSdkClient", () => {
 
     expect(events.find((event) => event.type === "complete")).toMatchObject({
       type: "complete",
-      model: "claude-opus-5-5",
-      turnCostUsd: 1.548342,
+      model: "claude-model-a",
+      turnCostUsd: 2.468238,
     });
   });
 
@@ -1087,7 +1083,7 @@ describe("ClaudeSdkClient", () => {
       {
         type: "assistant",
         message: {
-          model: "claude-opus-5-5",
+          model: "claude-model-a",
           usage: {
             input_tokens: 4,
             output_tokens: 5,
@@ -1103,7 +1099,7 @@ describe("ClaudeSdkClient", () => {
       {
         type: "assistant",
         message: {
-          model: "claude-opus-5-5",
+          model: "claude-model-a",
           usage: {
             input_tokens: 9,
             output_tokens: 12,
@@ -1130,7 +1126,7 @@ describe("ClaudeSdkClient", () => {
       {
         type: "assistant",
         message: {
-          model: "claude-opus-5-5",
+          model: "claude-model-a",
           usage: {
             input_tokens: 90,
             output_tokens: 5,
@@ -1146,7 +1142,7 @@ describe("ClaudeSdkClient", () => {
       {
         type: "assistant",
         message: {
-          model: "claude-opus-5-5",
+          model: "claude-model-a",
           usage: {
             input_tokens: 4,
             output_tokens: 5,
@@ -1348,8 +1344,8 @@ describe("ClaudeSdkClient", () => {
     ]);
     const mapper = new ClaudeSdkEventMapper(new ClaudeRuntimeState(), getModelCatalog);
     mapper.recordTranscriptPath(transcriptPath);
-    mapZeroTokenAssistant(mapper, "turn-first", "deepseek-v4.1-flash");
-    mapZeroTokenAssistant(mapper, "turn-last", "deepseek-v4.1-flash");
+    mapZeroTokenAssistant(mapper, "turn-first", "deepseek-model-e");
+    mapZeroTokenAssistant(mapper, "turn-last", "deepseek-model-e");
 
     const events = mapper.mapSdkMessage(sdkSuccessResult("claude-sess-deepseek", "done", {
       usage: {
@@ -1358,17 +1354,16 @@ describe("ClaudeSdkClient", () => {
         output_tokens: 53,
         iterations: [],
       },
-      modelUsage: { "deepseek-v4.1-flash": { contextWindow: 200_000 } },
+      modelUsage: { "deepseek-model-e": { contextWindow: 200_000 } },
     }));
 
-    // (15 non-cache input * 0.3 + 150 cached * 0.006 + 53 output * 1.2) / 1M
     expect(events.find((event) => event.type === "complete")).toMatchObject({
-      model: "deepseek-v4.1-flash",
-      turnCostUsd: 0.000069,
+      model: "deepseek-model-e",
+      turnCostUsd: 0.000151,
       firstCall: { inputTokens: 412, cachedInputTokens: 400 },
     });
     expect(events.find((event) => event.type === "result")).toMatchObject({
-      turnCostUsd: 0.000069,
+      turnCostUsd: 0.000151,
     });
   });
 
@@ -1426,8 +1421,8 @@ describe("ClaudeSdkClient", () => {
     const mapDeepSeekTurn = (overrides: Record<string, unknown>) => {
       const mapper = new ClaudeSdkEventMapper(new ClaudeRuntimeState(), getModelCatalog);
       mapper.recordTranscriptPath(transcriptPath);
-      mapZeroTokenAssistant(mapper, "turn-first", "deepseek-v4.1-flash");
-      mapZeroTokenAssistant(mapper, "turn-last", "deepseek-v4.1-flash");
+      mapZeroTokenAssistant(mapper, "turn-first", "deepseek-model-e");
+      mapZeroTokenAssistant(mapper, "turn-last", "deepseek-model-e");
       return mapper.mapSdkMessage(sdkSuccessResult(
         "claude-sess-deepseek-window",
         "done",
@@ -1436,7 +1431,7 @@ describe("ClaudeSdkClient", () => {
     };
 
     for (const overrides of [
-      { modelUsage: { "deepseek-v4.1-flash": { inputTokens: 1_200, outputTokens: 80 } } },
+      { modelUsage: { "deepseek-model-e": { inputTokens: 1_200, outputTokens: 80 } } },
       { modelUsage: undefined },
     ]) {
       expect(mapDeepSeekTurn(overrides).find((event) => event.type === "context_usage"))
@@ -1451,11 +1446,11 @@ describe("ClaudeSdkClient", () => {
 
   it("prefers an SDK-declared context window over the catalogue value", () => {
     const mapper = new ClaudeSdkEventMapper(new ClaudeRuntimeState(), getModelCatalog);
-    mapZeroTokenAssistant(mapper, "turn-first", "deepseek-v4.1-flash");
+    mapZeroTokenAssistant(mapper, "turn-first", "deepseek-model-e");
 
     const events = mapper.mapSdkMessage(sdkSuccessResult("claude-sess-sdk-window", "done", {
       usage: { iterations: [{ type: "message", input_tokens: 1_000, output_tokens: 100 }] },
-      modelUsage: { "deepseek-v4.1-flash": { contextWindow: 200_000 } },
+      modelUsage: { "deepseek-model-e": { contextWindow: 200_000 } },
     }));
 
     expect(events.find((event) => event.type === "context_usage")).toMatchObject({
@@ -1471,7 +1466,7 @@ describe("ClaudeSdkClient", () => {
 
     const events = mapper.mapSdkMessage(sdkSuccessResult("claude-sess-alias-window", "done", {
       usage: { iterations: [{ type: "message", input_tokens: 1_000, output_tokens: 100 }] },
-      modelUsage: { "deepseek-v4.1-flash-1017": { inputTokens: 1_000, outputTokens: 100 } },
+      modelUsage: { "deepseek-alias-e": { inputTokens: 1_000, outputTokens: 100 } },
     }));
 
     expect(events.find((event) => event.type === "context_usage")).toMatchObject({
@@ -1484,11 +1479,11 @@ describe("ClaudeSdkClient", () => {
 
   it("fills the KiMi 3.1 Pro window from the catalogue when the SDK omits it", () => {
     const mapper = new ClaudeSdkEventMapper(new ClaudeRuntimeState(), getModelCatalog);
-    mapZeroTokenAssistant(mapper, "turn-first", "k3.1-pro");
+    mapZeroTokenAssistant(mapper, "turn-first", "deepseek-alias-f");
 
     const events = mapper.mapSdkMessage(sdkSuccessResult("claude-sess-k31-window", "done", {
       usage: { iterations: [{ type: "message", input_tokens: 1_000, output_tokens: 100 }] },
-      modelUsage: { "k3.1-pro": { inputTokens: 1_000, outputTokens: 100 } },
+      modelUsage: { "deepseek-alias-f": { inputTokens: 1_000, outputTokens: 100 } },
     }));
 
     expect(events.find((event) => event.type === "context_usage")).toMatchObject({
@@ -1500,13 +1495,13 @@ describe("ClaudeSdkClient", () => {
   });
 
   it.each([
-    "deepseek-v4.1-flash-1017",
-    "deepseek-v4.1-flash",
-    "deepseek-v4-flash-vision-exp",
-    "deepseek-preview-unlisted",
-    "opencode/deepseek-v4.1-flash-free",
-    "kimi-for-coding",
-    "k3",
+    "deepseek-alias-e",
+    "deepseek-model-e",
+    "deepseek-alias-g",
+    "deepseek-sample-unlisted",
+    "deepseek-alias-h",
+    "deepseek-alias-f",
+    "deepseek-alias-f",
   ])("keeps the catalogue 262144 window for the previously recognised %s", (reportedModel) => {
     const mapper = new ClaudeSdkEventMapper(new ClaudeRuntimeState(), getModelCatalog);
     mapZeroTokenAssistant(mapper, `turn-${reportedModel}`, reportedModel);

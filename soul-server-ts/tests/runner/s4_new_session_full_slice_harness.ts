@@ -16,7 +16,7 @@ import {
   loadOrchServerEnvironment,
   type ProductionOrchestrator,
 } from "../../../orch-server-ts/src/index.js";
-import { repositoryModelCatalog } from "../../../orch-server-ts/tests/helpers/model_catalog.js";
+import { sampleModelCatalog, sampleModelCatalogStore } from "../helpers/model_catalog.js";
 import { loadAgentRegistry } from "../../src/agent_registry.js";
 import { parseEnv } from "../../src/config.js";
 import { McpConfigService } from "../../src/mcp_config_service.js";
@@ -175,7 +175,7 @@ export class ProductionFullSliceHarness {
         CLAUDE_OAUTH_CLIENT_ID: "full-slice-claude-client",
         CLAUDE_OAUTH_CALLBACK_URL: "http://127.0.0.1/claude/callback",
       }),
-      modelCatalog: repositoryModelCatalog(),
+      modelCatalog: sampleModelCatalogStore(),
       warn: () => undefined,
     });
     this.orchAddress = await this.orch.listen();
@@ -1117,9 +1117,8 @@ async function runWorkerChild(): Promise<void> {
     `worker-recovery-ready-${process.pid}`,
   );
   const effortCapabilities = nodeEffortCapabilities(env.CODEX_ADAPTER_MODE);
-  const modelCatalogPath = fileURLToPath(
-    new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url),
-  );
+  const modelCatalogPath = join(requireString(process.env.RUNNER_E2E_CONTROL_DIR, "RUNNER_E2E_CONTROL_DIR"), `catalog-${process.pid}.json`);
+  await writeFile(modelCatalogPath, JSON.stringify(sampleModelCatalog()));
   const modelCatalogStore = openModelCatalogFile({
     path: modelCatalogPath,
     logger: workerLogger,

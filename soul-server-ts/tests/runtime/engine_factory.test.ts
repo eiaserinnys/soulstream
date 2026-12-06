@@ -1,8 +1,7 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { sampleModelCatalog } from "../helpers/model_catalog.js";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 import pino from "pino";
 import { describe, expect, it } from "vitest";
 
@@ -14,10 +13,7 @@ import { fakeCodex } from "../helpers/fake_codex_argv.js";
 import { makeTempDirSync } from "../helpers/temp_dir.js";
 
 const logger = pino({ level: "silent" });
-const MODEL_CATALOG = parseModelCatalogYaml(readFileSync(
-  fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf-8",
-));
+const MODEL_CATALOG = sampleModelCatalog();
 const getModelCatalog = () => MODEL_CATALOG;
 const factoryEnv = {
   CODEX_ADAPTER_MODE: "sdk" as const,
@@ -49,15 +45,15 @@ describe("createEngineFactory", () => {
     });
     const profiles: AgentProfile[] = [
       {
-        id: "roselin_codex",
-        name: "로젤린 (Codex)",
+        id: "agent-q_codex",
+        name: "라온빈 (Codex)",
         backend: "codex",
         model: "gpt-5.6-sol",
         workspace_dir: workspaceDir,
       },
       {
-        id: "roselin_kimi",
-        name: "로젤린 (Kimi)",
+        id: "agent-q_kimi",
+        name: "라온빈 (Kimi)",
         backend: "claude",
         model: "kimi-for-coding",
         workspace_dir: workspaceDir,
@@ -89,8 +85,8 @@ describe("createEngineFactory", () => {
       }),
     });
     const profile: AgentProfile = {
-      id: "roselin",
-      name: "로젤린",
+      id: "agent-q",
+      name: "라온빈",
       backend: "codex",
       workspace_dir: workspaceDir,
     };
@@ -164,7 +160,7 @@ describe("createEngineFactory", () => {
       }),
     });
     const engine = factory({
-      id: "seosoyoung-lite",
+      id: "agent-s-lite",
       name: "Lite",
       backend: "claude",
       workspace_dir: workspaceDir,
@@ -198,8 +194,8 @@ describe("createEngineFactory", () => {
       }),
     });
     const profile: AgentProfile = {
-      id: "roselin_codex",
-      name: "로젤린 (Codex)",
+      id: "agent-q_codex",
+      name: "라온빈 (Codex)",
       backend: "codex",
       model: "gpt-5.6-sol",
       workspace_dir: workspaceDir,

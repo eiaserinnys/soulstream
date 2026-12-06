@@ -1,6 +1,3 @@
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
-
 import { describe, expect, it } from "vitest";
 
 import {
@@ -12,11 +9,9 @@ import {
   type ModelPreset,
 } from "@soulstream/model-catalog";
 import { priceInferenceUsage } from "@soulstream/model-catalog/inference-pricing";
+import { sampleModelCatalog } from "./helpers/model_catalog.js";
 
-const REPOSITORY_CATALOG = parseModelCatalogYaml(fs.readFileSync(
-  fileURLToPath(new URL("../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf-8",
-));
+const CATALOG = sampleModelCatalog();
 
 function catalogWithPresets(presets: unknown[]): unknown {
   return {
@@ -62,14 +57,14 @@ describe("shared model catalog contract", () => {
     }
   });
 
-  it("includes and prices the DeepSeek Go model in the fixed snapshot", () => {
-    expect(REPOSITORY_CATALOG.price_snapshot.refreshed_model_rows.deepseek).toContain("deepseek-v4.1-flash");
+  it("prices an alias and its canonical model identically", () => {
     const usage = {
-      provider: "deepseek", input_total: 1_000, cache_read: 100,
+      provider: "claude", input_total: 1_000, cache_read: 100,
       cache_write_5m: 0, cache_write_1h: 0, cache_write_unknown: 0, output_total: 1_000,
     };
-    expect(priceInferenceUsage(REPOSITORY_CATALOG, { ...usage, model: "deepseek-v4.1-flash" }))
-      .toEqual(priceInferenceUsage(REPOSITORY_CATALOG, { ...usage, model: "deepseek-flash" }));
+    const canonical = priceInferenceUsage(CATALOG, { ...usage, model: "claude-model-a" });
+    expect(canonical.known_cost_usd).toBeGreaterThan(0);
+    expect(priceInferenceUsage(CATALOG, { ...usage, model: "claude-alias-a" })).toEqual(canonical);
   });
 
   it("parses a catalog and resolves the backend model without changing the preset id", () => {
@@ -99,7 +94,7 @@ describe("shared model catalog contract", () => {
       backend: "opencode",
       model: "opencode/test",
       mcp_tool_allowlist: {
-        roselin: {
+        "agent-q": {
           soulstream: ["get_session_name", "list_sessions"],
           serendipity: [],
         },
@@ -107,7 +102,7 @@ describe("shared model catalog contract", () => {
     }]);
 
     expect(resolveModelPreset(catalog, "opencode-test").mcp_tool_allowlist).toEqual({
-      roselin: {
+      "agent-q": {
         soulstream: ["get_session_name", "list_sessions"],
         serendipity: [],
       },
@@ -116,8 +111,8 @@ describe("shared model catalog contract", () => {
 
   it("rejects empty MCP allowlist server and tool names", () => {
     for (const allowlist of [
-      { roselin: { "": ["get_session_name"] } },
-      { roselin: { soulstream: [""] } },
+      { "agent-q": { "": ["get_session_name"] } },
+      { "agent-q": { soulstream: [""] } },
     ]) {
       expect(() => parsePresets([{
         id: "opencode-test",

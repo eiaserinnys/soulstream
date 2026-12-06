@@ -1,17 +1,12 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { sampleModelCatalog } from "../../helpers/model_catalog.js";
 
 import { describe, expect, it } from "vitest";
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 
 import { AntigravityEventMapper, parseAntigravityEvent } from "../../../src/engine/antigravity/events.js";
 
-const MODEL_CATALOG = parseModelCatalogYaml(readFileSync(
-  fileURLToPath(new URL("../../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf8",
-));
+const MODEL_CATALOG = sampleModelCatalog();
 
-const init = { event: "init", conversation_id: "conversation", init: { model: "gemini-3.8-flash" } };
+const init = { event: "init", conversation_id: "conversation", init: { model: "antigravity-model-d" } };
 const step = (index: number, extra: object) => ({ event: "step_update", step_update: {
   conversation_id: "conversation", step_index: index, state: "DONE", step_type: "agent_response", ...extra,
 } });
@@ -51,7 +46,7 @@ describe("AntigravityEventMapper", () => {
   it("unwraps an old profile name on a resumed conversation", () => {
     const mapper = new AntigravityEventMapper("turn", true, "p-seosoyo-123456");
     const event = step(1, { step_type: "tool", tool_info: { name: "call_mcp_tool",
-      parameters: { ServerName: "profile-seosoyoung", ToolName: "beta__ping", Arguments: {} }, output: "ok" } });
+      parameters: { ServerName: "profile-agent-s", ToolName: "beta__ping", Arguments: {} }, output: "ok" } });
     expect(mapper.accept(event)).toMatchObject([
       { type: "tool_start", tool_name: "mcp/beta/ping" },
       { type: "tool_result", tool_name: "mcp/beta/ping", result: "ok" },
@@ -71,7 +66,7 @@ describe("AntigravityEventMapper", () => {
   });
   it("maps init, incremental text including DONE and one final assistant message", () => {
     const mapper = new AntigravityEventMapper("turn-a");
-    expect(mapper.accept(init)).toMatchObject([{ type: "session", session_id: "conversation", model: "gemini-3.8-flash" }]);
+    expect(mapper.accept(init)).toMatchObject([{ type: "session", session_id: "conversation", model: "antigravity-model-d" }]);
     expect(mapper.accept(step(0, { state: "ACTIVE", text_delta: "한" }))).toMatchObject([{ type: "text_start" }, { type: "text_delta", text: "한" }]);
     expect(mapper.accept(step(0, { text_delta: "글" }))).toMatchObject([{ type: "text_delta", text: "글" }, { type: "assistant_message", content: "한글", _final_for_live_stream: true }, { type: "text_end", _live_only: true }]);
   });
@@ -103,11 +98,10 @@ describe("AntigravityEventMapper", () => {
       {
         type: "complete",
         result: "끝",
-        model: "gemini-3.8-flash",
+        model: "antigravity-model-d",
         usage: mapper.usage,
         first_call: { input_tokens: 110, cached_input_tokens: 100 },
-        // (15 non-cache input * 0.75 + 150 cached * 0.075 + 53 output * 3.75) / 1M
-        turn_cost_usd: 0.000221,
+        turn_cost_usd: 0.000575,
       },
     ]);
   });

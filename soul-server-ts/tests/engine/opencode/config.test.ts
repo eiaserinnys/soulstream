@@ -1,8 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 import { prepareOpenCodeSession } from "../../../src/engine/opencode/config.js";
 import { makeTempDirSync } from "../../helpers/temp_dir.js";
 
@@ -164,18 +162,9 @@ describe("OpenCode session configuration", () => {
     expect(config.mcp).toBeUndefined();
   });
 
-  it("applies the repository allowlist in order and omits explicitly empty MCP servers", async () => {
-    const repositoryCatalog = readFileSync(
-      fileURLToPath(new URL("../../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-      "utf8",
-    );
-    const preset = parseModelCatalogYaml(repositoryCatalog).presets.find(
-      (entry) => entry.id === "opencode-deepseek-v4.1-flash-free",
-    );
-    const allowlist = preset?.mcp_tool_allowlist?.roselin;
-    const soulstreamTools = allowlist?.soulstream;
-    expect(soulstreamTools).toHaveLength(55);
-    expect(allowlist?.serendipity).toEqual([]);
+  it("applies the configured allowlist in order and omits explicitly empty MCP servers", async () => {
+    const allowlist = { soulstream: ["get_session_name", "reflect_cluster_brief"], serendipity: [] };
+    const soulstreamTools = allowlist.soulstream;
 
     const prepared = await prepareOpenCodeSession({
       workspaceDir: "/workspace",
@@ -202,7 +191,7 @@ describe("OpenCode session configuration", () => {
       ...soulstreamTools!.map((name) => `soulstream_${name}`),
     ];
 
-    expect(new Set(soulstreamTools).size).toBe(55);
+    expect(new Set(soulstreamTools).size).toBe(2);
     expect(config.permission && Object.keys(config.permission)).toEqual(expectedPermissionKeys);
     expect(config.permission).toMatchObject({
       "*": "allow",

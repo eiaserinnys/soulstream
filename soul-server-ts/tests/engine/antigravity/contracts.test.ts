@@ -1,10 +1,8 @@
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
 
 import pino from "pino";
 import { expect, it } from "vitest";
-import { AgentBackendSchema, parseModelCatalogYaml } from "@soulstream/model-catalog";
-import { openModelCatalogFile } from "@soulstream/model-catalog/file-loader";
+import { AgentBackendSchema } from "@soulstream/model-catalog";
+import { sampleModelCatalog, sampleModelCatalogStore } from "../../helpers/model_catalog.js";
 import { ModelCatalog, nodeEffortCapabilities } from "../../../src/model_catalog.js";
 import { createEngineFactory } from "../../../src/runtime/engine_factory.js";
 import { createRunnerChildEngine } from "../../../src/runner/runner_child_engine_factory.js";
@@ -18,20 +16,13 @@ it("uses the shared backend schema at catalog, frame and child-config boundaries
   expect(AgentBackendSchema.parse("antigravity")).toBe("antigravity");
   expect(AgentBackendSchema.parse("opencode")).toBe("opencode");
 });
-const REPOSITORY_CATALOG_PATH = fileURLToPath(
-  new URL("../../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url),
-);
-const MODEL_CATALOG = parseModelCatalogYaml(
-  fs.readFileSync(REPOSITORY_CATALOG_PATH, "utf-8"),
-);
+const MODEL_CATALOG = sampleModelCatalog();
 
-it("advertises two base-model presets, bounded efforts and the Antigravity usage provider", () => {
-  const catalog = new ModelCatalog(openModelCatalogFile({ path: REPOSITORY_CATALOG_PATH }));
-  for(const [id,effort] of [["gemini-3.8-flash","low"],["gemini-4-carbon","high"]]) {
-    expect(catalog.list().find(x=>x.id===id)).toMatchObject({backend:"antigravity",model:id,default_effort:effort,supported_efforts:["low","medium","high"]});
-    expect(catalog.advertise().find(x=>x.id===id)?.usage_provider).toBe("antigravity");
-  }
-  expect(nodeEffortCapabilities("sdk").antigravity).toEqual(["low","medium","high","xhigh","max"]);
+it("advertises configured efforts and the Antigravity usage provider", () => {
+  const catalog = new ModelCatalog(sampleModelCatalogStore());
+  expect(catalog.list().find((p) => p.id === "preset-d")).toMatchObject({ backend: "antigravity", model: "antigravity-model-d", default_effort: "high", supported_efforts: ["low", "medium", "high"] });
+  expect(catalog.advertise().find((p) => p.id === "preset-d")?.usage_provider).toBe("antigravity");
+  expect(nodeEffortCapabilities("sdk").antigravity).toEqual(["low", "medium", "high", "xhigh", "max"]);
 });
 it("creates Antigravity through both factories without checking or spawning an installed CLI", () => {
   const workspaceDir=makeTempDirSync("agy-factories-");
