@@ -124,7 +124,8 @@ test('iPad 업무 제목은 공통 shell header 리듬을 쓴다', async () => {
     minHeight: TABLET_SHELL_LAYOUT.header.minHeight,
     paddingHorizontal: TABLET_SHELL_LAYOUT.header.paddingHorizontal,
     paddingVertical: TABLET_SHELL_LAYOUT.header.paddingVertical,
-    alignItems: 'flex-start',
+    alignItems: 'stretch',
+    flexDirection: 'column',
   }));
   expect(header.height).toBeUndefined();
   await settleTimers();

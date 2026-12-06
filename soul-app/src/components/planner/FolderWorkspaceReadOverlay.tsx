@@ -140,21 +140,21 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
         />
       ) : (
         <>
-          <TabletPaneHeader style={styles.headerRow}>
-            <Text style={styles.title} numberOfLines={3}>
+          <TabletPaneHeader testID="workspace-read-header" style={styles.headerRow} twoLine={{
+            title: <Text testID="workspace-read-title" style={styles.title} numberOfLines={3} lineBreakStrategyIOS="hangul-word">
               {sessionId
                 ? getSessionDisplayName(session, sessionId)
                 : translate('ui:chat.selectSession')}
-            </Text>
-            {!duo ? <TouchableOpacity
+            </Text>,
+            actions: !duo ? <TouchableOpacity
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={translate('app-cards:folder.closeSessionPanel')}
               style={styles.closeButton}
             >
               <Ionicons name="close" size={t.iconSize.navigation} color={t.colors.textMuted} />
-            </TouchableOpacity> : null}
-          </TabletPaneHeader>
+            </TouchableOpacity> : null,
+          }} />
           <ScrollView contentContainerStyle={styles.folderContent}>
             {resolution?.status === 'loading' ? (
               <FrameLoading testID="session-task-loading" text={translate('app-cards:folder.linkChecking')} inline />

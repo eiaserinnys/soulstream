@@ -69,10 +69,10 @@ HEADER_JS = r"""
     firstLine = rects.length ? (rects[0].top + rects[0].bottom) / 2 : null;
     lines = new Set(rects.map((rect) => Math.round(rect.top))).size;
   }
-  const titleRow = (input || read) ? (input || pick('task-workspace-tablet-title-read')).parentElement : null;
-  let icon = titleRow ? titleRow.firstElementChild : null;
-  while (icon && icon.firstElementChild) icon = icon.firstElementChild;
-  return { editing: !!input, lines, firstLine, icon: center(icon), star: center(pick('task-workspace-starred-toggle')),
+  const controls = pick('panel-header-controls')?.getBoundingClientRect();
+  const title = pick('panel-header-title')?.getBoundingClientRect();
+  return { editing: !!input, lines, firstLine, controlsBottom: controls?.bottom, titleTop: title?.top,
+    star: center(pick('task-workspace-starred-toggle')),
     menu: center(pick('folder-workspace-menu')), pas: center(pick('tablet-persistent-entry')) };
 }
 """
@@ -125,10 +125,10 @@ def open_folder(page: Page, width: int, name: str) -> None:
 
 
 def aligned(m: dict | None) -> bool:
-    if not m or m["firstLine"] is None or None in (m["star"], m["menu"], m["pas"], m["icon"]):
+    if not m or m["firstLine"] is None or None in (m["star"], m["menu"], m["pas"], m["controlsBottom"], m["titleTop"]):
         return False
-    return all(abs(m[key] - m["firstLine"]) <= 1 for key in ("star", "menu", "pas")) \
-        and abs(m["icon"] - m["firstLine"]) <= 2
+    return all(abs(m[key] - m["star"]) <= 1 for key in ("menu", "pas")) \
+        and m["titleTop"] >= m["controlsBottom"] - 1
 
 
 def capture_multiline_header(run: Run) -> None:
@@ -136,7 +136,7 @@ def capture_multiline_header(run: Run) -> None:
         frame_id, width, _ = frame
         for case, title, edit in (("one", ONE_LINE, False), ("two", TWO_LINES, False),
                                   ("three", THREE_LINES, False), ("edit", THREE_LINES, True)):
-            name = f"{frame_id}: outer header {case}-line title keeps icon and buttons on the first line"
+            name = f"{frame_id}: outer header {case}-line title sits below aligned buttons"
             query = "" if title == ONE_LINE else "&folderTitle=" + quote(title)
             page = run.open(frame, query)
             try:

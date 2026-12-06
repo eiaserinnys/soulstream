@@ -77,7 +77,7 @@ test('session이 있는 phone Chat header menu는 44×44 touch target과 기존 
     setParams: jest.fn(),
   };
 
-  render(
+  const screen = render(
     <PhonePanelHistoryProvider>
       <CaptureHistory />
       <ChatScreen
@@ -87,12 +87,8 @@ test('session이 있는 phone Chat header menu는 44×44 touch target과 기존 
     </PhonePanelHistoryProvider>,
   );
 
-  const options = navigation.setOptions.mock.calls.at(-1)?.[0];
-  expect(options).toEqual(expect.objectContaining({ title: '검수할 채팅', headerTitle: undefined }));
-  expect(options.headerLeft).toEqual(expect.any(Function));
-  expect(options.headerRight).toEqual(expect.any(Function));
-
-  const header = render(React.createElement(options.headerRight));
+  expect(screen.getByTestId('phone-chat-title').props.children).toBe('검수할 채팅');
+  const header = screen;
   const files = header.getByLabelText('세션 파일');
   const menu = header.getByLabelText('세션 메뉴');
   fireEvent.press(files);
@@ -110,13 +106,11 @@ test('session이 있는 phone Chat header menu는 44×44 touch target과 기존 
 test('카드 채팅의 긴 제목은 머리 단추를 위한 공간을 남기고 말줄임한다', () => {
   useSessionStore.setState({ sessions: { 'session-long': { agentSessionId: 'session-long', displayName: '아주 긴 카드 세션 이름 '.repeat(8), status: 'running', createdAt: '', updatedAt: '' } as Session } });
   const navigation = { getParent: jest.fn(), navigate: jest.fn(), setOptions: jest.fn(), setParams: jest.fn() };
-  render(<PhonePanelHistoryProvider><ChatScreen route={{ key: 'chat-long', name: 'Chat', params: { sessionId: 'session-long', cardChat: true } } as any} navigation={navigation as any} /></PhonePanelHistoryProvider>);
-  const options = navigation.setOptions.mock.calls.at(-1)?.[0];
-  const header = render(React.createElement(options.headerTitle));
-  const title = header.getByText('아주 긴 카드 세션 이름 '.repeat(8));
-  expect(title.props.numberOfLines).toBe(1);
+  const screen = render(<PhonePanelHistoryProvider><ChatScreen route={{ key: 'chat-long', name: 'Chat', params: { sessionId: 'session-long', cardChat: true } } as any} navigation={navigation as any} /></PhonePanelHistoryProvider>);
+  const title = screen.getByText('아주 긴 카드 세션 이름 '.repeat(8));
+  expect(title.props.numberOfLines).toBe(3);
   expect(title.props.ellipsizeMode).toBe('tail');
-  expect(StyleSheet.flatten(title.props.style).maxWidth).toBeGreaterThan(0);
+  expect(title.props.lineBreakStrategyIOS).toBe('hangul-word');
 });
 
 test('header 선렌더 뒤 focus history가 바뀌어도 press 순간 최신 FolderTab으로 돌아간다', () => {
@@ -139,7 +133,7 @@ test('header 선렌더 뒤 focus history가 바뀌어도 press 순간 최신 Fol
     setParams: jest.fn(),
   };
 
-  render(
+  const screen = render(
     <PhonePanelHistoryProvider>
       <CaptureHistory />
       <ChatScreen
@@ -148,8 +142,7 @@ test('header 선렌더 뒤 focus history가 바뀌어도 press 순간 최신 Fol
       />
     </PhonePanelHistoryProvider>,
   );
-  const options = navigation.setOptions.mock.calls.at(-1)?.[0];
-  const headerLeft = render(React.createElement(options.headerLeft));
+  const headerLeft = screen;
   expect(headerLeft.getByTestId('mock-chat-status-dot')).toBeTruthy();
 
   capturedHistory!.recordFocus('FolderTab');
@@ -198,12 +191,6 @@ test('Chat route returnTab은 덮어쓴 panel history보다 우선해 header와 
 
   capturedHistory!.recordFocus('FolderTab');
   capturedHistory!.recordChatOpen();
-  const options = navigation.setOptions.mock.calls.at(-1)?.[0];
-  const headerLeft = render(React.createElement(options.headerLeft));
-  fireEvent.press(headerLeft.getByLabelText('이전 패널로 돌아가기'));
-  expect(navigate).toHaveBeenLastCalledWith('DailyTab');
-
-  navigate.mockClear();
   const back = usePhoneRailActions.getState().overrides.at(-1)?.actions.find(action => action.id === 'back');
   act(() => back?.onPress());
   expect(navigate).toHaveBeenLastCalledWith('DailyTab');
@@ -232,7 +219,7 @@ test.each([
     setParams: jest.fn(),
   };
 
-  render(
+  const screen = render(
     <PhonePanelHistoryProvider>
       <ChatScreen
         route={{ key: 'chat', name: 'Chat', params: { sessionId: 'session-1' } } as any}
@@ -314,7 +301,7 @@ test('Chat focus hides the parent tab bar for keyboard events and restores it on
     setParams: jest.fn(),
   };
 
-  render(
+  const screen = render(
     <PhonePanelHistoryProvider>
       <ChatScreen
         route={{ key: 'chat-keyboard', name: 'Chat', params: { sessionId: 'session-1' } } as any}

@@ -89,6 +89,7 @@ FOLDER_HEADER_JS = r"""
     star: box(star), starLabel: star ? star.getAttribute('aria-label') : null,
     menu: box(pick(outer, 'folder-workspace-menu')), pas: box(pick(outer, 'tablet-persistent-entry')),
     title: box(pick(outer, 'task-workspace-tablet-title-read')),
+    titleRow: box(pick(outer, 'panel-header-title')), controls: box(pick(outer, 'panel-header-controls')),
   };
 }
 """
@@ -238,6 +239,9 @@ def check_folder_landscape(run: Run, page: Page, m: dict) -> None:
         and all(near((b["top"] + b["bottom"]) / 2, (pas["top"] + pas["bottom"]) / 2) for b in (star, menu))
     run.check("ipad-landscape: outer header has ☆ and ••• before PAS at PAS size", ok, m)
     run.check("ipad-landscape: outer header shows the editable folder title", bool(m["title"]), m["title"])
+    run.check("ipad-landscape: folder title fills the row below controls",
+              bool(m["titleRow"] and m["controls"]) and m["titleRow"]["top"] >= m["controls"]["bottom"] - 1
+              and near(m["title"]["width"], m["titleRow"]["width"]), m)
     if not (star and menu):
         return
     header = page.get_by_test_id("tablet-main-header")

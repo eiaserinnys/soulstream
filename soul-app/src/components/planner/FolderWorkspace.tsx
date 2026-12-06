@@ -416,10 +416,10 @@ export function FolderWorkspace({
       }]}
       onPress={() => setEditingTabletTitle(true)}
     >
-      {/* 위아래 여백은 바깥 Pressable이 갖는다. Text가 여백을 가지면 말줄임 아래 여백에 다음 줄이 그려진다. */}
       <Text
         testID="task-workspace-tablet-title-text"
         numberOfLines={3}
+        lineBreakStrategyIOS="hangul-word"
         ellipsizeMode="tail"
         style={styles.tabletTitle}
       >
@@ -463,10 +463,9 @@ export function FolderWorkspace({
       {tablet && headerSlot ? (
         <TabletHeaderSlotFill slot={headerSlot} title={tabletTitle} actions={toggleActions} />
       ) : tablet ? (
-        <TabletPaneHeader testID="task-workspace-tablet-header" style={styles.tabletHeader}>
-          {tabletTitle}
-          {!duo ? toggleActions : null}
-          {!duo && onClose ? (
+        <TabletPaneHeader testID="task-workspace-tablet-header" style={styles.tabletHeader} twoLine={{
+          title: tabletTitle,
+          leading: !duo && onClose ? (
             <TouchableOpacity
               testID="task-workspace-close"
               accessibilityLabel={translate('app-planner:folder.closePanel')}
@@ -475,23 +474,26 @@ export function FolderWorkspace({
             >
               <Ionicons name="close" size={t.iconSize.navigation} color={t.colors.textMuted} />
             </TouchableOpacity>
-          ) : null}
-        </TabletPaneHeader>
-      ) : null}
+          ) : null,
+          actions: !duo ? toggleActions : null,
+        }} />
+      ) : <TabletPaneHeader testID="task-workspace-phone-header" style={styles.tabletHeader} twoLine={{
+        leading: !duo && onClose ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={translate('app-shell:tabNavigation.back')} style={styles.closeButton} onPress={requestClose}>
+          <Ionicons name="chevron-back" size={t.iconSize.navigation} color={t.colors.textPrimary} />
+        </TouchableOpacity> : null,
+        actions: !duo ? toggleActions : null,
+        title: <Text testID="task-workspace-phone-title" style={styles.tabletTitle} numberOfLines={3} lineBreakStrategyIOS="hangul-word" ellipsizeMode="tail">{visibleTitle}</Text>,
+      }} />}
       <FolderWorkspaceList scrollMemoryKey={JSON.stringify(['folder', folderPageId, 'sessions'])} api={api} folderId={folderSummary.folderId} active={active} cardDisplay={folderCardDisplay} onOpenSession={onOpenSession} onNearEnd={notifySessionNearEnd}
         contentContainerStyle={styles.content}
         header={<>
         {pageDetail.error ? <Text style={styles.error}>{pageDetail.error}</Text> : null}
-        {duo && !tablet ? <Text testID="task-workspace-phone-title" style={styles.title} numberOfLines={3}>{visibleTitle}</Text> : null}
         <FolderWorkspaceDetails
           folderSummary={folderSummary}
           onEditTitle={!tablet && !editingPhoneTitle
             ? () => setEditingPhoneTitle(true)
             : undefined}
         />
-        {!tablet && !duo ? (
-          <View style={styles.topActions}>{toggleActions}</View>
-        ) : null}
         {!tablet && editingPhoneTitle ? (
           <AppGlassCard testID="task-workspace-title-editor" style={styles.titleEditor}>
             <TextInput

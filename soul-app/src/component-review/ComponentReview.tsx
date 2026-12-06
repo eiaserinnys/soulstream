@@ -190,6 +190,8 @@ export function initializeReview() {
     // 캡처가 피드에서 열어 덮개를 보는 표본 세션(공개 예시 세션 10)의 폴더 이름을 바꾼다.
     const folderTitleOverride = new URLSearchParams(window.location.search).get('folderTitle');
     if (folderTitleOverride) entryShellFolders[9].name = folderTitleOverride;
+    const sessionTitleOverride = new URLSearchParams(window.location.search).get('sessionTitle');
+    if (sessionTitleOverride) entryShellSessions[9].displayName = sessionTitleOverride;
     useSessionStore.setState({
       sessions: {},
       catalog: { folders: [], sessions: {} },

@@ -1,17 +1,22 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { StyleSheet, View, type ViewProps } from 'react-native';
 import { useTokens, type DesignTokens } from '../../theme';
 
-/**
- * iPad split shell과 업무 overlay가 공유하는 첫 chrome 행.
- *
- * 최소 높이만 고정해 Dynamic Type이나 여러 줄 제목은 필요한 만큼 확장한다.
- */
-export function TabletPaneHeader({ style, ...props }: ViewProps) {
+type HeaderParts = { leading?: ReactNode; chips?: ReactNode; actions?: ReactNode; title: ReactNode };
+
+export function TabletPaneHeader({ style, twoLine, ...props }: ViewProps & { twoLine?: HeaderParts }) {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
 
-  return <View {...props} style={[styles.header, style]} />;
+  if (!twoLine) return <View {...props} style={[styles.header, style]} />;
+  const { leading, chips, actions, title } = twoLine;
+  return <View {...props} style={[styles.header, styles.twoLine, style]}>
+    {leading || chips || actions ? <View testID="panel-header-controls" style={styles.controls}>
+      <View style={styles.group}>{leading}{chips}</View>
+      <View style={styles.group}>{actions}</View>
+    </View> : null}
+    <View testID="panel-header-title" style={styles.title}>{title}</View>
+  </View>;
 }
 
 function makeStyles(t: DesignTokens) {
@@ -25,5 +30,9 @@ function makeStyles(t: DesignTokens) {
       paddingHorizontal: header.paddingHorizontal,
       paddingVertical: header.paddingVertical,
     },
+    twoLine: { flexDirection: 'column', alignItems: 'stretch' },
+    controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.spacing.sm },
+    group: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm },
+    title: { alignSelf: 'stretch', minWidth: 0 },
   });
 }

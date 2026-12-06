@@ -28,9 +28,9 @@ import { SettingsScreen } from '../screens/SettingsScreen';
 import { useSessionsStream } from '../hooks/useSessionsStream';
 import { useNodeConnectivityStream } from '../hooks/useNodeConnectivityStream';
 import { GlassClusterContainer, GlassSurface } from '../components/GlassSurface';
-import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTokens, type DesignTokens } from '../theme';
-import { DuoRailOverlayContext, DuoSideBandContext, DUO_RAIL_TAB_ORDER, INITIAL_ROOT_TAB, PhoneRailModeContext, RAIL_MIN_INSET_WIDTH, ROOT_TAB_ORDER } from './tabContract';
+import { DuoRailOverlayContext, DuoSideBandContext, DUO_RAIL_TAB_ORDER, INITIAL_ROOT_TAB, PhoneRailModeContext, RAIL_MIN_INSET_WIDTH, ROOT_TAB_ORDER, usePhoneRailMode } from './tabContract';
 import { DUO_RAIL_END_INSET, getDuoRailTopOffset, hasDuoSideBand, splitDuoRailBackAction, useDuoSideBand } from './duoSideBand';
 import { useActiveDuoRailOverride, usePhoneRailActions, useRegisterDuoRailOverride, useRegisterPhoneRailActions, type PhoneRailAction } from './phoneRailActions';
 import { RAIL_CAPSULE_WIDTH, RailCapsule, RailCapsuleItem } from '../components/navigation/RailCapsule';
@@ -356,7 +356,7 @@ function DailyNavigator() {
       <DailyStack.Screen
         name="FolderWorkspace"
         component={PhoneDailyFolderWorkspace}
-        options={({ route }) => ({ title: route.params.folderTitle, headerShown: !duo })}
+        options={({ route }) => ({ title: route.params.folderTitle, headerShown: false })}
       />
       <DailyStack.Screen name="CardDetail" component={PhoneCardDetail} options={{ title: translate('folders:sections.cards'), headerShown: false }} />
       <DailyStack.Screen name="MarkdownDocument" component={PhoneMarkdownDocument} options={{ headerShown: false }} />
@@ -396,8 +396,9 @@ export function PhoneFolderWorkspace({ folderPageId, folderId, navigation }: { f
   const serverUrl = useSettingsStore((state) => state.serverUrl);
   const api = useMemo(() => serverUrl ? createApiClient(serverUrl) : null, [serverUrl]);
   const cardDisplay = useCardDisplay(folderId ?? folderPageId);
+  const railMode = usePhoneRailMode();
   return (
-    <DuoSafeTop><FolderWorkspace
+    <SafeAreaView edges={railMode ? ['top', 'left'] : ['top', 'left', 'right']} style={{ flex: 1 }}><FolderWorkspace
       api={api}
       folderPageId={folderPageId}
       folderId={folderId}
@@ -411,7 +412,7 @@ export function PhoneFolderWorkspace({ folderPageId, folderId, navigation }: { f
         folderTitle: nextName,
         folderId: nextFolderId,
       })}
-    /></DuoSafeTop>
+    /></SafeAreaView>
   );
 }
 
@@ -429,7 +430,7 @@ function FolderNavigator() {
       <FolderStack.Screen
         name="FolderWorkspace"
         component={PhoneFolderListWorkspace}
-        options={({ route }) => ({ title: route.params.folderTitle, headerShown: !duo })}
+        options={({ route }) => ({ title: route.params.folderTitle, headerShown: false })}
       />
       <FolderStack.Screen name="CardDetail" component={PhoneCardDetail} options={{ title: translate('folders:sections.cards'), headerShown: false }} />
       <FolderStack.Screen name="MarkdownDocument" component={PhoneMarkdownDocument} options={{ headerShown: false }} />
@@ -550,7 +551,7 @@ function FeedNavigator() {
       />
       <FeedStack.Screen name="CardDetail" component={PhoneCardDetail} options={{ title: translate('folders:sections.cards'), headerShown: false }} />
       <FeedStack.Screen name="MarkdownDocument" component={PhoneMarkdownDocument} options={{ headerShown: false }} />
-      <FeedStack.Screen name="Chat" component={ChatScreen} options={{ ...rootScreenOptions('ChatTab'), gestureEnabled: false, headerShown: !duo }} />
+      <FeedStack.Screen name="Chat" component={ChatScreen} options={{ ...rootScreenOptions('ChatTab'), gestureEnabled: false, headerShown: false }} />
       <FeedStack.Screen name="SessionFiles" component={SessionFilesScreen} options={{ headerShown: !duo }} />
     </FeedStack.Navigator>
   );

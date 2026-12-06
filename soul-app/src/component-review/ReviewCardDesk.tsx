@@ -21,11 +21,12 @@ export function ReviewCardDesk() {
   const timelineTail = query.get('timelineTail');
   const tailSession = query.get('tailSession') === '1';
   const phoneDetail = query.get('phoneDetail') === '1';
+  const headerTitle = query.get('headerTitle');
   const [scene, setScene] = useState<Scene>(selected === 'question' || selected === 'running' || selected === 'todo' ? selected : 'review');
   const api = useMemo(() => {
     const base = createReviewApi('normal');
     const status: CardStatus = scene === 'question' ? 'blocked' : scene;
-    let card = { ...makeCard(status), id: `desk-${scene}`, title: '아이폰과 아이패드 카드 상세에서 검수 결과를 확인합니다',
+    let card = { ...makeCard(status), id: `desk-${scene}`, title: headerTitle ?? '아이폰과 아이패드 카드 상세에서 검수 결과를 확인합니다',
       request: '카드 상세에서 보고와 첨부된 화면을 확인하고 다음 작업을 결정합니다.',
       items: [{ id: 1, title: '폰과 아이패드 화면에서 카드 결재 동작 확인', state: 'done' as const, result: '두 화면의 동작을 확인했습니다.',
         evidence: [{ type: 'image' as const, label: '카드 상세 화면', url: new URL(Asset.fromModule(require('./card-desk-evidence.png')).uri, window.location.origin).href }], caveat: null,
@@ -53,7 +54,7 @@ export function ReviewCardDesk() {
         sessions: scene === 'running' || tailSession ? [{ agentSessionId: sessionId, status: 'running', displayName: '담당 세션', createdAt: '', updatedAt: '' }] : [],
         questions: open ? [{ id: 'desk-question', cardId: card.id, sessionId: 's1', title: '검수 화면 표시 순서', text: '검수 화면의 표시 순서를 웹과 같은 구성으로 적용할까요?', options: ['같은 순서로 적용', '추가 검토'], optionDetails: [{ label: '같은 순서로 적용', recommended: true }, { label: '추가 검토' }], answer: null, askedAt: tailAt }] : [],
       }) };
-  }, [scene, sample, historySample, timelineTail, tailSession]);
+  }, [scene, sample, historySample, timelineTail, tailSession, headerTitle]);
   return <View style={{ flex: 1, gap: t.uiSpacing.sm }}>
     <SettingsSegmentedControl<Scene> id="card-desk-scene" value={scene} onChange={next => { useCardStore.setState({ rows: {}, details: {} }); setScene(next); }}
       options={[{ value: 'review', label: '검수 대기' }, { value: 'question', label: '열린 질문' }, { value: 'running', label: '실행 중' }, { value: 'todo', label: '대기' }]} />

@@ -1,15 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import React, { useCallback, useMemo, useRef } from 'react';
-import { View, Text, SafeAreaView, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useIsFocused } from '@react-navigation/native';
 import type { FeedStackParamList } from '../navigation/TabNavigator';
 import { usePhoneConversationKeyboard } from '../navigation/usePhoneConversationKeyboard';
 import { useSessionStore } from '../store/sessionStore';
-import { STATUS_DOT_SIZE, StatusDot } from '../components/chat/StatusDot';
-import { RootSectionHeaderTitle } from '../components/navigation/RootSectionHeaderTitle';
+import { StatusDot } from '../components/chat/StatusDot';
 import { ChatBody } from '../components/chat/ChatBody';
 import { CardManuscriptFrame } from '../components/chat/CardManuscriptFrame';
 import { getSessionDisplayName } from '../lib/session-display-name';
@@ -29,27 +28,15 @@ import { useSearchStore } from '../store/searchStore';
 import { LiquidGlassButton } from '../components/LiquidGlassButton';
 import { useDuoSideBand } from '../navigation/duoSideBand';
 import { useRegisterDuoRailOverride } from '../navigation/phoneRailActions';
-import { DuoSafeTop } from '../navigation/DuoSafeTop';
+import { TabletPaneHeader } from '../components/split/TabletPaneHeader';
+import { usePhoneRailMode } from '../navigation/tabContract';
 
 type Props = NativeStackScreenProps<FeedStackParamList, 'Chat'>;
 
-/**
- * 폰 TabNavigator 안에서 사용되는 채팅 화면.
- * 메시지 본문·입력·SSE 처리는 모두 ChatBody에 위임하고, 이 화면은 react-navigation
- * 헤더(상태 도트 + 세션 이름)만 담당한다.
- *
- * 빌드 26: 키보드 등장 시 탭 바 숨김을 v22 패턴(useFocusEffect + Keyboard 리스너)으로
- * 복원. 빌드 22~25에서 시도한 TabBarWithKeyboardHide(시작 시점 등록)는 iOS 26.3.1 +
- * RN New Arch에서 KeyboardObserver TurboModule 부팅 race로 부팅 크래시를 유발했다.
- *
- * 태블릿 split 레이아웃에서는 ChatPane이 같은 ChatBody를 다른 인라인 헤더로 감싸 쓴다.
- */
 export function ChatScreen({ route, navigation }: Props) {
   const { t: translate } = useTranslation();
   const t = useTokens();
-  const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const cardTitleWidth = Math.max(0, width - insets.left - insets.right - t.hitTarget.min * 4 - STATUS_DOT_SIZE - t.spacing.sm * 2 - t.spacing.xs);
+  const railMode = usePhoneRailMode();
   const styles = useMemo(() => makeStyles(t), [t]);
   const panelHistory = usePhonePanelHistory();
   const serverUrl = useSettingsStore((state) => state.serverUrl);
@@ -98,67 +85,11 @@ export function ChatScreen({ route, navigation }: Props) {
     ] : []),
   ]);
 
-  // native title이 제목의 단일 소유자다. 상태 도트는 별도 left action으로 유지한다.
-  React.useLayoutEffect(() => {
-    if (!sessionId) {
-      navigation.setOptions({
-        title: translate('app-shell:chatScreen.chat'),
-        headerTitle: () => <RootSectionHeaderTitle section="ChatTab" />,
-        headerLeft: undefined,
-        headerRight: undefined,
-      });
-      return;
-    }
-    const name = getSessionDisplayName(session, sessionId);
-    navigation.setOptions({
-      title: name,
-      headerTitle: cardChat ? () => <Text numberOfLines={1} ellipsizeMode="tail"
-        style={{ ...t.foundation.typography.navigation, color: t.colors.textPrimary, maxWidth: cardTitleWidth, marginRight: t.uiSpacing.sm }}>{name}</Text> : undefined,
-      headerLeft: () => (
-        <View style={styles.headerLeft}>
-          <LiquidGlassButton
-            iconOnly
-            testID="chat-back-button"
-            accessibilityLabel={translate('app-shell:chatScreen.backToPreviousPanel')}
-            accessibilityHint={translate('app-shell:chatScreen.returnsToTheScreenYouWereViewing')}
-            contentStyle={styles.headerBackAction}
-            onPress={() =>
-              openPreviousPhonePanel(navigation, route.params?.returnTab ?? panelHistory.getReturnTab())
-            }
-          >
-            <Ionicons
-              name="arrow-back"
-              color={t.colors.textPrimary}
-              size={t.iconSize.navigation}
-            />
-          </LiquidGlassButton>
-          <StatusDot status={session?.status} />
-        </View>
-      ),
-      headerRight: () => (
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: cardChat ? t.spacing.sm : 0 }}>
-        {cardChat ? <LiquidGlassButton iconOnly variant={showDetails ? 'paper' : 'plain'} accessibilityLabel={translate('sessions:workDetails')} accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined} contentStyle={showDetails ? { backgroundColor: t.colors.secondaryAction } : undefined}
-          onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={translate('sessions:sessionFiles')}
-          style={styles.headerMenu} onPress={() => navigation.navigate('SessionFiles', { sessionId })}>
-          <Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => menus.openSessionMenu({ sessionId })}
-          accessibilityRole="button"
-          accessibilityLabel={translate('app-shell:chatScreen.sessionMenu')}
-          style={styles.headerMenu}
-        >
-          <Text style={styles.headerMenuText}>•••</Text>
-        </TouchableOpacity>
-        </View>
-      ),
-    });
-  }, [cardChat, cardTitleWidth, showDetails, menus.openSessionMenu, navigation, panelHistory, route.params?.returnTab, session, sessionId, styles, t, translate]);
 
   if (!sessionId) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={railMode ? ['top', 'left'] : ['top', 'left', 'right']} style={styles.container}>
+        <TabletPaneHeader testID="phone-chat-header" twoLine={{ title: <Text testID="phone-chat-title" numberOfLines={3} lineBreakStrategyIOS="hangul-word" style={{ ...t.foundation.typography.navigation, color: t.colors.textPrimary }}>{translate('app-shell:chatScreen.chat')}</Text> }} />
         <View style={styles.emptyState}>
           <Text style={styles.emptyIcon}>💬</Text>
           <Text style={styles.emptyTitle}>{translate('app-shell:chatScreen.chooseASessionFromTheFeed')}</Text>
@@ -189,10 +120,41 @@ export function ChatScreen({ route, navigation }: Props) {
     onStoryAvailableChange={setStoryAvailable} onFocusEventHandled={handleFocusEventHandled}
     onStoryOpenRequestHandled={() => navigation.setParams({ storyOpenRequestId: undefined })} />;
   return (
-    <DuoSafeTop>
-      {duo ? <View testID="duo-chat-title" style={[styles.headerLeft, { paddingHorizontal: t.foundation.pageInset, minHeight: t.hitTarget.min }]}>
-        <StatusDot status={session?.status} /><Text numberOfLines={1} style={{ ...t.foundation.typography.navigation, color: t.colors.textPrimary, flexShrink: 1 }}>{getSessionDisplayName(session, sessionId)}</Text>
-      </View> : null}
+    <SafeAreaView edges={railMode ? ['top', 'left'] : ['top', 'left', 'right']} style={styles.container}>
+      <TabletPaneHeader testID={duo ? 'duo-chat-title' : 'phone-chat-header'} twoLine={{
+        leading: !duo ?           <LiquidGlassButton
+            iconOnly
+            testID="chat-back-button"
+            accessibilityLabel={translate('app-shell:chatScreen.backToPreviousPanel')}
+            accessibilityHint={translate('app-shell:chatScreen.returnsToTheScreenYouWereViewing')}
+            contentStyle={styles.headerBackAction}
+            onPress={() =>
+              openPreviousPhonePanel(navigation, route.params?.returnTab ?? panelHistory.getReturnTab())
+            }
+          >
+            <Ionicons
+              name="arrow-back"
+              color={t.colors.textPrimary}
+              size={t.iconSize.navigation}
+            />
+          </LiquidGlassButton> : null,
+        chips: session?.status ? <StatusDot status={session.status} /> : null,
+        actions: !duo ? <>        {cardChat ? <LiquidGlassButton iconOnly variant={showDetails ? 'paper' : 'plain'} accessibilityLabel={translate('sessions:workDetails')} accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined} contentStyle={showDetails ? { backgroundColor: t.colors.secondaryAction } : undefined}
+          onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={translate('sessions:sessionFiles')}
+          style={styles.headerMenu} onPress={() => navigation.navigate('SessionFiles', { sessionId })}>
+          <Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => menus.openSessionMenu({ sessionId })}
+          accessibilityRole="button"
+          accessibilityLabel={translate('app-shell:chatScreen.sessionMenu')}
+          style={styles.headerMenu}
+        >
+          <Text style={styles.headerMenuText}>•••</Text>
+        </TouchableOpacity></> : null,
+        title: <Text testID="phone-chat-title" numberOfLines={3} lineBreakStrategyIOS="hangul-word" ellipsizeMode="tail" style={{ ...t.foundation.typography.navigation, color: t.colors.textPrimary }}>{getSessionDisplayName(session, sessionId)}</Text>,
+      }} />
       {cardChat ? <CardManuscriptFrame>{chat}</CardManuscriptFrame> : chat}
       <SessionSuccessionHost
         api={api}
@@ -202,7 +164,7 @@ export function ChatScreen({ route, navigation }: Props) {
           sessionId: createdSessionId, returnTab: route.params?.returnTab,
         })}
       />
-    </DuoSafeTop>
+    </SafeAreaView>
   );
 }
 
@@ -254,11 +216,6 @@ function makeStyles(t: DesignTokens) {
       justifyContent: 'center',
       paddingHorizontal: t.spacing.sm,
       paddingVertical: t.spacing.xs,
-    },
-    headerLeft: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: t.spacing.xs,
     },
     headerBackAction: {
       minWidth: t.hitTarget.min,

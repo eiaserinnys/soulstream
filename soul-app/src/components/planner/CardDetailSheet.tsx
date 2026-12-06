@@ -30,6 +30,7 @@ import { CardCommentComposer, CardComposerNotice, type CardCommentComposerHandle
 import { makeFolderWorkspaceStyles } from './FolderWorkspace.styles';
 import { AppKeyboardAvoidingView } from '../AppKeyboardAvoidingView';
 import { CompactTouchTarget } from '../CompactTouchTarget';
+import { TabletPaneHeader } from '../split/TabletPaneHeader';
 import { FolderSessionHistory } from './FolderSessionHistory';
 import { CardAssignmentSheet } from './CardAssignmentSheet';
 import { CardStatusChip } from './CardRow';
@@ -80,7 +81,6 @@ export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
   }, [tablet, cardId, navigation, onClose]);
   return null;
 }
-
 export function CardDetailContent(props: CardDetailContentProps) {
   const { api, cardId, onClose: close, onOpenSession, inline = false, visible = true, onProcessed } = props;
   const duo = useDuoSideBand();
@@ -345,19 +345,22 @@ export function CardDetailContent(props: CardDetailContentProps) {
       setFrameWidth((current) => current === next ? current : next);
     }}>
       <View testID="card-detail-header" style={styles.header}>
-        <View style={styles.titleRow}>
+        <TabletPaneHeader style={styles.panelHeader} twoLine={{
+          leading: !duo || props.headerLeading ? <>
           {!duo ? <GlassButton iconOnly size="compact" borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate('app-shell:tabNavigation.back')} onPress={onClose} frameStyle={styles.backFrame}>
             <Ionicons testID="card-detail-back-icon" name="chevron-back" size={t.foundation.typography.body.fontSize} color={t.colors.textPrimary} />
           </GlassButton> : null}
           {props.headerLeading}
-          <CompactTouchTarget accessibilityRole="button" accessibilityLabel={translate('app-cards:detail.changeStatus')} disabled={locked || !api || !card}
-            onPress={() => setStatusMenuOpen(true)} frameStyle={styles.titleHitFrame} surfaceStyle={styles.titleHitSurface} surfaceTestID="card-detail-title-surface">
+          </> : null,
+          chips: card ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={translate('app-cards:detail.changeStatus')} disabled={locked || !api} onPress={() => setStatusMenuOpen(true)}><CardStatusChip card={card} detail surface={inCardDesk ? t.persistentSession.paper : undefined} testID="card-detail-status" /></CompactTouchTarget> : null,
+          title:
+          <View testID="card-detail-title-surface" style={styles.titleHitSurface}>
             <Text testID="card-detail-title" lineBreakStrategyIOS="hangul-word" numberOfLines={3}
               style={{ ...styles.title, ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {}) }}>
-              {card ? <><CardStatusChip card={card} detail surface={inCardDesk ? t.persistentSession.paper : undefined} testID="card-detail-status" />{' '}{card.title}</> : translate('app-cards:detail.card')}
+              {card ? card.title : translate('app-cards:detail.card')}
             </Text>
-          </CompactTouchTarget>
-          {card ? <View style={styles.headerActions}>
+          </View>,
+          actions: card ? <View style={styles.headerActions}>
             <GlassButton iconOnly size="compact" borderRadius={t.foundation.radius.capsule} variant="secondary"
               accessibilityLabel={translate('cards:statusMenu')} disabled={!api} busy={locked} surfaceTestID="card-detail-status-menu-visual"
               onPress={() => setStatusMenuOpen(true)}>
@@ -369,8 +372,8 @@ export function CardDetailContent(props: CardDetailContentProps) {
               onPress={() => { if (startPhase || startable) void status('running'); else decideBar.current?.complete(); }}>
               <Ionicons name={startPhase || startable ? 'play' : 'checkmark'} size={t.iconSize.standard} color={allConfirmed ? t.colors.accentText : t.colors.textSecondary} />
             </GlassButton>
-          </View> : null}
-        </View>
+          </View> : null,
+        }} />
         {card ? <View style={styles.headerRow}>
           <View testID="card-detail-chips" style={styles.chips}>
           {!card.assigneeSessionId?<>
