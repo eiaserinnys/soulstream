@@ -83,14 +83,3 @@ export function resolveTurnReasoningEffort(
   if (stored.recorded) return undefined;
   return backend === "codex" ? LEGACY_CODEX_EFFORT : undefined;
 }
-
-/**
- * Public projection: `auto` is internal, so every DTO leaving the server reports
- * it exactly the way an unspecified effort has always been reported.
- */
-export function normalizePublicReasoningEffort(
-  stored: string | null | undefined,
-): string | null {
-  if (stored === null || stored === undefined) return null;
-  return stored === REASONING_EFFORT_AUTO ? null : stored;
-}

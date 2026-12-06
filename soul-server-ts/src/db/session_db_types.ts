@@ -264,26 +264,6 @@ export interface FolderSnapshot {
   cards: CardRow[];
 }
 
-export interface ChildFolderRow {
-  id: string;
-  board_item_id: string;
-  folder_id: string;
-  title: string;
-  status: FolderStatus;
-  archived: boolean;
-  version: number;
-  x: number;
-  y: number;
-  metadata: Record<string, unknown>;
-  completed_kind: FolderCompletionKind | null;
-  completed_session_id: string | null;
-  completed_event_id: number | null;
-  completed_user_id: string | null;
-  completed_at: Date | null;
-  created_at: Date;
-  updated_at: Date;
-}
-
 /** Card HTTP uses camelCase rows; report/question/comment/session arrays are orch-owned. */
 export interface CardRow extends Record<string, unknown> {
   attachments: CardAttachment[];

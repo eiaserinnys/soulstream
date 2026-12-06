@@ -39,9 +39,6 @@ export type SessionMcpTokenVerification =
   | { ok: true; sessionId: string }
   | { ok: false; reason: "format" | "signature" | "unconfigured" };
 
-/** 기존 호출부가 쓰는 restricted 판정 타입. full 세션도 같은 모양이다. */
-export type RestrictedMcpTokenVerification = SessionMcpTokenVerification;
-
 export function isRestrictedMcpToken(token: string | undefined): token is string {
   return typeof token === "string" && token.startsWith(RESTRICTED_MCP_TOKEN_PREFIX);
 }

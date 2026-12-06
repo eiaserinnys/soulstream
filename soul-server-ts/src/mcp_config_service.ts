@@ -94,7 +94,6 @@ const McpProfilesConfigSchema = z.object({
 
 export type McpRegistryServer = z.infer<typeof McpRegistryServerSchema>;
 export type McpRegistryConfig = z.infer<typeof McpRegistryConfigSchema>;
-export type McpProfile = z.infer<typeof McpProfileSchema>;
 export type McpProfilesConfig = z.infer<typeof McpProfilesConfigSchema>;
 export type ResolvedMcpServer = AgentsSdkMcpServer;
 

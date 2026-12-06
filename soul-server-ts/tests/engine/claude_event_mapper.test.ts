@@ -139,6 +139,12 @@ describe("Claude event mapper semantic history contract", () => {
     });
   });
 
+  it("result omits every optional wire key the client event does not carry", () => {
+    expect(
+      mapClaudeClientEvent({ type: "result", success: true, output: "o", timestamp: 1 })[0],
+    ).toEqual({ type: "result", success: true, output: "o", timestamp: 1 });
+  });
+
   it("context_usage emits the shared canonical payload calculation", () => {
     expect(
       mapClaudeClientEvent({
@@ -681,5 +687,36 @@ describe("Claude event mapper semantic history contract", () => {
       "complete",
       "error",
     ]);
+  });
+
+  it("maps every non-runtime ClaudeClientEvent variant to at least one wire payload", () => {
+    type NonRuntimeType = Exclude<ClaudeClientEvent["type"], `claude_runtime_${string}`>;
+    const samples: Record<NonRuntimeType, ClaudeClientEvent> = {
+      session: { type: "session", sessionId: "s" },
+      debug: { type: "debug", message: "d", timestamp: 1 },
+      progress: { type: "progress", text: "p", timestamp: 1 },
+      text: { type: "text", text: "t", timestamp: 1 },
+      thinking: { type: "thinking", thinking: "th", timestamp: 1 },
+      tool_start: { type: "tool_start", toolName: "T", toolInput: {}, timestamp: 1 },
+      tool_result: { type: "tool_result", toolName: "T", result: "ok", timestamp: 1 },
+      result: { type: "result", success: true, output: "o", timestamp: 1 },
+      context_usage: { type: "context_usage", usedTokens: 1, maxTokens: 2, percent: 0, timestamp: 1 },
+      complete: { type: "complete", timestamp: 1 },
+      error: { type: "error", message: "e", timestamp: 1 },
+      prompt_suggestion: { type: "prompt_suggestion", text: "p", timestamp: 1 },
+      rate_limit: { type: "rate_limit", status: "allowed", timestamp: 1 },
+      input_request: { type: "input_request", requestId: "r", questions: [], startedAt: 1, timeoutSec: 1, timestamp: 1 },
+      input_request_expired: { type: "input_request_expired", requestId: "r", timestamp: 1 },
+      input_request_responded: { type: "input_request_responded", requestId: "r", timestamp: 1 },
+      compact_completed: { type: "compact_completed", trigger: "auto", message: "m", timestamp: 1 },
+      assistant_error: { type: "assistant_error", errorType: "e", timestamp: 1 },
+      away_summary: { type: "away_summary", content: "c", timestamp: 1 },
+      subagent_start: { type: "subagent_start", agentId: "a", agentType: "x", timestamp: 1 },
+      subagent_stop: { type: "subagent_stop", agentId: "a", timestamp: 1 },
+    };
+
+    for (const [type, sample] of Object.entries(samples)) {
+      expect(mapClaudeClientEvent(sample), `${type} produced no wire payload`).not.toHaveLength(0);
+    }
   });
 });

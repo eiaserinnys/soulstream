@@ -373,13 +373,11 @@ export const RunnerFrameSchema = z.union([
   RunnerControlFrameSchema,
 ]);
 
-export type RunnerExecuteParams = z.infer<typeof RunnerExecuteParamsSchema>;
 export type RunnerCommandFrame = z.infer<typeof RunnerCommandFrameSchema>;
 export type RunnerEventFrame = z.infer<typeof RunnerEventFrameSchema>;
 export type RunnerControlFrame = z.infer<typeof RunnerControlFrameSchema>;
 export type RunnerCommandResultFrame = Extract<RunnerControlFrame, { kind: "command_result" }>;
 export type RunnerFrame = z.infer<typeof RunnerFrameSchema>;
-export type RunnerEngineEventMetadata = z.infer<typeof RunnerEngineEventMetadataSchema>;
 export type RunnerClaudeRuntimeObservationResult =
   z.infer<typeof RunnerClaudeRuntimeObservationResultSchema>;
 
@@ -592,19 +590,4 @@ export function inputResponseControlFrame(
     correlationId,
     answers,
   }) as Extract<RunnerControlFrame, { kind: "input_response" }>;
-}
-
-export function toolApprovalControlFrame(
-  correlationId: string,
-  decision: "approved" | "rejected",
-  options?: unknown,
-): Extract<RunnerControlFrame, { kind: "tool_approval_response" }> {
-  return RunnerControlFrameSchema.parse({
-    protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
-    channel: "control",
-    kind: "tool_approval_response",
-    correlationId,
-    decision,
-    ...(options !== undefined ? { options } : {}),
-  }) as Extract<RunnerControlFrame, { kind: "tool_approval_response" }>;
 }
