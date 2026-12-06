@@ -29,17 +29,6 @@ import {
 
 export type { FolderRecord } from "./folder_route_access.js";
 
-export type FolderCreateOptions = {
-  parentFolderId: string | null;
-};
-
-export type FolderUpdateInput = {
-  name?: string | null;
-  sortOrder?: number | null;
-  settings?: Record<string, unknown> | null;
-  parentFolderId?: string | null;
-};
-
 export type FolderReorderInput = {
   id: string;
   sortOrder: number;

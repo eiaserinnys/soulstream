@@ -2,10 +2,8 @@ import postgres from "postgres";
 
 import { createLiveAttachmentReadOptions } from "../../src/runtime/live_attachment_read_provider.js";
 import { createLiveAttachmentReadRepository } from "../../src/runtime/live_attachment_read_repository.js";
-import {
-  createLiveDashboardAccessProvider,
-  createPostgresDashboardUserRepository,
-} from "../../src/runtime/live_dashboard_access_provider.js";
+import { createLiveAdminUsersRepository } from "../../src/runtime/live_admin_users_route_provider.js";
+import { createLiveDashboardAccessProvider } from "../../src/runtime/live_dashboard_access_provider.js";
 import { createLiveDbSqlResolver, type LivePostgresSql } from "../../src/runtime/live_db_sql.js";
 import { createSessionResourceAccessProvider } from "../../src/session/session_resource_access.js";
 
@@ -17,8 +15,11 @@ export async function createLiveTestAttachmentService(
   await pgSql.unsafe(`
     CREATE TABLE IF NOT EXISTS users (
       email TEXT PRIMARY KEY,
+      display_name TEXT,
       is_admin BOOLEAN NOT NULL DEFAULT FALSE,
-      allowed_folder_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]
+      allowed_folder_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_by TEXT
     )
   `);
   for (const [email, folderIds] of Object.entries(allowedFolders)) {
@@ -36,7 +37,7 @@ export async function createLiveTestAttachmentService(
       requireConfig: (key: string) => { throw new Error(`unexpected config lookup for ${key}`); },
     },
     jwt: { issueToken: () => "unused", verifyToken: () => null },
-    repository: createPostgresDashboardUserRepository({ sql: pgSql as never }),
+    repository: createLiveAdminUsersRepository({ sqlResolver: resolver }),
   });
   const sessionResourceAccessProvider = createSessionResourceAccessProvider({
     accessProvider: dashboardAccessProvider,

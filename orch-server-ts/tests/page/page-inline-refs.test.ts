@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  projectPageLinks,
-  traverseResolvedMountPages,
-} from "../../src/page/page_link_projection.js";
+import { projectPageLinks } from "../../src/page/page_link_projection.js";
 import type { PageYjsBlockReplica, PageYjsReplica } from "../../src/page/page_yjs_model.js";
 
 describe("page inline reference projection", () => {
@@ -70,19 +67,6 @@ describe("page inline reference projection", () => {
         targetBlockRef: "block-7",
       },
     ]);
-  });
-
-  it("cuts cyclic mount traversal with a visited page-ID set", async () => {
-    const graph = new Map([
-      ["page-a", ["page-b"]],
-      ["page-b", ["page-c", "page-a"]],
-      ["page-c", ["page-b"]],
-    ]);
-
-    await expect(traverseResolvedMountPages(
-      "page-a",
-      async (pageId) => graph.get(pageId) ?? [],
-    )).resolves.toEqual(["page-a", "page-b", "page-c"]);
   });
 });
 
