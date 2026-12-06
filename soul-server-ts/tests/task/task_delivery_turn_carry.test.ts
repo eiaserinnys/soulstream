@@ -37,7 +37,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
+import { makeCodexEngine, makeTaskFixture, makeDeliveryRecorder, runExecution } from "../helpers/task_fixture.js";
 
 const agent: AgentProfile = {
   id: "codex-default",
@@ -71,15 +71,9 @@ function makeMocks() {
 }
 
 function makeRecorder() {
-  return {
-    recordConsumed: vi.fn().mockResolvedValue(undefined),
-    recordRunnerHandoff: vi.fn(async () => undefined),
-    recordTurnStarted: vi.fn().mockResolvedValue(undefined),
-    discardIfConsumed: vi.fn().mockResolvedValue(false),
-    recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-    recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
+  return makeDeliveryRecorder({
     recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(true),
-  };
+  });
 }
 
 function makeExecutor(
@@ -180,8 +174,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     // The regression this test guards: D was re-sent nowhere and settled as an
     // admission failure even though the next turn consumed E.
@@ -231,8 +224,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(prompts).toHaveLength(3);
     expect(prompts[2]).toContain("body D");
@@ -269,8 +261,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(prompts[1]).not.toContain("body D");
     expect(prompts[1]).toContain("body E");
@@ -310,8 +301,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(prompts[1]).not.toContain("runtime body D");
     expect(prompts[1]).toContain("body E");
@@ -343,8 +333,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(prompts[1]).not.toContain("body D");
     expect(recorder.recordAdmissionFailure).toHaveBeenCalledWith(
@@ -371,8 +360,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(recorder.recordAdmissionFailure).toHaveBeenCalledWith(
       deliveryD,

@@ -12,7 +12,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeClaudeEngine, makeTaskFixture } from "../helpers/task_fixture.js";
+import { makeClaudeEngine, makeTaskFixture, makeDeliveryRecorder } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -189,15 +189,14 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
     executor = makeTaskExecutor({
       engineFactory: () => engine,
       ...mocks,
-      deliveryConsumptionRecorder: {
+      deliveryConsumptionRecorder: makeDeliveryRecorder({
         recordTurnStarted,
-        recordRunnerHandoff: vi.fn(async () => undefined),
         recordConsumed,
         discardIfConsumed: vi.fn(),
         recordRuntimeFollowupRelationConsumed: vi.fn(),
         recordConsumptionFailure: vi.fn(),
         recordAdmissionFailure: vi.fn(),
-      },
+      }),
       queuedTerminalResume: async (terminalTask) => {
         await autoResume.resumeQueuedAfterTerminal(
           terminalTask,

@@ -23,7 +23,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeClaudeEngine, makeTaskFixture } from "../helpers/task_fixture.js";
+import { makeClaudeEngine, makeTaskFixture, makeDeliveryRecorder, runExecution } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -169,16 +169,11 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
         engineFactory: () => engine,
         ...mocks,
         claudeRuntimeTaskFollowup: controller,
-        deliveryConsumptionRecorder: {
-          recordRunnerHandoff: vi.fn(async () => undefined),
-          recordTurnStarted: vi.fn(async () => {}), recordConsumed: vi.fn(async () => {}),
-          discardIfConsumed: vi.fn(async () => false),
-          recordConsumptionFailure: vi.fn(async () => {}), recordAdmissionFailure: vi.fn(async () => {}),
+        deliveryConsumptionRecorder: makeDeliveryRecorder({
           recordRuntimeFollowupRelationConsumed: gate.recordRuntimeFollowupRelationConsumed.bind(gate),
-        },
+        }),
       });
-      executor.startNewExecution(task, claudeAgent);
-      await task.executionPromise;
+      await runExecution(executor, task, claudeAgent);
       const consumed = scenario === "foreground" || scenario === "sdk-membership";
       expect(turns).toBe(consumed ? 1 : 2);
       expect(repository.recordRelationConsumed).toHaveBeenCalledTimes(consumed ? 1 : 0);
@@ -238,8 +233,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       claudeRuntimeTaskFollowup: followup,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(turnCount).toBe(2);
     expect(capturedPrompts).toEqual(["hi", "runtime follow-up prompt"]);
@@ -283,15 +277,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryV2Enabled: true,
       sourceNode: "node-1",
     });
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const deliveryRecorder = makeDeliveryRecorder();
     const prompts: string[] = [];
     let turnCount = 0;
     const interrupt = vi.fn(async () => true);
@@ -326,8 +312,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryConsumptionRecorder: deliveryRecorder,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(prompts).toHaveLength(2);
     expect(prompts[1]).toContain("task_id=watcher");
@@ -364,15 +349,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       }),
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const deliveryRecorder = makeDeliveryRecorder();
     const prompts: string[] = [];
     let turnCount = 0;
     const engine: EnginePort = makeClaudeEngine(async function* (params) {
@@ -402,8 +379,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryConsumptionRecorder: deliveryRecorder,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(prompts).toEqual(["hi", "runtime follow-up prompt", "?"]);
     expect(task.lastAssistantText).toBe("answered user turn");
@@ -434,15 +410,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       flush: vi.fn(),
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const deliveryRecorder = makeDeliveryRecorder();
     const deliveredInputUuids: Array<string | undefined> = [];
     let turnCount = 0;
     const engine: EnginePort = makeClaudeEngine(async function* (params) {
@@ -459,8 +427,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryConsumptionRecorder: deliveryRecorder,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(turnCount).toBe(2);
     expect(deliveredInputUuids[0]).toBe(
@@ -490,15 +457,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       flush: vi.fn(),
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const deliveryRecorder = makeDeliveryRecorder();
     let turnCount = 0;
     const engine: EnginePort = makeClaudeEngine(async function* () {
       turnCount += 1;
@@ -511,8 +470,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryConsumptionRecorder: deliveryRecorder,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(turnCount).toBe(2);
     expect(deliveryRecorder.recordTurnStarted).not.toHaveBeenCalled();
@@ -538,15 +496,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       flush: vi.fn(),
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const deliveryRecorder = makeDeliveryRecorder();
     const prompts: string[] = [];
     const deliveredInputUuids: Array<string | undefined> = [];
     let turnCount = 0;
@@ -574,8 +524,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryConsumptionRecorder: deliveryRecorder,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(turnCount).toBe(3);
     expect(prompts).toEqual([
@@ -599,15 +548,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       flush: vi.fn(),
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const deliveryRecorder = makeDeliveryRecorder();
     const prompts: string[] = [];
     let turnCount = 0;
     const engine: EnginePort = makeClaudeEngine(async function* (params) {
@@ -638,8 +579,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryConsumptionRecorder: deliveryRecorder,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(turnCount).toBe(4);
     expect(prompts).toEqual([
@@ -679,8 +619,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       claudeRuntimeTaskFollowup: controller,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(addIntervention).not.toHaveBeenCalled();
     expect(task.status).toBe("interrupted");
@@ -767,8 +706,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       claudeRuntimeTaskFollowup: controller,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(addInterventionCalls).toBe(2);
     expect(turnCount).toBe(3);
@@ -855,8 +793,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
         claudeRuntimeTaskFollowup: controller,
       });
 
-      executor.startNewExecution(task, claudeAgent);
-      await task.executionPromise;
+      await runExecution(executor, task, claudeAgent);
 
       expect(addInterventionCalls).toBe(0);
       expect(turnCount).toBe(1);
@@ -886,15 +823,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       }),
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const deliveryRecorder = makeDeliveryRecorder();
     let turnCount = 0;
     const engine: EnginePort = makeClaudeEngine(async function* (params) {
       if (turnCount === 0) {
@@ -915,8 +844,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryConsumptionRecorder: deliveryRecorder,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(deliveryRecorder.recordTurnStarted).toHaveBeenCalledTimes(1);
     expect(deliveryRecorder.recordConsumed).toHaveBeenCalledTimes(1);
@@ -997,8 +925,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       claudeRuntimeTaskFollowup: followup,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(addIntervention).toHaveBeenCalledOnce();
     const falseError = mocks.enqueueEvent.mock.calls.find(
@@ -1030,8 +957,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       claudeRuntimeTaskFollowup: followup,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     const errorPersist = mocks.enqueueEvent.mock.calls.find(
       (call) =>

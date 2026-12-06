@@ -29,7 +29,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeClaudeEngine, makeTaskFixture } from "../helpers/task_fixture.js";
+import { makeClaudeEngine, makeTaskFixture, runExecution } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -353,8 +353,7 @@ describe("TaskExecutor turn isolation gate", () => {
       user: "user",
       deliveryId: "delivery-next-execution",
     });
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(gate.resolveDecision).toHaveBeenCalledTimes(1);
     expect(factory).toHaveBeenCalledTimes(1);
@@ -385,8 +384,7 @@ describe("TaskExecutor turn isolation gate", () => {
     const executor = makeExecutor(makeEngine([]), gate, factory);
     const task = makeTask({ runner: retained, runnerRetainedForDetachedWork: true });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(retainedTurns).toHaveLength(reused ? 1 : 0);
     expect(freshTurns).toHaveLength(reused ? 0 : 1);
@@ -397,8 +395,7 @@ describe("TaskExecutor turn isolation gate", () => {
     const executor = makeExecutor(makeEngine(turns));
     const task = makeTask();
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(turns).toHaveLength(1);
     expect(task.executionSecurity).toBeUndefined();
@@ -417,8 +414,7 @@ describe("TaskExecutor turn isolation gate", () => {
     const executor = makeExecutor(makeEngine(turns), gate);
     const task = makeTask({ modelPreset: "claude-sigma", modelPresetBackend: "claude" });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(gate.resolveDecision).toHaveBeenCalledTimes(1);
     expect(gate.resolveDecision).toHaveBeenCalledWith("sess-1", "claude-sigma");
@@ -439,8 +435,7 @@ describe("TaskExecutor turn isolation gate", () => {
     const executor = makeExecutor(makeEngine(turns), gate);
     const task = makeTask({ sessionType: "llm" });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(gate.resolveDecision).not.toHaveBeenCalled();
     expect(task.executionSecurity).toBeUndefined();
@@ -459,8 +454,7 @@ describe("TaskExecutor turn isolation gate", () => {
     const executor = makeExecutor(makeEngine(turns), gate);
     const task = makeTask({ modelPreset: "deepseek-uniform-4.1", modelPresetBackend: "claude" });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(gate.resolveDecision).toHaveBeenCalledTimes(1);
     expect(turns).toHaveLength(0);
@@ -481,8 +475,7 @@ describe("TaskExecutor turn isolation gate", () => {
     const executor = makeExecutor(makeEngine(turns), gate);
     const task = makeTask({ modelPreset: "claude-sigma", modelPresetBackend: "claude" });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(turns).toHaveLength(0);
     expect(`${task.error ?? ""}`).toContain("ISOLATION_POLICY_UNAVAILABLE");
@@ -505,8 +498,7 @@ describe("TaskExecutor turn isolation gate", () => {
     const executor = makeExecutor(makeEngine(turns), gate, factory);
     const task = makeTask({ modelPreset: "deepseek-uniform-4.1", modelPresetBackend: "claude" });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(factoryCalls).toBe(0);
     expect(turns).toHaveLength(0);
@@ -537,8 +529,7 @@ describe("TaskExecutor turn isolation gate", () => {
       runnerRetainedForDetachedWork: true,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(gate.worktreeAttachmentIds).toHaveBeenCalledWith("sess-1", undefined);
     expect(factoryCalls).toBe(0);
@@ -570,8 +561,7 @@ describe("TaskExecutor turn isolation gate", () => {
       runnerRetainedForDetachedWork: true,
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(factoryCalls).toBe(1);
     expect(retainedTurns).toHaveLength(0);

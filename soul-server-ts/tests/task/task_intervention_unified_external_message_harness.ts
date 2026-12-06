@@ -28,7 +28,7 @@ import {
   type UnifiedExternalMessageObservation,
 } from "./task_intervention_unified_external_message_oracle.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
+import { makeCodexEngine, makeTaskFixture, makeDeliveryRecorder } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -169,20 +169,14 @@ async function observeIdle(
     db: {} as never,
     persistence: persistence.persistence,
     broadcaster: broadcaster(),
-    deliveryConsumptionRecorder: {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(undefined),
+    deliveryConsumptionRecorder: makeDeliveryRecorder({
       recordConsumed: vi.fn(async (message: InterventionMessage) => {
         if (message.deliveryId === deliveryId) {
           consumedDeliveryIds.push(deliveryId);
           eventOrder.push("consumed");
         }
       }),
-      discardIfConsumed: vi.fn().mockResolvedValue(false),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(false),
-    },
+    }),
   });
   const autoResume = new AutoResumeTransition({
     logger: silentLogger,

@@ -71,7 +71,7 @@ import {
 } from "./card1266_request_cells_harness.js";
 import { stopTask } from "./card1266_request_cells_steps.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeClaudeEngine, makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
+import { makeClaudeEngine, makeCodexEngine, makeTaskFixture, makeDeliveryRecorder, runExecution } from "../helpers/task_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -167,6 +167,35 @@ function makeMocks() {
     emitEventEnvelope,
     emitSessionUpdated,
   };
+}
+
+function makeAcceptingRecorder<Extra extends object>(overrides?: Extra) {
+  return makeDeliveryRecorder({
+    recordTurnStarted: vi.fn().mockResolvedValue(true),
+    discardIfConsumed: vi.fn().mockResolvedValue(undefined),
+    recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
+    ...(overrides as Extra),
+  });
+}
+
+function completeEvent(): SSEEventPayload {
+  return { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+}
+
+function makeCompletingEngine(): EnginePort {
+  return makeFakeEngine([completeEvent()]);
+}
+
+function makeContextExecutor(
+  mocks: ReturnType<typeof makeMocks>,
+  contextBuilder: Record<string, unknown>,
+  engine: EnginePort = makeCompletingEngine(),
+) {
+  return makeTaskExecutor({
+    engineFactory: () => engine,
+    ...mocks,
+    contextBuilder: asExecutionContextBuilderPort(contextBuilder),
+  });
 }
 
 async function waitFor(predicate: () => boolean, timeoutMs = 1000): Promise<void> {
@@ -421,8 +450,7 @@ describe("TaskExecutor.startNewExecution", () => {
         },
       );
 
-      executor.startNewExecution(task, agent);
-      await task.executionPromise;
+      await runExecution(executor, task, agent);
 
       const terminalTransition = mocks.enqueueTerminalTransitionAndWaitForApplication
         .mock.calls.at(-1)?.[2];
@@ -483,9 +511,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
 
-    executor.startNewExecution(task, claudeAgent);
-
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
     expect(prepareSessionRuntime).toHaveBeenCalledWith(task.agentSessionId);
   });
 
@@ -497,8 +523,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const executor = makeTaskExecutor({ engineFactory: factory, ...mocks });
     const task = makeTask();
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(factory).toHaveBeenCalledTimes(1);
     expect(factory.mock.calls[0]).toEqual([agent, "codex", task.agentSessionId]);
@@ -551,8 +576,7 @@ describe("TaskExecutor.startNewExecution", () => {
       model: "persisted-kimi-model",
     };
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(factory).toHaveBeenCalledWith(agent, "claude", task.agentSessionId);
     expect(task.model).toBe("persisted-kimi-model");
@@ -615,8 +639,7 @@ describe("TaskExecutor.startNewExecution", () => {
       model: "persisted-model",
     };
 
-    executor.startNewExecution(task, fallbackAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, fallbackAgent);
 
     expect(factory.mock.calls[0]).toEqual([fallbackAgent, "claude", task.agentSessionId]);
     expect(warn).toHaveBeenCalledWith(
@@ -642,8 +665,7 @@ describe("TaskExecutor.startNewExecution", () => {
     });
     const task = makeTask();
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(observe).not.toHaveBeenCalled();
     expect(consume).not.toHaveBeenCalled();
@@ -659,15 +681,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryId: "99999999-9999-4999-8999-999999999999",
       deliveryIntent: "completion_notification",
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(undefined),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    const deliveryRecorder = makeAcceptingRecorder({ recordTurnStarted: vi.fn().mockResolvedValue(undefined) });
     const executor = makeTaskExecutor({
       engineFactory: () => makeFakeEngine([
         { type: "session", session_id: "claude-session" },
@@ -679,8 +693,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const task = makeTask();
     task.interventionQueue.push(message);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(deliveryRecorder.recordTurnStarted).toHaveBeenCalledWith(message, task);
     expect(task.lastEventId).not.toBe(0);
@@ -734,8 +747,7 @@ describe("TaskExecutor.startNewExecution", () => {
     });
 
     try {
-      executor.startNewExecution(task, agent);
-      await task.executionPromise;
+      await runExecution(executor, task, agent);
 
       expect(task.status).toBe("completed");
       expect(markUncertain).toHaveBeenCalledWith(
@@ -767,15 +779,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       deliveryIntent: "runtime_followup",
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(undefined),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    const deliveryRecorder = makeAcceptingRecorder({ recordTurnStarted: vi.fn().mockResolvedValue(undefined) });
     const executor = makeTaskExecutor({
       engineFactory: () => makeFakeEngine([], { throwAt: 0 }),
       ...mocks,
@@ -784,8 +788,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const task = makeTask();
     task.interventionQueue.push(message);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(deliveryRecorder.recordTurnStarted).not.toHaveBeenCalled();
     expect(deliveryRecorder.recordConsumed).not.toHaveBeenCalled();
@@ -801,15 +804,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryIntent: "completion_notification",
       source: "completion_notifier",
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(true),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    const deliveryRecorder = makeAcceptingRecorder();
     const executor = makeTaskExecutor({
       engineFactory: () => makeFakeEngine([
         { type: "assistant_message", content: "observed", timestamp: 1 },
@@ -820,8 +815,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const task = makeTask();
     task.interventionQueue.push(message);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(deliveryRecorder.recordConsumed).toHaveBeenCalledOnce();
     expect(deliveryRecorder.recordConsumed).toHaveBeenCalledWith(
@@ -839,15 +833,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryId: "a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2",
       deliveryIntent: "runtime_followup",
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(true),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    const deliveryRecorder = makeAcceptingRecorder();
     const executor = makeTaskExecutor({
       engineFactory: () => ({
         ...makeFakeEngine([
@@ -873,8 +859,7 @@ describe("TaskExecutor.startNewExecution", () => {
     task.profileId = claudeAgent.id;
     task.interventionQueue.push(message);
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(task.status).toBe("error");
     expect(task.error).toContain("remained active");
@@ -951,8 +936,7 @@ describe("TaskExecutor.startNewExecution", () => {
       const failedTask = makeTask();
       failedTask.interventionQueue.push(message);
 
-      executor.startNewExecution(failedTask, agent);
-      await failedTask.executionPromise;
+      await runExecution(executor, failedTask, agent);
 
       expect(failedTask.status).toBe("error");
       expect(row).toMatchObject({ state: "consumed", aggregate_state: "consumed" });
@@ -1026,8 +1010,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const task = makeTask();
     task.interventionQueue.push(message);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(mocks.enqueueTerminalTransitionAndWaitForApplication).toHaveBeenCalledOnce();
     expect(markConsumed).toHaveBeenCalledOnce();
@@ -1098,8 +1081,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryConsumptionRecorder: gate,
     });
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(turn).toBe(3);
     expect(task.status).toBe("completed");
@@ -1127,16 +1109,10 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryId: "abababab-abab-4bab-8bab-abababababab",
       deliveryIntent: "completion_notification",
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
+    const deliveryRecorder = makeAcceptingRecorder({
       recordTurnStarted: vi.fn()
         .mockRejectedValueOnce(new Error("transient database error")),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    });
     const executor = makeTaskExecutor({
       engineFactory: () => makeFakeEngine([
         { type: "error", message: "recoverable diagnostic" },
@@ -1148,8 +1124,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const task = makeTask();
     task.interventionQueue.push(message);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(deliveryRecorder.recordTurnStarted).toHaveBeenCalledTimes(1);
     expect(deliveryRecorder.recordConsumed).not.toHaveBeenCalled();
@@ -1164,15 +1139,9 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryIntent: "runtime_followup",
       source: "claude_runtime_task_followup",
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
+    const deliveryRecorder = makeAcceptingRecorder({
       recordTurnStarted: vi.fn().mockRejectedValue(new Error("database unavailable")),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    });
     const executor = makeTaskExecutor({
       engineFactory: () => makeFakeEngine([
         { type: "assistant_message", content: "observed", timestamp: 1 },
@@ -1183,8 +1152,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const task = makeTask();
     task.interventionQueue.push(message);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(deliveryRecorder.recordTurnStarted).not.toHaveBeenCalled();
     expect(deliveryRecorder.recordConsumed).not.toHaveBeenCalled();
@@ -1198,15 +1166,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryId: "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd",
       deliveryIntent: "runtime_followup",
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(true),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    const deliveryRecorder = makeAcceptingRecorder();
     const executor = makeTaskExecutor({
       engineFactory: () => makeFakeEngine([
         { type: "error", message: "recoverable diagnostic" },
@@ -1217,8 +1177,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const task = makeTask();
     task.interventionQueue.push(message);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(deliveryRecorder.recordTurnStarted).not.toHaveBeenCalled();
     expect(deliveryRecorder.recordConsumed).not.toHaveBeenCalled();
@@ -1232,15 +1191,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryId: "e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1",
       deliveryIntent: "human_live_steer",
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(true),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    const deliveryRecorder = makeAcceptingRecorder();
     const executor = makeTaskExecutor({
       engineFactory: () => makeFakeEngine([
         { type: "error", message: "resume timed out", fatal: true, timestamp: 1 },
@@ -1251,8 +1202,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const task = makeTask();
     task.interventionQueue.push(message);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(task.status).toBe("error");
     expect(deliveryRecorder.recordTurnStarted).not.toHaveBeenCalled();
@@ -1272,15 +1222,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryId: "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2",
       deliveryIntent: "human_live_steer",
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(true),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    const deliveryRecorder = makeAcceptingRecorder();
     const task = makeTask();
     task.interventionQueue.push(message);
     const engine: EnginePort = makeCodexEngine(async function* () {
@@ -1299,8 +1241,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryConsumptionRecorder: deliveryRecorder,
     });
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(task.status).toBe("error");
     expect(deliveryRecorder.recordConsumed).not.toHaveBeenCalled();
@@ -1321,8 +1262,7 @@ describe("TaskExecutor.startNewExecution", () => {
 
     const executor = makeTaskExecutor({ engineFactory: factory, ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     // user_message + input manifest + session + assistant_message + session_ended are durable.
     expect(mocks.persistEvent).toHaveBeenCalledTimes(5);
@@ -1398,8 +1338,7 @@ describe("TaskExecutor.startNewExecution", () => {
     ];
     const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     const persistedTypes = mocks.persistEvent.mock.calls.map(
       (c) => (c[1] as { type: string }).type,
@@ -1439,13 +1378,12 @@ describe("TaskExecutor.startNewExecution", () => {
     let capturedImageAttachmentPaths: string[] | undefined;
     const engine: EnginePort = makeCodexEngine(async function* (params) {
       capturedImageAttachmentPaths = params.imageAttachmentPaths;
-      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+      yield completeEvent();
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.attachmentPaths = ["/tmp/incoming/sess/a.jpeg", "/tmp/incoming/sess/readme.txt"];
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(capturedImageAttachmentPaths).toEqual(["/tmp/incoming/sess/a.jpeg"]);
     expect(mocks.persistEvent.mock.calls[0]![1]).toMatchObject({
@@ -1459,13 +1397,12 @@ describe("TaskExecutor.startNewExecution", () => {
     let capturedReasoningEffort: string | undefined;
     const engine: EnginePort = makeCodexEngine(async function* (params) {
       capturedReasoningEffort = params.reasoningEffort;
-      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+      yield completeEvent();
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.reasoningEffort = "low";
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(capturedReasoningEffort).toBe("low");
   });
@@ -1487,8 +1424,7 @@ describe("TaskExecutor.startNewExecution", () => {
     task.profileId = claudeAgent.id;
     task.oauthToken = "task-oauth-token";
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(capturedExtraEnv).toEqual({ [CLAUDE_OAUTH_TOKEN_ENV]: "task-oauth-token" });
     expect(task.status).toBe("completed");
@@ -1514,8 +1450,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const factory = vi.fn(() => engine);
     const executor = makeTaskExecutor({ engineFactory: factory, ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(task.status).toBe("error");
     expect(task.error).toContain("engine boom");
@@ -1542,8 +1477,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const task = makeTask();
     task.profileId = claudeAgent.id;
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(task.status).toBe("error");
     expect(task.error).toContain("claude boom");
@@ -1601,15 +1535,7 @@ describe("TaskExecutor.startNewExecution", () => {
       } as SSEEventPayload;
       throw new Error("Claude foreground turn stopped after a rate-limit rejection.");
     });
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(true),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    const deliveryRecorder = makeAcceptingRecorder();
     const executor = makeTaskExecutor({
       engineFactory: () => engine,
       ...mocks,
@@ -1624,8 +1550,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryIntent: "human_live_steer",
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(task.status).toBe("error");
     expect(task.error).toBe(
@@ -1697,8 +1622,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const task = makeTask();
     task.profileId = agent.id;
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(task.status).toBe("error");
     expect(task.error).toBe(message);
@@ -1759,8 +1683,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const task = makeTask();
     task.profileId = claudeAgent.id;
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(task.status).toBe("error");
     expect(task.error).toBe("Claude runtime drain timed out after 30ms; closing query.");
@@ -1808,8 +1731,7 @@ describe("TaskExecutor.startNewExecution", () => {
       },
     };
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(task.status).toBe("completed");
     expect(task.error).toBeUndefined();
@@ -1863,8 +1785,7 @@ describe("TaskExecutor.startNewExecution", () => {
       },
     };
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(task.status).toBe("error");
     expect(task.error).toContain("Claude runtime session remained active after the engine turn ended");
@@ -1918,8 +1839,7 @@ describe("TaskExecutor.startNewExecution", () => {
     ];
     const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(task.status).toBe("error");
     expect(mocks.persistEvent).toHaveBeenCalledTimes(2);
@@ -1935,8 +1855,7 @@ describe("TaskExecutor.startNewExecution", () => {
     ];
     const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
     expect(task.codexThreadId).toBe("thr-first");
   });
 
@@ -1951,8 +1870,7 @@ describe("TaskExecutor.startNewExecution", () => {
     ];
     const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     // 메모리: 첫 thread id만 박힘 (기존 동작 유지)
     expect(task.codexThreadId).toBe("thr-codex-1");
@@ -1981,8 +1899,7 @@ describe("TaskExecutor.startNewExecution", () => {
     ];
     const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(task.status).toBe("completed");
     // user_message + input manifest + assistant_message + complete + session_ended = 5 durable events.
@@ -2000,8 +1917,7 @@ describe("TaskExecutor.startNewExecution", () => {
     ];
     const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(task.status).toBe("completed");
     expect(task.codexThreadId).toBe("thr-codex-1");
@@ -2188,8 +2104,7 @@ describe("TaskExecutor.startNewExecution", () => {
       .mockRejectedValueOnce(new Error("prepare boom"));
 
     try {
-      executor.startNewExecution(task, agent);
-      await task.executionPromise;
+      await runExecution(executor, task, agent);
     } finally {
       prepareSpy.mockRestore();
     }
@@ -2238,8 +2153,7 @@ describe("TaskExecutor.startNewExecution", () => {
     });
     const task = makeTask();
     task.callerSessionId = "parent-sess-1";
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(task.status).toBe("completed");
     expect(notify).toHaveBeenCalledTimes(1);
@@ -2260,8 +2174,7 @@ describe("TaskExecutor.startNewExecution", () => {
     });
     const task = makeTask();
     // callerSessionId 미설정
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(notify).not.toHaveBeenCalled();
   });
@@ -2275,8 +2188,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
     const task = makeTask();
     task.callerSessionId = "parent-sess-1";  // 있어도 notifier 없으면 호출 안 됨
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(task.status).toBe("completed");
     expect(mocks.enqueueTerminalTransitionAndWaitForApplication).toHaveBeenCalledWith(
@@ -2397,8 +2309,7 @@ describe("TaskExecutor runner process boundary", () => {
     task.runner = staleRunner;
     task.runnerRetainedForDetachedWork = true;
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(staleDispatcher.close).toHaveBeenCalledOnce();
     expect(processFactory).toHaveBeenCalledOnce();
@@ -2605,8 +2516,7 @@ describe("TaskExecutor runner process boundary", () => {
     });
     const task = makeTask();
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(processFactory).toHaveBeenCalledOnce();
     expect(processFactory).toHaveBeenCalledWith(
@@ -3262,15 +3172,7 @@ describe("TaskExecutor runner process boundary", () => {
       deliveryId: "adadadad-adad-4dad-8dad-adadadadadad",
       deliveryIntent: "human_live_steer",
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(true),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    const deliveryRecorder = makeAcceptingRecorder();
     const { runner, dispatcher } = makeRunnerProcessRuntime([]);
     dispatcher.recoverFrames.mockReturnValue((async function* () {
       recovered.resolve();
@@ -3832,14 +3734,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
         ],
       })),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(capturedSystemPrompts).toEqual([
       "folder prompt\n\nagent prompt",
@@ -3863,7 +3760,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
         turnCount += 1;
         yield { type: "session", session_id: "thr-1" } as SSEEventPayload;
         task.interventionQueue.push({ text: "queued for next turn", user: "u" });
-        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+        yield completeEvent();
         return;
       }
       turnCount += 1;
@@ -3871,8 +3768,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(turnCount).toBe(2);
     expect(onInterventionFlags).toEqual([false, false]);
@@ -3921,8 +3817,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const factory = vi.fn(() => engine);
     const executor = makeTaskExecutor({ engineFactory: factory, ...mocks });
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(turnCount).toBe(2);
     expect(captured[0]!.resumeSessionId).toBeUndefined();
@@ -3965,8 +3860,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     task.profileId = claudeAgent.id;
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(turnCount).toBe(2);
     expect(capturedPrompts[1]).toBe("correct this while running");
@@ -4014,8 +3908,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     task.profileId = claudeAgent.id;
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(turnCount).toBe(2);
     expect(task.status).toBe("completed");
@@ -4040,8 +3933,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       throw new Error("engine boom");
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(task.status).toBe("error");
     expect(task.pendingTerminationHint).toBe("error_aborted");
@@ -4070,15 +3962,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       deliveryId: "delivery-successor-1",
       runnerInterventionId: "delivery-successor-1",
     };
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(true),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    const deliveryRecorder = makeAcceptingRecorder();
     task.interventionQueue.push(interruptedDelivery);
 
     const engine: EnginePort = makeCodexEngine(async function* (params) {
@@ -4106,8 +3990,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       deliveryConsumptionRecorder: deliveryRecorder,
     });
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(factory).toHaveBeenCalledTimes(1);
     expect(turnCount).toBe(2);
@@ -4131,15 +4014,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
   it("큐의 세 delivery를 순서대로 한 model turn에 넣고 각각 한 번 consume한다", async () => {
     const mocks = makeMocks();
     const executeInputs: EngineExecuteParams[] = [];
-    const deliveryRecorder = {
-      recordRunnerHandoff: vi.fn(async () => undefined),
-      recordTurnStarted: vi.fn().mockResolvedValue(undefined),
-      recordConsumed: vi.fn().mockResolvedValue(undefined),
-      discardIfConsumed: vi.fn().mockResolvedValue(undefined),
-      recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(undefined),
-      recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-      recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-    };
+    const deliveryRecorder = makeAcceptingRecorder({ recordTurnStarted: vi.fn().mockResolvedValue(undefined) });
     const engine: EnginePort = makeCodexEngine(async function* (params) {
       executeInputs.push(params);
       yield { type: "assistant_message", content: "all heard", timestamp: 1 } as unknown as SSEEventPayload;
@@ -4176,8 +4051,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     ];
     task.interventionQueue.push(...messages);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(executeInputs).toHaveLength(1);
     expect(executeInputs[0]!.prompt.indexOf("first correction")).toBeLessThan(
@@ -4220,8 +4094,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const factory = vi.fn(() => makeFakeEngine(events));
     const executor = makeTaskExecutor({ engineFactory: factory, ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
     expect(task.status).toBe("completed");
     expect(factory).toHaveBeenCalledTimes(1);
   });
@@ -4240,8 +4113,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(capturedResumeIds).toEqual(["claude-existing"]);
     expect(task.codexThreadId).toBe("claude-existing");
@@ -4282,14 +4154,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
         ],
       })),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(fakeBuilder.build).not.toHaveBeenCalled();
     expect(fakeBuilder.buildFollowupContext).toHaveBeenCalledWith(
@@ -4344,14 +4211,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
           : [],
       })),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(captured).toHaveLength(2);
     expect(captured[0]).toMatchObject({
@@ -4455,14 +4317,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
           : {}),
       })),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(captured).toHaveLength(2);
     expect(captured[0]).toMatchObject({
@@ -4553,14 +4410,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
         currentSessionExcerpt: { totalEvents: 0, turns: [] },
       })),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(captured).toHaveLength(2);
     expect(compact).toHaveBeenCalledTimes(1);
@@ -4670,8 +4522,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
         runnerProcessFactory: processFactory,
       });
 
-      executor.startNewExecution(task, claudeAgent);
-      await task.executionPromise;
+      await runExecution(executor, task, claudeAgent);
 
       expect(compact).toHaveBeenCalledTimes(1);
       expect(captured).toHaveLength(3);
@@ -4713,14 +4564,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
         contextItems: [],
       })),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(captured).toHaveLength(2);
     expect(task.status).toBe("error");
@@ -4754,14 +4600,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       buildFollowupContext: vi.fn(async () => ({ contextItems: [] })),
       buildBackendRolloverContext: vi.fn(async () => ({ contextItems: [] })),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(captured).toHaveLength(2);
     expect(task.status).toBe("error");
@@ -4796,14 +4637,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       buildFollowupContext: vi.fn(async () => ({ contextItems: [] })),
       buildBackendRolloverContext: vi.fn(async () => ({ contextItems: [] })),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(captured).toHaveLength(1);
     expect(captured[0]).toMatchObject({
@@ -4844,8 +4680,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(captured).toHaveLength(1);
     expect(captured[0]).toMatchObject({ resumeSessionId: "claude-fresh" });
@@ -4884,14 +4719,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       buildFollowupContext: vi.fn(async () => ({ contextItems: [] })),
       buildBackendRolloverContext: vi.fn(async () => ({ contextItems: [] })),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(captured).toHaveLength(4);
     expect(captured[1]!).toMatchObject({ backendSessionRolloverFrom: "claude-old" });
@@ -4928,8 +4758,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(execute).toHaveBeenCalledTimes(1);
     expect(mocks.enqueueMetadataEffect).not.toHaveBeenCalled();
@@ -4953,8 +4782,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     }, { compact });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(compact).toHaveBeenCalledTimes(1);
     // After-turn compaction has no prepared input for the next turn, so it keeps
@@ -4985,8 +4813,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(task.claudeContextUsage).toMatchObject({
       usedTokens: 123_456,
@@ -5032,8 +4859,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(task.claudeContextUsage).toEqual({
       usedTokens: 123_456,
@@ -5068,8 +4894,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     });
 
     try {
-      executor.startNewExecution(task, claudeAgent);
-      await task.executionPromise;
+      await runExecution(executor, task, claudeAgent);
 
       expect(task.status).toBe("completed");
       expect(task.claudeContextUsage).toMatchObject({
@@ -5159,8 +4984,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     const compactPersist = mocks.persistEvent.mock.calls.find(
       (call) => (call[1] as { type: string }).type === "compact",
@@ -5215,14 +5039,9 @@ describe("TaskExecutor multi-turn (B-4)", () => {
         ],
       })),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(turnCount).toBe(2);
     expect(fakeBuilder.buildFollowupContext).toHaveBeenCalledWith(
@@ -5292,15 +5111,10 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       build: vi.fn(async () => ({ combinedContextItems: [], assembledPrompt: task.prompt })),
       buildFollowupContext: vi.fn(async () => ({ contextItems: [] })),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
 
     try {
-      executor.startNewExecution(task, claudeAgent);
-      await task.executionPromise;
+      await runExecution(executor, task, claudeAgent);
     } finally {
       prepareFollowupSpy.mockRestore();
     }
@@ -5351,8 +5165,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     );
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(compact).not.toHaveBeenCalled();
     expect(captured[0]?.prompt).toContain("dequeued batch");
@@ -5384,8 +5197,7 @@ describe("TaskExecutor engine event publishing — durable ingress / transient w
     ];
     const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     const persistedTypes = mocks.persistEvent.mock.calls.map(
       (call) => (call[1] as { type: string }).type,
@@ -5422,8 +5234,7 @@ describe("TaskExecutor engine event publishing — durable ingress / transient w
     ];
     const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(task.status).toBe("error");
     expect(mocks.persistEvent.mock.calls.map(
@@ -5450,8 +5261,7 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
     const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
     const task = makeTask();
     task.callerInfo = { source: "slack", display_name: "Alice" };
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     const firstCall = mocks.persistEvent.mock.calls[0]!;
     expect(firstCall[0]).toBe("sess-1");  // sessionId
@@ -5470,13 +5280,9 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
 
   it("caller_info 미설정 → user 필드는 'unknown', caller_info 키 미박음", async () => {
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
-    const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
+    const executor = makeTaskExecutor({ engineFactory: () => makeCompletingEngine(), ...mocks });
     const task = makeTask();  // callerInfo 미설정
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     const first = mocks.persistEvent.mock.calls[0]![1] as Record<string, unknown>;
     expect(first.user).toBe("unknown");
@@ -5486,7 +5292,7 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
   it("context builder가 없어도 내부 page source marker는 user_message에 노출하지 않는다", async () => {
     const mocks = makeMocks();
     const executor = makeTaskExecutor({
-      engineFactory: () => makeFakeEngine([{ type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload]),
+      engineFactory: () => makeCompletingEngine(),
       ...mocks,
     });
     const task = makeTask();
@@ -5494,8 +5300,7 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
       { key: "page_context_sources", label: "internal", content: { pages: [{ page_id: "page-1" }] } },
       { key: "visible", label: "Visible", content: "keep" },
     ];
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     const first = mocks.persistEvent.mock.calls[0]![1] as Record<string, unknown>;
     expect(first.context).toEqual([{ key: "visible", label: "Visible", content: "keep" }]);
@@ -5507,13 +5312,9 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
       throw new Error("user_message db down");
     });
     mocks.persistEvent.mockImplementation(async () => 42);
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
-    const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
+    const executor = makeTaskExecutor({ engineFactory: () => makeCompletingEngine(), ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
     expect(task.status).toBe("error");
   });
 
@@ -5521,15 +5322,11 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
     // 완료 세션의 재개 메시지는 AutoResumeTransition이 접수 시점에 이미 기록한다.
     // executor는 queue를 엔진에 전달하되 timeline 이벤트를 다시 만들지 않는다.
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
-    const executor = makeTaskExecutor({ engineFactory: () => makeFakeEngine(events), ...mocks });
+    const executor = makeTaskExecutor({ engineFactory: () => makeCompletingEngine(), ...mocks });
     const task = makeTask();
     task.prompt = "second turn";
     task.interventionQueue.push({ text: "second turn", user: "u" });
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     const userMessages = mocks.persistEvent.mock.calls.filter(
       (c) => (c[1] as { type: string }).type === "user_message",
@@ -5541,33 +5338,26 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
     // P0 fix 핵심 회귀: queue 있는 task는 첫 turn engine.execute에 *queue 메시지*를 prompt로 전달.
     // task.prompt는 prior turn에서 이미 codex thread에 처리된 원래 발화 — 재실행하면 중복 응답.
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
     let capturedPrompt: string | undefined;
     const engine: EnginePort = makeCodexEngine(async function* (params) {
       capturedPrompt = params.prompt;
-      for (const e of events) yield e;
+      yield completeEvent();
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();  // task.prompt = "hi" (원래 prompt)
     task.interventionQueue.push({ text: "new message", user: "u" });
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
     expect(capturedPrompt).toBe("new message");  // task.prompt="hi"가 아니라 queue dequeue
   });
 
   it("auto-resume attachmentPaths → 이미지 attachment는 EngineExecuteParams.imageAttachmentPaths로 전달", async () => {
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
     let capturedPrompt = "";
     let capturedImageAttachmentPaths: string[] | undefined;
     const engine: EnginePort = makeCodexEngine(async function* (params) {
       capturedPrompt = params.prompt;
       capturedImageAttachmentPaths = params.imageAttachmentPaths;
-      for (const e of events) yield e;
+      yield completeEvent();
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
@@ -5576,8 +5366,7 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
       user: "u",
       attachmentPaths: ["/tmp/incoming/sess/a.png"],
     });
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(capturedPrompt).toBe(
       "이 파일 보여?\n\n[첨부 파일 로컬 경로: /tmp/incoming/sess/a.png]",
@@ -5587,15 +5376,12 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
 
   it("auto-resume attachmentPaths → 본문 note에 남고 이미지는 imageAttachmentPaths로도 분리된다", async () => {
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
     let capturedPrompt = "";
     let capturedImageAttachmentPaths: string[] | undefined;
     const engine: EnginePort = makeCodexEngine(async function* (params) {
       capturedPrompt = params.prompt;
       capturedImageAttachmentPaths = params.imageAttachmentPaths;
-      for (const e of events) yield e;
+      yield completeEvent();
     });
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
@@ -5604,8 +5390,7 @@ describe("TaskExecutor initial message publishing — contextBuilder 미주입 (
       user: "u",
       attachmentPaths: ["/tmp/incoming/sess/a.png", "/tmp/incoming/sess/readme.txt"],
     });
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(capturedImageAttachmentPaths).toEqual(["/tmp/incoming/sess/a.png"]);
     expect(capturedPrompt).toContain(
@@ -5652,22 +5437,14 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
 
   it("effectiveSystemPrompt 있음 → system_message 이벤트 영속화 + broadcast (Python L133-146)", async () => {
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
     const fakeBuilder = makeFakeContextBuilder({
       effectiveSystemPrompt: "you are codex",
       combinedContextItems: [],
       assembledPrompt: "hi",
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => makeFakeEngine(events),
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder);
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     // persistEvent 첫 호출은 system_message (Python 순서 — system_message 먼저, user_message 다음).
     // payload는 *strict equal* {type, text} 2키만 — Python L136-139·soul-ui SystemMessageEvent 정합.
@@ -5687,22 +5464,14 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
 
   it("effectiveSystemPrompt 없음 → system_message 영속화 skip (Python L134 가드 정합)", async () => {
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
     const fakeBuilder = makeFakeContextBuilder({
       // effectiveSystemPrompt undefined
       combinedContextItems: [],
       assembledPrompt: "hi",
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => makeFakeEngine(events),
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder);
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     const sysCalls = mocks.persistEvent.mock.calls.filter(
       (c) => (c[1] as { type: string }).type === "system_message",
@@ -5712,9 +5481,6 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
 
   it("combinedContextItems 있음 → user_message 페이로드에 context 키 박힘 (Python L155)", async () => {
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
     const items = [
       { key: "soulstream_session", label: "Soulstream 세션 정보", content: { foo: 1 } },
       { key: "atom_context", label: "atom 트리", content: "# tree\n..." },
@@ -5723,14 +5489,9 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
       combinedContextItems: items,
       assembledPrompt: "hi",
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => makeFakeEngine(events),
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder);
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     const userCall = mocks.persistEvent.mock.calls.find(
       (c) => (c[1] as { type: string }).type === "user_message",
@@ -5749,7 +5510,7 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
     const engine: EnginePort = makeClaudeEngine(async function* (params) {
       capturedPrompt = params.prompt;
       capturedSystemPrompt = params.systemPrompt;
-      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+      yield completeEvent();
     });
     const fakeBuilder = makeFakeContextBuilder({
       effectiveSystemPrompt: "folder prompt\n\nagent prompt",
@@ -5759,16 +5520,11 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
       ],
       assembledPrompt: "사용자 요청",
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
     const task = makeTask();
     task.profileId = claudeAgent.id;
     task.prompt = "사용자 요청";
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     // systemPrompt는 SDK 옵션으로 분리.
     expect(capturedSystemPrompt).toBe("folder prompt\n\nagent prompt");
@@ -5783,21 +5539,13 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
 
   it("combinedContextItems 빈 배열 → user_message에 context 키 미박힘", async () => {
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
     const fakeBuilder = makeFakeContextBuilder({
       combinedContextItems: [],
       assembledPrompt: "hi",
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => makeFakeEngine(events),
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder);
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     const userCall = mocks.persistEvent.mock.calls.find(
       (c) => (c[1] as { type: string }).type === "user_message",
@@ -5807,22 +5555,14 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
 
   it("system_message + user_message 순서 — system_message가 먼저 (Python 정합)", async () => {
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
     const fakeBuilder = makeFakeContextBuilder({
       effectiveSystemPrompt: "sys",
       combinedContextItems: [{ key: "k", label: "L", content: "c" }],
       assembledPrompt: "hi",
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => makeFakeEngine(events),
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder);
     const task = makeTask();
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     const types = mocks.persistEvent.mock.calls.map((c) => (c[1] as { type: string }).type);
     const sysIdx = types.indexOf("system_message");
@@ -5833,24 +5573,16 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
 
   it("contextBuilder.build throw → outer error finalizer runs before executeTurn", async () => {
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
     const fakeBuilder = {
       build: vi.fn(async () => {
         throw new Error("atom HTTP timeout");
       }),
     };
-    const executor = makeTaskExecutor({
-      engineFactory: () => makeFakeEngine(events),
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder);
     const task = makeTask();
     const executeTurnSpy = vi.spyOn(TaskEngineTurnRunner.prototype, "executeTurn");
     try {
-      executor.startNewExecution(task, agent);
-      await task.executionPromise;
+      await runExecution(executor, task, agent);
 
       const initialMessageTypes = mocks.persistEvent.mock.calls
         .map((call) => (call[1] as { type: string }).type)
@@ -5878,24 +5610,16 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
 
   it("auto-resume (queue 비어있지 않음) → contextBuilder.build 없이 follow-up context만 붙인다", async () => {
     const mocks = makeMocks();
-    const events: SSEEventPayload[] = [
-      { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload,
-    ];
     const fakeBuilder = makeFakeContextBuilder({
       effectiveSystemPrompt: "sys",
       combinedContextItems: [{ key: "k", label: "L", content: "c" }],
       assembledPrompt: "queued",
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => makeFakeEngine(events),
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder);
     const task = makeTask();
     task.prompt = "queued";
     task.interventionQueue.push({ text: "queued", user: "u" });
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(fakeBuilder.build).not.toHaveBeenCalled();
     expect(fakeBuilder.buildFollowupContext).toHaveBeenCalledWith(
@@ -5999,8 +5723,7 @@ describe("TaskExecutor persistent generation rollover", () => {
       user: "u",
     });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(engineFactory.mock.calls[0]?.[1]).toBe("codex");
     expect(sessionMutations.setModelSelection).toHaveBeenCalledTimes(1);
@@ -6067,7 +5790,7 @@ describe("TaskExecutor persistent generation rollover", () => {
       let capturedParams: EngineExecuteParams | undefined;
       const engine: EnginePort = makeCodexEngine(async function* (params) {
         capturedParams = params;
-        yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+        yield completeEvent();
       });
       const modelCatalog = {
         resolve: vi.fn(),
@@ -6100,8 +5823,7 @@ describe("TaskExecutor persistent generation rollover", () => {
         };
       }
       task.interventionQueue.push({ text: "same follow-up", user: "u" });
-      executor.startNewExecution(task, agent);
-      await task.executionPromise;
+      await runExecution(executor, task, agent);
       return { capturedParams, modelCatalog };
     };
 
@@ -6245,8 +5967,7 @@ describe("TaskExecutor persistent generation rollover", () => {
     };
     task.interventionQueue.push({ text: "continue from checkpoint", user: "u" });
 
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(capturedParams).toMatchObject({
       backendSessionRolloverFrom: "native-old",
@@ -6289,22 +6010,17 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     const engine: EnginePort = makeClaudeEngine(async function* (params) {
       capturedSystemPrompt = params.systemPrompt;
       capturedPrompt = params.prompt;
-      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+      yield completeEvent();
     });
     const fakeBuilder = makeFakeContextBuilder({
       effectiveSystemPrompt: "you are agent-q",
       combinedContextItems: [],
       assembledPrompt: "hi",
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
     const task = makeTask();
     task.profileId = claudeAgent.id;
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(capturedSystemPrompt).toBe("you are agent-q");
     // turnPrompt에 system prepend가 없음 — context items도 비었으므로 task.prompt만.
@@ -6318,18 +6034,14 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     const engine: EnginePort = makeCodexEngine(async function* (params) {
       capturedSystemPrompt = params.systemPrompt;
       capturedPrompt = params.prompt;
-      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+      yield completeEvent();
     });
     const fakeBuilder = makeFakeContextBuilder({
       effectiveSystemPrompt: "you are codex",
       combinedContextItems: [],
       assembledPrompt: "hi",
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      contextBuilder: asExecutionContextBuilderPort(fakeBuilder),
-    });
+    const executor = makeContextExecutor(mocks, fakeBuilder, engine);
     const task = makeTask();
     executor.startNewExecution(task, agent);  // codex agent
     await task.executionPromise;
@@ -6345,7 +6057,7 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     let capturedParams: Record<string, unknown> = {};
     const engine: EnginePort = makeClaudeEngine(async function* (params) {
       capturedParams = { ...params };
-      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+      yield completeEvent();
     });
     const claudeAgentWithOpts: AgentProfile = {
       ...claudeAgent,
@@ -6356,8 +6068,7 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
     const task = makeTask();
     task.profileId = claudeAgentWithOpts.id;
-    executor.startNewExecution(task, claudeAgentWithOpts);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgentWithOpts);
 
     expect(capturedParams.allowedTools).toEqual(["Read", "Bash"]);
     expect(capturedParams.disallowedTools).toEqual(["WebFetch"]);
@@ -6369,7 +6080,7 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     let capturedParams: Record<string, unknown> = {};
     const engine: EnginePort = makeClaudeEngine(async function* (params) {
       capturedParams = { ...params };
-      yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
+      yield completeEvent();
     });
     const claudeAgentWithOpts: AgentProfile = {
       ...claudeAgent,
@@ -6382,8 +6093,7 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     task.allowedTools = ["Bash"];
     task.disallowedTools = ["Edit"];
     task.useMcp = false;
-    executor.startNewExecution(task, claudeAgentWithOpts);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgentWithOpts);
 
     expect(capturedParams.allowedTools).toEqual(["Bash"]);
     expect(capturedParams.disallowedTools).toEqual(["Edit"]);
@@ -6411,8 +6121,7 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
       const task = makeTask();
       task.profileId = agent.id;
 
-      executor.startNewExecution(task, agent);
-      await task.executionPromise;
+      await runExecution(executor, task, agent);
 
       expect(prepareSpy).toHaveBeenCalledOnce();
       expect(executeTurnSpy).toHaveBeenCalledOnce();

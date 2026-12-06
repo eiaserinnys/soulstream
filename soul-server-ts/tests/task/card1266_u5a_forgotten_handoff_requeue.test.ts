@@ -18,7 +18,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeClaudeEngine, makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
+import { makeClaudeEngine, makeCodexEngine, makeTaskFixture, makeDeliveryRecorder } from "../helpers/task_fixture.js";
 
 /**
  * 카드 #1266 U5a 차 (운영 길): 지시를 러너에 넘기려다 큐로 되돌아온 뒤 task가 잊히면 그 지시는
@@ -113,15 +113,7 @@ function makeExecutor(engine: EnginePort) {
     flush: vi.fn(),
     reconcileTranscriptAppend: vi.fn(async () => {}),
   };
-  const deliveryRecorder = {
-    recordRunnerHandoff: vi.fn(async () => undefined),
-    recordTurnStarted: vi.fn(async () => undefined),
-    recordConsumed: vi.fn(async () => undefined),
-    discardIfConsumed: vi.fn(async () => false),
-    recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-    recordConsumptionFailure: vi.fn(async () => undefined),
-    recordAdmissionFailure: vi.fn(async () => undefined),
-  };
+  const deliveryRecorder = makeDeliveryRecorder();
   return makeTaskExecutor({
     engineFactory: () => engine,
     db,

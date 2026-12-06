@@ -13,6 +13,7 @@ import { TaskDeliveryConsumption } from
 import { TaskDeliveryTurnReceipt } from
   "../../src/task/task_delivery_turn_receipt.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
+import { makeDeliveryRecorder } from "../helpers/task_fixture.js";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -167,15 +168,7 @@ describe("queued transcript finite restart recovery", () => {
       targetReceiptId = consumedTurnId ?? null;
     });
     const receipt = new TaskDeliveryTurnReceipt(
-      new TaskDeliveryConsumption({
-        recordRunnerHandoff: vi.fn(async () => undefined),
-        recordTurnStarted: vi.fn(async () => undefined),
-        recordConsumed,
-        discardIfConsumed: vi.fn(async () => false),
-        recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-        recordConsumptionFailure: vi.fn(async () => undefined),
-        recordAdmissionFailure: vi.fn(async () => undefined),
-      }, { warn: vi.fn() } as unknown as Logger),
+      new TaskDeliveryConsumption(makeDeliveryRecorder({ recordConsumed }), { warn: vi.fn() } as unknown as Logger),
       [],
     );
 
@@ -265,15 +258,7 @@ describe("queued transcript finite restart recovery", () => {
       targetReceiptId = consumedTurnId ?? null;
     });
     const receipt = new TaskDeliveryTurnReceipt(
-      new TaskDeliveryConsumption({
-        recordRunnerHandoff: vi.fn(async () => undefined),
-        recordTurnStarted: vi.fn(async () => undefined),
-        recordConsumed,
-        discardIfConsumed: vi.fn(async () => false),
-        recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-        recordConsumptionFailure: vi.fn(async () => undefined),
-        recordAdmissionFailure: vi.fn(async () => undefined),
-      }, { warn: vi.fn() } as unknown as Logger),
+      new TaskDeliveryConsumption(makeDeliveryRecorder({ recordConsumed }), { warn: vi.fn() } as unknown as Logger),
       [],
     );
 

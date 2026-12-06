@@ -21,7 +21,7 @@ import {
 } from "../engine/claude_sdk_persistent_test_harness.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeTaskFixture } from "../helpers/task_fixture.js";
+import { makeTaskFixture, makeDeliveryRecorder } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -88,15 +88,9 @@ function makeFullSlice(sessionId: string) {
     emitEventEnvelope: vi.fn().mockResolvedValue(undefined),
     emitSessionUpdated: vi.fn().mockResolvedValue(undefined),
   } as unknown as SessionBroadcaster;
-  const delivery = {
-    discardIfConsumed: vi.fn().mockResolvedValue(false),
-    recordRunnerHandoff: vi.fn(async () => undefined),
-    recordTurnStarted: vi.fn().mockResolvedValue(undefined),
-    recordConsumed: vi.fn().mockResolvedValue(undefined),
+  const delivery = makeDeliveryRecorder({
     recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(true),
-    recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-    recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
-  };
+  });
   const executor = makeTaskExecutor({
     engineFactory: () => engine,
     db,
