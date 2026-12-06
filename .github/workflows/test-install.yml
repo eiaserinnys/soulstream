@@ -878,9 +878,6 @@ jobs:
           }
           Write-Host "Removed the stand-in user logins."
 
-  # Installs the pinned v1 commit (the last one with the full migration history) with that commit's own installer, then
-  # runs this commit's installer over the same folder. The ledger rebase onto the baseline is non-additive, so the rerun
-  # has to back the database up and apply it under the installer authority.
   windows-upgrade-install:
     runs-on: windows-latest
     timeout-minutes: 90

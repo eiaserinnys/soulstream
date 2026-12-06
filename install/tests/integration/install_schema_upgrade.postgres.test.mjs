@@ -54,7 +54,6 @@ trap on_error ERR
 run_step 'Initializing schema' setup_schema "$ROOT"
 write_install_state "$ROOT" completed "$STEP" >> "$LOG" 2>&1
 `;
-// A test-only release after the baseline: it drops a store that an installed server fills with rows.
 const NEXT_MIGRATION = '002_installer_retire_store.sql';
 const NEXT_MIGRATION_SQL = 'DROP TABLE installer_legacy_store;\n';
 const USER_ROWS = `SET ROLE soulstream;
@@ -191,7 +190,6 @@ describe('the installer schema step on PostgreSQL', { skip }, () => {
   const legacyStore = (database) => sql(database, "SELECT coalesce(to_regclass('public.installer_legacy_store')::text, 'absent');");
   const expected = (target) => `${NEXT_MIGRATION} clean-${target.slice(0, 12)}`;
 
-  // Installs the baseline revision on the empty database, then adds user rows and the store the next release drops.
   async function installedAtBaseline(c) {
     const first = c.head();
     const install = await c.run('install', '', first);

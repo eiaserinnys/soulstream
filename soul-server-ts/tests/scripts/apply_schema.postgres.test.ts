@@ -605,7 +605,6 @@ async function runMigrationAsync(
 
 const NEXT_MIGRATION_ID = "002_test_next.sql";
 
-// A copy of the db-schema package whose manifest appends one migration after the baseline.
 function releaseExecutorWithNextMigration(nextSql: string): string {
   const source = fileURLToPath(new URL("../../../packages/db-schema", import.meta.url));
   const directory = makeTempDirSync("soul-next-migration-");

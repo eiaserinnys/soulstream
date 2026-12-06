@@ -188,7 +188,6 @@ async function applyPending(sql, migrations, releaseId, env, releaseGate) {
     await ensureLedger(tx);
     let pending = plan.pending;
     if (plan.rebase) {
-      // The baseline marker stands for the pinned v1 history, so it is recorded but never run.
       await rebaseLegacyLedger(tx, pending[0], releaseId, env);
       pending = pending.slice(1);
     }
