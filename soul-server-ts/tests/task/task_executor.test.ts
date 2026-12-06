@@ -71,7 +71,7 @@ import {
 } from "./card1266_request_cells_harness.js";
 import { stopTask } from "./card1266_request_cells_steps.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeClaudeEngine, makeCodexEngine, makeTaskFixture, makeDeliveryRecorder, runExecution } from "../helpers/task_fixture.js";
+import { makeClaudeEngine, makeCodexEngine, makeTaskFixture, makeDeliveryRecorder, runExecution, emptyModelCatalogSnapshot } from "../helpers/task_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -240,26 +240,7 @@ describe("TaskExecutor.startNewExecution", () => {
       logger: warningLogger,
       modelCatalog: {
         resolve: () => { throw new UnknownModelPresetError("gemini"); },
-        snapshot: () => ({
-          schema_version: 1,
-          groups: [],
-          presets: [],
-          models: [],
-          price_snapshot: {
-            price_version: "test-v1",
-            as_of: "2026-10-19",
-            checked_at: "2026-10-19",
-            currency: "USD",
-            unit: "per_1m_tokens",
-            model_mapping_version: "exact-provider-model-v1",
-            refreshed_model_rows: {},
-            sources: {},
-            assumptions: [],
-          },
-          persistent_defaults: { model_preset: "claude-sigma", fallback_models: [] },
-          task_defaults: { turn_summary: { model_preset: "claude-sigma" }, turn_story: { model_preset: "claude-sigma" }, instruction_extraction: { model_preset: "claude-sigma" } },
-          provider_model_prefixes: [],
-        }),
+        snapshot: emptyModelCatalogSnapshot,
       } as never,
     });
     const task = hydrateEvictedTaskFromSessionRow(sessionRow({
@@ -548,26 +529,7 @@ describe("TaskExecutor.startNewExecution", () => {
           backend: "claude",
           model: "new-catalog-model",
         }),
-        snapshot: () => ({
-          schema_version: 1,
-          groups: [],
-          presets: [],
-          models: [],
-          price_snapshot: {
-            price_version: "test-v1",
-            as_of: "2026-10-19",
-            checked_at: "2026-10-19",
-            currency: "USD",
-            unit: "per_1m_tokens",
-            model_mapping_version: "exact-provider-model-v1",
-            refreshed_model_rows: {},
-            sources: {},
-            assumptions: [],
-          },
-          persistent_defaults: { model_preset: "claude-sigma", fallback_models: [] },
-          task_defaults: { turn_summary: { model_preset: "claude-sigma" }, turn_story: { model_preset: "claude-sigma" }, instruction_extraction: { model_preset: "claude-sigma" } },
-          provider_model_prefixes: [],
-        }),
+        snapshot: emptyModelCatalogSnapshot,
       },
     });
     const task = {
@@ -611,26 +573,7 @@ describe("TaskExecutor.startNewExecution", () => {
         resolve: () => {
           throw new UnknownModelPresetError("removed-preset");
         },
-        snapshot: () => ({
-          schema_version: 1,
-          groups: [],
-          presets: [],
-          models: [],
-          price_snapshot: {
-            price_version: "test-v1",
-            as_of: "2026-10-19",
-            checked_at: "2026-10-19",
-            currency: "USD",
-            unit: "per_1m_tokens",
-            model_mapping_version: "exact-provider-model-v1",
-            refreshed_model_rows: {},
-            sources: {},
-            assumptions: [],
-          },
-          persistent_defaults: { model_preset: "claude-sigma", fallback_models: [] },
-          task_defaults: { turn_summary: { model_preset: "claude-sigma" }, turn_story: { model_preset: "claude-sigma" }, instruction_extraction: { model_preset: "claude-sigma" } },
-          provider_model_prefixes: [],
-        }),
+        snapshot: emptyModelCatalogSnapshot,
       },
     });
     const task = {

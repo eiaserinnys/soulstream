@@ -61,3 +61,30 @@ export function makeDeliveryRecorder<Extra extends object>(overrides?: Extra) {
     ...(overrides as Extra),
   };
 }
+
+export function emptyModelCatalogSnapshot() {
+  return {
+    schema_version: 1 as const,
+    groups: [],
+    presets: [],
+    models: [],
+    price_snapshot: {
+      price_version: "test-v1",
+      as_of: "2026-10-19",
+      checked_at: "2026-10-19",
+      currency: "USD",
+      unit: "per_1m_tokens",
+      model_mapping_version: "exact-provider-model-v1",
+      refreshed_model_rows: {},
+      sources: {},
+      assumptions: [],
+    },
+    persistent_defaults: { model_preset: "claude-sigma", fallback_models: [] },
+    task_defaults: {
+      turn_summary: { model_preset: "claude-sigma" },
+      turn_story: { model_preset: "claude-sigma" },
+      instruction_extraction: { model_preset: "claude-sigma" },
+    },
+    provider_model_prefixes: [],
+  };
+}
