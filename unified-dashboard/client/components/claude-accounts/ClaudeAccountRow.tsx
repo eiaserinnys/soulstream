@@ -98,6 +98,7 @@ export function ClaudeAccountRow(props: Props) {
     data-disabled={!account.enabled}
     data-state={rowState}
     data-highlighted={controls?.highlighted || undefined}
+    data-read-only={props.readOnly || undefined}
   >
     <div className="c724-account-top">
       <div className="c724-account-identity">
