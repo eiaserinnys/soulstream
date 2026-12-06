@@ -29,9 +29,10 @@
     "saveError": "프로필 저장에 실패했습니다.",
     "toolLimit": {
       "title": "도구 제한",
-      "scope": "Claude는 세 칸이 모두 걸립니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 비워 두면 해당 제한을 지정하지 않습니다. 바꾼 값은 새 세션부터 걸립니다.",
+      "scope": "Claude는 네 칸이 모두 걸리며, 처음부터 싣는 도구는 Claude 세션의 소울스트림 MCP 도구에만 해당합니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 비워 두면 해당 제한을 지정하지 않습니다. 바꾼 값은 새 세션부터 걸립니다.",
       "allowed": "허용 도구",
       "disallowed": "금지 도구",
+      "alwaysLoad": "처음부터 싣는 도구",
       "permissionMode": "권한 모드",
       "followNode": "미설정",
       "custom": "직접 정함",

@@ -3,7 +3,7 @@ import path from "node:path";
 import { openSettings } from "./agent-profile-assembly-guides-helpers";
 import { expect, test, type Locator, type Page } from "./test";
 
-const output = path.resolve("../.local/tool-limits-shots");
+const output = path.resolve("../.local/always-load-tools-shots/after");
 const WIDTHS = [1440, 360] as const;
 
 async function open(page: Page, width: number, theme: "dark" | "light" = "dark", sample: "worst" | "follow-node" = "worst") {
@@ -106,9 +106,20 @@ for (const width of WIDTHS) {
       await expect(toolInputs(section, "허용 도구")).toHaveCount(0);
       await expect(exact(section, "금지 도구")).toHaveText("직접 정함");
       await expect(toolInputs(section, "금지 도구")).toHaveCount(40);
+      await expect(exact(section, "처음부터 싣는 도구")).toHaveText("직접 정함");
+      await expect(toolInputs(section, "처음부터 싣는 도구")).toHaveCount(8);
+      await expect(exact(section, "처음부터 싣는 도구 1")).toHaveValue("mcp__soulstream__delete_worktree_branch");
       await expect(exact(section, "권한 모드")).toHaveText("dontAsk");
       await alignTop(section);
       expectInside(await measure(section));
+      const triggers = await Promise.all(["허용 도구", "금지 도구", "처음부터 싣는 도구", "권한 모드"].map(name => exact(section, name).boundingBox()));
+      for (const box of triggers) {
+        expect(Math.abs(box!.x - triggers[0]!.x), "고르기 단추 왼쪽 끝선").toBeLessThanOrEqual(1);
+        expect(Math.abs(box!.width - triggers[0]!.width), "고르기 단추 폭").toBeLessThanOrEqual(1);
+      }
+      const alwaysRows = await measureRows(section, "처음부터 싣는 도구");
+      expect(alwaysRows.filter(row => Math.abs(row.rowHeight - row.inputHeight) > 0.1), "줄 높이 = 입력 높이").toHaveLength(0);
+      expect(alwaysRows.filter(row => row.centerDelta > 1), "삭제 단추와 입력의 세로 가운데 차 1px 이하").toHaveLength(0);
       await expect(section.locator("p").first()).toHaveCSS("word-break", "keep-all");
       const listRows = await measureRows(section, "금지 도구");
       expect(listRows.filter(row => Math.abs(row.rowHeight - row.inputHeight) > 0.1), "줄 높이 = 입력 높이").toHaveLength(0);
@@ -118,6 +129,16 @@ for (const width of WIDTHS) {
       await capture(page, `tool-limits-bottom-${width}-${theme}`);
     });
   }
+}
+
+for (const width of WIDTHS) {
+  test(`always-loaded tools unset ${width}`, async ({ page }) => {
+    const section = await open(page, width, "dark", "follow-node");
+    await expect(exact(section, "처음부터 싣는 도구")).toHaveText("미설정");
+    await expect(toolInputs(section, "처음부터 싣는 도구")).toHaveCount(0);
+    await alignBottom(section);
+    await capture(page, `always-load-unset-${width}-dark`);
+  });
 }
 
 for (const width of WIDTHS) {
@@ -150,6 +171,11 @@ test("tool limits focus, keyboard, failure and resize", async ({ page }) => {
     await exact(section, "금지 도구 1 삭제").click();
     await expect(exact(section, "금지 도구 1")).toBeFocused();
     await expect(toolInputs(section, "금지 도구")).toHaveCount(39);
+    await addButton(section, "처음부터 싣는 도구").click();
+    await expect(exact(section, "처음부터 싣는 도구 9")).toBeFocused();
+    await exact(section, "처음부터 싣는 도구 9 삭제").click();
+    await expect(exact(section, "처음부터 싣는 도구 8")).toBeFocused();
+    await expect(toolInputs(section, "처음부터 싣는 도구")).toHaveCount(8);
     await addButton(section, "허용 도구").click();
     await expect(exact(section, "허용 도구 1")).toBeFocused();
     await exact(section, "허용 도구 1 삭제").click();
@@ -158,7 +184,7 @@ test("tool limits focus, keyboard, failure and resize", async ({ page }) => {
     await page.getByRole("option", { name: "plan", exact: true }).click();
     await expect(listbox).toBeHidden();
     await expect(exact(section, "권한 모드")).toBeFocused();
-    rows.push([`14 누른 뒤 초점 (${width})`, "통과", "추가 → 새 입력 「금지 도구 41」, 41 삭제 → 「금지 도구 40」, 1 삭제 → 「금지 도구 1」, 마지막 항목 삭제 → 「도구 추가」, 권한 모드 고름 → 고르기 단추"]);
+    rows.push([`14 누른 뒤 초점 (${width})`, "통과", "추가 → 새 입력 「금지 도구 41」, 41 삭제 → 「금지 도구 40」, 1 삭제 → 「금지 도구 1」, 「처음부터 싣는 도구」 추가 → 새 입력 9, 9 삭제 → 8, 마지막 항목 삭제 → 「도구 추가」, 권한 모드 고름 → 고르기 단추"]);
 
     await exact(section, "허용 도구").focus();
     const order = ["허용 도구: 도구 추가", "금지 도구", "금지 도구 1", "금지 도구 1 삭제", "금지 도구 2"];
@@ -236,9 +262,9 @@ test("tool limits focus, keyboard, failure and resize", async ({ page }) => {
     `| ${header.join(" | ")} |`, `| ${header.map(() => "---").join(" | ")} |`, ...body.map(row => `| ${row.join(" | ")} |`),
   ].join("\n");
   mkdirSync(output, { recursive: true });
-  writeFileSync(path.join(output, "operations.md"), `# 카드 #2059 에이전트 프로필 「도구 제한」 절 조작 결과 (단위 card2059-tool-fields-ui)
+  writeFileSync(path.join(output, "operations.md"), `# 에이전트 프로필 「도구 제한」 절 「처음부터 싣는 도구」 칸 조작 결과
 
-시각 검수 스크립트 \`unified-dashboard/e2e/agent-profile-assembly-tool-limits.e2e.ts\`가 재서 쓴다. 최악 데이터: 긴 이름의 금지 도구 40개, 허용 도구 직접 정함 0개, 권한 모드 dontAsk.
+시각 검수 스크립트 \`unified-dashboard/e2e/agent-profile-assembly-tool-limits.e2e.ts\`가 재서 쓴다. 최악 데이터: 긴 이름의 금지 도구 40개, 처음부터 싣는 도구 8개(\`mcp__soulstream__delete_worktree_branch\` 포함), 허용 도구 직접 정함 0개, 권한 모드 dontAsk.
 
 ## 14번부터 18번
 
@@ -253,6 +279,6 @@ ${table(["대상", "여는 법", "첫 초점", "Enter", "Esc", "닫은 뒤 초�
 ## 실행 명령과 산출물 경로
 
 - 실행: \`cd unified-dashboard && corepack pnpm exec playwright test --config playwright.agent-profile-assembly.config.ts e2e/agent-profile-assembly-tool-limits.e2e.ts\`
-- 산출물: 워크트리 \`.local/tool-limits-shots/\`(tool-limits-top·bottom-{1440,360}-{dark,light}.png, tool-limits-save-failure-{1440,360}-dark.png, tool-limits-follow-node-{1440,360}-dark.png, operations.md)
+- 산출물: 워크트리 \`.local/always-load-tools-shots/after/\`(tool-limits-top·bottom-{1440,360}-{dark,light}.png, always-load-unset-{1440,360}-dark.png, tool-limits-save-failure-{1440,360}-dark.png, tool-limits-follow-node-{1440,360}-dark.png, operations.md)
 `);
 });

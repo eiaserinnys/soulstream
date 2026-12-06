@@ -20,6 +20,12 @@ export const assemblyToolLimits = {
     "Write(//home/user/service-root/workspace/.local/tmp/**)",
     ...Array.from({ length: 38 }, (_, index) => `mcp__sample_review_server__list_claude_background_tasks_${index + 1}`),
   ],
+  always_load_tools: [
+    "mcp__soulstream__delete_worktree_branch",
+    "mcp__soulstream__create_agent_session",
+    "mcp__soulstream__get_central_agent_profile",
+    ...Array.from({ length: 5 }, (_, index) => `mcp__soulstream__list_claude_background_tasks_${index + 1}`),
+  ],
   claude_permission_mode: "dontAsk",
 };
 

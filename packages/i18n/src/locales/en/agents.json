@@ -29,9 +29,10 @@
     "saveError": "Couldn't save the profile.",
     "toolLimit": {
       "title": "Tool limits",
-      "scope": "All three fields apply to Claude. Gemini applies them only when the permission mode is dontAsk, Codex applies only MCP tool denials and Bash entries, and OpenCode applies only Soulstream MCP tool denials. An unset field applies no profile-specific restriction. Changes take effect in new sessions.",
+      "scope": "All four fields apply to Claude, and the always-loaded tools field covers only Soulstream MCP tools in Claude sessions. Gemini applies them only when the permission mode is dontAsk, Codex applies only MCP tool denials and Bash entries, and OpenCode applies only Soulstream MCP tool denials. An unset field applies no profile-specific restriction. Changes take effect in new sessions.",
       "allowed": "Allowed tools",
       "disallowed": "Denied tools",
+      "alwaysLoad": "Always-loaded tools",
       "permissionMode": "Permission mode",
       "followNode": "Not set",
       "custom": "Set here",

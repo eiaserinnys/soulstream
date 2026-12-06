@@ -12,6 +12,7 @@ const PERMISSION_MODES = ["default", "acceptEdits", "bypassPermissions", "plan",
 export interface AgentProfileToolLimits {
   allowed_tools: string[] | null;
   disallowed_tools: string[] | null;
+  always_load_tools: string[] | null;
   claude_permission_mode: string | null;
 }
 
@@ -19,6 +20,7 @@ export function toolLimitsFrom(profile: Partial<AgentProfileToolLimits>): AgentP
   return {
     allowed_tools: profile.allowed_tools ?? null,
     disallowed_tools: profile.disallowed_tools ?? null,
+    always_load_tools: profile.always_load_tools ?? null,
     claude_permission_mode: profile.claude_permission_mode ?? null,
   };
 }
@@ -28,6 +30,7 @@ export function toolLimitsBody(draft: AgentProfileToolLimits): AgentProfileToolL
   return {
     allowed_tools: items(draft.allowed_tools),
     disallowed_tools: items(draft.disallowed_tools),
+    always_load_tools: items(draft.always_load_tools),
     claude_permission_mode: draft.claude_permission_mode,
   };
 }
@@ -50,6 +53,11 @@ export function AgentProfileToolLimitFields({ value, onChange }: {
         label={t("agents.profile.toolLimit.disallowed")}
         items={value.disallowed_tools}
         onChange={(disallowed_tools) => onChange({ disallowed_tools })}
+      />
+      <ToolListField
+        label={t("agents.profile.toolLimit.alwaysLoad")}
+        items={value.always_load_tools}
+        onChange={(always_load_tools) => onChange({ always_load_tools })}
       />
       <ChoiceField
         label={t("agents.profile.toolLimit.permissionMode")}
