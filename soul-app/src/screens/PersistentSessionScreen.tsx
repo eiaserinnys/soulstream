@@ -32,10 +32,12 @@ import { useActiveDuoRailOverrideEntry, type PhoneRailAction } from '../navigati
 import { duoRailLayout } from '../navigation/duoRailLayout';
 import { usePasContextMenu } from '../components/persistent/usePasContextMenu';
 import { useAuthStore } from '../store/authStore';
+import { agentCharacterScope, useAgentCharacterStore } from '../store/agentCharacterStore';
 import { useChatStore } from '../store/chatStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { createSessionVisualRoles, useDeviceType, useTokens } from '../theme';
 import { resolvePersistentConversationLeft } from '../lib/persistent-session-column';
+import { remoteImageSourceKey, resolveRemoteImageSource } from '../lib/remote-image';
 import { CardUnreadDot } from '../components/persistent/CardUnreadDot';
 import { groupPersistentSessionTasks } from '../lib/persistent-session-tasks';
 export interface PersistentSessionScreenProps {
@@ -77,6 +79,14 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const hidePhoneConversation = phoneCardsScene && !selectedCardId;
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const jwt = useAuthStore(state => state.jwt);
+  const characterScope = useAgentCharacterStore(state => state.scope);
+  const characters = useAgentCharacterStore(state => state.characters);
+  React.useEffect(() => {
+    if (serverUrl && jwt) void useAgentCharacterStore.getState().load(serverUrl, jwt);
+  }, [serverUrl, jwt]);
+  const character = serverUrl && jwt && characterScope === agentCharacterScope(serverUrl, jwt) && session?.agent_id
+    ? characters.get(session.agent_id) : undefined;
+  const characterSource = character ? resolveRemoteImageSource(`${character.base_url}/still.png`, serverUrl, jwt) : null;
   const email = decodeAuthJwt(jwt)?.email;
   const showWeeklyUsage = useSettingsStore(state => state.getPersistentSessionDevicePreference(serverUrl, email).showWeeklyUsage ?? false);
   const usageConfiguredNodeId = useSettingsStore(state => state.getPersistentSessionDevicePreference(serverUrl, email).weeklyUsageNodeSelection?.configuredNodeId ?? null);
@@ -302,7 +312,8 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         width: columnWidth + geometry.lineLeftReach, height: StyleSheet.hairlineWidth, backgroundColor: t.persistentSession.line }} /> : null}
       {!phone && geometry?.body ? <View testID="persistent-session-character-seat" pointerEvents="none" style={{ position: 'absolute',
         left: geometry.body.left, top: geometry.body.top, width: geometry.body.width, height: geometry.body.height }}>
-        <SwayCharacter width={geometry.body.width} height={geometry.body.height} shown motionEnabled={display?.animate_character === true}
+        <SwayCharacter key={characterSource ? remoteImageSourceKey(characterSource) : 'empty'} source={characterSource}
+          width={geometry.body.width} height={geometry.body.height} shown motionEnabled={display?.animate_character === true}
           active={active && !settingsOpen} />
       </View> : null}
       {!phone && !duoSideBand && !duoTopBand && geometry?.reportBubble ? <View

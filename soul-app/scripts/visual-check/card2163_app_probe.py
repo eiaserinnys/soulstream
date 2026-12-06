@@ -2,7 +2,6 @@ from collections import Counter
 from io import BytesIO
 from pathlib import Path
 import re
-from urllib.parse import unquote, urlsplit
 
 from PIL import Image
 from playwright.sync_api import expect
@@ -380,10 +379,7 @@ def resize(page, ctx):
 
 
 def portrait(route):
-    agent = unquote(urlsplit(route.request.url).path.split('/')[-2])
-    character = next(PORTRAITS.glob('characters/*/still.png')).relative_to(PORTRAITS)
-    asset = character if agent == 'history-main' else 'favicon.png'
-    route.fulfill(path=PORTRAITS / asset, headers={'access-control-allow-origin': '*'})
+    route.fulfill(path=PORTRAITS / 'favicon.png', headers={'access-control-allow-origin': '*'})
 
 
 def scenario(probe):

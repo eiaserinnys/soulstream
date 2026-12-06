@@ -21,7 +21,7 @@ function CharacterSample({ label, width, height, motionEnabled, shown = true }: 
   return <View style={{ alignItems: 'center', gap: t.spacing.sm }}>
     <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{label}</Text>
     <View style={{ alignSelf: 'center' }}>
-      <SwayCharacter width={width} height={height} shown={shown} motionEnabled={motionEnabled} active />
+      <SwayCharacter source={{ uri: 'https://public-fixture.invalid/api/agents/fixture/portrait' }} width={width} height={height} shown={shown} motionEnabled={motionEnabled} active />
     </View>
   </View>;
 }
