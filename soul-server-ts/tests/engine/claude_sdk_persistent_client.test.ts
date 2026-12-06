@@ -4,11 +4,11 @@ import type {
   SDKMessage,
   SessionMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -18,11 +18,14 @@ import {
 import { ClaudeSessionClientRegistry } from "../../src/engine/claude_session_client_registry.js";
 import { ClaudeAccountService } from "../../src/claude_accounts/index.js";
 import type { ClaudeAccountTurnState } from "../../src/engine/claude_account_pool.js";
+import type { ClaudeSdkQueryParams } from "../../src/engine/claude_sdk_client.js";
+import type { ClaudeSdkClientConfig } from "../../src/engine/claude_sdk_client_config.js";
 import { findClaudeDeliveryTranscriptReceipt } from
   "../../src/engine/claude_delivery_transcript_receipt.js";
 import { readClaudeResultReceiptMetadata } from
   "../../src/engine/claude_result_receipt_metadata.js";
 import { buildDeliveryInputUuid } from "@soulstream/wire-schema/delivery";
+import { createSilentLogger, deferred } from "../helpers/claude_runner_test_helpers.js";
 import {
   abortSignal,
   collect,
@@ -30,6 +33,7 @@ import {
   collectSse,
   makeHarness,
   runOptions,
+  sdkAssistantText,
   sdkCommandLifecycle,
   sdkInit,
   sdkInterruptedResult,
@@ -39,7 +43,321 @@ import {
 } from "./claude_sdk_persistent_test_harness.js";
 import contextUsageFixture from "./claude_context_usage_after_compact.fixture.json" with { type: "json" };
 
-const silentLogger = pino({ level: "silent" });
+const silentLogger = createSilentLogger();
+const CONTINUATION_PROMPT =
+  "계정 한도로 직전 응답이 끊겼습니다. 이미 끝낸 도구 작업은 반복하지 말고 남은 작업을 이어서 하세요.";
+const DELAYED_EXIT_CHILD_SCRIPT =
+  "process.on('SIGTERM', () => setTimeout(() => process.exit(0), 100)); setInterval(() => {}, 1000);";
+const SIGUSR1_EXIT_CHILD_SCRIPT =
+  "process.on('SIGTERM', () => {}); process.on('SIGUSR1', () => process.exit(0)); require('node:fs').writeFileSync(process.env.CHILD_READY_FILE, 'ready'); setInterval(() => {}, 1000);";
+const NO_ACTIVE_TURN = {
+  status: "not_delivered",
+  mechanism: "interrupt_then_next_turn",
+  reason: "no_active_turn",
+} as const;
+
+type Harness = ReturnType<typeof makeHarness>;
+type TurnOptions = Parameters<ClaudeSdkClient["runPersistent"]>[0];
+type AccountRateLimitRequest = {
+  sessionId?: string;
+  inputUuid: string;
+  inputDelivery: "not_sent" | "ambiguous" | "delivered";
+};
+
+function setup(
+  config: ClaudeSdkClientConfig = {},
+  harnessOptions: Parameters<typeof makeHarness>[0] = {},
+) {
+  const harness = makeHarness(harnessOptions);
+  const client = new ClaudeSdkClient(
+    { query: harness.queryFn, detachedEventSink: harness.detached, ...config },
+    silentLogger,
+  );
+  return { harness, client };
+}
+
+function countingClient(
+  harness: Harness,
+  config: ClaudeSdkClientConfig = {},
+  logger = silentLogger,
+) {
+  let calls = 0;
+  const client = new ClaudeSdkClient({
+    query: (params) => {
+      calls += 1;
+      return harness.queryFn(params);
+    },
+    ...config,
+  }, logger);
+  return { client, queryCalls: () => calls };
+}
+
+function sequencedClient(harnesses: Harness[], config: ClaudeSdkClientConfig = {}) {
+  let calls = 0;
+  const client = new ClaudeSdkClient({
+    query: (params) => harnesses[calls++]!.queryFn(params),
+    ...config,
+  }, silentLogger);
+  return { client, queryCalls: () => calls };
+}
+
+function fatalBlockingClient() {
+  const harnesses = [makeHarness(), makeHarness()];
+  const fatalBlocked = deferred();
+  const fatalSeen = deferred();
+  const { client, queryCalls } = sequencedClient(harnesses, {
+    detachedEventSink: async (event) => {
+      if (event.type === "error" && event.errorCode === "claude_persistent_query_failed") {
+        fatalSeen.resolve();
+        await fatalBlocked.promise;
+      }
+    },
+  });
+  return {
+    harnesses,
+    client,
+    queryCalls,
+    fatalSeen: fatalSeen.promise,
+    unblockFatal: () => fatalBlocked.resolve(),
+  };
+}
+
+function trackedOptions(
+  prompt: string,
+  env: Record<string, string> = { CLAUDE_CONFIG_DIR: "/accounts/a" },
+) {
+  return {
+    ...runOptions(prompt),
+    model: "claude-sonnet-4.5",
+    trackChildExit: true,
+    env,
+  };
+}
+
+function followupOptions(prompt: string, id?: string) {
+  return {
+    ...runOptions(prompt),
+    turnOrigin: { kind: "runtime_followup" as const, ...(id === undefined ? {} : { id }) },
+  };
+}
+
+async function startTurn(client: ClaudeSdkClient, harness: Harness, options: TurnOptions) {
+  const turn = collect(client.runPersistent(options, abortSignal()));
+  const input = await harness.nextInput();
+  return { turn, input };
+}
+
+async function completeTurn(
+  client: ClaudeSdkClient,
+  harness: Harness,
+  options: TurnOptions,
+  result: string,
+) {
+  const { turn, input } = await startTurn(client, harness, options);
+  harness.push(sdkResult("sdk-session", input.uuid, result));
+  await turn;
+  return input;
+}
+
+function turnTimeoutError() {
+  return expect.objectContaining({
+    type: "error",
+    fatal: true,
+    errorCode: "claude_persistent_turn_timeout",
+  });
+}
+
+function completeEvent(result: string) {
+  return expect.objectContaining({ type: "complete", result });
+}
+
+async function expectCompletedTurn(
+  client: ClaudeSdkClient,
+  harness: Harness,
+  options: TurnOptions,
+  result: string,
+) {
+  const { turn, input } = await startTurn(client, harness, options);
+  harness.push(sdkResult("sdk-session", input.uuid, result));
+  await expect(turn).resolves.toContainEqual(completeEvent(result));
+}
+
+async function expectSuccessorTurn(
+  client: ClaudeSdkClient,
+  harness: Harness,
+  prompt: string,
+  inputUuid: string,
+) {
+  const { turn, input } = await startTurn(client, harness, { ...runOptions(prompt), inputUuid });
+  expect(input.uuid).toBe(inputUuid);
+  harness.push(sdkResult("sdk-session", input.uuid, "successor done"));
+  await expect(turn).resolves.toContainEqual(completeEvent("successor done"));
+}
+
+async function startEchoedFollowup(
+  prompt: string,
+  id: string | undefined,
+  config: ClaudeSdkClientConfig,
+) {
+  const { harness, client } = setup(config);
+  const { turn, input } = await startTurn(client, harness, followupOptions(prompt, id));
+  harness.push(input as SDKMessage);
+  return { harness, client, turn, input };
+}
+
+async function startForegroundAgentTurn(prompt: string, inactivityTimeoutMs: number) {
+  const { harness, client } = setup({
+    persistentTurnInactivityTimeoutMs: inactivityTimeoutMs,
+  });
+  const { turn, input } = await startTurn(client, harness, runOptions(prompt));
+  harness.push(input as SDKMessage);
+  harness.push(sdkForegroundAgentToolStart("agent-start", "toolu-agent"));
+  harness.push(sdkTaskStarted("task-agent", "toolu-agent"));
+  await vi.advanceTimersByTimeAsync(0);
+  return { harness, client, turn, input };
+}
+
+function persistentRegistry(
+  client: ClaudeSdkClient,
+  limits = { idleTtlMs: 300_000, maxEntries: 16 },
+) {
+  const registry = new ClaudeSessionClientRegistry(() => client, limits);
+  const createEngine = () => new ClaudeEngineAdapter(
+    {
+      workspaceDir: "/tmp/claude-persistent",
+      persistentSessionRegistry: registry,
+      processEnv: {},
+    },
+    silentLogger,
+  );
+  return { registry, createEngine };
+}
+
+function executeSse(
+  engine: ClaudeEngineAdapter,
+  prompt: string,
+  turnOrigin?: Parameters<ClaudeEngineAdapter["execute"]>[0]["turnOrigin"],
+) {
+  return collectSse(engine.execute({
+    agentSessionId: "agent-session",
+    prompt,
+    ...(turnOrigin ? { turnOrigin } : {}),
+  }));
+}
+
+function spawnTestChild(
+  params: ClaudeSdkQueryParams,
+  script: string,
+  env: Record<string, string | undefined> = process.env,
+): ChildProcess {
+  const spawnHook = (params.options as ClaudeSdkOptions).spawnClaudeCodeProcess;
+  if (!spawnHook) throw new Error("pool mode did not install the Claude process hook");
+  return spawnHook({
+    command: process.execPath,
+    args: ["-e", script],
+    cwd: process.cwd(),
+    env,
+    signal: new AbortController().signal,
+  }) as unknown as ChildProcess;
+}
+
+function queryWithClose(query: ClaudeSdkQuery, close: () => void): ClaudeSdkQuery {
+  return {
+    close,
+    interrupt: () => query.interrupt(),
+    backgroundTasks: (toolUseId?: string) => query.backgroundTasks(toolUseId),
+    stopTask: (taskId: string) => query.stopTask(taskId),
+    [Symbol.asyncIterator]: () => query[Symbol.asyncIterator](),
+  } as unknown as ClaudeSdkQuery;
+}
+
+function switchWithContinuation(continuationUuid: string) {
+  return vi.fn(async (request: AccountRateLimitRequest) => ({
+    kind: "switch" as const,
+    options: {
+      env: { CLAUDE_CONFIG_DIR: "/accounts/b" },
+      inputUuid: continuationUuid,
+      prompt: CONTINUATION_PROMPT,
+      resumeSessionId: request.sessionId,
+    },
+  }));
+}
+
+async function runStopFailureHook(harness: Harness, sessionId?: string) {
+  const stopFailureHook = harness.captured[0]?.options?.hooks?.StopFailure?.[0]?.hooks[0];
+  await stopFailureHook?.(
+    {
+      hook_event_name: "StopFailure",
+      ...(sessionId === undefined ? {} : { session_id: sessionId }),
+      error: "rate_limit",
+    } as never,
+    undefined,
+    { signal: new AbortController().signal },
+  );
+}
+
+function sdkRejectedRateLimit(
+  uuid: string,
+  sessionId: string | undefined,
+  info: Record<string, unknown>,
+): SDKMessage {
+  return {
+    type: "rate_limit_event",
+    uuid,
+    ...(sessionId === undefined ? {} : { session_id: sessionId }),
+    rate_limit_info: { status: "rejected", ...info },
+  } as unknown as SDKMessage;
+}
+
+function sdkResultWith(
+  sessionId: string,
+  userMessageUuid: string | undefined,
+  result: string,
+  overrides: Record<string, unknown>,
+): SDKMessage {
+  return {
+    ...sdkResult(sessionId, userMessageUuid, result),
+    ...overrides,
+  } as unknown as SDKMessage;
+}
+
+function sdkSonnetAssistantText(uuid: string, text: string): SDKMessage {
+  const message = sdkAssistantText(uuid, text) as unknown as Record<string, unknown>;
+  (message.message as Record<string, unknown>).model = "claude-sonnet-4.5";
+  return message as unknown as SDKMessage;
+}
+
+function sdkCompactBoundary(uuid: string): SDKMessage {
+  return {
+    type: "system",
+    subtype: "compact_boundary",
+    compact_metadata: { trigger: "manual" },
+    uuid,
+    session_id: "sdk-session",
+  } as unknown as SDKMessage;
+}
+
+function warnSpyLogger() {
+  const logger = createSilentLogger();
+  return { logger, warn: vi.spyOn(logger, "warn") };
+}
+
+async function withFakeTimers(run: () => Promise<void>) {
+  vi.useFakeTimers();
+  try {
+    await run();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+async function expectOnlyPostResultDrain(harness: Harness) {
+  expect(vi.getTimerCount()).toBe(1);
+  await vi.advanceTimersByTimeAsync(11);
+  expect(vi.getTimerCount()).toBe(0);
+  await vi.advanceTimersByTimeAsync(30 * 60_000);
+  expect(harness.interrupt).not.toHaveBeenCalled();
+}
 
 async function runPersistentCompact(
   getContextUsage?: () => Promise<unknown>,
@@ -48,21 +366,12 @@ async function runPersistentCompact(
   const harness = makeHarness(
     getContextUsage === undefined ? {} : { getContextUsage },
   );
-  let queryCalls = 0;
-  const client = new ClaudeSdkClient(
-    {
-      query: (params) => {
-        queryCalls += 1;
-        return harness.queryFn(params);
-      },
-      detachedEventSink: harness.detached,
-    },
+  const { client, queryCalls } = countingClient(
+    harness,
+    { detachedEventSink: harness.detached },
     logger,
   );
-  const first = collect(client.runPersistent(runOptions("first turn"), abortSignal()));
-  const firstInput = await harness.nextInput();
-  harness.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
-  await first;
+  await completeTurn(client, harness, runOptions("first turn"), "first done");
 
   const compact = client.compact("sdk-session");
   const compactInput = await Promise.race([
@@ -72,19 +381,13 @@ async function runPersistentCompact(
   if (compactInput === null) {
     throw new Error("Persistent compact finished before consuming /compact input");
   }
-  harness.push({
-    type: "system",
-    subtype: "compact_boundary",
-    compact_metadata: { trigger: "manual" },
-    uuid: "persistent-compact-boundary",
-    session_id: "sdk-session",
-  } as unknown as SDKMessage);
+  harness.push(sdkCompactBoundary("persistent-compact-boundary"));
   harness.push(sdkResult("sdk-session", compactInput.uuid, "compacted"));
 
   return {
     client,
     compactedUsage: await compact,
-    queryCalls,
+    queryCalls: queryCalls(),
   };
 }
 
@@ -117,53 +420,23 @@ describe("ClaudeSdkClient persistent runtime", () => {
       query: (params) => {
         const index = queryIndex++;
         events.push(`query-${index + 1}`);
-        const spawnHook = (params.options as ClaudeSdkOptions).spawnClaudeCodeProcess;
-        if (!spawnHook) throw new Error("pool mode did not install the Claude process hook");
-        const child = spawnHook({
-          command: process.execPath,
-          args: [
-            "-e",
-            "process.on('SIGTERM', () => setTimeout(() => process.exit(0), 100)); setInterval(() => {}, 1000);",
-          ],
-          cwd: process.cwd(),
-          env: process.env,
-          signal: new AbortController().signal,
-        });
-        (child as unknown as import("node:child_process").ChildProcess).once(
-          "close",
-          () => events.push(`close-${index + 1}`),
-        );
+        const child = spawnTestChild(params, DELAYED_EXIT_CHILD_SCRIPT);
+        child.once("close", () => events.push(`close-${index + 1}`));
         const query = harnesses[index]!.queryFn(params);
-        return {
-          close() {
-            child.kill("SIGTERM");
-            query.close();
-          },
-          interrupt: () => query.interrupt(),
-          backgroundTasks: (toolUseId?: string) => query.backgroundTasks(toolUseId),
-          stopTask: (taskId: string) => query.stopTask(taskId),
-          [Symbol.asyncIterator]: () => query[Symbol.asyncIterator](),
-        } as unknown as ClaudeSdkQuery;
+        return queryWithClose(query, () => {
+          child.kill("SIGTERM");
+          query.close();
+        });
       },
     }, silentLogger);
 
-    const first = collect(client.runPersistent({
-      ...runOptions("first"),
-      model: "claude-sonnet-4.5",
-      trackChildExit: true,
-      env: { CLAUDE_CONFIG_DIR: "/accounts/a" },
-    }, abortSignal()));
-    const firstInput = await harnesses[0]!.nextInput();
-    harnesses[0]!.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
-    await first;
+    await completeTurn(client, harnesses[0]!, trackedOptions("first"), "first done");
 
-    const second = collect(client.runPersistent({
-      ...runOptions("second"),
-      model: "claude-sonnet-4.5",
-      trackChildExit: true,
-      env: { CLAUDE_CONFIG_DIR: "/accounts/b" },
-    }, abortSignal()));
-    const secondInput = await harnesses[1]!.nextInput();
+    const { turn: second, input: secondInput } = await startTurn(
+      client,
+      harnesses[1]!,
+      trackedOptions("second", { CLAUDE_CONFIG_DIR: "/accounts/b" }),
+    );
     expect(events.indexOf("close-1")).toBeGreaterThanOrEqual(0);
     expect(events.indexOf("close-1")).toBeLessThan(events.indexOf("query-2"));
     harnesses[1]!.push(sdkResult("sdk-session", secondInput.uuid, "second done"));
@@ -173,33 +446,17 @@ describe("ClaudeSdkClient persistent runtime", () => {
 
   it("restarts the persistent Query when only the access token changes between turns", async () => {
     const harnesses = [makeHarness(), makeHarness()];
-    let queryIndex = 0;
-    const client = new ClaudeSdkClient({
-      query: (params) => harnesses[queryIndex++]!.queryFn(params),
-    }, silentLogger);
+    const { client } = sequencedClient(harnesses);
+    const tokenOptions = (prompt: string, token: string) => trackedOptions(prompt, {
+      CLAUDE_CONFIG_DIR: "/sandbox/claude-config",
+      CLAUDE_CODE_OAUTH_TOKEN: token,
+    });
 
-    const first = collect(client.runPersistent({
-      ...runOptions("first"),
-      model: "claude-sonnet-4.5",
-      trackChildExit: true,
-      env: {
-        CLAUDE_CONFIG_DIR: "/sandbox/claude-config",
-        CLAUDE_CODE_OAUTH_TOKEN: "token-a",
-      },
-    }, abortSignal()));
-    const firstInput = await harnesses[0]!.nextInput();
-    harnesses[0]!.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
-    await first;
+    await completeTurn(client, harnesses[0]!, tokenOptions("first", "token-a"), "first done");
 
-    const second = collect(client.runPersistent({
-      ...runOptions("second"),
-      model: "claude-sonnet-4.5",
-      trackChildExit: true,
-      env: {
-        CLAUDE_CONFIG_DIR: "/sandbox/claude-config",
-        CLAUDE_CODE_OAUTH_TOKEN: "token-b",
-      },
-    }, abortSignal()));
+    const second = collect(
+      client.runPersistent(tokenOptions("second", "token-b"), abortSignal()),
+    );
     await vi.waitFor(() => expect(harnesses[1]!.captured).toHaveLength(1));
     const secondInput = await harnesses[1]!.nextInput();
     expect(harnesses[0]!.close).toHaveBeenCalledOnce();
@@ -212,72 +469,27 @@ describe("ClaudeSdkClient persistent runtime", () => {
     await client.close();
   });
 
-  it("reuses the persistent Query when the access token is unchanged between turns", async () => {
+  it.each<[string, Record<string, string>]>([
+    [
+      "reuses the persistent Query when the access token is unchanged between turns",
+      { CLAUDE_CONFIG_DIR: "/sandbox/claude-config", CLAUDE_CODE_OAUTH_TOKEN: "token-a" },
+    ],
+    [
+      "reuses the persistent Query across turns with no credential (full path)",
+      { CLAUDE_CONFIG_DIR: "/accounts/a" },
+    ],
+  ])("%s", async (_name, env) => {
     const harness = makeHarness();
-    let queryIndex = 0;
-    const client = new ClaudeSdkClient({
-      query: (params) => {
-        queryIndex += 1;
-        return harness.queryFn(params);
-      },
-    }, silentLogger);
-    const env = {
-      CLAUDE_CONFIG_DIR: "/sandbox/claude-config",
-      CLAUDE_CODE_OAUTH_TOKEN: "token-a",
-    };
+    const { client, queryCalls } = countingClient(harness);
 
-    const first = collect(client.runPersistent({
-      ...runOptions("first"),
-      model: "claude-sonnet-4.5",
-      trackChildExit: true,
-      env,
-    }, abortSignal()));
-    const firstInput = await harness.nextInput();
-    harness.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
-    await first;
+    await completeTurn(client, harness, trackedOptions("first", env), "first done");
 
-    const second = collect(client.runPersistent({
-      ...runOptions("second"),
-      model: "claude-sonnet-4.5",
-      trackChildExit: true,
-      env: { ...env },
-    }, abortSignal()));
-    const secondInput = await harness.nextInput();
-    expect(queryIndex).toBe(1);
-    expect(harness.close).not.toHaveBeenCalled();
-    harness.push(sdkResult("sdk-session", secondInput.uuid, "second done"));
-    await second;
-    await client.close();
-  });
-
-  it("reuses the persistent Query across turns with no credential (full path)", async () => {
-    const harness = makeHarness();
-    let queryIndex = 0;
-    const client = new ClaudeSdkClient({
-      query: (params) => {
-        queryIndex += 1;
-        return harness.queryFn(params);
-      },
-    }, silentLogger);
-
-    const first = collect(client.runPersistent({
-      ...runOptions("first"),
-      model: "claude-sonnet-4.5",
-      trackChildExit: true,
-      env: { CLAUDE_CONFIG_DIR: "/accounts/a" },
-    }, abortSignal()));
-    const firstInput = await harness.nextInput();
-    harness.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
-    await first;
-
-    const second = collect(client.runPersistent({
-      ...runOptions("second"),
-      model: "claude-sonnet-4.5",
-      trackChildExit: true,
-      env: { CLAUDE_CONFIG_DIR: "/accounts/a" },
-    }, abortSignal()));
-    const secondInput = await harness.nextInput();
-    expect(queryIndex).toBe(1);
+    const { turn: second, input: secondInput } = await startTurn(
+      client,
+      harness,
+      trackedOptions("second", { ...env }),
+    );
+    expect(queryCalls()).toBe(1);
     expect(harness.close).not.toHaveBeenCalled();
     harness.push(sdkResult("sdk-session", secondInput.uuid, "second done"));
     await second;
@@ -289,12 +501,8 @@ describe("ClaudeSdkClient persistent runtime", () => {
     const runtimeEvents: import("../../src/engine/claude_client_event.js").ClaudeClientEvent[] = [];
     const harnesses = [makeHarness({ deferQueryClose: true }), makeHarness()];
     let queryIndex = 0;
-    let notifyFirstQueryClose!: () => void;
-    const firstQueryCloseRequested = new Promise<void>((resolve) => {
-      notifyFirstQueryClose = resolve;
-    });
+    const firstQueryCloseRequested = deferred();
     const continuationUuid = "continuation-b";
-    const continuationPrompt = "계정 한도로 직전 응답이 끊겼습니다. 이미 끝낸 도구 작업은 반복하지 말고 남은 작업을 이어서 하세요.";
     const client = new ClaudeSdkClient({
       runtimeEventSink: async (event) => {
         runtimeEvents.push(event);
@@ -303,124 +511,61 @@ describe("ClaudeSdkClient persistent runtime", () => {
       query: (params) => {
         const index = queryIndex++;
         lifecycle.push(`query-${index + 1}`);
-        const spawnHook = params.options?.spawnClaudeCodeProcess;
-        if (!spawnHook) throw new Error("pool mode did not install the Claude process hook");
-        const child = spawnHook({
-          command: process.execPath,
-          args: [
-            "-e",
-            "process.on('SIGTERM', () => setTimeout(() => process.exit(0), 100)); setInterval(() => {}, 1000);",
-          ],
-          cwd: process.cwd(),
-          env: process.env,
-          signal: new AbortController().signal,
-        }) as unknown as import("node:child_process").ChildProcess;
+        const child = spawnTestChild(params, DELAYED_EXIT_CHILD_SCRIPT);
         child.once("close", () => lifecycle.push(`child-close-${index + 1}`));
         const query = harnesses[index]!.queryFn(params);
-        return {
-          close() {
-            lifecycle.push(`query-close-${index + 1}`);
-            if (index === 0) notifyFirstQueryClose();
-            child.kill("SIGTERM");
-            query.close();
-          },
-          interrupt: () => query.interrupt(),
-          backgroundTasks: (toolUseId?: string) => query.backgroundTasks(toolUseId),
-          stopTask: (taskId: string) => query.stopTask(taskId),
-          [Symbol.asyncIterator]: () => query[Symbol.asyncIterator](),
-        } as unknown as ClaudeSdkQuery;
+        return queryWithClose(query, () => {
+          lifecycle.push(`query-close-${index + 1}`);
+          if (index === 0) firstQueryCloseRequested.resolve();
+          child.kill("SIGTERM");
+          query.close();
+        });
       },
     }, silentLogger);
-    const onAccountRateLimit = vi.fn(async (request: {
-      sessionId?: string;
-      inputUuid: string;
-      inputDelivery: "not_sent" | "ambiguous" | "delivered";
-    }) => ({
-      kind: "switch" as const,
-      options: {
-        env: { CLAUDE_CONFIG_DIR: "/accounts/b" },
-        inputUuid: continuationUuid,
-        prompt: continuationPrompt,
-        resumeSessionId: request.sessionId,
-      },
-    }));
+    const onAccountRateLimit = switchWithContinuation(continuationUuid);
 
-    const firstTurn = collect(client.runPersistent({
-      ...runOptions("first successful turn"),
+    const { turn: firstTurn, input: firstInput } = await startTurn(client, harnesses[0]!, {
+      ...trackedOptions("first successful turn"),
       inputUuid: "first-successful-turn",
-      model: "claude-sonnet-4.5",
-      trackChildExit: true,
-      env: { CLAUDE_CONFIG_DIR: "/accounts/a" },
       onAccountRateLimit,
-    }, abortSignal()));
-    const firstInput = await harnesses[0]!.nextInput();
+    });
     expect(firstInput.message.content).toBe("first successful turn");
     harnesses[0]!.push(sdkInit("same-claude-session"));
-    const firstResult = sdkResult("same-claude-session", firstInput.uuid, "first done") as
-      unknown as Record<string, unknown>;
-    firstResult.usage = { input_tokens: 5, output_tokens: 1 };
-    harnesses[0]!.push(firstResult as unknown as SDKMessage);
+    harnesses[0]!.push(sdkResultWith("same-claude-session", firstInput.uuid, "first done", {
+      usage: { input_tokens: 5, output_tokens: 1 },
+    }));
     await firstTurn;
     expect(queryIndex).toBe(1);
 
-    const output = collect(client.runPersistent({
-      ...runOptions("original user input"),
+    const { turn: output, input: originalInput } = await startTurn(client, harnesses[0]!, {
+      ...trackedOptions("original user input"),
       turnOrigin: { kind: "runtime_followup", id: "native-task-1" },
-      model: "claude-sonnet-4.5",
-      trackChildExit: true,
-      env: { CLAUDE_CONFIG_DIR: "/accounts/a" },
       onAccountRateLimit,
-    }, abortSignal()));
-    const originalInput = await harnesses[0]!.nextInput();
+    });
     expect(originalInput.message.content).toBe("original user input");
     harnesses[0]!.push(sdkCommandLifecycle(originalInput.uuid!, "started"));
-    harnesses[0]!.push({
-      type: "rate_limit_event",
-      uuid: "rate-limit-switch",
-      session_id: "same-claude-session",
-      rate_limit_info: {
-        status: "rejected",
-        rateLimitType: "five_hour",
-        resets_at: "2026-10-28T12:00:00.000Z",
-      },
-    } as unknown as SDKMessage);
-    const stopFailureHook = harnesses[0]!.captured[0]?.options?.hooks?.StopFailure?.[0]?.hooks[0];
-    await stopFailureHook?.(
-      {
-        hook_event_name: "StopFailure",
-        session_id: "same-claude-session",
-        error: "rate_limit",
-      } as never,
-      undefined,
-      { signal: new AbortController().signal },
-    );
+    harnesses[0]!.push(sdkRejectedRateLimit("rate-limit-switch", "same-claude-session", {
+      rateLimitType: "five_hour",
+      resets_at: "2026-10-28T12:00:00.000Z",
+    }));
+    await runStopFailureHook(harnesses[0]!, "same-claude-session");
 
-    await firstQueryCloseRequested;
+    await firstQueryCloseRequested.promise;
     expect(queryIndex).toBe(1);
-    const rejectedResult = sdkResult("same-claude-session", originalInput.uuid, "partial") as
-      unknown as Record<string, unknown>;
-    rejectedResult.usage = {
-      input_tokens: 100,
-      output_tokens: 10,
-      cache_read_input_tokens: 30,
-    };
-    harnesses[0]!.push(rejectedResult as unknown as SDKMessage);
+    harnesses[0]!.push(sdkResultWith("same-claude-session", originalInput.uuid, "partial", {
+      usage: { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 30 },
+    }));
     harnesses[0]!.releaseClosedQueries();
     const continuationInput = await harnesses[1]!.nextInput();
     expect(lifecycle.indexOf("child-close-1")).toBeGreaterThanOrEqual(0);
     expect(lifecycle.indexOf("child-close-1")).toBeLessThan(lifecycle.indexOf("query-2"));
     expect(harnesses[1]!.captured[0]?.options?.resume).toBe("same-claude-session");
     expect(continuationInput.uuid).toBe(continuationUuid);
-    expect(continuationInput.message.content).toBe(continuationPrompt);
+    expect(continuationInput.message.content).toBe(CONTINUATION_PROMPT);
     harnesses[1]!.push(sdkInit("same-claude-session"));
-    const finalResult = sdkResult("same-claude-session", continuationInput.uuid, "finished") as
-      unknown as Record<string, unknown>;
-    finalResult.usage = {
-      input_tokens: 200,
-      output_tokens: 20,
-      cache_read_input_tokens: 60,
-    };
-    harnesses[1]!.push(finalResult as unknown as SDKMessage);
+    harnesses[1]!.push(sdkResultWith("same-claude-session", continuationInput.uuid, "finished", {
+      usage: { input_tokens: 200, output_tokens: 20, cache_read_input_tokens: 60 },
+    }));
 
     const events = await output;
     expect(onAccountRateLimit).toHaveBeenCalledOnce();
@@ -452,42 +597,26 @@ describe("ClaudeSdkClient persistent runtime", () => {
   it("uses the same account continuation for one-shot queries", async () => {
     const harnesses = [makeHarness(), makeHarness()];
     let queryIndex = 0;
-    let notifyFirstClose!: () => void;
-    const firstCloseRequested = new Promise<void>((resolve) => { notifyFirstClose = resolve; });
+    const firstCloseRequested = deferred();
     const client = new ClaudeSdkClient({
       query: (params) => {
         const index = queryIndex++;
         const query = harnesses[index]!.queryFn(params);
         if (index !== 0) return query;
         let closeCalls = 0;
-        return {
-          close() {
-            closeCalls += 1;
-            if (closeCalls === 1) {
-              notifyFirstClose();
-              return;
-            }
-            query.close();
-          },
-          interrupt: () => query.interrupt(),
-          backgroundTasks: (toolUseId?: string) => query.backgroundTasks(toolUseId),
-          stopTask: (taskId: string) => query.stopTask(taskId),
-          [Symbol.asyncIterator]: () => query[Symbol.asyncIterator](),
-        } as unknown as ClaudeSdkQuery;
+        return queryWithClose(query, () => {
+          closeCalls += 1;
+          if (closeCalls === 1) {
+            firstCloseRequested.resolve();
+            return;
+          }
+          query.close();
+        });
       },
       postResultDrainMs: 10,
     }, silentLogger);
     const continuationUuid = "one-shot-continuation";
-    const continuationPrompt = "계정 한도로 직전 응답이 끊겼습니다. 이미 끝낸 도구 작업은 반복하지 말고 남은 작업을 이어서 하세요.";
-    const onAccountRateLimit = vi.fn(async (request: { sessionId?: string }) => ({
-      kind: "switch" as const,
-      options: {
-        env: { CLAUDE_CONFIG_DIR: "/accounts/b" },
-        inputUuid: continuationUuid,
-        prompt: continuationPrompt,
-        resumeSessionId: request.sessionId,
-      },
-    }));
+    const onAccountRateLimit = switchWithContinuation(continuationUuid);
     const onAccountQueryClosed = vi.fn(async (_reason?: import("../../src/engine/claude_session_runtime.js").ClaudeRuntimeCloseReason) => undefined);
     const output = collect(client.run({
       ...runOptions("one-shot original"),
@@ -502,43 +631,24 @@ describe("ClaudeSdkClient persistent runtime", () => {
     expect(originalInput.uuid).toBe("one-shot-original-id");
     expect(originalInput.message.content).toBe("one-shot original");
     harnesses[0]!.push(sdkInit("one-shot-session"));
-    harnesses[0]!.push({
-      type: "rate_limit_event",
-      uuid: "one-shot-rate-limit",
-      session_id: "one-shot-session",
-      rate_limit_info: { status: "rejected", rateLimitType: "seven_day" },
-    } as unknown as SDKMessage);
-    const stopFailureHook = harnesses[0]!.captured[0]?.options?.hooks?.StopFailure?.[0]?.hooks[0];
-    await stopFailureHook?.(
-      {
-        hook_event_name: "StopFailure",
-        session_id: "one-shot-session",
-        error: "rate_limit",
-      } as never,
-      undefined,
-      { signal: new AbortController().signal },
-    );
+    harnesses[0]!.push(sdkRejectedRateLimit("one-shot-rate-limit", "one-shot-session", {
+      rateLimitType: "seven_day",
+    }));
+    await runStopFailureHook(harnesses[0]!, "one-shot-session");
 
-    await firstCloseRequested;
-    const rejectedResult = sdkResult("one-shot-session", originalInput.uuid, "partial usage") as
-      unknown as Record<string, unknown>;
-    rejectedResult.usage = { input_tokens: 10, output_tokens: 2 };
-    rejectedResult.total_cost_usd = 0.001;
-    const partialAssistant = sdkAssistantText("partial-assistant", "partial") as
-      unknown as Record<string, unknown>;
-    (partialAssistant.message as Record<string, unknown>).model = "claude-sonnet-4.5";
-    harnesses[0]!.push(partialAssistant as unknown as SDKMessage);
-    harnesses[0]!.push(rejectedResult as unknown as SDKMessage);
+    await firstCloseRequested.promise;
+    harnesses[0]!.push(sdkSonnetAssistantText("partial-assistant", "partial"));
+    harnesses[0]!.push(sdkResultWith("one-shot-session", originalInput.uuid, "partial usage", {
+      usage: { input_tokens: 10, output_tokens: 2 },
+      total_cost_usd: 0.001,
+    }));
 
     const continuationInput = await harnesses[1]!.nextInput();
     expect(harnesses[1]!.captured[0]?.options?.resume).toBe("one-shot-session");
     expect(continuationInput.uuid).toBe(continuationUuid);
-    expect(continuationInput.message.content).toBe(continuationPrompt);
+    expect(continuationInput.message.content).toBe(CONTINUATION_PROMPT);
     harnesses[1]!.push(sdkInit("one-shot-session"));
-    const finalAssistant = sdkAssistantText("final-assistant", "finished") as
-      unknown as Record<string, unknown>;
-    (finalAssistant.message as Record<string, unknown>).model = "claude-sonnet-4.5";
-    harnesses[1]!.push(finalAssistant as unknown as SDKMessage);
+    harnesses[1]!.push(sdkSonnetAssistantText("final-assistant", "finished"));
     harnesses[1]!.push(sdkResult("one-shot-session", continuationUuid, "finished"));
 
     const events = await output;
@@ -564,16 +674,8 @@ describe("ClaudeSdkClient persistent runtime", () => {
 
   it("sends the original input once when an ID-less one-shot prompt was not consumed", async () => {
     const harnesses = [makeHarness(), makeHarness()];
-    let queryIndex = 0;
-    const client = new ClaudeSdkClient({
-      query: (params) => harnesses[queryIndex++]!.queryFn(params),
-      postResultDrainMs: 10,
-    }, silentLogger);
-    const onAccountRateLimit = vi.fn(async (request: {
-      sessionId?: string;
-      inputUuid: string;
-      inputDelivery: "not_sent" | "ambiguous" | "delivered";
-    }) => ({
+    const { client } = sequencedClient(harnesses, { postResultDrainMs: 10 });
+    const onAccountRateLimit = vi.fn(async (_request: AccountRateLimitRequest) => ({
       kind: "switch" as const,
       options: { env: { CLAUDE_CONFIG_DIR: "/accounts/b" } },
     }));
@@ -584,17 +686,10 @@ describe("ClaudeSdkClient persistent runtime", () => {
       onAccountRateLimit,
     }, abortSignal()));
 
-    harnesses[0]!.push({
-      type: "rate_limit_event",
-      uuid: "undelivered-rate-limit",
-      rate_limit_info: { status: "rejected", rateLimitType: "five_hour" },
-    } as unknown as SDKMessage);
-    const stopFailureHook = harnesses[0]!.captured[0]?.options?.hooks?.StopFailure?.[0]?.hooks[0];
-    await stopFailureHook?.(
-      { hook_event_name: "StopFailure", error: "rate_limit" } as never,
-      undefined,
-      { signal: new AbortController().signal },
-    );
+    harnesses[0]!.push(sdkRejectedRateLimit("undelivered-rate-limit", undefined, {
+      rateLimitType: "five_hour",
+    }));
+    await runStopFailureHook(harnesses[0]!);
 
     const replayedOriginal = await harnesses[1]!.nextInput();
     const originalInputUuid = onAccountRateLimit.mock.calls[0]![0].inputUuid;
@@ -628,17 +723,12 @@ describe("ClaudeSdkClient persistent runtime", () => {
     "does not launch a replacement Query when %s arrives during account selection",
     async (stopKind) => {
       const harnesses = [makeHarness(), makeHarness()];
-      let queryIndex = 0;
-      const client = new ClaudeSdkClient({
-        query: (params) => harnesses[queryIndex++]!.queryFn(params),
-      }, silentLogger);
-      let onSwitchStarted!: () => void;
-      const switchStarted = new Promise<void>((resolve) => { onSwitchStarted = resolve; });
-      let finishSwitch!: () => void;
-      const selection = new Promise<void>((resolve) => { finishSwitch = resolve; });
+      const { client, queryCalls } = sequencedClient(harnesses);
+      const switchStarted = deferred();
+      const selection = deferred();
       const onAccountRateLimit = vi.fn(async () => {
-        onSwitchStarted();
-        await selection;
+        switchStarted.resolve();
+        await selection.promise;
         return {
           kind: "switch" as const,
           options: { env: { CLAUDE_CONFIG_DIR: "/accounts/b" } },
@@ -652,30 +742,18 @@ describe("ClaudeSdkClient persistent runtime", () => {
       }, controller.signal));
       await harnesses[0]!.nextInput();
       harnesses[0]!.push(sdkInit("same-claude-session"));
-      harnesses[0]!.push({
-        type: "rate_limit_event",
-        uuid: `rate-limit-${stopKind}`,
-        session_id: "same-claude-session",
-        rate_limit_info: { status: "rejected", rateLimitType: "five_hour" },
-      } as unknown as SDKMessage);
-      const stopFailureHook = harnesses[0]!.captured[0]?.options?.hooks?.StopFailure?.[0]?.hooks[0];
-      await stopFailureHook?.(
-        {
-          hook_event_name: "StopFailure",
-          session_id: "same-claude-session",
-          error: "rate_limit",
-        } as never,
-        undefined,
-        { signal: new AbortController().signal },
-      );
-      await switchStarted;
+      harnesses[0]!.push(sdkRejectedRateLimit(`rate-limit-${stopKind}`, "same-claude-session", {
+        rateLimitType: "five_hour",
+      }));
+      await runStopFailureHook(harnesses[0]!, "same-claude-session");
+      await switchStarted.promise;
 
       if (stopKind === "cancel") controller.abort();
       else await client.close();
-      finishSwitch();
+      selection.resolve();
       await output;
 
-      expect(queryIndex).toBe(1);
+      expect(queryCalls()).toBe(1);
       expect(harnesses[1]!.captured).toHaveLength(0);
       expect(onAccountRateLimit).toHaveBeenCalledOnce();
       await client.close();
@@ -686,52 +764,30 @@ describe("ClaudeSdkClient persistent runtime", () => {
     const events: string[] = [];
     const readyPath = join(tmpdir(), `claude-child-ready-${randomUUID()}`);
     const harnesses = [makeHarness(), makeHarness()];
-    const children: import("node:child_process").ChildProcess[] = [];
+    const children: ChildProcess[] = [];
     let queryIndex = 0;
     let compactPromise: Promise<unknown> | null = null;
     const client = new ClaudeSdkClient({
       query: (params) => {
         const index = queryIndex++;
         events.push(`query-${index + 1}`);
-        const spawnHook = (params.options as ClaudeSdkOptions).spawnClaudeCodeProcess;
-        if (!spawnHook) throw new Error("pool mode did not install the Claude process hook");
-        const child = spawnHook({
-          command: process.execPath,
-          args: [
-            "-e",
-            "process.on('SIGTERM', () => {}); process.on('SIGUSR1', () => process.exit(0)); require('node:fs').writeFileSync(process.env.CHILD_READY_FILE, 'ready'); setInterval(() => {}, 1000);",
-          ],
-          cwd: process.cwd(),
-          env: { ...process.env, CHILD_READY_FILE: readyPath } as Record<string, string>,
-          signal: new AbortController().signal,
-        }) as unknown as import("node:child_process").ChildProcess;
+        const child = spawnTestChild(params, SIGUSR1_EXIT_CHILD_SCRIPT, {
+          ...process.env,
+          CHILD_READY_FILE: readyPath,
+        });
         children.push(child);
         child.once("close", () => events.push(`child-close-${index + 1}`));
         const query = harnesses[index]!.queryFn(params);
-        return {
-          close() {
-            events.push(`query-close-${index + 1}`);
-            child.kill("SIGTERM");
-            query.close();
-          },
-          interrupt: () => query.interrupt(),
-          backgroundTasks: (toolUseId?: string) => query.backgroundTasks(toolUseId),
-          stopTask: (taskId: string) => query.stopTask(taskId),
-          [Symbol.asyncIterator]: () => query[Symbol.asyncIterator](),
-        } as unknown as ClaudeSdkQuery;
+        return queryWithClose(query, () => {
+          events.push(`query-close-${index + 1}`);
+          child.kill("SIGTERM");
+          query.close();
+        });
       },
     }, silentLogger);
 
     try {
-      const first = collect(client.runPersistent({
-        ...runOptions("first"),
-        model: "claude-sonnet-4.5",
-        trackChildExit: true,
-        env: { CLAUDE_CONFIG_DIR: "/accounts/a" },
-      }, abortSignal()));
-      const firstInput = await harnesses[0]!.nextInput();
-      harnesses[0]!.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
-      await first;
+      await completeTurn(client, harnesses[0]!, trackedOptions("first"), "first done");
       await vi.waitFor(() => expect(existsSync(readyPath)).toBe(true));
 
       harnesses[0]!.end();
@@ -743,13 +799,7 @@ describe("ClaudeSdkClient persistent runtime", () => {
       await vi.waitFor(() => expect(events).toContain("query-2"));
       expect(events.indexOf("child-close-1")).toBeLessThan(events.indexOf("query-2"));
 
-      harnesses[1]!.push({
-        type: "system",
-        subtype: "compact_boundary",
-        compact_metadata: { trigger: "manual" },
-        uuid: "fallback-compact-boundary",
-        session_id: "sdk-session",
-      } as unknown as SDKMessage);
+      harnesses[1]!.push(sdkCompactBoundary("fallback-compact-boundary"));
       harnesses[1]!.push(sdkResult("sdk-session", undefined, "compacted"));
       harnesses[1]!.end();
       children[1]!.kill("SIGTERM");
@@ -770,8 +820,7 @@ describe("ClaudeSdkClient persistent runtime", () => {
 
   it("warns when maxTurns is ignored by the persistent runtime", async () => {
     const harness = makeHarness();
-    const logger = pino({ level: "silent" });
-    const warn = vi.spyOn(logger, "warn");
+    const { logger, warn } = warnSpyLogger();
     const client = new ClaudeSdkClient({ query: harness.queryFn }, logger);
     const turn = collect(client.runPersistent(
       { ...runOptions("foreground"), maxTurns: 3 },
@@ -790,13 +839,8 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("emits a fatal terminal event to the foreground when the Query ends normally", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      { query: harness.queryFn, detachedEventSink: harness.detached },
-      silentLogger,
-    );
-    const turn = collect(client.runPersistent(runOptions("foreground"), abortSignal()));
-    await harness.nextInput();
+    const { harness, client } = setup();
+    const { turn } = await startTurn(client, harness, runOptions("foreground"));
 
     harness.end();
     const events = await turn;
@@ -816,44 +860,27 @@ describe("ClaudeSdkClient persistent runtime", () => {
     const harness = makeHarness();
     const readyPath = join(tmpdir(), `claude-fatal-child-ready-${randomUUID()}`);
     const events: string[] = [];
-    let child: import("node:child_process").ChildProcess | undefined;
+    let child: ChildProcess | undefined;
     const client = new ClaudeSdkClient({
       query: (params) => {
-        const spawnHook = (params.options as ClaudeSdkOptions).spawnClaudeCodeProcess;
-        if (!spawnHook) throw new Error("tracked Query did not install the Claude process hook");
-        child = spawnHook({
-          command: process.execPath,
-          args: [
-            "-e",
-            "process.on('SIGTERM', () => {}); process.on('SIGUSR1', () => process.exit(0)); require('node:fs').writeFileSync(process.env.CHILD_READY_FILE, 'ready'); setInterval(() => {}, 1000);",
-          ],
-          cwd: process.cwd(),
-          env: { ...process.env, CHILD_READY_FILE: readyPath } as Record<string, string>,
-          signal: new AbortController().signal,
-        }) as unknown as import("node:child_process").ChildProcess;
+        child = spawnTestChild(params, SIGUSR1_EXIT_CHILD_SCRIPT, {
+          ...process.env,
+          CHILD_READY_FILE: readyPath,
+        });
         child.once("close", () => events.push("child-close"));
         const query = harness.queryFn(params);
-        return {
-          close() {
-            events.push("query-close");
-            child!.kill("SIGTERM");
-            query.close();
-          },
-          interrupt: () => query.interrupt(),
-          backgroundTasks: (toolUseId?: string) => query.backgroundTasks(toolUseId),
-          stopTask: (taskId: string) => query.stopTask(taskId),
-          [Symbol.asyncIterator]: () => query[Symbol.asyncIterator](),
-        } as unknown as ClaudeSdkQuery;
+        return queryWithClose(query, () => {
+          events.push("query-close");
+          child!.kill("SIGTERM");
+          query.close();
+        });
       },
     }, silentLogger);
     let turnSettled = false;
     let sawFatalEvent = false;
     const turn = (async () => {
       for await (const event of client.runPersistent({
-        ...runOptions("foreground"),
-        model: "claude-sonnet-4.5",
-        trackChildExit: true,
-        env: { CLAUDE_CONFIG_DIR: "/accounts/a" },
+        ...trackedOptions("foreground"),
         onAccountQueryClosed: async () => { events.push("account-release"); },
       }, abortSignal())) {
         if (event.type === "error" && event.fatal) {
@@ -894,28 +921,18 @@ describe("ClaudeSdkClient persistent runtime", () => {
   it("releases a completed foreground's account once its later fatal Query and child both end", async () => {
     const harness = makeHarness();
     const readyPath = join(tmpdir(), `claude-idle-fatal-ready-${randomUUID()}`);
-    let child: import("node:child_process").ChildProcess | undefined;
+    let child: ChildProcess | undefined;
     const client = new ClaudeSdkClient({
       query: (params) => {
-        const spawnHook = (params.options as ClaudeSdkOptions).spawnClaudeCodeProcess!;
-        child = spawnHook({
-          command: process.execPath,
-          args: [
-            "-e",
-            "process.on('SIGTERM', () => {}); process.on('SIGUSR1', () => process.exit(0)); require('node:fs').writeFileSync(process.env.CHILD_READY_FILE, 'ready'); setInterval(() => {}, 1000);",
-          ],
-          cwd: process.cwd(),
-          env: { PATH: process.env.PATH ?? "/usr/bin", CHILD_READY_FILE: readyPath },
-          signal: new AbortController().signal,
-        }) as unknown as import("node:child_process").ChildProcess;
+        child = spawnTestChild(params, SIGUSR1_EXIT_CHILD_SCRIPT, {
+          PATH: process.env.PATH ?? "/usr/bin",
+          CHILD_READY_FILE: readyPath,
+        });
         const query = harness.queryFn(params);
-        return {
-          close() { child!.kill("SIGTERM"); query.close(); },
-          interrupt: () => query.interrupt(),
-          backgroundTasks: (toolUseId?: string) => query.backgroundTasks(toolUseId),
-          stopTask: (taskId: string) => query.stopTask(taskId),
-          [Symbol.asyncIterator]: () => query[Symbol.asyncIterator](),
-        } as unknown as ClaudeSdkQuery;
+        return queryWithClose(query, () => {
+          child!.kill("SIGTERM");
+          query.close();
+        });
       },
       detachedEventSink: harness.detached,
     }, silentLogger);
@@ -986,36 +1003,19 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("waits for a failed idle Query pump before settling and starting its successor", async () => {
-    const harnesses = [makeHarness(), makeHarness()];
-    let queryCalls = 0;
-    let unblockFatal!: () => void;
-    let markFatal!: () => void;
-    const fatalBlocked = new Promise<void>((resolve) => { unblockFatal = resolve; });
-    const fatalSeen = new Promise<void>((resolve) => { markFatal = resolve; });
+    const { harnesses, client, queryCalls, fatalSeen, unblockFatal } = fatalBlockingClient();
     const released = vi.fn(async () => undefined);
-    const client = new ClaudeSdkClient({
-      query: (params) => harnesses[queryCalls++]!.queryFn(params),
-      detachedEventSink: async (event) => {
-        if (event.type === "error" && event.errorCode === "claude_persistent_query_failed") {
-          markFatal();
-          await fatalBlocked;
-        }
-      },
-    }, silentLogger);
     const options = {
       ...runOptions("first"), trackChildExit: true,
       env: { CLAUDE_CONFIG_DIR: "/accounts/a" }, onAccountQueryClosed: released,
     };
-    const first = collect(client.runPersistent(options, abortSignal()));
-    const firstInput = await harnesses[0]!.nextInput();
-    harnesses[0]!.push(sdkResult("sdk-session", firstInput.uuid, "done"));
-    await first;
+    await completeTurn(client, harnesses[0]!, options, "done");
     harnesses[0]!.fail(new Error("idle query failed"));
     await fatalSeen;
     const second = collect(client.runPersistent({ ...options, prompt: "second" }, abortSignal()));
     try {
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(queryCalls).toBe(1);
+      expect(queryCalls()).toBe(1);
       expect(released).not.toHaveBeenCalled();
       unblockFatal();
       const secondInput = await harnesses[1]!.nextInput();
@@ -1044,21 +1044,7 @@ describe("ClaudeSdkClient persistent runtime", () => {
       usage: { five_hour: null, seven_day: null, scoped: [] },
     });
     vi.spyOn(accounts.usageCollector, "collectAll").mockResolvedValue(new Map());
-    const harnesses = [makeHarness(), makeHarness()];
-    let queryCalls = 0;
-    let unblockFatal!: () => void;
-    let markFatal!: () => void;
-    const fatalBlocked = new Promise<void>((resolve) => { unblockFatal = resolve; });
-    const fatalSeen = new Promise<void>((resolve) => { markFatal = resolve; });
-    const client = new ClaudeSdkClient({
-      query: (params) => harnesses[queryCalls++]!.queryFn(params),
-      detachedEventSink: async (event) => {
-        if (event.type === "error" && event.errorCode === "claude_persistent_query_failed") {
-          markFatal();
-          await fatalBlocked;
-        }
-      },
-    }, silentLogger);
+    const { harnesses, client, fatalSeen, unblockFatal } = fatalBlockingClient();
     const registry = new ClaudeSessionClientRegistry(() => client, { idleTtlMs: 60_000, maxEntries: 4 });
     let durable: ClaudeAccountTurnState | null = null;
     const state = {
@@ -1138,8 +1124,7 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("returns undefined and warns when the post-compact usage query rejects", async () => {
-    const logger = pino({ level: "silent" });
-    const warn = vi.spyOn(logger, "warn");
+    const { logger, warn } = warnSpyLogger();
     const getContextUsage = vi.fn().mockRejectedValue(new Error("usage unavailable"));
     const result = await runPersistentCompact(getContextUsage, logger);
 
@@ -1153,8 +1138,7 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("returns undefined and warns when the persistent Query has no usage getter", async () => {
-    const logger = pino({ level: "silent" });
-    const warn = vi.spyOn(logger, "warn");
+    const { logger, warn } = warnSpyLogger();
     const result = await runPersistentCompact(undefined, logger);
 
     expect(result.compactedUsage).toBeUndefined();
@@ -1163,8 +1147,7 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("returns undefined when the CLI count is not positive and finite", async () => {
-    const logger = pino({ level: "silent" });
-    const warn = vi.spyOn(logger, "warn");
+    const { logger, warn } = warnSpyLogger();
     const getContextUsage = vi.fn().mockResolvedValue({
       totalTokens: 0,
       rawMaxTokens: 1000000,
@@ -1178,17 +1161,12 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("no-ops an unproven settled retry and accepts the next distinct input", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      { query: harness.queryFn, detachedEventSink: harness.detached },
-      silentLogger,
-    );
+    const { harness, client } = setup();
     const retryUuid = buildDeliveryInputUuid("delivery-no-proof");
-    const first = collect(client.runPersistent({
+    const { turn: first, input: foregroundInput } = await startTurn(client, harness, {
       ...runOptions("foreground"),
       inputUuid: "foreground-uuid",
-    }, abortSignal()));
-    const foregroundInput = await harness.nextInput();
+    });
 
     expect(client.injectAtToolBoundary({
       prompt: "runtime follow-up",
@@ -1201,40 +1179,22 @@ describe("ClaudeSdkClient persistent runtime", () => {
     await first;
 
     await expect(collect(client.runPersistent({
-      ...runOptions("runtime follow-up"),
+      ...followupOptions("runtime follow-up", "delivery-no-proof"),
       inputUuid: retryUuid,
-      turnOrigin: { kind: "runtime_followup", id: "delivery-no-proof" },
     }, abortSignal()))).resolves.toEqual([]);
 
-    const successor = collect(client.runPersistent({
-      ...runOptions("distinct successor"),
-      inputUuid: "distinct-successor",
-    }, abortSignal()));
-    const successorInput = await harness.nextInput();
-    expect(successorInput.uuid).toBe("distinct-successor");
-    harness.push(sdkResult("sdk-session", successorInput.uuid, "successor done"));
-    await expect(successor).resolves.toContainEqual(
-      expect.objectContaining({ type: "complete", result: "successor done" }),
-    );
+    await expectSuccessorTurn(client, harness, "distinct successor", "distinct-successor");
     await client.close();
   });
 
   it("returns the cached exact Result receipt without starting a retry turn", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      { query: harness.queryFn, detachedEventSink: harness.detached },
-      silentLogger,
-    );
+    const { harness, client } = setup();
     const inputUuid = buildDeliveryInputUuid("delivery-cached-result");
     const options = {
-      ...runOptions("cached result follow-up"),
+      ...followupOptions("cached result follow-up", "delivery-cached-result"),
       inputUuid,
-      turnOrigin: { kind: "runtime_followup" as const, id: "delivery-cached-result" },
     };
-    const first = collect(client.runPersistent(options, abortSignal()));
-    const input = await harness.nextInput();
-    harness.push(sdkResult("sdk-session", input.uuid, "cached result"));
-    await first;
+    await completeTurn(client, harness, options, "cached result");
 
     const replay = await collect(client.runPersistent(options, abortSignal()));
     expect(replay).toHaveLength(1);
@@ -1245,17 +1205,12 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("uses initial_prompt plus UUID for ownerless injection and its foreground retry", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      { query: harness.queryFn, detachedEventSink: harness.detached },
-      silentLogger,
-    );
+    const { harness, client } = setup();
     const inputUuid = "ownerless-injection";
-    const first = collect(client.runPersistent({
+    const { turn: first, input: foregroundInput } = await startTurn(client, harness, {
       ...runOptions("foreground"),
       inputUuid: "ownerless-foreground",
-    }, abortSignal()));
-    const foregroundInput = await harness.nextInput();
+    });
     expect(client.injectAtToolBoundary({
       prompt: "ownerless follow-up",
       inputUuid,
@@ -1273,63 +1228,28 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("rejects an owner conflict before activation and accepts a distinct successor", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      { query: harness.queryFn, detachedEventSink: harness.detached },
-      silentLogger,
-    );
+    const { harness, client } = setup();
     const inputUuid = "owner-conflict";
-    const first = collect(client.runPersistent({
-      ...runOptions("same payload"),
+    await completeTurn(client, harness, {
+      ...followupOptions("same payload", "owner-a"),
       inputUuid,
-      turnOrigin: { kind: "runtime_followup", id: "owner-a" },
-    }, abortSignal()));
-    const firstInput = await harness.nextInput();
-    harness.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
-    await first;
+    }, "first done");
 
     await expect(collect(client.runPersistent({
-      ...runOptions("same payload"),
+      ...followupOptions("same payload", "owner-b"),
       inputUuid,
-      turnOrigin: { kind: "runtime_followup", id: "owner-b" },
     }, abortSignal()))).rejects.toThrow(/owner/i);
-    const successor = collect(client.runPersistent({
-      ...runOptions("successor"),
-      inputUuid: "after-owner-conflict",
-    }, abortSignal()));
-    const successorInput = await harness.nextInput();
-    expect(successorInput.uuid).toBe("after-owner-conflict");
-    harness.push(sdkResult("sdk-session", successorInput.uuid, "successor done"));
-    await expect(successor).resolves.toContainEqual(
-      expect.objectContaining({ type: "complete", result: "successor done" }),
-    );
+    await expectSuccessorTurn(client, harness, "successor", "after-owner-conflict");
     await client.close();
   });
 
   it("pushes a machine report with explicit next priority and keeps the foreground owner", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      { query: harness.queryFn, detachedEventSink: harness.detached },
-      silentLogger,
-    );
-    const registry = new ClaudeSessionClientRegistry(
-      () => client,
-      { idleTtlMs: 300_000, maxEntries: 16 },
-    );
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-persistent",
-        persistentSessionRegistry: registry,
-        processEnv: {},
-      },
-      silentLogger,
-    );
+    const { harness, client } = setup();
+    const { registry, createEngine } = persistentRegistry(client);
+    const engine = createEngine();
     const deliveryId = "delivery-tool-boundary-next";
     const inputUuid = buildDeliveryInputUuid(deliveryId);
-    const turn = collectSse(engine.execute({
-      agentSessionId: "agent-session",
-      prompt: "foreground tool owner",
-    }));
+    const turn = executeSse(engine, "foreground tool owner");
     const foregroundInput = await harness.nextInput();
 
     await expect(engine.injectAtToolBoundary({
@@ -1378,27 +1298,10 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("omits SDK maxTurns from one persistent Query while preserving later turns", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      { query: harness.queryFn, detachedEventSink: harness.detached },
-      silentLogger,
-    );
+    const { harness, client } = setup();
 
-    const first = collect(client.runPersistent(
-      { ...runOptions("bounded-1"), maxTurns: 2 },
-      abortSignal(),
-    ));
-    const firstInput = await harness.nextInput();
-    harness.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
-    await first;
-
-    const second = collect(client.runPersistent(
-      { ...runOptions("bounded-2"), maxTurns: 2 },
-      abortSignal(),
-    ));
-    const secondInput = await harness.nextInput();
-    harness.push(sdkResult("sdk-session", secondInput.uuid, "second done"));
-    await second;
+    await completeTurn(client, harness, { ...runOptions("bounded-1"), maxTurns: 2 }, "first done");
+    await completeTurn(client, harness, { ...runOptions("bounded-2"), maxTurns: 2 }, "second done");
 
     expect(harness.captured).toHaveLength(1);
     expect(harness.captured[0]?.options).not.toHaveProperty("maxTurns");
@@ -1406,283 +1309,157 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("interrupts an inactive foreground turn without closing the persistent Query", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      {
-        query: harness.queryFn,
-        detachedEventSink: harness.detached,
-        persistentTurnInactivityTimeoutMs: 10,
-        postResultDrainMs: 1_000,
-      },
-      silentLogger,
-    );
+    const { harness, client } = setup({
+      persistentTurnInactivityTimeoutMs: 10,
+      postResultDrainMs: 1_000,
+    });
 
-    const timedOut = collect(client.runPersistent(
+    const { turn: timedOut, input: firstInput } = await startTurn(
+      client,
+      harness,
       runOptions("long turn"),
-      abortSignal(),
-    ));
-    const firstInput = await harness.nextInput();
+    );
     await vi.waitFor(() => {
       expect(harness.interrupt).toHaveBeenCalledTimes(1);
     });
     harness.push(sdkInterruptedResult("sdk-session", firstInput.uuid));
 
-    await expect(timedOut).resolves.toContainEqual(
-      expect.objectContaining({
-        type: "error",
-        fatal: true,
-        errorCode: "claude_persistent_turn_timeout",
-      }),
-    );
+    await expect(timedOut).resolves.toContainEqual(turnTimeoutError());
     expect(harness.close).not.toHaveBeenCalled();
 
-    const resumed = collect(client.runPersistent(
-      runOptions("after timeout"),
-      abortSignal(),
-    ));
-    const secondInput = await harness.nextInput();
-    harness.push(sdkResult("sdk-session", secondInput.uuid, "recovered"));
-    await expect(resumed).resolves.toContainEqual(
-      expect.objectContaining({ type: "complete", result: "recovered" }),
-    );
+    await expectCompletedTurn(client, harness, runOptions("after timeout"), "recovered");
     expect(harness.captured).toHaveLength(1);
     await client.close();
   });
 
-  it("keeps a foreground turn alive for hours while user-visible activity continues", async () => {
-    vi.useFakeTimers();
-    try {
-      const inactivityTimeoutMs = 10 * 60_000;
-      const harness = makeHarness();
-      const client = new ClaudeSdkClient(
-        {
-          query: harness.queryFn,
-          detachedEventSink: harness.detached,
-          persistentTurnInactivityTimeoutMs: inactivityTimeoutMs,
-        },
-        silentLogger,
-      );
+  it("keeps a foreground turn alive for hours while user-visible activity continues", () => withFakeTimers(async () => {
+    const inactivityTimeoutMs = 10 * 60_000;
+    const { harness, client } = setup({
+      persistentTurnInactivityTimeoutMs: inactivityTimeoutMs,
+    });
 
-      const turn = collect(client.runPersistent(runOptions("multi-hour turn"), abortSignal()));
-      const input = await harness.nextInput();
-      harness.push(input as SDKMessage);
+    const { turn, input } = await startTurn(client, harness, runOptions("multi-hour turn"));
+    harness.push(input as SDKMessage);
 
-      for (let index = 0; index < 20; index += 1) {
-        await vi.advanceTimersByTimeAsync(9 * 60_000);
-        if (index % 3 === 0) {
-          harness.push(sdkAssistantText(`long-text-${index}`, `progress ${index}`));
-        } else if (index % 3 === 1) {
-          harness.push(sdkAssistantThinking(`long-thinking-${index}`, `thinking ${index}`));
-        } else {
-          harness.push(sdkToolResultInput(`long-tool-result-${index}`, "human", `tool-${index}`));
-        }
-        await vi.advanceTimersByTimeAsync(0);
+    for (let index = 0; index < 20; index += 1) {
+      await vi.advanceTimersByTimeAsync(9 * 60_000);
+      if (index % 3 === 0) {
+        harness.push(sdkAssistantText(`long-text-${index}`, `progress ${index}`));
+      } else if (index % 3 === 1) {
+        harness.push(sdkAssistantThinking(`long-thinking-${index}`, `thinking ${index}`));
+      } else {
+        harness.push(sdkToolResultInput(`long-tool-result-${index}`, "human", `tool-${index}`));
       }
-
-      expect(harness.interrupt).not.toHaveBeenCalled();
-      harness.push(sdkResult("sdk-session", input.uuid, "finished after three hours"));
-      await expect(turn).resolves.toContainEqual(
-        expect.objectContaining({ type: "complete", result: "finished after three hours" }),
-      );
-      await client.close();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("allows a silent in-flight tool for the full interval and renews on tool_result", async () => {
-    vi.useFakeTimers();
-    try {
-      const inactivityTimeoutMs = 10 * 60_000;
-      const harness = makeHarness();
-      const client = new ClaudeSdkClient(
-        {
-          query: harness.queryFn,
-          detachedEventSink: harness.detached,
-          persistentTurnInactivityTimeoutMs: inactivityTimeoutMs,
-        },
-        silentLogger,
-      );
-
-      const turn = collect(client.runPersistent(runOptions("large upload"), abortSignal()));
-      const input = await harness.nextInput();
-      harness.push(input as SDKMessage);
-      harness.push(sdkAssistantToolStart("upload-start", "upload-tool"));
-      await vi.advanceTimersByTimeAsync(inactivityTimeoutMs - 1_000);
-      expect(harness.interrupt).not.toHaveBeenCalled();
-
-      harness.push(sdkToolResultInput("upload-result", "human", "upload-tool"));
       await vi.advanceTimersByTimeAsync(0);
-      await vi.advanceTimersByTimeAsync(inactivityTimeoutMs - 1_000);
-      expect(harness.interrupt).not.toHaveBeenCalled();
-
-      harness.push(sdkResult("sdk-session", input.uuid, "upload complete"));
-      await expect(turn).resolves.toContainEqual(
-        expect.objectContaining({ type: "complete", result: "upload complete" }),
-      );
-      await client.close();
-    } finally {
-      vi.useRealTimers();
     }
-  });
 
-  it("keeps a foreground Agent turn alive through 25 minutes of linked task progress", async () => {
-    vi.useFakeTimers();
-    try {
-      const inactivityTimeoutMs = 20 * 60_000;
-      const harness = makeHarness();
-      const client = new ClaudeSdkClient(
-        {
-          query: harness.queryFn,
-          detachedEventSink: harness.detached,
-          persistentTurnInactivityTimeoutMs: inactivityTimeoutMs,
-        },
-        silentLogger,
-      );
+    expect(harness.interrupt).not.toHaveBeenCalled();
+    harness.push(sdkResult("sdk-session", input.uuid, "finished after three hours"));
+    await expect(turn).resolves.toContainEqual(completeEvent("finished after three hours"));
+    await client.close();
+  }));
 
-      const turn = collect(client.runPersistent(runOptions("long review"), abortSignal()));
-      const input = await harness.nextInput();
-      harness.push(input as SDKMessage);
-      harness.push(sdkForegroundAgentToolStart("agent-start", "toolu-agent"));
-      harness.push(sdkTaskStarted("task-agent", "toolu-agent"));
-      await vi.advanceTimersByTimeAsync(0);
+  it("allows a silent in-flight tool for the full interval and renews on tool_result", () => withFakeTimers(async () => {
+    const inactivityTimeoutMs = 10 * 60_000;
+    const { harness, client } = setup({
+      persistentTurnInactivityTimeoutMs: inactivityTimeoutMs,
+    });
 
-      for (let minute = 0; minute < 25; minute += 1) {
-        await vi.advanceTimersByTimeAsync(60_000);
-        harness.push(sdkTaskProgress("task-agent"));
-        await vi.advanceTimersByTimeAsync(0);
-      }
+    const { turn, input } = await startTurn(client, harness, runOptions("large upload"));
+    harness.push(input as SDKMessage);
+    harness.push(sdkAssistantToolStart("upload-start", "upload-tool"));
+    await vi.advanceTimersByTimeAsync(inactivityTimeoutMs - 1_000);
+    expect(harness.interrupt).not.toHaveBeenCalled();
 
-      expect(harness.interrupt).not.toHaveBeenCalled();
+    harness.push(sdkToolResultInput("upload-result", "human", "upload-tool"));
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(inactivityTimeoutMs - 1_000);
+    expect(harness.interrupt).not.toHaveBeenCalled();
 
-      harness.push(sdkToolResultInput("agent-result", "human", "toolu-agent"));
-      harness.push(sdkResult("sdk-session", input.uuid, "review complete"));
-      await expect(turn).resolves.toContainEqual(
-        expect.objectContaining({ type: "complete", result: "review complete" }),
-      );
-      await client.close();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    harness.push(sdkResult("sdk-session", input.uuid, "upload complete"));
+    await expect(turn).resolves.toContainEqual(completeEvent("upload complete"));
+    await client.close();
+  }));
 
-  it("expires a foreground Agent turn exactly one interval after its last task progress", async () => {
-    vi.useFakeTimers();
-    try {
-      const inactivityTimeoutMs = 20 * 60_000;
-      const harness = makeHarness();
-      const client = new ClaudeSdkClient(
-        {
-          query: harness.queryFn,
-          detachedEventSink: harness.detached,
-          persistentTurnInactivityTimeoutMs: inactivityTimeoutMs,
-        },
-        silentLogger,
-      );
+  it("keeps a foreground Agent turn alive through 25 minutes of linked task progress", () => withFakeTimers(async () => {
+    const inactivityTimeoutMs = 20 * 60_000;
+    const { harness, client, turn, input } = await startForegroundAgentTurn(
+      "long review",
+      inactivityTimeoutMs,
+    );
 
-      const turn = collect(client.runPersistent(runOptions("stalled review"), abortSignal()));
-      const input = await harness.nextInput();
-      harness.push(input as SDKMessage);
-      harness.push(sdkForegroundAgentToolStart("agent-start", "toolu-agent"));
-      harness.push(sdkTaskStarted("task-agent", "toolu-agent"));
-      await vi.advanceTimersByTimeAsync(0);
-
-      await vi.advanceTimersByTimeAsync(15 * 60_000);
+    for (let minute = 0; minute < 25; minute += 1) {
+      await vi.advanceTimersByTimeAsync(60_000);
       harness.push(sdkTaskProgress("task-agent"));
       await vi.advanceTimersByTimeAsync(0);
-
-      await vi.advanceTimersByTimeAsync(inactivityTimeoutMs - 1_000);
-      expect(harness.interrupt).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1_000);
-      await vi.advanceTimersByTimeAsync(0);
-      expect(harness.interrupt).toHaveBeenCalledTimes(1);
-
-      harness.push(sdkInterruptedResult("sdk-session", input.uuid));
-      await expect(turn).resolves.toContainEqual(
-        expect.objectContaining({
-          type: "error",
-          fatal: true,
-          errorCode: "claude_persistent_turn_timeout",
-        }),
-      );
-      await client.close();
-    } finally {
-      vi.useRealTimers();
     }
-  });
 
-  it("keeps a silent runtime follow-up active past no-output timeout and routes its Result", async () => {
-    vi.useFakeTimers();
-    try {
-      const harness = makeHarness({ receipt: { still_queued: [] } });
-      const client = new ClaudeSdkClient(
-        {
-          query: harness.queryFn,
-          detachedEventSink: harness.detached,
-          persistentTurnInactivityTimeoutMs: 30 * 60_000,
-          runtimeFollowupNoOutputTimeoutMs: 10,
-          postResultDrainMs: 1_000,
-        },
-        silentLogger,
-      );
+    expect(harness.interrupt).not.toHaveBeenCalled();
 
-      const turn = collect(client.runPersistent(
-        {
-          ...runOptions("runtime follow-up"),
-          turnOrigin: { kind: "runtime_followup", id: "delivery-runtime-1" },
-        },
-        abortSignal(),
-      ));
-      const input = await harness.nextInput();
-      await vi.advanceTimersByTimeAsync(11);
+    harness.push(sdkToolResultInput("agent-result", "human", "toolu-agent"));
+    harness.push(sdkResult("sdk-session", input.uuid, "review complete"));
+    await expect(turn).resolves.toContainEqual(completeEvent("review complete"));
+    await client.close();
+  }));
 
-      expect(harness.interrupt).not.toHaveBeenCalled();
-      expect(harness.close).not.toHaveBeenCalled();
+  it("expires a foreground Agent turn exactly one interval after its last task progress", () => withFakeTimers(async () => {
+    const inactivityTimeoutMs = 20 * 60_000;
+    const { harness, client, turn, input } = await startForegroundAgentTurn(
+      "stalled review",
+      inactivityTimeoutMs,
+    );
 
-      harness.push(sdkResult("sdk-session", input.uuid, "runtime follow-up response"));
-      await expect(turn).resolves.toContainEqual(
-        expect.objectContaining({ type: "complete", result: "runtime follow-up response" }),
-      );
-      expect(harness.close).not.toHaveBeenCalled();
-      expect(harness.captured).toHaveLength(1);
-      await client.close();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    harness.push(sdkTaskProgress("task-agent"));
+    await vi.advanceTimersByTimeAsync(0);
+
+    await vi.advanceTimersByTimeAsync(inactivityTimeoutMs - 1_000);
+    expect(harness.interrupt).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.interrupt).toHaveBeenCalledTimes(1);
+
+    harness.push(sdkInterruptedResult("sdk-session", input.uuid));
+    await expect(turn).resolves.toContainEqual(turnTimeoutError());
+    await client.close();
+  }));
+
+  it("keeps a silent runtime follow-up active past no-output timeout and routes its Result", () => withFakeTimers(async () => {
+    const { harness, client } = setup({
+      persistentTurnInactivityTimeoutMs: 30 * 60_000,
+      runtimeFollowupNoOutputTimeoutMs: 10,
+      postResultDrainMs: 1_000,
+    }, { receipt: { still_queued: [] } });
+
+    const { turn, input } = await startTurn(
+      client,
+      harness,
+      followupOptions("runtime follow-up", "delivery-runtime-1"),
+    );
+    await vi.advanceTimersByTimeAsync(11);
+
+    expect(harness.interrupt).not.toHaveBeenCalled();
+    expect(harness.close).not.toHaveBeenCalled();
+
+    harness.push(sdkResult("sdk-session", input.uuid, "runtime follow-up response"));
+    await expect(turn).resolves.toContainEqual(completeEvent("runtime follow-up response"));
+    expect(harness.close).not.toHaveBeenCalled();
+    expect(harness.captured).toHaveLength(1);
+    await client.close();
+  }));
 
   it("settles a progressed runtime follow-up promptly when intervention follows a task-notification Result", async () => {
     vi.useFakeTimers();
-    const harness = makeHarness({ receipt: { still_queued: [] } });
-    const client = new ClaudeSdkClient(
-      {
-        query: harness.queryFn,
-        detachedEventSink: harness.detached,
-        persistentTurnInactivityTimeoutMs: 30 * 60_000,
-        runtimeFollowupNoOutputTimeoutMs: 30_000,
-        postResultDrainMs: 10,
-      },
-      silentLogger,
-    );
-    const registry = new ClaudeSessionClientRegistry(
-      () => client,
-      { idleTtlMs: 300_000, maxEntries: 16 },
-    );
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-persistent",
-        persistentSessionRegistry: registry,
-        processEnv: {},
-      },
-      silentLogger,
-    );
+    const { harness, client } = setup({
+      persistentTurnInactivityTimeoutMs: 30 * 60_000,
+      runtimeFollowupNoOutputTimeoutMs: 30_000,
+      postResultDrainMs: 10,
+    }, { receipt: { still_queued: [] } });
+    const { registry, createEngine } = persistentRegistry(client);
+    const engine = createEngine();
 
     try {
-      const warmup = collectSse(engine.execute({
-        agentSessionId: "agent-session",
-        prompt: "warm persistent query",
-        turnOrigin: { kind: "user_message" },
-      }));
+      const warmup = executeSse(engine, "warm persistent query", { kind: "user_message" });
       const warmupInput = await harness.nextInput();
       harness.push(warmupInput as SDKMessage);
       harness.push(sdkResult("sdk-session", warmupInput.uuid, "warm"));
@@ -1698,38 +1475,27 @@ describe("ClaudeSdkClient persistent runtime", () => {
       );
 
       let settled = false;
-      const turn = collectSse(engine.execute({
-        agentSessionId: "agent-session",
-        prompt: "runtime follow-up colliding with a task notification",
-        turnOrigin: { kind: "runtime_followup", id: "delivery-runtime-collision" },
-      })).then((events) => {
+      const turn = executeSse(engine, "runtime follow-up colliding with a task notification", {
+        kind: "runtime_followup",
+        id: "delivery-runtime-collision",
+      }).then((events) => {
         settled = true;
         return events;
       });
       await harness.nextInput();
 
-      harness.push({
-        type: "assistant",
-        uuid: "assistant-task-notification-progress",
-        session_id: "sdk-session",
-        message: {
-          id: "assistant-task-notification-progress",
-          model: "claude",
-          role: "assistant",
-          content: [{ type: "text", text: "handling the completed background task" }],
-        },
-      } as unknown as SDKMessage);
+      harness.push(sdkAssistantText(
+        "assistant-task-notification-progress",
+        "handling the completed background task",
+      ));
       await vi.advanceTimersByTimeAsync(0);
       harness.push(sdkTaskNotificationResult("sdk-session"));
       await vi.advanceTimersByTimeAsync(0);
 
       expect(settled).toBe(true);
       await turn;
-      await expect(engine.intervene({ prompt: "user priority message" })).resolves.toEqual({
-        status: "not_delivered",
-        mechanism: "interrupt_then_next_turn",
-        reason: "no_active_turn",
-      });
+      await expect(engine.intervene({ prompt: "user priority message" }))
+        .resolves.toEqual(NO_ACTIVE_TURN);
       expect(harness.interrupt).not.toHaveBeenCalled();
     } finally {
       await registry.shutdown();
@@ -1738,25 +1504,11 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("keeps a healthy follow-up alive when a second background task finishes", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      {
-        query: harness.queryFn,
-        detachedEventSink: harness.detached,
-        runtimeFollowupNoOutputTimeoutMs: 30_000,
-      },
-      silentLogger,
+    const { harness, client, turn, input: ownInput } = await startEchoedFollowup(
+      "healthy follow-up",
+      "delivery-healthy",
+      { runtimeFollowupNoOutputTimeoutMs: 30_000 },
     );
-
-    const turn = collect(client.runPersistent(
-      {
-        ...runOptions("healthy follow-up"),
-        turnOrigin: { kind: "runtime_followup", id: "delivery-healthy" },
-      },
-      abortSignal(),
-    ));
-    const ownInput = await harness.nextInput();
-    harness.push(ownInput as SDKMessage);
     harness.push(sdkAssistantText("step-one", "step one"));
     harness.push(sdkTaskNotificationInput("sdk-session"));
     harness.push(sdkTaskNotificationResult("sdk-session"));
@@ -1773,25 +1525,11 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("keeps follow-up output foreground when a peer trigger arrives mid-turn", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      {
-        query: harness.queryFn,
-        detachedEventSink: harness.detached,
-        runtimeFollowupNoOutputTimeoutMs: 30_000,
-      },
-      silentLogger,
+    const { harness, client, turn, input: ownInput } = await startEchoedFollowup(
+      "follow-up with peer trigger",
+      "delivery-peer",
+      { runtimeFollowupNoOutputTimeoutMs: 30_000 },
     );
-
-    const turn = collect(client.runPersistent(
-      {
-        ...runOptions("follow-up with peer trigger"),
-        turnOrigin: { kind: "runtime_followup", id: "delivery-peer" },
-      },
-      abortSignal(),
-    ));
-    const ownInput = await harness.nextInput();
-    harness.push(ownInput as SDKMessage);
     harness.push(sdkRemoteInput("remote-peer", "peer", "peer update"));
     harness.push(sdkAssistantText("peer-progress", "working on the followup"));
     harness.push(sdkResult("sdk-session", ownInput.uuid, "peer-safe result"));
@@ -1810,25 +1548,11 @@ describe("ClaudeSdkClient persistent runtime", () => {
   it.each([undefined, "human"])(
     "keeps output foreground across tool_result input with origin %s",
     async (originKind) => {
-      const harness = makeHarness();
-      const client = new ClaudeSdkClient(
-        {
-          query: harness.queryFn,
-          detachedEventSink: harness.detached,
-          runtimeFollowupNoOutputTimeoutMs: 30_000,
-        },
-        silentLogger,
+      const { harness, client, turn, input: ownInput } = await startEchoedFollowup(
+        "follow-up using a tool",
+        "delivery-tool",
+        { runtimeFollowupNoOutputTimeoutMs: 30_000 },
       );
-
-      const turn = collect(client.runPersistent(
-        {
-          ...runOptions("follow-up using a tool"),
-          turnOrigin: { kind: "runtime_followup", id: "delivery-tool" },
-        },
-        abortSignal(),
-      ));
-      const ownInput = await harness.nextInput();
-      harness.push(ownInput as SDKMessage);
       harness.push(sdkAssistantText("before-tool", "before tool"));
       harness.push(sdkToolResultInput("tool-result-input", originKind));
       harness.push(sdkAssistantText("after-tool", "after tool"));
@@ -1847,37 +1571,15 @@ describe("ClaudeSdkClient persistent runtime", () => {
   );
 
   it("lets assistant progress disarm only the runtime-follow-up watchdog", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
+    const { harness, client, turn, input } = await startEchoedFollowup(
+      "runtime follow-up with output",
+      undefined,
       {
-        query: harness.queryFn,
-        detachedEventSink: harness.detached,
         persistentTurnInactivityTimeoutMs: 30 * 60_000,
         runtimeFollowupNoOutputTimeoutMs: 10,
       },
-      silentLogger,
     );
-
-    const turn = collect(client.runPersistent(
-      {
-        ...runOptions("runtime follow-up with output"),
-        turnOrigin: { kind: "runtime_followup" },
-      },
-      abortSignal(),
-    ));
-    const input = await harness.nextInput();
-    harness.push(input as SDKMessage);
-    harness.push({
-      type: "assistant",
-      uuid: "assistant-progress",
-      session_id: "sdk-session",
-      message: {
-        id: "assistant-progress",
-        model: "claude",
-        role: "assistant",
-        content: [{ type: "text", text: "working" }],
-      },
-    } as unknown as SDKMessage);
+    harness.push(sdkAssistantText("assistant-progress", "working"));
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(harness.interrupt).not.toHaveBeenCalled();
     harness.push(sdkResult("sdk-session", input.uuid, "done"));
@@ -1888,39 +1590,17 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("keeps local progress ownership across an unrelated named Result", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
+    const { harness, client, turn, input } = await startEchoedFollowup(
+      "runtime follow-up with a late detached Result",
+      undefined,
       {
-        query: harness.queryFn,
-        detachedEventSink: harness.detached,
         persistentTurnInactivityTimeoutMs: 30 * 60_000,
         runtimeFollowupNoOutputTimeoutMs: 10,
       },
-      silentLogger,
     );
-
-    const turn = collect(client.runPersistent(
-      {
-        ...runOptions("runtime follow-up with a late detached Result"),
-        turnOrigin: { kind: "runtime_followup" },
-      },
-      abortSignal(),
-    ));
-    const input = await harness.nextInput();
-    harness.push(input as SDKMessage);
     harness.push(sdkResult("sdk-session", "unrelated-input", "late detached"));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    harness.push({
-      type: "assistant",
-      uuid: "assistant-after-detached-result",
-      session_id: "sdk-session",
-      message: {
-        id: "assistant-after-detached-result",
-        model: "claude",
-        role: "assistant",
-        content: [{ type: "text", text: "owned progress" }],
-      },
-    } as unknown as SDKMessage);
+    harness.push(sdkAssistantText("assistant-after-detached-result", "owned progress"));
 
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(harness.interrupt).not.toHaveBeenCalled();
@@ -1933,30 +1613,17 @@ describe("ClaudeSdkClient persistent runtime", () => {
 
   it("creates a fresh Query after worker restart with the persisted Claude session id", async () => {
     const persistedSessionId = "claude-session-before-worker-crash";
-    const restartedHarness = makeHarness();
-    const restartedClient = new ClaudeSdkClient(
-      {
-        query: restartedHarness.queryFn,
-        detachedEventSink: restartedHarness.detached,
-      },
-      silentLogger,
-    );
+    const { harness: restartedHarness, client: restartedClient } = setup();
 
-    const resumed = collect(restartedClient.runPersistent(
-      {
-        ...runOptions("resume pending delivery after restart"),
-        resumeSessionId: persistedSessionId,
-        maxTurns: 7,
-      },
-      abortSignal(),
-    ));
-    const input = await restartedHarness.nextInput();
+    const { turn: resumed, input } = await startTurn(restartedClient, restartedHarness, {
+      ...runOptions("resume pending delivery after restart"),
+      resumeSessionId: persistedSessionId,
+      maxTurns: 7,
+    });
     restartedHarness.push(sdkInit(persistedSessionId));
     restartedHarness.push(sdkResult(persistedSessionId, input.uuid, "recovered"));
 
-    await expect(resumed).resolves.toContainEqual(
-      expect.objectContaining({ type: "complete", result: "recovered" }),
-    );
+    await expect(resumed).resolves.toContainEqual(completeEvent("recovered"));
     expect(restartedHarness.captured).toHaveLength(1);
     expect(restartedHarness.captured[0]?.options).toMatchObject({
       resume: persistedSessionId,
@@ -1967,101 +1634,69 @@ describe("ClaudeSdkClient persistent runtime", () => {
 
   it("reuses a delivery-bound SDK input UUID after a worker restart", async () => {
     const inputUuid = "11111111-1111-5111-8111-111111111111";
-    const beforeCrash = makeHarness();
-    const firstClient = new ClaudeSdkClient(
-      { query: beforeCrash.queryFn, detachedEventSink: beforeCrash.detached },
-      silentLogger,
-    );
-    const firstTurn = collect(firstClient.runPersistent(
+    const { harness: beforeCrash, client: firstClient } = setup();
+    const firstInput = await completeTurn(
+      firstClient,
+      beforeCrash,
       { ...runOptions("delivery before crash"), inputUuid },
-      abortSignal(),
-    ));
-    const firstInput = await beforeCrash.nextInput();
-    beforeCrash.push(sdkResult("sdk-session", firstInput.uuid, "accepted"));
-    await firstTurn;
+      "accepted",
+    );
     await firstClient.close();
 
-    const afterCrash = makeHarness();
-    const secondClient = new ClaudeSdkClient(
-      { query: afterCrash.queryFn, detachedEventSink: afterCrash.detached },
-      silentLogger,
-    );
-    const recoveredTurn = collect(secondClient.runPersistent(
+    const { harness: afterCrash, client: secondClient } = setup();
+    const recoveredInput = await completeTurn(
+      secondClient,
+      afterCrash,
       {
         ...runOptions("same durable delivery after restart"),
         inputUuid,
         resumeSessionId: "sdk-session",
       },
-      abortSignal(),
-    ));
-    const recoveredInput = await afterCrash.nextInput();
-    afterCrash.push(sdkResult("sdk-session", recoveredInput.uuid, "deduplicated"));
-    await recoveredTurn;
+      "deduplicated",
+    );
 
     expect(firstInput.uuid).toBe(inputUuid);
     expect(recoveredInput.uuid).toBe(inputUuid);
     await secondClient.close();
   });
 
-  it("clears the foreground timeout when the Query pump fails fatally", async () => {
-    vi.useFakeTimers();
-    try {
-      const harness = makeHarness();
-      const client = new ClaudeSdkClient(
-        {
-          query: harness.queryFn,
-          detachedEventSink: harness.detached,
-          persistentTurnInactivityTimeoutMs: 30 * 60_000,
-        },
-        silentLogger,
-      );
-      const turn = collect(client.runPersistent(
-        runOptions("query failure"),
-        abortSignal(),
-      ));
-      await harness.nextInput();
-      harness.fail(new Error("query exploded"));
+  it("clears the foreground timeout when the Query pump fails fatally", () => withFakeTimers(async () => {
+    const { harness, client } = setup({
+      persistentTurnInactivityTimeoutMs: 30 * 60_000,
+    });
+    const { turn } = await startTurn(client, harness, runOptions("query failure"));
+    harness.fail(new Error("query exploded"));
 
-      await expect(turn).rejects.toThrow("query exploded");
-      await vi.waitFor(() => {
-        expect(harness.detached).toHaveBeenCalledWith(
-          expect.objectContaining({
-            type: "error",
-            fatal: true,
-            errorCode: "claude_persistent_query_failed",
-          }),
-        );
-      });
-      expect(vi.getTimerCount()).toBe(0);
-      await vi.advanceTimersByTimeAsync(30 * 60_000 + 1);
-      expect(harness.interrupt).not.toHaveBeenCalled();
-      await client.close();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    await expect(turn).rejects.toThrow("query exploded");
+    await vi.waitFor(() => {
+      expect(harness.detached).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "error",
+          fatal: true,
+          errorCode: "claude_persistent_query_failed",
+        }),
+      );
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(30 * 60_000 + 1);
+    expect(harness.interrupt).not.toHaveBeenCalled();
+    await client.close();
+  }));
 
   it("starts a successor on a fresh Query when the interrupted Query fails", async () => {
-    let releaseFatalDiagnostic!: () => void;
-    const fatalDiagnostic = new Promise<void>((resolve) => {
-      releaseFatalDiagnostic = resolve;
-    });
-    const harness = makeHarness();
+    const fatalDiagnostic = deferred();
     const detached = vi.fn(async (event: { type: string; errorCode?: string }) => {
       if (event.type === "error" && event.errorCode === "claude_persistent_query_failed") {
-        await fatalDiagnostic;
+        await fatalDiagnostic.promise;
       }
     });
-    const client = new ClaudeSdkClient(
-      { query: harness.queryFn, detachedEventSink: detached as never },
-      silentLogger,
-    );
+    const { harness, client } = setup({ detachedEventSink: detached as never });
 
-    const interrupted = collect(client.runPersistent(
+    const { turn: interrupted } = await startTurn(
+      client,
+      harness,
       runOptions("interrupted owner"),
-      abortSignal(),
-    ));
-    await harness.nextInput();
+    );
     const interruption = client.interruptActiveTurnForSteer();
     await vi.waitFor(() => expect(harness.interrupt).toHaveBeenCalledOnce());
     harness.fail(new Error("query process exited during interrupt"));
@@ -2075,176 +1710,102 @@ describe("ClaudeSdkClient persistent runtime", () => {
     const successorInput = await harness.nextInput();
     harness.push(sdkResult("sdk-session", successorInput.uuid, "successor completed"));
 
-    await expect(successor).resolves.toContainEqual(
-      expect.objectContaining({ type: "complete", result: "successor completed" }),
-    );
-    releaseFatalDiagnostic();
+    await expect(successor).resolves.toContainEqual(completeEvent("successor completed"));
+    fatalDiagnostic.resolve();
     await expect(interruption).resolves.toBe(false);
     await client.close();
   });
 
-  it("clears the foreground timeout when a mapped SDK Result is fatal", async () => {
-    vi.useFakeTimers();
-    try {
-      const harness = makeHarness();
-      const client = new ClaudeSdkClient(
-        {
-          query: harness.queryFn,
-          detachedEventSink: harness.detached,
-          persistentTurnInactivityTimeoutMs: 30 * 60_000,
-          postResultDrainMs: 10,
-        },
-        silentLogger,
-      );
-      const turn = collect(client.runPersistent(
-        runOptions("fatal result"),
-        abortSignal(),
-      ));
-      const input = await harness.nextInput();
-      harness.push({
-        ...sdkResult("sdk-session", input.uuid, ""),
-        subtype: "error_max_turns",
-        is_error: true,
-        errors: ["turn failed fatally"],
-      } as unknown as SDKMessage);
+  it("clears the foreground timeout when a mapped SDK Result is fatal", () => withFakeTimers(async () => {
+    const { harness, client } = setup({
+      persistentTurnInactivityTimeoutMs: 30 * 60_000,
+      postResultDrainMs: 10,
+    });
+    const { turn, input } = await startTurn(client, harness, runOptions("fatal result"));
+    harness.push(sdkResultWith("sdk-session", input.uuid, "", {
+      subtype: "error_max_turns",
+      is_error: true,
+      errors: ["turn failed fatally"],
+    }));
 
-      await expect(turn).resolves.toContainEqual(
+    await expect(turn).resolves.toContainEqual(
+      expect.objectContaining({
+        type: "error",
+        fatal: true,
+      }),
+    );
+    // The foreground deadline is gone; only the normal post-Result drain
+    // timer remains.
+    await expectOnlyPostResultDrain(harness);
+    await client.close();
+  }));
+
+  it("finalizes a rejected rate-limit StopFailure without waiting for the foreground timeout", () => withFakeTimers(async () => {
+    const { harness, client } = setup({
+      persistentTurnInactivityTimeoutMs: 30 * 60_000,
+      postResultDrainMs: 10,
+    });
+    const { turn } = await startTurn(client, harness, runOptions("rate-limited turn"));
+
+    harness.push(sdkRejectedRateLimit("rate-limit-rejected", "sdk-session", {
+      rateLimitType: "five_hour",
+      utilization: 1,
+    }));
+    harness.push({
+      type: "assistant",
+      uuid: "assistant-rate-limit",
+      session_id: "sdk-session",
+      error: "rate_limit",
+      message: {
+        id: "assistant-rate-limit",
+        model: "claude",
+        role: "assistant",
+        content: [{ type: "text", text: "You've hit your usage limit." }],
+      },
+    } as unknown as SDKMessage);
+    await vi.advanceTimersByTimeAsync(0);
+
+    await runStopFailureHook(harness, "sdk-session");
+
+    await expect(turn).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "rate_limit",
+          status: "rejected",
+          rateLimitType: "five_hour",
+        }),
+        expect.objectContaining({
+          type: "assistant_error",
+          errorType: "rate_limit",
+        }),
+        expect.objectContaining({
+          type: "text",
+          text: "You've hit your usage limit.",
+        }),
+        expect.objectContaining({
+          type: "claude_runtime_hook_event",
+          hookEventName: "StopFailure",
+        }),
         expect.objectContaining({
           type: "error",
           fatal: true,
+          errorCode: "claude_rate_limit_stop_failure",
         }),
-      );
-      // The foreground deadline is gone; only the normal post-Result drain
-      // timer remains.
-      expect(vi.getTimerCount()).toBe(1);
-      await vi.advanceTimersByTimeAsync(11);
-      expect(vi.getTimerCount()).toBe(0);
-      await vi.advanceTimersByTimeAsync(30 * 60_000);
-      expect(harness.interrupt).not.toHaveBeenCalled();
-      await client.close();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("finalizes a rejected rate-limit StopFailure without waiting for the foreground timeout", async () => {
-    vi.useFakeTimers();
-    try {
-      const harness = makeHarness();
-      const client = new ClaudeSdkClient(
-        {
-          query: harness.queryFn,
-          detachedEventSink: harness.detached,
-          persistentTurnInactivityTimeoutMs: 30 * 60_000,
-          postResultDrainMs: 10,
-        },
-        silentLogger,
-      );
-      const turn = collect(client.runPersistent(
-        runOptions("rate-limited turn"),
-        abortSignal(),
-      ));
-      await harness.nextInput();
-
-      harness.push({
-        type: "rate_limit_event",
-        uuid: "rate-limit-rejected",
-        session_id: "sdk-session",
-        rate_limit_info: {
-          status: "rejected",
-          rateLimitType: "five_hour",
-          utilization: 1,
-        },
-      } as unknown as SDKMessage);
-      harness.push({
-        type: "assistant",
-        uuid: "assistant-rate-limit",
-        session_id: "sdk-session",
-        error: "rate_limit",
-        message: {
-          id: "assistant-rate-limit",
-          model: "claude",
-          role: "assistant",
-          content: [{ type: "text", text: "You've hit your usage limit." }],
-        },
-      } as unknown as SDKMessage);
-      await vi.advanceTimersByTimeAsync(0);
-
-      const stopFailureHook =
-        harness.captured[0]?.options?.hooks?.StopFailure?.[0]?.hooks[0];
-      await stopFailureHook?.(
-        {
-          hook_event_name: "StopFailure",
-          session_id: "sdk-session",
-          error: "rate_limit",
-        } as never,
-        undefined,
-        { signal: new AbortController().signal },
-      );
-
-      await expect(turn).resolves.toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            type: "rate_limit",
-            status: "rejected",
-            rateLimitType: "five_hour",
-          }),
-          expect.objectContaining({
-            type: "assistant_error",
-            errorType: "rate_limit",
-          }),
-          expect.objectContaining({
-            type: "text",
-            text: "You've hit your usage limit.",
-          }),
-          expect.objectContaining({
-            type: "claude_runtime_hook_event",
-            hookEventName: "StopFailure",
-          }),
-          expect.objectContaining({
-            type: "error",
-            fatal: true,
-            errorCode: "claude_rate_limit_stop_failure",
-          }),
-        ]),
-      );
-
-      // Only the ordinary post-terminal drain remains. The 30-minute
-      // foreground watchdog must be gone.
-      expect(vi.getTimerCount()).toBe(1);
-      await vi.advanceTimersByTimeAsync(11);
-      expect(vi.getTimerCount()).toBe(0);
-      await vi.advanceTimersByTimeAsync(30 * 60_000);
-      expect(harness.interrupt).not.toHaveBeenCalled();
-
-      const resumed = collect(client.runPersistent(
-        runOptions("after rate limit"),
-        abortSignal(),
-      ));
-      const resumedInput = await harness.nextInput();
-      harness.push(sdkResult("sdk-session", resumedInput.uuid, "resumed"));
-      await expect(resumed).resolves.toContainEqual(
-        expect.objectContaining({ type: "complete", result: "resumed" }),
-      );
-      await client.close();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("keeps one Query open across Results and queues a drain-phase input without interrupt", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      {
-        query: harness.queryFn,
-        postResultDrainMs: 10_000,
-        detachedEventSink: harness.detached,
-      },
-      silentLogger,
+      ]),
     );
 
-    const first = collect(client.runPersistent(runOptions("first"), abortSignal()));
-    const firstInput = await harness.nextInput();
+    // Only the ordinary post-terminal drain remains. The 30-minute
+    // foreground watchdog must be gone.
+    await expectOnlyPostResultDrain(harness);
+
+    await expectCompletedTurn(client, harness, runOptions("after rate limit"), "resumed");
+    await client.close();
+  }));
+
+  it("keeps one Query open across Results and queues a drain-phase input without interrupt", async () => {
+    const { harness, client } = setup({ postResultDrainMs: 10_000 });
+
+    const { turn: first, input: firstInput } = await startTurn(client, harness, runOptions("first"));
     harness.push(sdkInit("sdk-session"));
     harness.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
     await expect(first).resolves.toEqual(
@@ -2258,8 +1819,11 @@ describe("ClaudeSdkClient persistent runtime", () => {
     expect(harness.interrupt).not.toHaveBeenCalled();
     expect(harness.close).not.toHaveBeenCalled();
 
-    const second = collect(client.runPersistent(runOptions("second"), abortSignal()));
-    const secondInput = await harness.nextInput();
+    const { turn: second, input: secondInput } = await startTurn(
+      client,
+      harness,
+      runOptions("second"),
+    );
     expect(secondInput.priority).toBe("next");
     harness.push(sdkResult("sdk-session", secondInput.uuid, "second done"));
     await expect(second).resolves.toEqual(
@@ -2275,19 +1839,9 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("treats the expected EDE diagnostic from an intervention as conversation", async () => {
-    const harness = makeHarness({
-      receipt: { still_queued: [] },
-    });
-    const client = new ClaudeSdkClient(
-      {
-        query: harness.queryFn,
-        detachedEventSink: harness.detached,
-      },
-      silentLogger,
-    );
+    const { harness, client } = setup({}, { receipt: { still_queued: [] } });
 
-    const turn = collect(client.runPersistent(runOptions("long work"), abortSignal()));
-    const input = await harness.nextInput();
+    const { turn, input } = await startTurn(client, harness, runOptions("long work"));
     harness.push(sdkInit("sdk-session"));
 
     const interruption = client.interruptActiveTurnForSteer();
@@ -2307,19 +1861,9 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("routes background terminal events after foreground Result to durable detached output", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      {
-        query: harness.queryFn,
-        detachedEventSink: harness.detached,
-      },
-      silentLogger,
-    );
+    const { harness, client } = setup();
 
-    const turn = collect(client.runPersistent(runOptions("background"), abortSignal()));
-    const input = await harness.nextInput();
-    harness.push(sdkResult("sdk-session", input.uuid, "foreground done"));
-    await turn;
+    await completeTurn(client, harness, runOptions("background"), "foreground done");
 
     harness.push({
       type: "assistant",
@@ -2355,23 +1899,15 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("suppresses a late duplicate Result without closing the next foreground turn", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      {
-        query: harness.queryFn,
-        postResultDrainMs: 10_000,
-        detachedEventSink: harness.detached,
-      },
-      silentLogger,
+    const { harness, client } = setup({ postResultDrainMs: 10_000 });
+
+    const firstInput = await completeTurn(client, harness, runOptions("first"), "first done");
+
+    const { turn: second, input: secondInput } = await startTurn(
+      client,
+      harness,
+      runOptions("second"),
     );
-
-    const first = collect(client.runPersistent(runOptions("first"), abortSignal()));
-    const firstInput = await harness.nextInput();
-    harness.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
-    await first;
-
-    const second = collect(client.runPersistent(runOptions("second"), abortSignal()));
-    const secondInput = await harness.nextInput();
     harness.push(sdkResult("sdk-session", firstInput.uuid, "late duplicate"));
     await new Promise((resolve) => setTimeout(resolve, 0));
     harness.push(sdkResult("sdk-session", secondInput.uuid, "second done"));
@@ -2388,20 +1924,9 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("does not bind a UUID-less late Result to the active foreground turn", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      {
-        query: harness.queryFn,
-        postResultDrainMs: 10_000,
-        detachedEventSink: harness.detached,
-      },
-      silentLogger,
-    );
+    const { harness, client } = setup({ postResultDrainMs: 10_000 });
 
-    const first = collect(client.runPersistent(runOptions("first"), abortSignal()));
-    const firstInput = await harness.nextInput();
-    harness.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
-    await first;
+    await completeTurn(client, harness, runOptions("first"), "first done");
 
     let secondSettled = false;
     const second = collect(
@@ -2428,27 +1953,9 @@ describe("ClaudeSdkClient persistent runtime", () => {
   });
 
   it("adapter drain-window intervention emits no error and reaches the next turn exactly once", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      {
-        query: harness.queryFn,
-        postResultDrainMs: 10_000,
-        detachedEventSink: harness.detached,
-      },
-      silentLogger,
-    );
-    const registry = new ClaudeSessionClientRegistry(
-      () => client,
-      { idleTtlMs: 300_000, maxEntries: 16 },
-    );
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-persistent",
-        persistentSessionRegistry: registry,
-        processEnv: {},
-      },
-      silentLogger,
-    );
+    const { harness, client } = setup({ postResultDrainMs: 10_000 });
+    const { registry, createEngine } = persistentRegistry(client);
+    const engine = createEngine();
 
     const firstIterator = engine.execute({
       agentSessionId: "agent-session",
@@ -2465,19 +1972,12 @@ describe("ClaudeSdkClient persistent runtime", () => {
       value: { type: "result", success: true },
     });
 
-    await expect(engine.intervene({ prompt: "too late" })).resolves.toEqual({
-      status: "not_delivered",
-      mechanism: "interrupt_then_next_turn",
-      reason: "no_active_turn",
-    });
+    await expect(engine.intervene({ prompt: "too late" })).resolves.toEqual(NO_ACTIVE_TURN);
     expect(harness.interrupt).not.toHaveBeenCalled();
     const firstTail = await collectRemaining(firstIterator);
     expect(firstTail.filter((event) => event.type === "error")).toEqual([]);
 
-    const second = collectSse(engine.execute({
-      agentSessionId: "agent-session",
-      prompt: "drain-window intervention",
-    }));
+    const second = executeSse(engine, "drain-window intervention");
     const secondInput = await harness.nextInput();
     harness.push(sdkResult("sdk-session", secondInput.uuid, "second done"));
     const secondEvents = await second;
@@ -2488,93 +1988,39 @@ describe("ClaudeSdkClient persistent runtime", () => {
     await registry.shutdown();
   });
 
-  it("adapter release lets the registry reclaim the real persistent Query after idle TTL", async () => {
-    vi.useFakeTimers();
-    try {
-      const harness = makeHarness();
-      const client = new ClaudeSdkClient(
-        {
-          query: harness.queryFn,
-          postResultDrainMs: 1,
-          detachedEventSink: harness.detached,
-        },
-        silentLogger,
-      );
-      const registry = new ClaudeSessionClientRegistry(
-        () => client,
-        { idleTtlMs: 10, maxEntries: 2 },
-      );
-      const engine = new ClaudeEngineAdapter(
-        {
-          workspaceDir: "/tmp/claude-persistent",
-          persistentSessionRegistry: registry,
-          processEnv: {},
-        },
-        silentLogger,
-      );
+  it("adapter release lets the registry reclaim the real persistent Query after idle TTL", () => withFakeTimers(async () => {
+    const { harness, client } = setup({ postResultDrainMs: 1 });
+    const { registry, createEngine } = persistentRegistry(client, {
+      idleTtlMs: 10,
+      maxEntries: 2,
+    });
+    const engine = createEngine();
 
-      const turn = collectSse(engine.execute({
-        agentSessionId: "agent-session",
-        prompt: "finish",
-      }));
-      const input = await harness.nextInput();
-      harness.push(sdkResult("sdk-session", input.uuid, "done"));
-      await turn;
-      await engine.close();
+    const turn = executeSse(engine, "finish");
+    const input = await harness.nextInput();
+    harness.push(sdkResult("sdk-session", input.uuid, "done"));
+    await turn;
+    await engine.close();
 
-      expect(registry.has("agent-session")).toBe(true);
-      await vi.advanceTimersByTimeAsync(10);
-      await vi.waitFor(() => expect(registry.has("agent-session")).toBe(false));
-      expect(harness.close).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    expect(registry.has("agent-session")).toBe(true);
+    await vi.advanceTimersByTimeAsync(10);
+    await vi.waitFor(() => expect(registry.has("agent-session")).toBe(false));
+    expect(harness.close).toHaveBeenCalledTimes(1);
+  }));
 
   it("a late turn reacquires the same Query through a new turn-scoped adapter", async () => {
-    const harness = makeHarness();
-    const client = new ClaudeSdkClient(
-      {
-        query: harness.queryFn,
-        postResultDrainMs: 10_000,
-        detachedEventSink: harness.detached,
-      },
-      silentLogger,
-    );
-    const registry = new ClaudeSessionClientRegistry(
-      () => client,
-      { idleTtlMs: 300_000, maxEntries: 16 },
-    );
-    const firstEngine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-persistent",
-        persistentSessionRegistry: registry,
-        processEnv: {},
-      },
-      silentLogger,
-    );
+    const { harness, client } = setup({ postResultDrainMs: 10_000 });
+    const { registry, createEngine } = persistentRegistry(client);
+    const firstEngine = createEngine();
 
-    const first = collectSse(firstEngine.execute({
-      agentSessionId: "agent-session",
-      prompt: "first",
-    }));
+    const first = executeSse(firstEngine, "first");
     const firstInput = await harness.nextInput();
     harness.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
     await first;
     await firstEngine.close();
 
-    const secondEngine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-persistent",
-        persistentSessionRegistry: registry,
-        processEnv: {},
-      },
-      silentLogger,
-    );
-    const second = collectSse(secondEngine.execute({
-      agentSessionId: "agent-session",
-      prompt: "late input",
-    }));
+    const secondEngine = createEngine();
+    const second = executeSse(secondEngine, "late input");
     const secondInput = await harness.nextInput();
     harness.push(sdkResult("sdk-session", secondInput.uuid, "second done"));
 
@@ -2589,20 +2035,6 @@ describe("ClaudeSdkClient persistent runtime", () => {
     await registry.shutdown();
   });
 });
-
-function sdkAssistantText(uuid: string, text: string): SDKMessage {
-  return {
-    type: "assistant",
-    uuid,
-    session_id: "sdk-session",
-    message: {
-      id: uuid,
-      model: "claude",
-      role: "assistant",
-      content: [{ type: "text", text }],
-    },
-  } as unknown as SDKMessage;
-}
 
 function sdkRemoteInput(uuid: string, originKind: string, text: string): SDKMessage {
   return {

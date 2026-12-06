@@ -671,38 +671,26 @@ export class ProductionFullSliceHarness {
 
   private async waitForConsumedDelivery(deliveryId: string): Promise<DeliveryObservation> {
     return await this.poll(`delivery ${deliveryId} consumed`, async () => {
-      const rows = await this.postgres.sql<Array<{
-        delivery_id: string;
-        target_session_id: string;
-        state: string;
-        aggregate_state: string;
-        consumed_at: string | null;
-      }>>`
-        SELECT delivery_id, target_session_id, state, aggregate_state,
-          consumed_at::text AS consumed_at
-        FROM session_deliveries
-        WHERE delivery_id = ${deliveryId}
-      `;
-      const row = rows[0];
+      const delivery = await this.findDelivery(deliveryId);
       if (
-        rows.length !== 1
-        || !row
-        || row.state !== "consumed"
-        || row.aggregate_state !== "consumed"
-        || row.consumed_at === null
+        !delivery
+        || delivery.state !== "consumed"
+        || delivery.aggregateState !== "consumed"
+        || delivery.consumedAt === null
       ) return null;
-      return {
-        rowCount: rows.length,
-        deliveryId: row.delivery_id,
-        targetSessionId: row.target_session_id,
-        state: row.state,
-        aggregateState: row.aggregate_state,
-        consumedAt: row.consumed_at,
-      };
+      return delivery;
     });
   }
 
   private async readDeliveryObservation(deliveryId: string): Promise<DeliveryObservation> {
+    const delivery = await this.findDelivery(deliveryId);
+    if (!delivery) {
+      throw new Error(`Delivery ${deliveryId} disappeared from the full-slice database`);
+    }
+    return delivery;
+  }
+
+  private async findDelivery(deliveryId: string): Promise<DeliveryObservation | null> {
     const rows = await this.postgres.sql<Array<{
       delivery_id: string;
       target_session_id: string;
@@ -716,9 +704,7 @@ export class ProductionFullSliceHarness {
       WHERE delivery_id = ${deliveryId}
     `;
     const row = rows[0];
-    if (rows.length !== 1 || !row) {
-      throw new Error(`Delivery ${deliveryId} disappeared from the full-slice database`);
-    }
+    if (rows.length !== 1 || !row) return null;
     return {
       rowCount: rows.length,
       deliveryId: row.delivery_id,

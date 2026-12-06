@@ -2,12 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import { createFullSchemaPostgresHarness } from
   "../db/full_schema_postgres_harness.js";
+import {
+  expectAutoResumedDelivery,
+  expectDifferentSuccessor,
+  expectFollowupPromptWithAppendedContext,
+  expectFullSliceBaseline,
+  runThenCleanup,
+} from "../helpers/claude_runner_test_helpers.js";
 import { ProductionFullSliceHarness } from
   "./s4_new_session_full_slice_harness.js";
 import type {
   FullSliceBackend,
   FullSliceObservation,
-  FullSliceScenario,
 } from "./s4_new_session_full_slice_types.js";
 
 const BACKENDS: FullSliceBackend[] = ["claude", "codex"];
@@ -17,7 +23,7 @@ describe("S1+S2 production restart and resume full slice", () => {
     backend,
   ) => {
     await runCase("S1", backend, (observed) => {
-      assertCommon(observed, "S1", backend, [`S1 ${backend} initial reply`], 1);
+      expectFullSliceBaseline(observed, "S1", backend, [`S1 ${backend} initial reply`], 1);
       expect(observed.publicAcks.filter((ack) => ack.operation === "intervene"))
         .toHaveLength(0);
       expect(observed.restart).not.toBeNull();
@@ -55,7 +61,7 @@ describe("S1+S2 production restart and resume full slice", () => {
     backend,
   ) => {
     await runCase("S2", backend, (observed) => {
-      assertCommon(
+      expectFullSliceBaseline(
         observed,
         "S2",
         backend,
@@ -67,21 +73,8 @@ describe("S1+S2 production restart and resume full slice", () => {
         .not.toBe(observed.restart?.beforeConnectionId);
       expect(observed.runner.reattached).toEqual(observed.runner.first);
       expect(observed.runner.firstAliveAfterInitialTerminal).toBe(false);
-      assertDifferentSuccessor(observed);
-      const interveneAcks = observed.publicAcks.filter(
-        (ack) => ack.operation === "intervene",
-      );
-      expect(interveneAcks).toHaveLength(1);
-      expect(interveneAcks[0]).toMatchObject({
-        status: 200,
-        body: {
-          type: "intervene_ack",
-          status: "ok",
-          outcome: "auto_resumed",
-        },
-      });
-      expect(interveneAcks[0]?.deliveryId).not.toBeNull();
-      assertConsumedDelivery(observed, interveneAcks[0]?.deliveryId ?? "");
+      expectDifferentSuccessor(observed);
+      expectAutoResumedDelivery(observed);
       const executeProbes = observed.engineBoundaryProbes.filter(
         (probe) => probe.call === "executeFrames",
       );
@@ -128,90 +121,14 @@ async function runCase(
 ): Promise<void> {
   const postgres = await createFullSchemaPostgresHarness();
   let harness: ProductionFullSliceHarness | null = null;
-  let scenarioFailed = false;
-  let scenarioError: unknown;
-  try {
+  await runThenCleanup("Full-slice", async () => {
     harness = await ProductionFullSliceHarness.create(postgres, scenario, backend);
     assertObservation(await harness.run());
-  } catch (error) {
-    scenarioFailed = true;
-    scenarioError = error;
-  }
-  const cleanupErrors: unknown[] = [];
-  try {
-    await harness?.cleanup();
-  } catch (error) {
-    cleanupErrors.push(error);
-  }
-  try {
-    await postgres.cleanup();
-  } catch (error) {
-    cleanupErrors.push(error);
-  }
-  if (scenarioFailed) {
-    if (cleanupErrors.length > 0) {
-      throw new AggregateError(
-        [scenarioError, ...cleanupErrors],
-        "Full-slice scenario and cleanup failed",
-      );
-    }
-    throw scenarioError;
-  }
-  if (cleanupErrors.length === 1) throw cleanupErrors[0];
-  if (cleanupErrors.length > 1) {
-    throw new AggregateError(cleanupErrors, "Full-slice cleanup failed");
-  }
-}
-
-function assertCommon(
-  observed: FullSliceObservation,
-  scenario: FullSliceScenario,
-  backend: FullSliceBackend,
-  expectedAssistantContents: string[],
-  expectedTerminalCount: number,
-): void {
-  expect(observed.scenario).toBe(scenario);
-  expect(observed.backend).toBe(backend);
-  const createAcks = observed.publicAcks.filter((ack) => ack.operation === "create");
-  expect(createAcks).toHaveLength(1);
-  expect(createAcks[0]?.status).toBe(201);
-  expect(observed.durable.status).toBe("completed");
-  expect(observed.durable.assistantContents).toEqual(expectedAssistantContents);
-  expect(observed.durable.sessionEndedCount).toBe(expectedTerminalCount);
-  expect(observed.durable.errorEventCount).toBe(0);
-}
-
-function assertDifferentSuccessor(observed: FullSliceObservation): void {
-  expect(observed.runner.successor).not.toBeNull();
-  expect(observed.runner.successor?.registrationId)
-    .not.toBe(observed.runner.first.registrationId);
-  expect(observed.runner.successor?.pid).not.toBe(observed.runner.first.pid);
-  expect(observed.runner.successor?.startIdentity)
-    .not.toBe(observed.runner.first.startIdentity);
+  }, [() => harness?.cleanup(), () => postgres.cleanup()]);
 }
 
 function expectFirstTurnPromptWithPrependedContext(prompt: string, original: string): void {
   expect(prompt.split(original)).toHaveLength(2);
   expect(prompt.startsWith("<context>\n")).toBe(true);
   expect(prompt.endsWith(`\n</context>\n\n${original}`)).toBe(true);
-}
-
-function expectFollowupPromptWithAppendedContext(prompt: string, original: string): void {
-  expect(prompt.split(original)).toHaveLength(2);
-  expect(prompt.startsWith(`${original}\n\n<context>\n`)).toBe(true);
-  expect(prompt.endsWith("\n</context>")).toBe(true);
-}
-
-function assertConsumedDelivery(
-  observed: FullSliceObservation,
-  deliveryId: string,
-): void {
-  expect(observed.delivery).toEqual({
-    rowCount: 1,
-    deliveryId,
-    targetSessionId: observed.sessionId,
-    state: "consumed",
-    aggregateState: "consumed",
-    consumedAt: expect.any(String),
-  });
 }

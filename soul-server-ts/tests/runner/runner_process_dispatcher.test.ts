@@ -4,7 +4,6 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import pino from "pino";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
@@ -59,6 +58,7 @@ import type { Task } from "../../src/task/task_models.js";
 import type { EventOutboxBatch } from "../../src/upstream/event_outbox.js";
 import { EventOutboxPump } from "../../src/upstream/event_outbox_pump.js";
 import { EventOutboxPumpMux } from "../../src/upstream/event_outbox_pump_mux.js";
+import { collect, createSilentLogger, deferred } from "../helpers/claude_runner_test_helpers.js";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as
   typeof import("node:sqlite");
@@ -66,8 +66,11 @@ const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as
 it("waits five minutes for the turn-boundary acknowledgement", async () => {
   const waitForAcknowledgement = vi.fn(async () => 42);
   const record = { source_seq: 1 };
-  const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as RunnerProcessDispatcher;
-  Object.assign(dispatcher, { latestPendingRecord: record, outbox: { ackedSeq: 0 }, pump: { waitForAcknowledgement } });
+  const dispatcher = dispatcherWithState({
+    latestPendingRecord: record,
+    outbox: { ackedSeq: 0 },
+    pump: { waitForAcknowledgement },
+  });
   await expect(dispatcher.waitForSessionAck()).resolves.toBe(42);
   expect(waitForAcknowledgement).toHaveBeenCalledWith(record, { timeoutMs: 300_000 });
 });
@@ -86,12 +89,12 @@ describe("RunnerProcessDispatcher", () => {
     { closed: false, closeCommandInFlight: true },
   ])("does not send consumed-frame or checkpoint acknowledgements after close begins: %o", async (state) => {
     const send = vi.fn(async () => {});
-    const dispatcher = Object.assign(Object.create(RunnerProcessDispatcher.prototype), {
+    const dispatcher = dispatcherWithState({
       closed: false,
       closeCommandInFlight: false,
       connection: { send },
       options: { logger: { warn: vi.fn() } },
-    }) as RunnerProcessDispatcher;
+    });
 
     await dispatcher["acknowledgeConsumedFrame"](1);
     await dispatcher["synchronizeChildCheckpoint"](1);
@@ -135,87 +138,53 @@ describe("RunnerProcessDispatcher", () => {
   it.each(["replaced", "removed", "retired", "pid-cleared"] as const)(
     "stops reconnecting after its registration is %s and releases its event stream",
     async (change) => {
-      const stateDirectory = await temporaryDirectory();
-      const paths = runnerProcessPaths(stateDirectory, "session-a");
-      await mkdir(paths.sessionDirectory, { recursive: true });
-      const identity = {
-        ...pendingRunnerRegistrationIdentity("session-a", "sha-a"),
-        pid: 1001,
-        startIdentity: "start-1001",
-      };
-      await writeRunnerRegistrationIdentity(paths.sessionDirectory, identity);
-      const mux = new EventOutboxPumpMux(
-        new EventOutboxPump(emptyStore("fallback-stream"), vi.fn()),
-      );
-      const unregister = mux.register(
-        new EventOutboxPump(emptyStore("stream-session-a"), vi.fn()),
-      );
-      let dispatcher!: RunnerProcessDispatcher;
+      const { stateDirectory, paths } = await sessionDirectoryFixture();
+      const identity = await writeIdentity(paths, 1001);
+      const mux = new EventOutboxPumpMux(emptyPump("fallback-stream"));
+      const unregister = mux.register(emptyPump("stream-session-a"));
       let connectCalls = 0;
       const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn() };
       const stream = new ProcessFrameStream(async () => {});
-      dispatcher = Object.assign(
-        Object.create(RunnerProcessDispatcher.prototype),
-        {
-          closed: false,
-          reconnectRequested: true,
-          reconnectAttempts: 0,
-          reconnectCause: new Error("initial socket failure"),
-          reconnectPolicy: {
-            initialDelayMs: 1, maxDelayMs: 1, maxAttempts: 3,
-            stableConnectionMs: 1000,
-          },
-          spawnInput: spawnInput(stateDirectory),
-          spawnedProcess: {
-            registrationId: identity.registrationId,
-            paths,
-            pid: 1001,
-          },
-          options: {
-            logger,
-            reconnectSleep: async () => undefined,
-            inspectWriterLock: async () => ({
-              kind: "held",
-              owner: { pid: 1001, startIdentity: "start-1001" },
-            }),
-            connectSocket: async () => {
-              connectCalls += 1;
-              if (connectCalls === 1) {
-                if (change === "replaced") {
-                  await writeRunnerRegistrationIdentity(paths.sessionDirectory, {
-                    ...identity, registrationId: "replacement-registration",
-                  });
-                } else if (change === "removed") {
-                  await rm(runnerRegistrationIdentityPath(paths.sessionDirectory));
-                } else if (change === "retired") {
-                  await writeRunnerRegistrationIdentity(paths.sessionDirectory, {
-                    ...identity, retiredAt: new Date().toISOString(),
-                  });
-                } else {
-                  await writeRunnerRegistrationIdentity(paths.sessionDirectory, {
-                    ...identity, pid: null, startIdentity: null,
-                  });
-                }
-                throw new Error("initial socket failure");
+      const dispatcher: RunnerProcessDispatcher = dispatcherWithState({
+        ...reconnectLoopState(stateDirectory, paths, identity.registrationId),
+        reconnectCause: new Error("initial socket failure"),
+        options: {
+          ...reconnectLoopOptions(logger),
+          connectSocket: async () => {
+            connectCalls += 1;
+            if (connectCalls === 1) {
+              if (change === "replaced") {
+                await writeRunnerRegistrationIdentity(paths.sessionDirectory, {
+                  ...identity, registrationId: "replacement-registration",
+                });
+              } else if (change === "removed") {
+                await rm(runnerRegistrationIdentityPath(paths.sessionDirectory));
+              } else if (change === "retired") {
+                await writeRunnerRegistrationIdentity(paths.sessionDirectory, {
+                  ...identity, retiredAt: new Date().toISOString(),
+                });
+              } else {
+                await writeRunnerRegistrationIdentity(paths.sessionDirectory, {
+                  ...identity, pid: null, startIdentity: null,
+                });
               }
-              dispatcher["closed"] = true;
-              throw new Error("unexpected reconnect");
-            },
+              throw new Error("initial socket failure");
+            }
+            dispatcher["closed"] = true;
+            throw new Error("unexpected reconnect");
           },
-          activeExecution: {
-            commandId: "execute-a",
-            registrationId: identity.registrationId,
-            stream,
-            acceptsInterventions: true,
-          },
-          requestLifetimes: new Map(),
-          releaseHostResources: vi.fn(async () => { unregister(); }),
         },
-      ) as RunnerProcessDispatcher;
+        activeExecution: {
+          commandId: "execute-a",
+          registrationId: identity.registrationId,
+          stream,
+          acceptsInterventions: true,
+        },
+        requestLifetimes: new Map(),
+        releaseHostResources: vi.fn(async () => { unregister(); }),
+      });
 
-      await (dispatcher as unknown as {
-        runReconnectLoop(socketPath: string, firstConnectedForMs: number): Promise<void>;
-      }).runReconnectLoop(paths.socketPath, 0);
+      await dispatcher["runReconnectLoop"](paths.socketPath, 0);
 
       expect(connectCalls).toBe(1);
       expect(dispatcher.isClosed()).toBe(true);
@@ -226,50 +195,29 @@ describe("RunnerProcessDispatcher", () => {
       await expect(collect(stream)).rejects.toThrow(
         "runner registration replaced or removed while the host was reconnecting",
       );
-      expect(() => mux.register(
-        new EventOutboxPump(emptyStore("stream-session-a"), vi.fn()),
-      )).not.toThrow();
+      expect(() => mux.register(emptyPump("stream-session-a")))
+      .not.toThrow();
     },
   );
 
   it("continues reconnecting while the runner registration is still owned", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const identity = {
-      ...pendingRunnerRegistrationIdentity("session-a", "sha-a"),
-      pid: 1001,
-      startIdentity: "start-1001",
-    };
-    await writeRunnerRegistrationIdentity(paths.sessionDirectory, identity);
-    let dispatcher!: RunnerProcessDispatcher;
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    const identity = await writeIdentity(paths, 1001);
     let connectCalls = 0;
-    dispatcher = Object.assign(Object.create(RunnerProcessDispatcher.prototype), {
-      closed: false,
-      reconnectRequested: true,
-      reconnectAttempts: 0,
+    const dispatcher: RunnerProcessDispatcher = dispatcherWithState({
+      ...reconnectLoopState(stateDirectory, paths, identity.registrationId),
       reconnectCause: new Error("socket failure"),
-      reconnectPolicy: { initialDelayMs: 1, maxDelayMs: 1, maxAttempts: 3, stableConnectionMs: 1000 },
-      spawnInput: spawnInput(stateDirectory),
-      spawnedProcess: { registrationId: identity.registrationId, paths, pid: 1001 },
       options: {
-        logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
-        reconnectSleep: async () => undefined,
-        inspectWriterLock: async () => ({
-          kind: "held",
-          owner: { pid: 1001, startIdentity: "start-1001" },
-        }),
+        ...reconnectLoopOptions({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
         connectSocket: async () => {
           connectCalls += 1;
           if (connectCalls === 2) dispatcher["closed"] = true;
           throw new Error("socket failure");
         },
       },
-    }) as RunnerProcessDispatcher;
+    });
 
-    await (dispatcher as unknown as {
-      runReconnectLoop(socketPath: string, firstConnectedForMs: number): Promise<void>;
-    }).runReconnectLoop(paths.socketPath, 0);
+    await dispatcher["runReconnectLoop"](paths.socketPath, 0);
     expect(connectCalls).toBe(2);
   });
 
@@ -286,17 +234,12 @@ describe("RunnerProcessDispatcher", () => {
       inspectWriterLock,
       onCommand: async (endpoint, frame) => {
         if (frame.kind === "execute") executeReceived.resolve();
-        await endpoint.currentConnection!.send(
-          runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-        );
+        await acknowledgeCommand(endpoint, frame.commandId);
       },
     });
 
     try {
-      const stream = fixture.dispatcher.executeFrames({
-        agentSessionId: "session-a",
-        prompt: "leave execution open",
-      });
+      const stream = fixture.dispatcher.executeFrames(turnInput("leave execution open"));
       const streamOutcome = observePromise(collect(stream), 300);
       await executeReceived.promise;
       await vi.waitFor(() => expect(fixture.dispatcher.hasActiveExecution()).toBe(true));
@@ -318,17 +261,12 @@ describe("RunnerProcessDispatcher", () => {
       expect(fixture.dispatcher.hasActiveExecution()).toBe(true);
       expect((await streamOutcome).status).toBe("pending");
       const inFlightResult = await inFlightOutcome;
-      expect(inFlightResult).toMatchObject({ status: "rejected" });
-      expect((inFlightResult as { status: "rejected"; error: unknown }).error)
-        .toMatchObject({ message: "Runner process is unavailable: session-a" });
+      expectRunnerUnavailable(inFlightResult);
 
       const laterOutcome = await observePromise(fixture.dispatcher.dispatch(
         invokeCommandFrame("activity-after-reconnect", "codexDetachedCommandActivity", []),
       ), 300);
-      expect(laterOutcome).toMatchObject({ status: "rejected" });
-      expect((laterOutcome as { status: "rejected"; error: unknown }).error)
-        .toMatchObject({ message: "Runner process is unavailable: session-a" });
-
+      expectRunnerUnavailable(laterOutcome);
     } finally {
       releaseSleep.resolve();
       await fixture.dispatcher.detachHost().catch(() => undefined);
@@ -459,9 +397,7 @@ describe("RunnerProcessDispatcher", () => {
     const terminate = vi.fn(async () => undefined);
     const hostCall = vi.fn(async () => ({ released: true }));
     const responseSent = vi.fn(async (_frame: unknown) => { allowCloseAck(); });
-    const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as
-      RunnerProcessDispatcher;
-    Object.assign(dispatcher, {
+    const dispatcher: RunnerProcessDispatcher = dispatcherWithState({
       ready: Promise.resolve(),
       spawnedProcess: fixture.spawned,
       spawnInput: spawnInput(fixture.stateDirectory),
@@ -481,26 +417,14 @@ describe("RunnerProcessDispatcher", () => {
         spawner: { terminate },
         handleHostCall: hostCall,
       },
-      hostCallIdempotency: {
-        execute: async (
-          call: { correlationId: string },
-          apply: (key: string) => Promise<unknown>,
-        ) => ({
-          data: await apply(call.correlationId), replayed: false,
-        }),
-      },
+      hostCallIdempotency: passthroughIdempotency(),
       connection: { send: responseSent, close: vi.fn() },
     });
 
     const closing = dispatcher.close();
     await closeSeen;
     await dispatcher["trackFrameHandler"](
-      runnerRequestFrame("release-during-close", {
-        kind: "host_call",
-        service: "claude_accounts",
-        operation: "release",
-        args: [],
-      }));
+      hostCallFrame("release-during-close", "claude_accounts", "release"));
     const settledBeforeFallback = await Promise.race([
       closing.then(() => true),
       new Promise<false>((resolve) => setTimeout(() => resolve(false), 200)),
@@ -520,36 +444,20 @@ describe("RunnerProcessDispatcher", () => {
       startIdentity: "start-7101",
     });
     await dispatcher["trackFrameHandler"](
-      runnerRequestFrame("after-close", {
-        kind: "host_call",
-        service: "claude_accounts",
-        operation: "release",
-        args: [],
-      }));
+      hostCallFrame("after-close", "claude_accounts", "release"));
     expect(hostCall).toHaveBeenCalledOnce();
   });
 
   it("forwards terminal registration retirement with the spawned generation", async () => {
     const retireTerminalRegistration = vi.fn(async () => {});
-    const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as
-      RunnerProcessDispatcher;
     const spawned = {
       registrationId: "registration-a",
       paths: { sessionDirectory: "/state/session-a" },
     };
-    Object.assign(dispatcher, {
+    const dispatcher = closableDispatcher({
       ready: Promise.resolve(),
       spawnedProcess: spawned,
-      spawnInput: { sessionId: "session-a" },
-      options: {
-        spawner: { retireTerminalRegistration },
-        logger: { info: vi.fn() },
-      },
-      activeExecution: undefined,
-      closed: false,
-      inFlightFrameHandlers: new Set(),
-      recentHostResponses: new Map(),
-      requestLifetimes: new Map(),
+      spawner: { retireTerminalRegistration },
     });
 
     await dispatcher.retireTerminalRegistration();
@@ -579,9 +487,7 @@ describe("RunnerProcessDispatcher", () => {
       stream: currentStream,
       acceptsInterventions: true,
     };
-    const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as
-      RunnerProcessDispatcher;
-    Object.assign(dispatcher, {
+    const dispatcher: RunnerProcessDispatcher = dispatcherWithState({
       outbox: { readLifecycle: async () => await lifecycleRead },
       spawnInput: { backend: "claude" },
       spawnedProcess: undefined,
@@ -613,22 +519,11 @@ describe("RunnerProcessDispatcher", () => {
 
   it("completes close when restricted preparation fails before any spawn", async () => {
     const terminate = vi.fn(async () => {});
-    const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as
-      RunnerProcessDispatcher;
     const failure = new IsolationPreparationPolicyError("policy unavailable");
-    Object.assign(dispatcher, {
+    const dispatcher = closableDispatcher({
       ready: Promise.reject(failure),
       spawnedProcess: undefined,
-      spawnInput: { sessionId: "session-a" },
-      options: {
-        spawner: { terminate },
-        logger: { info: vi.fn() },
-      },
-      activeExecution: undefined,
-      closed: false,
-      inFlightFrameHandlers: new Set(),
-      recentHostResponses: new Map(),
-      requestLifetimes: new Map(),
+      spawner: { terminate },
     });
 
     await expect(dispatcher.close()).resolves.toBeUndefined();
@@ -640,22 +535,11 @@ describe("RunnerProcessDispatcher", () => {
   it("completes terminal retirement when restricted preparation failed before any spawn", async () => {
     const retireTerminalRegistration = vi.fn(async () => {});
     const beforeRegistrationRetired = vi.fn(async () => {});
-    const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as
-      RunnerProcessDispatcher;
     const failure = new IsolationPreparationPolicyError("policy unavailable");
-    Object.assign(dispatcher, {
+    const dispatcher = closableDispatcher({
       ready: Promise.reject(failure),
       spawnedProcess: undefined,
-      spawnInput: { sessionId: "session-a" },
-      options: {
-        spawner: { retireTerminalRegistration },
-        logger: { info: vi.fn() },
-      },
-      activeExecution: undefined,
-      closed: false,
-      inFlightFrameHandlers: new Set(),
-      recentHostResponses: new Map(),
-      requestLifetimes: new Map(),
+      spawner: { retireTerminalRegistration },
     });
 
     await expect(
@@ -669,26 +553,15 @@ describe("RunnerProcessDispatcher", () => {
 
   it("propagates a pre-spawn failure once a child was spawned, without terminating it", async () => {
     const terminate = vi.fn(async () => {});
-    const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as
-      RunnerProcessDispatcher;
     const failure = new IsolationPreparationPolicyError("policy unavailable");
     const spawned = {
       registrationId: "registration-a",
       paths: { sessionDirectory: "/state/session-a" },
     };
-    Object.assign(dispatcher, {
+    const dispatcher = closableDispatcher({
       ready: Promise.reject(failure),
       spawnedProcess: spawned,
-      spawnInput: { sessionId: "session-a" },
-      options: {
-        spawner: { terminate },
-        logger: { info: vi.fn() },
-      },
-      activeExecution: undefined,
-      closed: false,
-      inFlightFrameHandlers: new Set(),
-      recentHostResponses: new Map(),
-      requestLifetimes: new Map(),
+      spawner: { terminate },
     });
 
     await expect(dispatcher.close()).rejects.toBe(failure);
@@ -699,19 +572,12 @@ describe("RunnerProcessDispatcher", () => {
 
   it("reports a failed initialization synchronously so a retained runner can be dropped", async () => {
     const failure = new Error("spawn input failed");
-    const dispatcher = new RunnerProcessDispatcher({
+    const dispatcher = createDispatcher({
       spawn: Promise.reject(failure),
       runnerProcess: null,
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(
-        emptyStore("node-stream"),
-        vi.fn(),
-      )),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
     });
 
-    await expect((dispatcher as unknown as { ready: Promise<void> }).ready)
-      .rejects.toBe(failure);
+    await expect(dispatcher["ready"]).rejects.toBe(failure);
 
     expect(dispatcher.initializationFailed()).toBe(true);
   });
@@ -725,15 +591,9 @@ describe("RunnerProcessDispatcher", () => {
     };
     process.on("unhandledRejection", onUnhandledRejection);
     try {
-      const dispatcher = new RunnerProcessDispatcher({
+      const dispatcher = createDispatcher({
         spawn: spawnInput(stateDirectory),
         runnerProcess: Promise.reject(failure),
-        pumpMux: new EventOutboxPumpMux(new EventOutboxPump(
-          emptyStore("node-stream"),
-          vi.fn(),
-        )),
-        logger: pino({ level: "silent" }),
-        handleHostCall: async () => null,
       });
 
       // The offline replay retention decision finishes before anything awaits
@@ -753,45 +613,15 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("rejects a running recovery when its exact registration is retired", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const outbox = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    await outbox.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-09-02T04:52:10.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-    });
-    outbox.close();
-    const lifecycle = RunnerSqliteLifecycle.open(paths.databasePath);
-    lifecycle.begin({
-      pid: 1001,
-      commandId: "execute-old",
-      progressedAt: "2026-09-02T04:52:10.000Z",
-    });
-    lifecycle.close();
-    const endpoint = new RunnerSocketEndpoint(
-      paths.socketPath,
-      async () => undefined,
-      vi.fn(),
-    );
-    await endpoint.listen();
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    await seedOutbox(paths.databasePath, "2026-09-02T04:52:10.000Z");
+    beginOldExecution(paths.databasePath, "2026-09-02T04:52:10.000Z");
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async () => undefined);
     const retireTerminalRegistration = vi.fn(async () => {});
-    const dispatcher = new RunnerProcessDispatcher({
+    const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
       runnerProcess: spawnedProcessForTest(paths),
       spawner: { retireTerminalRegistration },
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
     });
 
     const recovery = collect(dispatcher.recoverFrames("execute-old"));
@@ -824,9 +654,7 @@ describe("RunnerProcessDispatcher", () => {
     // under test is two lines of pump bookkeeping, and starting a real child
     // would only add an unrelated failure mode to a test about them.
     const registerPump = vi.fn(() => vi.fn());
-    const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as
-      RunnerProcessDispatcher;
-    Object.assign(dispatcher, {
+    const dispatcher: RunnerProcessDispatcher = dispatcherWithState({
       options: { pumpMux: { register: registerPump } },
       eventStreamReleased: false,
       pump: undefined,
@@ -844,9 +672,7 @@ describe("RunnerProcessDispatcher", () => {
     const order: string[] = [];
     const sent: unknown[] = [];
     const warn = vi.fn();
-    const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as
-      RunnerProcessDispatcher;
-    Object.assign(dispatcher, {
+    const dispatcher: RunnerProcessDispatcher = dispatcherWithState({
       options: {
         logger: { warn },
         handleHostCall: async (
@@ -862,12 +688,7 @@ describe("RunnerProcessDispatcher", () => {
         },
       },
       recentHostResponses: new Map(),
-      hostCallIdempotency: {
-        execute: async (
-          _call: unknown,
-          apply: (idempotencyKey: string) => Promise<unknown>,
-        ) => ({ data: await apply("host:a2"), replayed: false }),
-      },
+      hostCallIdempotency: passthroughIdempotency(),
       sendBestEffort: async (frame: unknown) => {
         order.push("response");
         sent.push(frame);
@@ -876,12 +697,10 @@ describe("RunnerProcessDispatcher", () => {
 
     const continuation: (() => Promise<void>) | undefined =
       await dispatcher["handleHostRequest"](
-        runnerRequestFrame("host:a2", {
-      kind: "host_call",
-      service: "detached_event",
-      operation: "publish",
-          args: ["session-a", { type: "text", text: "done", timestamp: 1 }],
-        }));
+        hostCallFrame("host:a2", "detached_event", "publish", [
+          "session-a",
+          { type: "text", text: "done", timestamp: 1 },
+        ]));
     await continuation?.();
 
     expect(order).toEqual(["publish", "response", "continuation"]);
@@ -898,15 +717,11 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("[A2] removes the current host handler before a continuation closes its stream owner", async () => {
-    const mux = new EventOutboxPumpMux(
-      new EventOutboxPump(emptyStore("node-stream"), vi.fn()),
-    );
-    const firstPump = new EventOutboxPump(emptyStore("runner-stream"), vi.fn());
+    const mux = nodeStreamMux();
+    const firstPump = emptyPump("runner-stream");
     const unregisterFirst = vi.fn(mux.register(firstPump));
     const responses: string[] = [];
-    const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as
-      RunnerProcessDispatcher;
-    Object.assign(dispatcher, {
+    const dispatcher: RunnerProcessDispatcher = dispatcherWithState({
       closed: false,
       eventStreamReleased: false,
       finishActiveRunnerObservation: undefined,
@@ -929,29 +744,18 @@ describe("RunnerProcessDispatcher", () => {
           return { published: true };
         },
       },
-      hostCallIdempotency: {
-        execute: async (
-          call: { correlationId: string },
-          apply: (idempotencyKey: string) => Promise<unknown>,
-        ) => ({ data: await apply(call.correlationId), replayed: false }),
-      },
+      hostCallIdempotency: passthroughIdempotency(),
       connection: {
-        send: async (frame: { correlationId?: string }) => {
-          responses.push(frame.correlationId ?? "missing");
-        },
+        send: recordCorrelationIds(responses),
         close: vi.fn(),
       },
     });
-    const tracked = dispatcher as unknown as {
-      trackFrameHandler(frame: ReturnType<typeof runnerRequestFrame>): Promise<void>;
-    };
 
-    const handling = tracked.trackFrameHandler(runnerRequestFrame("host:self-close", {
-      kind: "host_call",
-      service: "detached_event",
-      operation: "publish",
-      args: ["session-a", { type: "text", text: "done", timestamp: 1 }],
-    }));
+    const handling = dispatcher["trackFrameHandler"](
+      hostCallFrame("host:self-close", "detached_event", "publish", [
+        "session-a",
+        { type: "text", text: "done", timestamp: 1 },
+      ]));
     const settled = await Promise.race([
       handling.then(() => true),
       new Promise<false>((resolve) => setImmediate(() => resolve(false))),
@@ -960,16 +764,13 @@ describe("RunnerProcessDispatcher", () => {
     expect(responses).toEqual(["host:self-close"]);
     expect(settled).toBe(true);
     expect(unregisterFirst).toHaveBeenCalledTimes(1);
-    expect(() => mux.register(
-      new EventOutboxPump(emptyStore("runner-stream"), vi.fn()),
-    )).not.toThrow();
+    expect(() => mux.register(emptyPump("runner-stream")))
+      .not.toThrow();
   });
 
   it("logs host resource release when spawn input is unavailable", async () => {
     const info = vi.fn();
-    const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as
-      RunnerProcessDispatcher;
-    Object.assign(dispatcher, {
+    const dispatcher: RunnerProcessDispatcher = dispatcherWithState({
       instanceId: "dispatcher-without-spawn",
       spawnInput: undefined,
       socketPath: undefined,
@@ -1010,9 +811,7 @@ describe("RunnerProcessDispatcher", () => {
     const responses: string[] = [];
     const admissions: string[] = [];
     const trackedObservations = new Set<Promise<void>>();
-    const dispatcher = Object.create(RunnerProcessDispatcher.prototype) as
-      RunnerProcessDispatcher;
-    Object.assign(dispatcher, {
+    const dispatcher: RunnerProcessDispatcher = dispatcherWithState({
       ready: Promise.resolve(),
       spawnedProcess: fixture.spawned,
       spawnInput: spawnInput(fixture.stateDirectory),
@@ -1048,30 +847,20 @@ describe("RunnerProcessDispatcher", () => {
           return { data, replayed: false };
         },
       },
-      connection: {
-        send: async (frame: { correlationId?: string }) => {
-          responses.push(frame.correlationId ?? "missing");
-        },
-      },
+      connection: { send: recordCorrelationIds(responses) },
     });
-    const tracked = dispatcher as unknown as {
-      trackFrameHandler(frame: ReturnType<typeof runnerRequestFrame>): Promise<void>;
-    };
 
-    const observing = tracked.trackFrameHandler(runnerRequestFrame("host:observe", {
-      kind: "host_call",
-      service: "claude_runtime",
-      operation: "observe",
-      args: [{ type: "task_progress", task_id: "task-E1" }],
-    }));
+    const observing = dispatcher["trackFrameHandler"](
+      hostCallFrame("host:observe", "claude_runtime", "observe", [
+        { type: "task_progress", task_id: "task-E1" },
+      ]));
     await vi.waitFor(() => expect(mutations).toEqual(["host:observe"]));
     expect(trackedObservations.size).toBe(1);
-    const detached = tracked.trackFrameHandler(runnerRequestFrame("host:detached", {
-      kind: "host_call",
-      service: "detached_event",
-      operation: "publish",
-      args: ["session-a", { type: "task_notification", task_id: "task-E1" }],
-    }));
+    const detached = dispatcher["trackFrameHandler"](
+      hostCallFrame("host:detached", "detached_event", "publish", [
+        "session-a",
+        { type: "task_notification", task_id: "task-E1" },
+      ]));
     await new Promise<void>((resolve) => setImmediate(resolve));
 
     expect(admissions).toEqual([]);
@@ -1088,33 +877,7 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("releases an offline writer lock even when an earlier cleanup step throws", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const writer = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    await writer.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-08-17T00:00:00.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-    });
-    writer.close();
-    const dispatcher = new RunnerProcessDispatcher({
-      spawn: spawnInput(stateDirectory),
-      runnerProcess: null,
-      offlineExisting: true,
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
-    });
-    await (dispatcher as unknown as { ready: Promise<void> }).ready;
+    const { paths, dispatcher } = await offlineDispatcherFixture();
     (dispatcher as unknown as { finishActiveRunnerObservation: () => void })
       .finishActiveRunnerObservation = () => { throw new Error("observer close boom"); };
 
@@ -1124,33 +887,7 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("gives an offline writer lock back when an unadopted recovery is released", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const writer = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    await writer.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-08-17T00:00:00.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-    });
-    writer.close();
-    const dispatcher = new RunnerProcessDispatcher({
-      spawn: spawnInput(stateDirectory),
-      runnerProcess: null,
-      offlineExisting: true,
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
-    });
-    await (dispatcher as unknown as { ready: Promise<void> }).ready;
+    const { paths, dispatcher } = await offlineDispatcherFixture();
 
     await expect(inspectRunnerWriterLock(paths.lockPath)).resolves.toMatchObject({
       kind: "held",
@@ -1170,33 +907,7 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("waits for in-flight frame handlers before closing runner-host.sqlite", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const writer = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    await writer.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-08-17T00:00:00.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-    });
-    writer.close();
-    const dispatcher = new RunnerProcessDispatcher({
-      spawn: spawnInput(stateDirectory),
-      runnerProcess: null,
-      offlineExisting: true,
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
-    });
-    await (dispatcher as unknown as { ready: Promise<void> }).ready;
+    const { dispatcher } = await offlineDispatcherFixture();
     let releaseFrame!: () => void;
     const inFlightFrame = new Promise<void>((resolve) => { releaseFrame = resolve; });
     (dispatcher as unknown as { inFlightFrameHandlers: Set<Promise<void>> })
@@ -1218,7 +929,7 @@ describe("RunnerProcessDispatcher", () => {
       const fixture = await spawnedInitializationFixture();
       const terminate = vi.fn(async () => "registration_invalidated" as const);
       const close = vi.fn();
-      const dispatcher = new RunnerProcessDispatcher({
+      const dispatcher = createDispatcher({
         spawn: spawnInput(fixture.stateDirectory),
         runnerProcess: fixture.spawned,
         spawner: { terminate },
@@ -1226,9 +937,6 @@ describe("RunnerProcessDispatcher", () => {
           ? async () => { throw new Error("outbox open failed"); }
           : async () => ({ close } as never),
         connectSocket: async () => { throw new Error("socket connect failed"); },
-        pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-        logger: pino({ level: "silent" }),
-        handleHostCall: async () => null,
       });
 
       await expect(dispatcher.prepareExecutionIdentity()).rejects.toThrow(
@@ -1244,7 +952,7 @@ describe("RunnerProcessDispatcher", () => {
 
   it("hands an unkillable spawned child to durable orphaned_spawn recovery", async () => {
     const fixture = await spawnedInitializationFixture();
-    const dispatcher = new RunnerProcessDispatcher({
+    const dispatcher = createDispatcher({
       spawn: spawnInput(fixture.stateDirectory),
       runnerProcess: fixture.spawned,
       spawner: {
@@ -1252,9 +960,6 @@ describe("RunnerProcessDispatcher", () => {
       },
       openParentOutbox: async () => { throw new Error("outbox open failed"); },
       connectSocket: async () => { throw new Error("must not connect"); },
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
     });
 
     const error = await dispatcher.prepareExecutionIdentity().then(
@@ -1274,56 +979,29 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("does not accept execute when another pump owns the bootstrap stream", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const writer = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    const bootstrap = await writer.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-08-17T00:00:00.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-    });
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    const { writer, bootstrap } = await openBootstrappedWriter(
+      paths.databasePath,
+      "2026-08-17T00:00:00.000Z",
+    );
     const execute = vi.fn();
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel !== "command") return;
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
       if (frame.kind === "execute") execute();
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
-      if (frame.kind === "execute") {
-        await endpoint.currentConnection!.send(executionEndedControlFrame(frame.commandId));
-      }
-    }, vi.fn());
-    await endpoint.listen();
-    const mux = new EventOutboxPumpMux(
-      new EventOutboxPump(emptyStore("node-stream"), vi.fn()),
-    );
-    const unregisterExistingPump = mux.register(
-      new EventOutboxPump(emptyStore(bootstrap.stream_id), vi.fn()),
-    );
-    const dispatcher = new RunnerProcessDispatcher({
+      await acknowledgeAndEndExecution(endpoint, frame);
+    });
+    const mux = nodeStreamMux();
+    const unregisterExistingPump = mux.register(emptyPump(bootstrap.stream_id));
+    const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
       runnerProcess: spawnedProcessForTest(paths),
       pumpMux: mux,
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
     });
 
     try {
       await dispatcher.prepareExecutionIdentity("owner-test");
-      await expect(collect(dispatcher.executeFrames({
-        agentSessionId: "session-a",
-        prompt: "hello",
-      }))).rejects.toThrow(`Durable event stream already registered: ${bootstrap.stream_id}`);
+      await expect(collect(dispatcher.executeFrames(turnInput("hello")))).rejects.toThrow(
+        `Durable event stream already registered: ${bootstrap.stream_id}`,
+      );
       expect(execute).not.toHaveBeenCalled();
     } finally {
       await dispatcher.close();
@@ -1334,23 +1012,8 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("waits for delayed bootstrap preparation before accepting execute", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const writer = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    await writer.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-08-17T00:00:00.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-    });
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    const { writer } = await openBootstrappedWriter(paths.databasePath, "2026-08-17T00:00:00.000Z");
     let resolveBootstrapReadStarted!: () => void;
     const bootstrapReadStarted = new Promise<void>((resolve) => {
       resolveBootstrapReadStarted = resolve;
@@ -1360,19 +1023,11 @@ describe("RunnerProcessDispatcher", () => {
       releaseBootstrapRead = resolve;
     });
     const execute = vi.fn();
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel !== "command") return;
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
       if (frame.kind === "execute") execute();
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
-      if (frame.kind === "execute") {
-        await endpoint.currentConnection!.send(executionEndedControlFrame(frame.commandId));
-      }
-    }, vi.fn());
-    await endpoint.listen();
-    const dispatcher = new RunnerProcessDispatcher({
+      await acknowledgeAndEndExecution(endpoint, frame);
+    });
+    const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
       runnerProcess: spawnedProcessForTest(paths),
       openParentOutbox: async (databasePath, sessionId, options) => {
@@ -1385,17 +1040,9 @@ describe("RunnerProcessDispatcher", () => {
         });
         return outbox;
       },
-      pumpMux: new EventOutboxPumpMux(
-        new EventOutboxPump(emptyStore("node-stream"), vi.fn()),
-      ),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
     });
     await dispatcher.prepareExecutionIdentity("owner-test");
-    const stream = dispatcher.executeFrames({
-      agentSessionId: "session-a",
-      prompt: "hello",
-    });
+    const stream = dispatcher.executeFrames(turnInput("hello"));
     const streamResult = collect(stream);
 
     try {
@@ -1414,55 +1061,31 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("executes the first turn without a bootstrap and registers it after bootstrap appears", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
     const writer = await RunnerSqliteEventOutbox.create(paths.databasePath);
     const execute = vi.fn();
     let createdBootstrap: { stream_id: string } | undefined;
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel !== "command") return;
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
+      await acknowledgeCommand(endpoint, frame.commandId);
       if (frame.kind !== "execute") return;
       execute();
-      createdBootstrap = await writer.initializeBootstrap({
-        session_id: "session-a",
-        created_at: "2026-08-17T00:00:00.000Z",
-        resume: {
-          schema_version: 1,
-          backend_session_id: "backend-a",
-          cwd: "/workspace/a",
-          codex_home: "/home/test/.codex",
-          rollout_root: "/home/test/.codex/sessions",
-          code_sha: "sha-a",
-          snapshot_path: "/release/sha-a/soul-server-ts",
-        },
-      });
+      createdBootstrap = await writer.initializeBootstrap(
+        bootstrapInput("2026-08-17T00:00:00.000Z"),
+      );
       await endpoint.currentConnection!.send(outboxAvailableControlFrame(1));
       await endpoint.currentConnection!.send(executionEndedControlFrame(frame.commandId));
-    }, vi.fn());
-    await endpoint.listen();
-    const mux = new EventOutboxPumpMux(
-      new EventOutboxPump(emptyStore("node-stream"), vi.fn()),
-    );
+    });
+    const mux = nodeStreamMux();
     const registerPump = vi.spyOn(mux, "register");
-    const dispatcher = new RunnerProcessDispatcher({
+    const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
       runnerProcess: spawnedProcessForTest(paths),
       pumpMux: mux,
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
     });
 
     try {
       await dispatcher.prepareExecutionIdentity("owner-test");
-      await expect(collect(dispatcher.executeFrames({
-        agentSessionId: "session-a",
-        prompt: "hello",
-      }))).resolves.toEqual([]);
+      await expect(collect(dispatcher.executeFrames(turnInput("hello")))).resolves.toEqual([]);
       await vi.waitFor(() => expect(registerPump).toHaveBeenCalledTimes(1));
       expect(execute).toHaveBeenCalledTimes(1);
       expect(registerPump).toHaveBeenCalledWith(
@@ -1476,26 +1099,21 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("replays a durable child frame, preserves source lineage, and compacts after both ACKs", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const writer = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    const bootstrap = await writer.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-08-11T00:00:00.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    const { writer, bootstrap } = await openBootstrappedWriter(
+      paths.databasePath,
+      "2026-08-11T00:00:00.000Z",
+    );
+    const endpoint = await listenCommandEndpoint(
+      paths.socketPath,
+      async (frame, endpoint) => {
+        await acknowledgeCommand(endpoint, frame.commandId);
+        if (frame.kind !== "execute") return;
+        const durable = await appendAssistantMessage(writer, "durable", "2026-08-11T00:00:01.000Z");
+        await endpoint.currentConnection!.send(outboxAvailableControlFrame(durable.source_seq));
+        await endpoint.currentConnection!.send(executionEndedControlFrame(frame.commandId));
       },
-    });
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel === "control" && frame.kind === "host_frame_applied") {
+      async (frameSeq) => {
         const durableBootstrap = await writer.readBootstrap();
         const hostAck = readRunnerHostAcknowledgedThrough(
           runnerHostStatePath(paths.databasePath),
@@ -1505,53 +1123,25 @@ describe("RunnerProcessDispatcher", () => {
         if (hostAck !== null && hostAck > writer.ackedSeq) {
           await writer.acknowledge(durableBootstrap!.stream_id, hostAck);
         }
-        await writer.acknowledgeHostFrame(frame.frameSeq);
-        return;
-      }
-      if (frame.channel !== "command") return;
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
-      if (frame.kind !== "execute") return;
-      const durable = await writer.appendEngineFrame({
-        session_id: "session-a",
-        event_type: "assistant_message",
-        payload: { type: "assistant_message", content: "durable" },
-        searchable_text: "durable",
-        created_at: "2026-08-11T00:00:01.000Z",
-        semantic_dedupe_key: null,
-        session_effect: null,
-      }, {
-        protocolVersion: 1,
-        channel: "event",
-        kind: "engine_event",
-        payload: { type: "assistant_message", content: "durable" },
-      });
-      await endpoint.currentConnection!.send(outboxAvailableControlFrame(durable.source_seq));
-      await endpoint.currentConnection!.send(executionEndedControlFrame(frame.commandId));
-    }, vi.fn());
-    await endpoint.listen();
+        await writer.acknowledgeHostFrame(frameSeq);
+      },
+    );
 
-    const primary = new EventOutboxPump(emptyStore("node-stream"), vi.fn());
+    const primary = emptyPump("node-stream");
     const mux = new EventOutboxPumpMux(primary);
     const batches: EventOutboxBatch[] = [];
     mux.connect(async (batch) => { batches.push(batch); });
     const finishRunnerOperation = vi.fn();
     const beginRunnerOperation = vi.fn(() => finishRunnerOperation);
     const sqliteTransactionObserver = vi.fn();
-    const dispatcher = new RunnerProcessDispatcher({
+    const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
       runnerProcess: spawnedProcessForTest(paths),
       pumpMux: mux,
-      logger: pino({ level: "silent" }),
       nodeStallMonitor: { beginRunnerOperation, sqliteTransactionObserver },
-      handleHostCall: async () => null,
     });
 
-    const frames = await collect(dispatcher.executeFrames({
-      agentSessionId: "session-a",
-      prompt: "hello",
-    }));
+    const frames = await collect(dispatcher.executeFrames(turnInput("hello")));
     await vi.waitFor(() => expect(batches.some(
       (batch) => batch.stream_id === bootstrap.stream_id,
     )).toBe(true));
@@ -1566,10 +1156,7 @@ describe("RunnerProcessDispatcher", () => {
       })),
     });
 
-    expect(frames).toEqual([expect.objectContaining({
-      kind: "engine_event",
-      payload: { type: "assistant_message", content: "durable" },
-    })]);
+    expect(frames).toEqual([assistantMessageFrame("durable")]);
     expect(beginRunnerOperation).toHaveBeenCalledWith({
       sessionId: "session-a",
       commandId: expect.stringMatching(/^execute:/),
@@ -1621,101 +1208,38 @@ describe("RunnerProcessDispatcher", () => {
         });
       onTestFinished(() => delayedReads.mockRestore());
     }
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const registrationA = {
-      ...pendingRunnerRegistrationIdentity("session-a", "sha-a"),
-      pid: 1001,
-      startIdentity: "start-1001",
-    };
-    await writeRunnerRegistrationIdentity(paths.sessionDirectory, registrationA);
-    const writerA = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    await writerA.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-09-03T08:27:49.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-    });
-    await writerA.appendEngineFrame({
-      session_id: "session-a",
-      event_type: "assistant_message",
-      payload: { type: "assistant_message", content: "registration-a-stale" },
-      searchable_text: "registration-a-stale",
-      created_at: "2026-09-03T08:27:50.000Z",
-      semantic_dedupe_key: null,
-      session_effect: null,
-    }, {
-      protocolVersion: 1,
-      channel: "event",
-      kind: "engine_event",
-      payload: { type: "assistant_message", content: "registration-a-stale" },
-    });
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    const registrationA = await writeIdentity(paths, 1001, "sha-a");
+    const { writer: writerA } = await openBootstrappedWriter(
+      paths.databasePath,
+      "2026-09-03T08:27:49.000Z",
+    );
+    await appendAssistantMessage(writerA, "registration-a-stale", "2026-09-03T08:27:50.000Z");
     writerA.close();
 
-    const registrationB = {
-      ...pendingRunnerRegistrationIdentity("session-a", "sha-b"),
-      pid: 1002,
-      startIdentity: "start-1002",
-    };
-    await writeRunnerRegistrationIdentity(paths.sessionDirectory, registrationB);
+    const registrationB = await writeIdentity(paths, 1002, "sha-b");
     const writerB = await RunnerSqliteEventOutbox.open(paths.databasePath);
-    await writerB.appendEngineFrame({
-      session_id: "session-a",
-      event_type: "assistant_message",
-      payload: { type: "assistant_message", content: "registration-b-current" },
-      searchable_text: "registration-b-current",
-      created_at: "2026-09-03T09:00:38.000Z",
-      semantic_dedupe_key: null,
-      session_effect: null,
-    }, {
-      protocolVersion: 1,
-      channel: "event",
-      kind: "engine_event",
-      payload: { type: "assistant_message", content: "registration-b-current" },
-    });
+    await appendAssistantMessage(writerB, "registration-b-current", "2026-09-03T09:00:38.000Z");
 
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel === "control" && frame.kind === "host_frame_applied") {
-        await writerB.acknowledgeHostFrame(frame.frameSeq);
-        return;
-      }
-      if (frame.channel !== "command") return;
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
-      if (frame.kind === "execute") {
-        await endpoint.currentConnection!.send(executionEndedControlFrame(frame.commandId));
-      }
-    }, vi.fn());
-    await endpoint.listen();
-    const dispatcher = new RunnerProcessDispatcher({
+    const endpoint = await listenCommandEndpoint(
+      paths.socketPath,
+      async (frame, endpoint) => {
+        await acknowledgeAndEndExecution(endpoint, frame);
+      },
+      async (frameSeq) => {
+        await writerB.acknowledgeHostFrame(frameSeq);
+      },
+    );
+    const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
-      runnerProcess: Promise.resolve({
-        pid: registrationB.pid,
-        registrationId: registrationB.registrationId,
-        paths,
-        config: {} as never,
-        adopted: false,
-      }),
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
+      runnerProcess: Promise.resolve(
+        spawnedProcess(paths, registrationB.pid!, registrationB.registrationId),
+      ),
     });
 
-    const frames = await collect(dispatcher.executeFrames({
-      agentSessionId: "session-a",
-      prompt: "resume with registration b",
-      resumeSessionId: "backend-a",
-    }));
+    const frames = await collect(dispatcher.executeFrames(
+      resumedTurnInput("resume with registration b"),
+    ));
 
     expect(frames.map((frame) => frame.kind === "engine_event" && frame.payload)).toEqual([
       { type: "assistant_message", content: "registration-b-current" },
@@ -1725,11 +1249,9 @@ describe("RunnerProcessDispatcher", () => {
       { registration_id: registrationB.registrationId, host_acked: 1 },
     ]));
     expect(dispatcher.hasActiveExecution()).toBe(false);
-    await expect(collect(dispatcher.executeFrames({
-      agentSessionId: "session-a",
-      prompt: "next message after replay",
-      resumeSessionId: "backend-a",
-    }))).resolves.toEqual([]);
+    await expect(collect(dispatcher.executeFrames(
+      resumedTurnInput("next message after replay"),
+    ))).resolves.toEqual([]);
     expect(dispatcher.hasActiveExecution()).toBe(false);
 
     await dispatcher.close();
@@ -1738,17 +1260,12 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("keeps the original stream when an accepted execute ACK is lost", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const outbox = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    outbox.close();
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    await seedOutbox(paths.databasePath);
     const executeCommandIds: string[] = [];
     const statusExecutionCommandIds: Array<string | null> = [];
     let acceptedCommandId: string | undefined;
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel !== "command") return;
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
       if (frame.kind === "execute") {
         executeCommandIds.push(frame.commandId);
         acceptedCommandId = frame.commandId;
@@ -1757,41 +1274,21 @@ describe("RunnerProcessDispatcher", () => {
       }
       if (frame.kind === "execution_status") {
         statusExecutionCommandIds.push(acceptedCommandId ?? null);
-        await endpoint.currentConnection!.send(runnerCommandResultFrame(frame.commandId, {
-          status: "ok",
-          data: { executionCommandId: acceptedCommandId ?? null },
-        }));
+        await reportExecutionStatus(endpoint, frame.commandId, acceptedCommandId ?? null);
         await endpoint.currentConnection!.send(executionEndedControlFrame(acceptedCommandId!));
         return;
       }
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
-    }, vi.fn());
-    await endpoint.listen();
-    const dispatcher = new RunnerProcessDispatcher({
+      await acknowledgeCommand(endpoint, frame.commandId);
+    });
+    const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
       runnerProcess: spawnedProcessForTest(paths),
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
-      reconnectPolicy: {
-        initialDelayMs: 1,
-        maxDelayMs: 1,
-        maxAttempts: 3,
-        stableConnectionMs: 1_000,
-      },
+      reconnectPolicy: fastReconnectPolicy(),
       reconnectSleep: async () => undefined,
-      inspectWriterLock: async () => ({
-        kind: "held",
-        owner: { pid: 1001, startIdentity: "start-1001" },
-      }),
+      inspectWriterLock: inspectHeldWriterLock,
     });
 
-    const stream = dispatcher.executeFrames({
-      agentSessionId: "session-a",
-      prompt: "hello",
-    });
+    const stream = dispatcher.executeFrames(turnInput("hello"));
 
     await expect(collect(stream)).resolves.toEqual([]);
     expect(executeCommandIds).toHaveLength(1);
@@ -1802,40 +1299,7 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("fails recovery with the restart-window error when the registered runner never started an execution", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const outbox = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    outbox.close();
-    const statusCommandIds: string[] = [];
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel !== "command") return;
-      if (frame.kind === "execution_status") {
-        statusCommandIds.push(frame.commandId);
-        await endpoint.currentConnection!.send(runnerCommandResultFrame(frame.commandId, {
-          status: "ok",
-          data: { executionCommandId: null },
-        }));
-        return;
-      }
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
-    }, vi.fn());
-    await endpoint.listen();
-    const spawned = await spawnedProcessForTest(paths);
-    const dispatcher = new RunnerProcessDispatcher({
-      spawn: spawnInput(stateDirectory),
-      runnerProcess: spawned,
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
-      inspectWriterLock: async () => ({
-        kind: "held",
-        owner: { pid: 1001, startIdentity: "start-1001" },
-      }),
-    });
+    const { dispatcher, endpoint, statusCommandIds } = await unstartedExecutionFixture();
 
     await expect(collect(dispatcher.recoverFrames())).rejects.toMatchObject({
       name: "RunnerExecutionNotStartedError",
@@ -1850,52 +1314,19 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("recovers a lifecycle-running registration by its command without asking the child for status", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const writer = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    await writer.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-09-05T00:00:00.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-    });
-    writer.close();
-    const lifecycle = RunnerSqliteLifecycle.open(paths.databasePath);
-    lifecycle.begin({
-      pid: 1001,
-      commandId: "execute-old",
-      progressedAt: "2026-09-05T00:00:00.000Z",
-    });
-    lifecycle.close();
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    await seedOutbox(paths.databasePath, "2026-09-05T00:00:00.000Z");
+    beginOldExecution(paths.databasePath, "2026-09-05T00:00:00.000Z");
     const commandKinds: string[] = [];
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel !== "command") return;
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
       commandKinds.push(frame.kind === "invoke" ? frame.capability : frame.kind);
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
-    }, vi.fn());
-    await endpoint.listen();
+      await acknowledgeCommand(endpoint, frame.commandId);
+    });
     const spawned = await spawnedProcessForTest(paths);
-    const dispatcher = new RunnerProcessDispatcher({
+    const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
       runnerProcess: spawned,
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
-      inspectWriterLock: async () => ({
-        kind: "held",
-        owner: { pid: 1001, startIdentity: "start-1001" },
-      }),
+      inspectWriterLock: inspectHeldWriterLock,
     });
 
     let replayedOnce!: () => void;
@@ -1909,38 +1340,7 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("carries the restart-window failure from recovery into adoption terminalization", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const outbox = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    outbox.close();
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel !== "command") return;
-      if (frame.kind === "execution_status") {
-        await endpoint.currentConnection!.send(runnerCommandResultFrame(frame.commandId, {
-          status: "ok",
-          data: { executionCommandId: null },
-        }));
-        return;
-      }
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
-    }, vi.fn());
-    await endpoint.listen();
-    const spawned = await spawnedProcessForTest(paths);
-    const dispatcher = new RunnerProcessDispatcher({
-      spawn: spawnInput(stateDirectory),
-      runnerProcess: spawned,
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
-      inspectWriterLock: async () => ({
-        kind: "held",
-        owner: { pid: 1001, startIdentity: "start-1001" },
-      }),
-    });
+    const { paths, dispatcher, endpoint } = await unstartedExecutionFixture();
 
     // The adoption drain consumes the recovery stream and rejects with this
     // exact value; the failure recovery classifies that rejection.
@@ -2021,45 +1421,19 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("reconnects the same registered runner after a request deadline and replays its active stream once", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const writer = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    await writer.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-09-05T00:00:00.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-    });
-    const lifecycle = RunnerSqliteLifecycle.open(paths.databasePath);
-    lifecycle.begin({
-      pid: 1001,
-      commandId: "execute-old",
-      progressedAt: "2026-09-05T00:00:00.000Z",
-    });
-    lifecycle.close();
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    const { writer } = await openBootstrappedWriter(paths.databasePath, "2026-09-05T00:00:00.000Z");
+    beginOldExecution(paths.databasePath, "2026-09-05T00:00:00.000Z");
     const commandKinds: string[] = [];
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel !== "command") return;
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
       commandKinds.push(frame.kind === "invoke" ? frame.capability : frame.kind);
       if (frame.kind === "prepare_session" && frame.commandId === "deadline-stall") return;
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
-    }, vi.fn());
-    await endpoint.listen();
+      await acknowledgeCommand(endpoint, frame.commandId);
+    });
     const spawned = await spawnedProcessForTest(paths);
     const terminate = vi.fn(async () => "registration_invalidated" as const);
     let connectionCount = 0;
-    const dispatcher = new RunnerProcessDispatcher({
+    const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
       runnerProcess: spawned,
       spawner: { terminate, retireTerminalRegistration: vi.fn(async () => undefined) },
@@ -2068,20 +1442,9 @@ describe("RunnerProcessDispatcher", () => {
         connectionCount += 1;
         return connection;
       },
-      reconnectPolicy: {
-        initialDelayMs: 1,
-        maxDelayMs: 1,
-        maxAttempts: 3,
-        stableConnectionMs: 1_000,
-      },
+      reconnectPolicy: fastReconnectPolicy(),
       reconnectSleep: async () => undefined,
-      inspectWriterLock: async () => ({
-        kind: "held",
-        owner: { pid: 1001, startIdentity: "start-1001" },
-      }),
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
+      inspectWriterLock: inspectHeldWriterLock,
     });
 
     try {
@@ -2109,27 +1472,15 @@ describe("RunnerProcessDispatcher", () => {
         startIdentity: "start-1001",
       });
 
-      const durable = await writer.appendEngineFrame({
-        session_id: "session-a",
-        event_type: "assistant_message",
-        payload: { type: "assistant_message", content: "after reconnect" },
-        searchable_text: "after reconnect",
-        created_at: "2026-09-05T00:00:01.000Z",
-        semantic_dedupe_key: null,
-        session_effect: null,
-      }, {
-        protocolVersion: 1,
-        channel: "event",
-        kind: "engine_event",
-        payload: { type: "assistant_message", content: "after reconnect" },
-      });
+      const durable = await appendAssistantMessage(
+        writer,
+        "after reconnect",
+        "2026-09-05T00:00:01.000Z",
+      );
       await endpoint.currentConnection!.send(outboxAvailableControlFrame(durable.source_seq));
       await endpoint.currentConnection!.send(executionEndedControlFrame("execute-old"));
 
-      await expect(recovery).resolves.toEqual([expect.objectContaining({
-        kind: "engine_event",
-        payload: { type: "assistant_message", content: "after reconnect" },
-      })]);
+      await expect(recovery).resolves.toEqual([assistantMessageFrame("after reconnect")]);
       expect(commandKinds.filter((kind) => kind === "interrupt" || kind === "close")).toEqual([]);
       expect(terminate).not.toHaveBeenCalled();
     } finally {
@@ -2140,17 +1491,10 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("expires an unanswered runner request and removes its request lifetime", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const outbox = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    outbox.close();
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel !== "command") return;
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    await seedOutbox(paths.databasePath);
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
+      await acknowledgeCommand(endpoint, frame.commandId);
       if (frame.kind !== "execute") return;
       await endpoint.currentConnection!.send(runnerRequestFrame("schedule:1", {
         kind: "schedule_tool_use",
@@ -2160,20 +1504,13 @@ describe("RunnerProcessDispatcher", () => {
         input: {},
         now: "2026-08-11T00:00:00.000Z",
       }, { timeoutMs: 10 }));
-    }, vi.fn());
-    await endpoint.listen();
-    const dispatcher = new RunnerProcessDispatcher({
+    });
+    const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
       runnerProcess: spawnedProcessForTest(paths),
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
     });
 
-    const iterator = dispatcher.executeFrames({
-      agentSessionId: "session-a",
-      prompt: "hello",
-    })[Symbol.asyncIterator]();
+    const iterator = dispatcher.executeFrames(turnInput("hello"))[Symbol.asyncIterator]();
     await expect(iterator.next()).resolves.toEqual(expect.objectContaining({
       value: expect.objectContaining({ correlationId: "schedule:1" }),
       done: false,
@@ -2188,32 +1525,15 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("cleans an exact closed Claude turn and accepts the next input on a fresh runner", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const writer = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    await writer.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-10-30T00:00:00.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: null,
-        rollout_root: null,
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    await seedOutbox(paths.databasePath, "2026-10-30T00:00:00.000Z", {
+      codex_home: null,
+      rollout_root: null,
     });
-    writer.close();
     const lifecycle = RunnerSqliteLifecycle.open(paths.databasePath);
     const spawned = await spawnedProcessForTest(paths);
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel !== "command") return;
-      await endpoint.currentConnection!.send(runnerCommandResultFrame(frame.commandId, {
-        status: "ok",
-      }));
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
+      await acknowledgeCommand(endpoint, frame.commandId);
       if (frame.kind !== "execute") return;
       lifecycle.begin({
         pid: spawned.pid,
@@ -2235,8 +1555,7 @@ describe("RunnerProcessDispatcher", () => {
         code: "execution_failed",
         message: "ClaudeEngineAdapter.execute called after close()",
       }));
-    }, vi.fn());
-    await endpoint.listen();
+    });
     const codexInput = spawnInput(stateDirectory);
     const backend = {
       ...codexInput,
@@ -2244,13 +1563,10 @@ describe("RunnerProcessDispatcher", () => {
       agent: { ...codexInput.agent, backend: "claude" as const },
     };
     const terminate = vi.fn(async () => "registration_invalidated" as const);
-    const dispatcher = new RunnerProcessDispatcher({
+    const dispatcher = createDispatcher({
       spawn: backend,
       runnerProcess: spawned,
       spawner: { terminate },
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
     });
     const task = {
       agentSessionId: "session-a",
@@ -2266,7 +1582,7 @@ describe("RunnerProcessDispatcher", () => {
         persistExecutorFinalState: vi.fn(async () => ({ terminalTransitionApplied: true })),
         notifyCompletionIfApplied: vi.fn(async () => undefined),
       } as never,
-      logger: pino({ level: "silent" }),
+      logger: createSilentLogger(),
     });
     let nextEndpoint: RunnerSocketEndpoint | undefined;
     let nextDispatcher: RunnerProcessDispatcher | undefined;
@@ -2274,10 +1590,9 @@ describe("RunnerProcessDispatcher", () => {
 
     try {
       await dispatcher.prepareSession("session-a");
-      await expect(collect(dispatcher.executeFrames({
-        agentSessionId: "session-a",
-        prompt: "old turn",
-      }))).rejects.toThrow("ClaudeEngineAdapter.execute called after close()");
+      await expect(collect(dispatcher.executeFrames(turnInput("old turn")))).rejects.toThrow(
+        "ClaudeEngineAdapter.execute called after close()",
+      );
       expect(dispatcher.hasClosedEngineFailureForFinalization()).toBe(true);
 
       await finalizer.finalize(task);
@@ -2291,21 +1606,8 @@ describe("RunnerProcessDispatcher", () => {
       await endpoint.close();
       endpointClosed = true;
 
-      const nextIdentity = {
-        ...pendingRunnerRegistrationIdentity("session-a", "sha-a"),
-        pid: 1002,
-        startIdentity: "start-1002",
-      };
-      await writeRunnerRegistrationIdentity(paths.sessionDirectory, nextIdentity);
-      const nextSpawned = {
-        pid: 1002,
-        registrationId: nextIdentity.registrationId,
-        paths,
-        config: {} as never,
-        adopted: false,
-      };
-      nextEndpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-        if (frame.channel !== "command") return;
+      const nextSpawned = await spawnedProcessForTest(paths, 1002);
+      nextEndpoint = await listenCommandEndpoint(paths.socketPath, async (frame) => {
         const connection = nextEndpoint?.currentConnection;
         if (!connection) throw new Error("next wake has no IPC connection");
         await connection.send(runnerCommandResultFrame(frame.commandId, { status: "ok" }));
@@ -2327,25 +1629,18 @@ describe("RunnerProcessDispatcher", () => {
         }));
         lifecycle.finish(frame.commandId, "completed", new Date().toISOString());
         await connection.send(executionEndedControlFrame(frame.commandId));
-      }, vi.fn());
-      await nextEndpoint.listen();
+      });
       const nextTerminate = vi.fn(async () => "registration_invalidated" as const);
-      nextDispatcher = new RunnerProcessDispatcher({
+      nextDispatcher = createDispatcher({
         spawn: backend,
         runnerProcess: nextSpawned,
         spawner: { terminate: nextTerminate },
-        pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-        logger: pino({ level: "silent" }),
-        handleHostCall: async () => null,
       });
 
       await nextDispatcher.prepareSession("session-a");
-      const nextEvents = await collect(nextDispatcher.executeFrames({
-        agentSessionId: "session-a",
-        prompt: "new input",
-      }));
+      const nextEvents = await collect(nextDispatcher.executeFrames(turnInput("new input")));
 
-      expect(nextDispatcher.registrationId()).toBe(nextIdentity.registrationId);
+      expect(nextDispatcher.registrationId()).toBe(nextSpawned.registrationId);
       expect(nextDispatcher.registrationId()).not.toBe(spawned.registrationId);
       expect(nextEvents.some((frame) =>
         frame.kind === "engine_event" && frame.payload.type === "complete"
@@ -2361,31 +1656,9 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("converges a running recovery from durable terminal state after IPC reconnect", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const outbox = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    await outbox.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-08-17T00:00:00.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-    });
-    outbox.close();
-    const lifecycle = RunnerSqliteLifecycle.open(paths.databasePath);
-    lifecycle.begin({
-      pid: 1001,
-      commandId: "execute-old",
-      progressedAt: "2026-08-17T00:00:00.000Z",
-    });
-    lifecycle.close();
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    await seedOutbox(paths.databasePath, "2026-08-17T00:00:00.000Z");
+    beginOldExecution(paths.databasePath, "2026-08-17T00:00:00.000Z");
 
     let connectionCount = 0;
     let resolveFailureServerStopped!: () => void;
@@ -2421,21 +1694,13 @@ describe("RunnerProcessDispatcher", () => {
       pumpMux: { register: registerPump } as never,
       logger,
       handleHostCall: async () => null,
-      inspectWriterLock: async () => ({
-        kind: "held",
-        owner: { pid: 1001, startIdentity: "start-1001" },
-      }),
+      inspectWriterLock: inspectHeldWriterLock,
       nodeStallMonitor: {
         beginRunnerOperation: vi.fn((input) => input.operation === "execution:recover"
           ? finishRecoveryObservation
           : vi.fn()),
       } as never,
-      reconnectPolicy: {
-        initialDelayMs: 1,
-        maxDelayMs: 2,
-        maxAttempts: 3,
-        stableConnectionMs: 1_000,
-      },
+      reconnectPolicy: fastReconnectPolicy(2),
     } as never);
 
     let recoverySettled = false;
@@ -2470,12 +1735,7 @@ describe("RunnerProcessDispatcher", () => {
     );
     completedLifecycle.close();
 
-    const endpoint = new RunnerSocketEndpoint(
-      paths.socketPath,
-      async () => undefined,
-      vi.fn(),
-    );
-    await endpoint.listen();
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async () => undefined);
     try {
       await vi.waitFor(() => expect(endpoint.currentConnection).toBeDefined());
       await vi.waitFor(() => expect(recoverySettled).toBe(true));
@@ -2494,37 +1754,9 @@ describe("RunnerProcessDispatcher", () => {
   });
 
   it("does not reuse an adopted command identity for the next execute turn", async () => {
-    const stateDirectory = await temporaryDirectory();
-    const paths = runnerProcessPaths(stateDirectory, "session-a");
-    await mkdir(paths.sessionDirectory, { recursive: true });
-    const writer = await RunnerSqliteEventOutbox.create(paths.databasePath);
-    await writer.initializeBootstrap({
-      session_id: "session-a",
-      created_at: "2026-08-11T00:00:00.000Z",
-      resume: {
-        schema_version: 1,
-        backend_session_id: "backend-a",
-        cwd: "/workspace/a",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-    });
-    await writer.appendEngineFrame({
-      session_id: "session-a",
-      event_type: "assistant_message",
-      payload: { type: "assistant_message", content: "replayed" },
-      searchable_text: "replayed",
-      created_at: "2026-08-11T00:00:01.000Z",
-      semantic_dedupe_key: null,
-      session_effect: null,
-    }, {
-      protocolVersion: 1,
-      channel: "event",
-      kind: "engine_event",
-      payload: { type: "assistant_message", content: "replayed" },
-    });
+    const { stateDirectory, paths } = await sessionDirectoryFixture();
+    const { writer } = await openBootstrappedWriter(paths.databasePath, "2026-08-11T00:00:00.000Z");
+    await appendAssistantMessage(writer, "replayed", "2026-08-11T00:00:01.000Z");
     const lifecycle = RunnerSqliteLifecycle.open(paths.databasePath);
     lifecycle.begin({
       pid: 1001,
@@ -2533,50 +1765,26 @@ describe("RunnerProcessDispatcher", () => {
     });
     lifecycle.finish("execute-old", "completed", "2026-08-11T00:00:02.000Z");
     lifecycle.close();
-    await writeRunnerRegistrationIdentity(paths.sessionDirectory, {
-      ...pendingRunnerRegistrationIdentity("session-a", "sha-a"),
-      pid: 1001,
-      startIdentity: "start-1001",
-    });
+    await writeIdentity(paths, 1001);
     let followupCommandId: string | undefined;
-    let endpoint!: RunnerSocketEndpoint;
-    endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-      if (frame.channel !== "command" || frame.kind !== "execute") return;
+    const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
+      if (frame.kind !== "execute") return;
       followupCommandId = frame.commandId;
-      await endpoint.currentConnection!.send(
-        runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-      );
+      await acknowledgeCommand(endpoint, frame.commandId);
       await endpoint.currentConnection!.send(executionEndedControlFrame(frame.commandId));
-    }, vi.fn());
-    await endpoint.listen();
-    const dispatcher = new RunnerProcessDispatcher({
+    });
+    const dispatcher = createDispatcher({
       spawn: spawnInput(stateDirectory),
-      runnerProcess: {
-        pid: 1001,
-        registrationId: "registration-a",
-        paths,
-        config: {} as never,
-        adopted: true,
-      },
-      pumpMux: new EventOutboxPumpMux(new EventOutboxPump(emptyStore("node-stream"), vi.fn())),
-      logger: pino({ level: "silent" }),
-      handleHostCall: async () => null,
+      runnerProcess: { ...spawnedProcess(paths, 1001, "registration-a"), adopted: true },
     });
 
     await expect(dispatcher.prepareExecutionIdentity("owner-old")).resolves.toMatchObject({
       executionCommandId: "owner-old",
     });
     await expect(collect(dispatcher.recoverFrames("execute-old"))).resolves.toEqual([
-      expect.objectContaining({
-        kind: "engine_event",
-        payload: { type: "assistant_message", content: "replayed" },
-      }),
+      assistantMessageFrame("replayed"),
     ]);
-    await collect(dispatcher.executeFrames({
-      agentSessionId: "session-a",
-      prompt: "intervention follow-up",
-      resumeSessionId: "backend-a",
-    }));
+    await collect(dispatcher.executeFrames(resumedTurnInput("intervention follow-up")));
     expect(followupCommandId).toMatch(/^execute:/);
     expect(followupCommandId).not.toBe("execute-old");
 
@@ -2590,6 +1798,288 @@ async function temporaryDirectory(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "soulstream-runner-dispatcher-"));
   directories.push(directory);
   return directory;
+}
+
+function dispatcherWithState(state: Record<string, unknown>): RunnerProcessDispatcher {
+  return Object.assign(
+    Object.create(RunnerProcessDispatcher.prototype),
+    state,
+  ) as RunnerProcessDispatcher;
+}
+
+function closableDispatcher(state: {
+  ready: Promise<void>;
+  spawnedProcess: unknown;
+  spawner: object;
+}): RunnerProcessDispatcher {
+  return dispatcherWithState({
+    ready: state.ready,
+    spawnedProcess: state.spawnedProcess,
+    spawnInput: { sessionId: "session-a" },
+    options: {
+      spawner: state.spawner,
+      logger: { info: vi.fn() },
+    },
+    activeExecution: undefined,
+    closed: false,
+    inFlightFrameHandlers: new Set(),
+    recentHostResponses: new Map(),
+    requestLifetimes: new Map(),
+  });
+}
+
+function reconnectLoopState(
+  stateDirectory: string,
+  paths: ReturnType<typeof runnerProcessPaths>,
+  registrationId: string,
+) {
+  return {
+    closed: false,
+    reconnectRequested: true,
+    reconnectAttempts: 0,
+    reconnectPolicy: fastReconnectPolicy(),
+    spawnInput: spawnInput(stateDirectory),
+    spawnedProcess: { registrationId, paths, pid: 1001 },
+  };
+}
+
+function reconnectLoopOptions(logger: object) {
+  return {
+    logger,
+    reconnectSleep: async () => undefined,
+    inspectWriterLock: inspectHeldWriterLock,
+  };
+}
+
+function fastReconnectPolicy(maxDelayMs = 1) {
+  return { initialDelayMs: 1, maxDelayMs, maxAttempts: 3, stableConnectionMs: 1_000 };
+}
+
+async function inspectHeldWriterLock() {
+  return {
+    kind: "held" as const,
+    owner: { pid: 1001, startIdentity: "start-1001" },
+  };
+}
+
+function hostCallFrame(
+  correlationId: string,
+  service: "claude_accounts" | "claude_runtime" | "detached_event",
+  operation: string,
+  args: unknown[] = [],
+) {
+  return runnerRequestFrame(correlationId, { kind: "host_call", service, operation, args });
+}
+
+function passthroughIdempotency() {
+  return {
+    execute: async (
+      call: { correlationId: string },
+      apply: (idempotencyKey: string) => Promise<unknown>,
+    ) => ({ data: await apply(call.correlationId), replayed: false }),
+  };
+}
+
+function recordCorrelationIds(responses: string[]) {
+  return async (frame: { correlationId?: string }) => {
+    responses.push(frame.correlationId ?? "missing");
+  };
+}
+
+function expectRunnerUnavailable(outcome: Awaited<ReturnType<typeof observePromise>>): void {
+  expect(outcome).toMatchObject({ status: "rejected" });
+  expect((outcome as { status: "rejected"; error: unknown }).error)
+    .toMatchObject({ message: "Runner process is unavailable: session-a" });
+}
+
+function nodeStreamMux(): EventOutboxPumpMux {
+  return new EventOutboxPumpMux(emptyPump("node-stream"));
+}
+
+function emptyPump(streamId: string): EventOutboxPump {
+  return new EventOutboxPump(emptyStore(streamId), vi.fn());
+}
+
+type DispatcherOptions = ConstructorParameters<typeof RunnerProcessDispatcher>[0];
+type DefaultedDispatcherOption = "pumpMux" | "logger" | "handleHostCall";
+
+function createDispatcher(
+  options: Omit<DispatcherOptions, DefaultedDispatcherOption>
+    & Partial<Pick<DispatcherOptions, DefaultedDispatcherOption>>,
+): RunnerProcessDispatcher {
+  return new RunnerProcessDispatcher({
+    ...options,
+    pumpMux: options.pumpMux ?? nodeStreamMux(),
+    logger: options.logger ?? createSilentLogger(),
+    handleHostCall: options.handleHostCall ?? (async () => null),
+  });
+}
+
+function turnInput(prompt: string) {
+  return { agentSessionId: "session-a", prompt };
+}
+
+function resumedTurnInput(prompt: string) {
+  return { ...turnInput(prompt), resumeSessionId: "backend-a" };
+}
+
+function bootstrapInput(
+  createdAt: string,
+  resume: { codex_home?: null; rollout_root?: null } = {},
+) {
+  return {
+    session_id: "session-a",
+    created_at: createdAt,
+    resume: {
+      schema_version: 1 as const,
+      backend_session_id: "backend-a",
+      cwd: "/workspace/a",
+      codex_home: "/home/test/.codex",
+      rollout_root: "/home/test/.codex/sessions",
+      code_sha: "sha-a",
+      snapshot_path: "/release/sha-a/soul-server-ts",
+      ...resume,
+    },
+  };
+}
+
+async function openBootstrappedWriter(databasePath: string, createdAt: string) {
+  const writer = await RunnerSqliteEventOutbox.create(databasePath);
+  const bootstrap = await writer.initializeBootstrap(bootstrapInput(createdAt));
+  return { writer, bootstrap };
+}
+
+async function seedOutbox(
+  databasePath: string,
+  bootstrapCreatedAt?: string,
+  resume?: Parameters<typeof bootstrapInput>[1],
+): Promise<void> {
+  const outbox = await RunnerSqliteEventOutbox.create(databasePath);
+  if (bootstrapCreatedAt) {
+    await outbox.initializeBootstrap(bootstrapInput(bootstrapCreatedAt, resume));
+  }
+  outbox.close();
+}
+
+function beginOldExecution(databasePath: string, progressedAt: string): void {
+  const lifecycle = RunnerSqliteLifecycle.open(databasePath);
+  lifecycle.begin({ pid: 1001, commandId: "execute-old", progressedAt });
+  lifecycle.close();
+}
+
+function appendAssistantMessage(
+  writer: RunnerSqliteEventOutbox,
+  content: string,
+  createdAt: string,
+) {
+  return writer.appendEngineFrame({
+    session_id: "session-a",
+    event_type: "assistant_message",
+    payload: { type: "assistant_message", content },
+    searchable_text: content,
+    created_at: createdAt,
+    semantic_dedupe_key: null,
+    session_effect: null,
+  }, {
+    protocolVersion: 1,
+    channel: "event",
+    kind: "engine_event",
+    payload: { type: "assistant_message", content },
+  });
+}
+
+function assistantMessageFrame(content: string) {
+  return expect.objectContaining({
+    kind: "engine_event",
+    payload: { type: "assistant_message", content },
+  });
+}
+
+async function listenCommandEndpoint(
+  socketPath: string,
+  onCommand: (
+    frame: Extract<RunnerFrame, { channel: "command" }>,
+    endpoint: RunnerSocketEndpoint,
+  ) => Promise<void>,
+  onHostFrameApplied?: (frameSeq: number) => Promise<void>,
+): Promise<RunnerSocketEndpoint> {
+  let endpoint!: RunnerSocketEndpoint;
+  endpoint = new RunnerSocketEndpoint(socketPath, async (frame) => {
+    if (frame.channel === "command") {
+      await onCommand(frame, endpoint);
+    } else if (frame.channel === "control" && frame.kind === "host_frame_applied") {
+      await onHostFrameApplied?.(frame.frameSeq);
+    }
+  }, vi.fn());
+  await endpoint.listen();
+  return endpoint;
+}
+
+function acknowledgeCommand(endpoint: RunnerSocketEndpoint, commandId: string) {
+  return endpoint.currentConnection!.send(
+    runnerCommandResultFrame(commandId, { status: "ok" }),
+  );
+}
+
+async function acknowledgeAndEndExecution(
+  endpoint: RunnerSocketEndpoint,
+  frame: Extract<RunnerFrame, { channel: "command" }>,
+): Promise<void> {
+  await acknowledgeCommand(endpoint, frame.commandId);
+  if (frame.kind === "execute") {
+    await endpoint.currentConnection!.send(executionEndedControlFrame(frame.commandId));
+  }
+}
+
+function reportExecutionStatus(
+  endpoint: RunnerSocketEndpoint,
+  commandId: string,
+  executionCommandId: string | null,
+) {
+  return endpoint.currentConnection!.send(runnerCommandResultFrame(commandId, {
+    status: "ok",
+    data: { executionCommandId },
+  }));
+}
+
+async function sessionDirectoryFixture() {
+  const stateDirectory = await temporaryDirectory();
+  const paths = runnerProcessPaths(stateDirectory, "session-a");
+  await mkdir(paths.sessionDirectory, { recursive: true });
+  return { stateDirectory, paths };
+}
+
+async function offlineDispatcherFixture() {
+  const { stateDirectory, paths } = await sessionDirectoryFixture();
+  await seedOutbox(paths.databasePath, "2026-08-17T00:00:00.000Z");
+  const dispatcher = createDispatcher({
+    spawn: spawnInput(stateDirectory),
+    runnerProcess: null,
+    offlineExisting: true,
+  });
+  await dispatcher["ready"];
+  return { paths, dispatcher };
+}
+
+async function unstartedExecutionFixture() {
+  const { stateDirectory, paths } = await sessionDirectoryFixture();
+  await seedOutbox(paths.databasePath);
+  const statusCommandIds: string[] = [];
+  const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
+    if (frame.kind === "execution_status") {
+      statusCommandIds.push(frame.commandId);
+      await reportExecutionStatus(endpoint, frame.commandId, null);
+      return;
+    }
+    await acknowledgeCommand(endpoint, frame.commandId);
+  });
+  const spawned = await spawnedProcessForTest(paths);
+  const dispatcher = createDispatcher({
+    spawn: spawnInput(stateDirectory),
+    runnerProcess: spawned,
+    inspectWriterLock: inspectHeldWriterLock,
+  });
+  return { paths, endpoint, dispatcher, statusCommandIds };
 }
 
 async function connectedDispatcherFixture(options: {
@@ -2606,37 +2096,16 @@ async function connectedDispatcherFixture(options: {
     connectOptions: Parameters<typeof connectRunnerSocket>[1],
   ): Promise<RunnerIpcConnection>;
 }) {
-  const stateDirectory = await temporaryDirectory();
-  const paths = runnerProcessPaths(stateDirectory, "session-a");
-  await mkdir(paths.sessionDirectory, { recursive: true });
-  const outbox = await RunnerSqliteEventOutbox.create(paths.databasePath);
-  await outbox.initializeBootstrap({
-    session_id: "session-a",
-    created_at: "2026-11-03T00:00:00.000Z",
-    resume: {
-      schema_version: 1,
-      backend_session_id: "backend-a",
-      cwd: "/workspace/a",
-      codex_home: "/home/test/.codex",
-      rollout_root: "/home/test/.codex/sessions",
-      code_sha: "sha-a",
-      snapshot_path: "/release/sha-a/soul-server-ts",
-    },
-  });
-  outbox.close();
+  const { stateDirectory, paths } = await sessionDirectoryFixture();
+  await seedOutbox(paths.databasePath, "2026-11-03T00:00:00.000Z");
   const spawned = await spawnedProcessForTest(paths);
-  let endpoint!: RunnerSocketEndpoint;
-  endpoint = new RunnerSocketEndpoint(paths.socketPath, async (frame) => {
-    if (frame.channel !== "command") return;
+  const endpoint = await listenCommandEndpoint(paths.socketPath, async (frame, endpoint) => {
     if (options.onCommand) {
       await options.onCommand(endpoint, frame);
       return;
     }
-    await endpoint.currentConnection!.send(
-      runnerCommandResultFrame(frame.commandId, { status: "ok" }),
-    );
-  }, vi.fn());
-  await endpoint.listen();
+    await acknowledgeCommand(endpoint, frame.commandId);
+  });
 
   let connectAttemptCount = 0;
   const connectSocket = vi.fn(async (
@@ -2657,13 +2126,8 @@ async function connectedDispatcherFixture(options: {
     connectSocket,
     reconnectSleep: options.reconnectSleep,
     inspectWriterLock: options.inspectWriterLock,
-    pumpMux: new EventOutboxPumpMux(
-      new EventOutboxPump(emptyStore("node-stream"), vi.fn()),
-    ),
-    logger: pino({ level: "silent" }),
-    handleHostCall: async () => null,
-  } as unknown as ConstructorParameters<typeof RunnerProcessDispatcher>[0];
-  const dispatcher = new RunnerProcessDispatcher(dispatcherOptions);
+  } as unknown as Parameters<typeof createDispatcher>[0];
+  const dispatcher = createDispatcher(dispatcherOptions);
   await dispatcher.prepareSession("session-a");
 
   return { dispatcher, endpoint, paths, connectSocket };
@@ -2697,45 +2161,40 @@ function observePromise<T>(
   });
 }
 
-async function spawnedInitializationFixture() {
-  const stateDirectory = await temporaryDirectory();
-  const paths = runnerProcessPaths(stateDirectory, "session-a");
-  await mkdir(paths.sessionDirectory, { recursive: true });
+async function writeIdentity(
+  paths: ReturnType<typeof runnerProcessPaths>,
+  pid: number,
+  codeSha = "sha-a",
+) {
   const identity = {
-    ...pendingRunnerRegistrationIdentity("session-a", "sha-a"),
-    pid: 7101,
-    startIdentity: "start-7101",
+    ...pendingRunnerRegistrationIdentity("session-a", codeSha),
+    pid,
+    startIdentity: `start-${pid}`,
   };
   await writeRunnerRegistrationIdentity(paths.sessionDirectory, identity);
-  return {
-    stateDirectory,
-    paths,
-    spawned: {
-      pid: 7101,
-      registrationId: identity.registrationId,
-      paths,
-      config: {} as never,
-      adopted: false,
-    },
-  };
+  return identity;
+}
+
+function spawnedProcess(
+  paths: ReturnType<typeof runnerProcessPaths>,
+  pid: number,
+  registrationId: string,
+) {
+  return { pid, registrationId, paths, config: {} as never, adopted: false };
 }
 
 async function spawnedProcessForTest(
   paths: ReturnType<typeof runnerProcessPaths>,
+  pid = 1001,
 ) {
-  const identity = {
-    ...pendingRunnerRegistrationIdentity("session-a", "sha-a"),
-    pid: 1001,
-    startIdentity: "start-1001",
-  };
-  await writeRunnerRegistrationIdentity(paths.sessionDirectory, identity);
-  return {
-    pid: 1001,
-    registrationId: identity.registrationId,
-    paths,
-    config: {} as never,
-    adopted: false,
-  };
+  const identity = await writeIdentity(paths, pid);
+  return spawnedProcess(paths, pid, identity.registrationId);
+}
+
+async function spawnedInitializationFixture() {
+  const { stateDirectory, paths } = await sessionDirectoryFixture();
+  const spawned = await spawnedProcessForTest(paths, 7101);
+  return { stateDirectory, paths, spawned };
 }
 
 function spawnInput(stateDirectory: string) {
@@ -2789,20 +2248,4 @@ function readRegistrationJournal(databasePath: string): Array<{
   } finally {
     database.close();
   }
-}
-
-async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
-  const result: T[] = [];
-  for await (const value of iterable) result.push(value);
-  return result;
-}
-
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
 }
