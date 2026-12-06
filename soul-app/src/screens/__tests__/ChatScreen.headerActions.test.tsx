@@ -31,7 +31,6 @@ jest.mock('../../components/chat/StatusDot', () => {
 });
 jest.mock('../../components/planner/SessionSuccessionHost', () => ({ SessionSuccessionHost: () => null }));
 
-import React from 'react';
 import { Keyboard, Platform, StyleSheet } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { act, fireEvent, render } from '@testing-library/react-native';
@@ -179,6 +178,18 @@ test('Chat route returnTab은 덮어쓴 panel history보다 우선해 header와 
     setParams: jest.fn(),
   };
 
+  const phone = render(<PhonePanelHistoryProvider>
+    <CaptureHistory />
+    <ChatScreen route={{ key: 'chat-phone', name: 'Chat', params: { sessionId: 'session-1', returnTab: 'DailyTab' } } as any}
+      navigation={navigation as any} />
+  </PhonePanelHistoryProvider>);
+  capturedHistory!.recordFocus('FolderTab');
+  capturedHistory!.recordChatOpen();
+  fireEvent.press(phone.getByTestId('chat-back-button'));
+  expect(navigate).toHaveBeenLastCalledWith('DailyTab');
+  phone.unmount();
+  navigate.mockClear();
+
   render(<DuoSideBandContext.Provider value>
     <PhonePanelHistoryProvider>
       <CaptureHistory />
@@ -194,6 +205,21 @@ test('Chat route returnTab은 덮어쓴 panel history보다 우선해 header와 
   const back = usePhoneRailActions.getState().overrides.at(-1)?.actions.find(action => action.id === 'back');
   act(() => back?.onPress());
   expect(navigate).toHaveBeenLastCalledWith('DailyTab');
+});
+
+test('세션이 없어지면 이전 세션의 머리 동작과 상태 점이 사라진다', () => {
+  useSessionStore.setState({ sessions: { 'session-1': { agentSessionId: 'session-1', displayName: '대화', status: 'running', createdAt: '', updatedAt: '' } as Session } });
+  const navigation = { getParent: jest.fn(), navigate: jest.fn(), setOptions: jest.fn(), setParams: jest.fn() };
+  const route = { key: 'chat', name: 'Chat', params: { sessionId: 'session-1' } } as any;
+  const screen = render(<PhonePanelHistoryProvider><ChatScreen route={route} navigation={navigation as any} /></PhonePanelHistoryProvider>);
+  expect(screen.getByTestId('chat-back-button')).toBeTruthy();
+  expect(screen.getByLabelText('세션 메뉴')).toBeTruthy();
+  screen.rerender(<PhonePanelHistoryProvider><ChatScreen route={{ ...route, params: {} }} navigation={navigation as any} /></PhonePanelHistoryProvider>);
+  expect(screen.queryByTestId('chat-back-button')).toBeNull();
+  expect(screen.queryByTestId('mock-chat-status-dot')).toBeNull();
+  expect(screen.queryByLabelText('세션 파일')).toBeNull();
+  expect(screen.queryByLabelText('세션 메뉴')).toBeNull();
+  expect(screen.getByText('피드에서 세션을 선택하세요')).toBeTruthy();
 });
 
 test.each([
@@ -219,7 +245,7 @@ test.each([
     setParams: jest.fn(),
   };
 
-  const screen = render(
+  render(
     <PhonePanelHistoryProvider>
       <ChatScreen
         route={{ key: 'chat', name: 'Chat', params: { sessionId: 'session-1' } } as any}
@@ -301,7 +327,7 @@ test('Chat focus hides the parent tab bar for keyboard events and restores it on
     setParams: jest.fn(),
   };
 
-  const screen = render(
+  render(
     <PhonePanelHistoryProvider>
       <ChatScreen
         route={{ key: 'chat-keyboard', name: 'Chat', params: { sessionId: 'session-1' } } as any}

@@ -94,7 +94,6 @@ describe('phone session navigation', () => {
     expect(source).toContain("translate('app-shell:chatScreen.chooseASessionFromTheFeed')");
     expect(appDictionaries.ko['app-shell'].chatScreen.chooseASessionFromTheFeed).toBe('피드에서 세션을 선택하세요');
     expect(source).toContain('openPhoneFeed(navigation)');
-    expect(source).toContain('if (!sessionId)');
     expect(source).not.toContain('<ChatBody sessionId={undefined} />');
   });
 });
