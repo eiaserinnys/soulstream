@@ -228,6 +228,13 @@ struct UsageGauge: Identifiable {
         min(100, max(0, 100 - remainingPercent))
     }
 
+    func elapsedFraction(at date: Date) -> Double? {
+        guard let resetAt else { return nil }
+        let secondsRemaining = resetAt - date.timeIntervalSince1970
+        guard secondsRemaining > 0 else { return nil }
+        return min(1, max(0, 1 - secondsRemaining / (7 * 24 * 60 * 60)))
+    }
+
     func resetCountdown(at date: Date, compact: Bool) -> String? {
         guard let resetAt else { return nil }
 

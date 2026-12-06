@@ -29,7 +29,7 @@ export function makeClaudePoolStyles(t: DesignTokens) {
     planBadge: { ...t.foundation.typography.label, flexShrink: 0, color: t.colors.textSecondary, backgroundColor: t.colors.surfaceMuted, borderRadius: t.foundation.radius.capsule, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xxs, overflow: 'hidden' },
     rankBadge: { ...t.foundation.typography.label, flexShrink: 0, color: t.colors.accent, backgroundColor: t.colors.accentTint, borderRadius: t.foundation.radius.capsule, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xxs },
     sessionText: { ...t.foundation.typography.meta, flexShrink: 0, color: t.colors.textSecondary },
-    blockedBadge: { ...t.foundation.typography.label, flexShrink: 0, color: t.colors.warning, backgroundColor: t.colors.warningBg, borderRadius: t.foundation.radius.capsule, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xxs },
+    blockedBadge: { ...t.foundation.typography.label, flexShrink: 0, color: t.colors.warningText, backgroundColor: t.colors.warningBg, borderRadius: t.foundation.radius.capsule, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xxs },
     statusBadge: { ...t.foundation.typography.label, flexShrink: 0, color: t.colors.textSecondary, backgroundColor: t.colors.surfaceMuted, borderRadius: t.foundation.radius.capsule, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xxs },
     dangerBadge: { color: t.colors.error, backgroundColor: t.colors.errorBg },
     controls: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs, marginRight: -(t.hitTarget.min - t.foundation.iconFrame.compact) / 2 },
@@ -45,16 +45,6 @@ export function makeClaudePoolStyles(t: DesignTokens) {
     quotaReset: { ...t.foundation.typography.meta, color: t.colors.textMuted, fontVariant: ['tabular-nums'] },
     quotaTrack: { height: t.spacing.xs, borderRadius: t.foundation.radius.capsule, backgroundColor: t.colors.border, overflow: 'hidden' },
     quotaFill: { height: '100%', borderRadius: t.foundation.radius.capsule },
-    // 카드 #1510: 7일 바는 칸막이 틈 1pt로 7칸을 만들고, 지난 자리에 세로 커서를 둔다.
-    // 틈 1pt는 가장 작은 간격 토큰의 절반이다(시안 고정값).
-    quotaBarWrap: { position: 'relative' },
-    quotaWeekTrack: { height: t.spacing.xs, flexDirection: 'row', gap: t.spacing.xxs / 2 },
-    quotaWeekSegment: { flex: 1, borderRadius: t.foundation.radius.capsule, backgroundColor: t.colors.border, overflow: 'hidden' },
-    quotaPaceCursor: {
-      position: 'absolute', top: '50%', width: t.spacing.xxs, height: t.spacing.md,
-      marginTop: -t.spacing.md / 2, marginLeft: -t.spacing.xxs / 2,
-      borderRadius: t.foundation.radius.capsule, backgroundColor: t.colors.textPrimary,
-    },
     quotaSkeletonLine: { height: t.foundation.typography.meta.lineHeight, borderRadius: t.foundation.radius.capsule, backgroundColor: t.colors.border },
     quotaSkeletonTrack: { height: t.spacing.xs, borderRadius: t.foundation.radius.capsule, backgroundColor: t.colors.border },
     idleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: t.spacing.xxs },

@@ -14,6 +14,16 @@ const gauges: UsageSummaryGauge[] = [
   { id: 'scoped', label: 'Mike', remainingPercent: 41, resetAt: 1_800_352_800 },
   { id: 'codex', label: 'Codex', remainingPercent: 18, resetAt: 1_800_352_800 },
 ];
+function segmentFills(view: ReturnType<typeof render>, id: string): number[] {
+  const bar = view.getByTestId(`persistent-session-weekly-usage-bar-${id}`, { includeHiddenElements: true });
+  return bar.children.map((segment: any) => parseFloat(StyleSheet.flatten(segment.props.children.props.style).width));
+}
+
+function fillColor(view: ReturnType<typeof render>, id: string): string {
+  const bar = view.getByTestId(`persistent-session-weekly-usage-bar-${id}`, { includeHiddenElements: true });
+  return StyleSheet.flatten((bar.children[0] as any).props.children.props.style).backgroundColor;
+}
+
 const base = {
   node,
   gauges,
@@ -41,7 +51,7 @@ test('uses the existing meta text and reduces the visible height with two gauges
   expect(view.getByText('27%')).toBeTruthy();
   const claudeTrack = view.getByTestId('persistent-session-weekly-usage-track-claude');
   expect(claudeTrack.props.accessibilityValue.now).toBe(27);
-  expect(StyleSheet.flatten(claudeTrack.props.children.props.style).width).toBe('27%');
+  expect(segmentFills(view, 'claude')).toEqual([100, 89, 0, 0, 0, 0, 0]);
   const providerText = StyleSheet.flatten(view.getByText('Claude').props.style);
   expect(providerText.fontSize).toBe(13);
   expect(providerText.lineHeight).toBe(18);
@@ -164,16 +174,66 @@ test.each([
   if (state === 'blocked') {
     const track = view.getByTestId('persistent-session-weekly-usage-track-claude');
     expect(track.props.accessibilityValue.now).toBe(100);
-    expect(StyleSheet.flatten(track.props.children.props.style).width).toBe('100%');
-    expect([LIGHT_COLORS.warning, DARK_COLORS.warning]).toContain(StyleSheet.flatten(track.props.children.props.style).backgroundColor);
+    expect(segmentFills(view, 'claude')).toEqual([100, 100, 100, 100, 100, 100, 100]);
+    expect([LIGHT_COLORS.error, DARK_COLORS.error]).toContain(fillColor(view, 'claude'));
+    expect(view.queryByTestId('persistent-session-weekly-usage-cursor-claude', { includeHiddenElements: true })).toBeNull();
   }
 });
 
-test('starts warning at 80 percent used', () => {
+test('splits the bar into seven segments and marks the elapsed share of the reset window', () => {
+  jest.useFakeTimers().setSystemTime(new Date(2026, 10, 17, 0, 0, 0));
+  const now = Date.now();
+  const resetAt = Math.floor(now / 1000) + 3.5 * 24 * 60 * 60;
+  const view = render(<PersistentSessionWeeklyUsage {...base} evaluatedAtMs={now}
+    gauges={[{ id: 'claude', label: 'Claude', remainingPercent: 28, resetAt }]} />);
+  const hidden = { includeHiddenElements: true };
+
+  expect(view.getByTestId('persistent-session-weekly-usage-bar-claude', hidden).children).toHaveLength(7);
+  expect(segmentFills(view, 'claude')).toEqual([100, 100, 100, 100, 100, 4, 0]);
+  expect(StyleSheet.flatten(view.getByTestId('persistent-session-weekly-usage-cursor-claude', hidden).props.style).left).toBe('50%');
+  expect(StyleSheet.flatten(view.getByTestId('persistent-session-weekly-usage-slot-0').props.style).height).toBe(24);
+
+  view.rerender(<PersistentSessionWeeklyUsage {...base} evaluatedAtMs={now}
+    gauges={[{ id: 'claude', label: 'Claude', remainingPercent: 28, resetAt: null }]} />);
+  expect(view.getByTestId('persistent-session-weekly-usage-bar-claude', hidden).children).toHaveLength(7);
+  expect(view.queryByTestId('persistent-session-weekly-usage-cursor-claude', hidden)).toBeNull();
+  jest.useRealTimers();
+});
+
+test.each([
+  [4, 'error', 'accent'],
+  [15, 'warning', 'accent'],
+  [50, 'accent', 'error'],
+] as const)('paints %i percent remaining with the %s color', (remaining, role, other) => {
+  const view = render(<PersistentSessionWeeklyUsage {...base} gauges={[{ ...gauges[0], remainingPercent: remaining }]} />);
+  expect([LIGHT_COLORS[role], DARK_COLORS[role]]).toContain(fillColor(view, 'claude'));
+  expect([LIGHT_COLORS[other], DARK_COLORS[other]]).not.toContain(fillColor(view, 'claude'));
+});
+
+test('starts warning at 80 percent used and error at 95 percent used', () => {
   const view = render(<PersistentSessionWeeklyUsage {...base} gauges={[{ ...gauges[0], remainingPercent: 20 }]} />);
-  let track = view.getByTestId('persistent-session-weekly-usage-track-claude');
-  expect([LIGHT_COLORS.warning, DARK_COLORS.warning]).toContain(StyleSheet.flatten(track.props.children.props.style).backgroundColor);
+  expect([LIGHT_COLORS.warning, DARK_COLORS.warning]).toContain(fillColor(view, 'claude'));
   view.rerender(<PersistentSessionWeeklyUsage {...base} gauges={[{ ...gauges[0], remainingPercent: 21 }]} />);
-  track = view.getByTestId('persistent-session-weekly-usage-track-claude');
-  expect([LIGHT_COLORS.warning, DARK_COLORS.warning]).not.toContain(StyleSheet.flatten(track.props.children.props.style).backgroundColor);
+  expect([LIGHT_COLORS.warning, DARK_COLORS.warning]).not.toContain(fillColor(view, 'claude'));
+  view.rerender(<PersistentSessionWeeklyUsage {...base} gauges={[{ ...gauges[0], remainingPercent: 5 }]} />);
+  expect([LIGHT_COLORS.error, DARK_COLORS.error]).toContain(fillColor(view, 'claude'));
+  view.rerender(<PersistentSessionWeeklyUsage {...base} gauges={[{ ...gauges[0], remainingPercent: 6 }]} />);
+  expect([LIGHT_COLORS.error, DARK_COLORS.error]).not.toContain(fillColor(view, 'claude'));
+});
+
+test.each([
+  [4, '96%', 'errorText'],
+  [15, '85%', 'warningText'],
+  [28, '72%', 'textPrimary'],
+] as const)('colors the percent text of %s remaining with the %s role', (remaining, text, role) => {
+  const view = render(<PersistentSessionWeeklyUsage {...base} gauges={[{ ...gauges[0], remainingPercent: remaining }]} />);
+  expect([LIGHT_COLORS[role], DARK_COLORS[role]]).toContain(StyleSheet.flatten(view.getByText(text).props.style).color);
+});
+
+test('the cursor overhangs the track by the gap between the label row and the track', () => {
+  const view = render(<PersistentSessionWeeklyUsage {...base} />);
+  const cursor = view.getByTestId('persistent-session-weekly-usage-cursor-claude', { includeHiddenElements: true });
+  const style = StyleSheet.flatten(cursor.props.style);
+  expect(style.height).toBe(DESIGN_SPACING.xs + 2 * DESIGN_SPACING.xxs);
+  expect(style.marginTop).toBe(-style.height / 2);
 });

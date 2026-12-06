@@ -10,10 +10,11 @@ import {
 import { useTokens } from '../theme';
 import { persistentWeeklyUsageReviewSummary } from './persistent-fullscreen-fixtures';
 
-type SampleState = 'four' | 'three' | 'two' | 'one' | 'empty' | 'loading' | 'error';
-const sampleStates: SampleState[] = ['four', 'three', 'two', 'one', 'empty', 'loading', 'error'];
+type SampleState = 'four' | 'worst' | 'three' | 'two' | 'one' | 'empty' | 'loading' | 'error';
+const sampleStates: SampleState[] = ['four', 'worst', 'three', 'two', 'one', 'empty', 'loading', 'error'];
 const stateLabels: Record<SampleState, string> = {
   four: '4개 게이지',
+  worst: '최악 데이터 게이지',
   three: '3개 게이지',
   one: '1개 게이지',
   two: '2개 게이지',
@@ -26,9 +27,9 @@ const evaluatedAtMs = Date.now();
 export function PersistentSessionWeeklyUsageReviewSample() {
   const t = useTokens();
   const [state, setState] = useState<SampleState>('four');
-  const available = ['four', 'three', 'two', 'one', 'empty'].includes(state);
+  const available = ['four', 'worst', 'three', 'two', 'one', 'empty'].includes(state);
   const summary = available ? persistentWeeklyUsageReviewSummary : null;
-  const preferredNodeId = state === 'two' ? 'node-b' : state === 'three' ? 'node-three' : state === 'one' ? 'node-one' : state === 'empty' ? 'node-c' : 'node-a';
+  const preferredNodeId = state === 'worst' ? 'node-worst' : state === 'two' ? 'node-b' : state === 'three' ? 'node-three' : state === 'one' ? 'node-one' : state === 'empty' ? 'node-c' : 'node-a';
   const node = selectUsageSummaryNode(summary, preferredNodeId, null);
   const gauges = weeklyUsageGauges(node);
   const landscapeWidth = PERSISTENT_SESSION_FRAME.landscape.tasks - 2 * t.uiSpacing.sm;
