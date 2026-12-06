@@ -415,10 +415,12 @@ export class TaskExecutor {
   private readonly engineTurnRunner: TaskEngineTurnRunner;
   private readonly turnInputBuilder: TaskTurnInputBuilder;
   private readonly deliveryConsumption?: TaskDeliveryConsumption;
+  private readonly queuedTerminalResume: TaskExecutorOptions["queuedTerminalResume"];
   private readonly suspendedRecoveredExecutions =
     new WeakMap<Task, SuspendedRecoveredExecution>();
   constructor(private readonly options: TaskExecutorOptions) {
     const { db, persistence, broadcaster, logger, completionNotifier } = options;
+    this.queuedTerminalResume = options.queuedTerminalResume;
     this.lifecycleTransition = new TaskLifecycleTransition({
       logger,
       persistence,
@@ -1332,7 +1334,7 @@ export class TaskExecutor {
       || task.interventionQueue.length === 0
     ) return;
     try {
-      await this.options.queuedTerminalResume?.(task);
+      await this.queuedTerminalResume?.(task);
     } catch (error) {
       this.options.logger.warn(
         { err: error, sessionId: task.agentSessionId },
