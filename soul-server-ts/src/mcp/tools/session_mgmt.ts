@@ -245,8 +245,5 @@ export function registerSessionMgmtTools(
     },
   );
 
-  registerOrchestratorTools(server, runtime, [sessionTools.get_session_name]);
-
-  registerOrchestratorTools(server, runtime, [sessionTools.set_session_name]);
-
+  registerOrchestratorTools(server, runtime, [sessionTools.get_session_name, sessionTools.set_session_name]);
 }

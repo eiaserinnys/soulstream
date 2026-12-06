@@ -61,6 +61,39 @@ function clientFor(logger: Logger): SessionDataHostClient {
   });
 }
 
+/** Stubs global fetch and returns a client plus the logs it writes. */
+function hostClient(fetchMock: ReturnType<typeof vi.fn>): { client: SessionDataHostClient; logs: LogEntry[] } {
+  const { logger, logs } = recordingLogger();
+  vi.stubGlobal("fetch", fetchMock);
+  return { client: clientFor(logger), logs };
+}
+
+function rejectedResponse(status: number): Response {
+  return jsonResponse({ detail: { error: { code: "REJECTED", message: "no" } } }, status);
+}
+
+function orchRestarting(message: string, status = 502): Response {
+  return jsonResponse({ detail: { error: { code: "ORCH_RESTARTING", message } } }, status);
+}
+
+function refusedConnection(): TypeError {
+  return new TypeError("fetch failed", {
+    cause: Object.assign(
+      new Error("connect ECONNREFUSED 127.0.0.1:3105"),
+      { code: "ECONNREFUSED" },
+    ),
+  });
+}
+
+/** Fails with `outage()` until `outageMs` of fake time has passed, then answers `recovered`. */
+function fetchAfterOutage(outageMs: number, outage: () => Response, recovered: unknown) {
+  const startedAt = Date.now();
+  return vi.fn(async () => {
+    if (Date.now() - startedAt < outageMs) return outage();
+    return jsonResponse(recovered);
+  });
+}
+
 function policyPorts(client: SessionDataHostClient): ExecutionSecurityPolicyPorts {
   return {
     platform: "linux",
@@ -95,28 +128,17 @@ function recoveredLogs(logs: LogEntry[]): LogEntry[] {
   );
 }
 
-describe("isolation policy read across an orchestrator restart", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
+describe("isolation policy read across an orchestrator restart", () => {
   it("keeps the session start when the host answers 502s for ~20s", async () => {
     vi.useFakeTimers();
-    const { logger, logs } = recordingLogger();
-    const startedAt = Date.now();
-    const fetchMock = vi.fn(async () => {
-      if (Date.now() - startedAt < 20_000) {
-        return jsonResponse(
-          { detail: { error: { code: "ORCH_RESTARTING", message: "upstream connect error" } } },
-          502,
-        );
-      }
-      return jsonResponse(CHAIN);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const client = clientFor(logger);
+    const fetchMock = fetchAfterOutage(20_000, () => orchRestarting("upstream connect error"), CHAIN);
+    const { client, logs } = hostClient(fetchMock);
 
     const decision = resolveExecutionSecurityDecision("s1", "claude-sigma", policyPorts(client));
     await driveUntilSettled(decision, 40);
@@ -142,19 +164,12 @@ describe("isolation policy read across an orchestrator restart", () => {
 
   it("keeps the evicted-session read when the host answers 502s for ~20s", async () => {
     vi.useFakeTimers();
-    const { logger, logs } = recordingLogger();
-    const startedAt = Date.now();
-    const fetchMock = vi.fn(async () => {
-      if (Date.now() - startedAt < 20_000) {
-        return jsonResponse(
-          { detail: { error: { code: "ORCH_RESTARTING", message: "upstream connect error" } } },
-          502,
-        );
-      }
-      return jsonResponse({ session_id: "s1", status: "running" });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const client = clientFor(logger);
+    const fetchMock = fetchAfterOutage(
+      20_000,
+      () => orchRestarting("upstream connect error"),
+      { session_id: "s1", status: "running" },
+    );
+    const { client, logs } = hostClient(fetchMock);
 
     const read = client.getSession("s1", { restartWindow: true });
     await driveUntilSettled(read, 40);
@@ -175,21 +190,8 @@ describe("isolation policy read across an orchestrator restart", () => {
 
   it("keeps a session-start read through a restart longer than 25s", async () => {
     vi.useFakeTimers();
-    const { logger, logs } = recordingLogger();
-    const startedAt = Date.now();
-    const fetchMock = vi.fn(async () => {
-      if (Date.now() - startedAt < 60_000) {
-        throw new TypeError("fetch failed", {
-          cause: Object.assign(
-            new Error("connect ECONNREFUSED 127.0.0.1:3105"),
-            { code: "ECONNREFUSED" },
-          ),
-        });
-      }
-      return jsonResponse(CHAIN);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const client = clientFor(logger);
+    const fetchMock = fetchAfterOutage(60_000, () => { throw refusedConnection(); }, CHAIN);
+    const { client, logs } = hostClient(fetchMock);
 
     const request = client.getSessionCallerChain("s1");
     await driveUntilSettled(request, 90);
@@ -210,18 +212,13 @@ describe("isolation policy read across an orchestrator restart", () => {
 
   it("refuses the session start at the 90s budget when the restart outlasts it", async () => {
     vi.useFakeTimers();
-    const { logger, logs } = recordingLogger();
     const startedAt = Date.now();
     const attemptTimes: number[] = [];
     const fetchMock = vi.fn(async () => {
       attemptTimes.push(Date.now() - startedAt);
-      return jsonResponse(
-        { detail: { error: { code: "ORCH_RESTARTING", message: "down" } } },
-        502,
-      );
+      return orchRestarting("down");
     });
-    vi.stubGlobal("fetch", fetchMock);
-    const client = clientFor(logger);
+    const { client, logs } = hostClient(fetchMock);
 
     const decision = resolveExecutionSecurityDecision("s1", "claude-sigma", policyPorts(client));
     await driveUntilSettled(decision, 100);
@@ -248,7 +245,6 @@ describe("isolation policy read across an orchestrator restart", () => {
 
   it("keeps the caller chain through timeouts within the start window", async () => {
     vi.useFakeTimers();
-    const { logger, logs } = recordingLogger();
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
     let attempts = 0;
     const fetchMock = vi.fn(async () => {
@@ -257,8 +253,7 @@ describe("isolation policy read across an orchestrator restart", () => {
       }
       return jsonResponse(CHAIN);
     });
-    vi.stubGlobal("fetch", fetchMock);
-    const client = clientFor(logger);
+    const { client, logs } = hostClient(fetchMock);
 
     const request = client.getSessionCallerChain("s1");
     await driveUntilSettled(request, 30);
@@ -273,11 +268,9 @@ describe("isolation policy read across an orchestrator restart", () => {
 
   it("keeps the short timeout retry budget for the evicted-session read", async () => {
     vi.useFakeTimers();
-    const { logger } = recordingLogger();
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
     const fetchMock = vi.fn(async () => { throw new DOMException("timeout", "TimeoutError"); });
-    vi.stubGlobal("fetch", fetchMock);
-    const client = clientFor(logger);
+    const { client } = hostClient(fetchMock);
     const request = client.getSession("s1", { restartWindow: true });
     await driveUntilSettled(request, 5);
     await expect(request).rejects.toBeInstanceOf(SessionDataHostError);
@@ -291,13 +284,8 @@ describe("isolation policy read across an orchestrator restart", () => {
 
   it("fails immediately on a rejected request", async () => {
     for (const status of [400, 403]) {
-      const { logger, logs } = recordingLogger();
-      const fetchMock = vi.fn(async () => jsonResponse(
-        { detail: { error: { code: "REJECTED", message: "no" } } },
-        status,
-      ));
-      vi.stubGlobal("fetch", fetchMock);
-      const client = clientFor(logger);
+      const fetchMock = vi.fn(async () => rejectedResponse(status));
+      const { client, logs } = hostClient(fetchMock);
 
       await expect(client.getSessionCallerChain("s1"))
         .rejects.toBeInstanceOf(SessionDataHostError);
@@ -308,14 +296,8 @@ describe("isolation policy read across an orchestrator restart", () => {
 
   it("counts refused and dropped connections as restart-window failures", async () => {
     vi.useFakeTimers();
-    const { logger, logs } = recordingLogger();
     const failures: Array<() => unknown> = [
-      () => new TypeError("fetch failed", {
-        cause: Object.assign(
-          new Error("connect ECONNREFUSED 127.0.0.1:3105"),
-          { code: "ECONNREFUSED" },
-        ),
-      }),
+      refusedConnection,
       () => new TypeError("fetch failed", {
         cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
       }),
@@ -325,8 +307,7 @@ describe("isolation policy read across an orchestrator restart", () => {
       if (failure !== undefined) throw failure();
       return jsonResponse(CHAIN);
     });
-    vi.stubGlobal("fetch", fetchMock);
-    const client = clientFor(logger);
+    const { client, logs } = hostClient(fetchMock);
 
     const request = client.getSessionCallerChain("s1");
     await driveUntilSettled(request, 5);
@@ -340,8 +321,7 @@ describe("isolation policy read across an orchestrator restart", () => {
 
   it("leaves the other host call budgets unchanged", async () => {
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
-    const { logger } = recordingLogger();
-    const client = clientFor(logger);
+    const client = clientFor(recordingLogger().logger);
     const busy = () => jsonResponse(
       { detail: { error: { code: "HOST_BUSY", message: "busy" } } },
       503,
@@ -365,5 +345,57 @@ describe("isolation policy read across an orchestrator restart", () => {
 
     expect(timeoutSpy.mock.calls.map(([timeoutMs]) => timeoutMs))
       .toEqual([8_000, 8_000, 2_000, 2_000, 5_000]);
+  });
+});
+
+describe("input-preparation reads across an orchestrator restart", () => {
+  it.each([
+    {
+      label: "generation checkpoint material",
+      readName: "generation_checkpoint",
+      result: {},
+      read: (client: SessionDataHostClient) =>
+        client.getGenerationCheckpointMaterial("s1", {
+          recentEventLimit: 20,
+          unsummarizedEventLimit: 200,
+        }),
+    },
+    {
+      label: "a session event page",
+      readName: "session_events",
+      result: [],
+      read: (client: SessionDataHostClient) => client.readEvents("s1", 0, 10),
+    },
+    {
+      label: "the session story",
+      readName: "session_story",
+      result: { narrative: null, unfolded_turn_summaries: [] },
+      read: (client: SessionDataHostClient) => client.getSessionStory("s1"),
+    },
+  ])("keeps $label through a restart window", async ({ readName, result, read }) => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(refusedConnection())
+      .mockRejectedValueOnce(refusedConnection())
+      .mockResolvedValueOnce(jsonResponse(result));
+    const { client, logs } = hostClient(fetchMock);
+
+    const request = read(client);
+    await driveUntilSettled(request, 10);
+
+    await expect(request).resolves.toEqual(result);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(retryLogs(logs).map(entry => entry.fields.read)).toEqual([readName, readName]);
+    expect(recoveredLogs(logs)[0]?.fields).toMatchObject({ read: readName, attempt: 3 });
+  });
+
+  it("still fails a rejected read immediately", async () => {
+    const fetchMock = vi.fn(async () => rejectedResponse(400));
+    const { client, logs } = hostClient(fetchMock);
+
+    await expect(client.readEvents("s1", 0, 10))
+      .rejects.toMatchObject({ name: "SessionDataHostError" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(retryLogs(logs)).toEqual([]);
   });
 });

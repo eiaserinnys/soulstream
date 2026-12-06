@@ -49,8 +49,7 @@ export function registerAttachmentTools(server: McpServer, runtime: McpRuntime):
       const result = await service.register(parsedInput, execution, extra.signal);
       return jsonResult(result);
     } catch (error) {
-      const code = errorCode(error);
-      return errorResult(`${code ? `${code}: ` : ""}${errorMessage(error)}`);
+      return attachmentFailure(error);
     }
   });
 
@@ -116,8 +115,7 @@ export function registerAttachmentTools(server: McpServer, runtime: McpRuntime):
         publisher,
       }));
     } catch (error) {
-      const code = errorCode(error);
-      return errorResult(`${code ? `${code}: ` : ""}${errorMessage(error)}`);
+      return attachmentFailure(error);
     }
   });
 
@@ -144,14 +142,18 @@ export function registerAttachmentTools(server: McpServer, runtime: McpRuntime):
       }, extra.signal);
       return jsonResult(result);
     } catch (error) {
-      const code = errorCode(error);
-      return errorResult(`${code ? `${code}: ` : ""}${errorMessage(error)}`);
+      return attachmentFailure(error);
     }
   });
 }
 
 function sameStringArray(left: unknown, right: readonly string[]): left is string[] {
   return Array.isArray(left) && left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function attachmentFailure(error: unknown) {
+  const code = errorCode(error);
+  return errorResult(`${code ? `${code}: ` : ""}${errorMessage(error)}`);
 }
 
 function errorCode(error: unknown): string | undefined {

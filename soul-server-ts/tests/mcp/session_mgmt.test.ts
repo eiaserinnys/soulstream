@@ -194,6 +194,10 @@ async function createClient(runtime: McpRuntime, options: { headers?: Record<str
 }
 
 
+function callTool(client: Client, name: string, args: Record<string, unknown>) {
+  return client.callTool({ name, arguments: args });
+}
+
 interface CapturedRequest {
   method?: string;
   url?: string;
@@ -317,6 +321,11 @@ describe("agent profile backend boundary", () => {
     workspace_dir: "/tmp/claude",
   };
 
+  async function createTwoAgentClient() {
+    const runtime = makeRuntime(queuedIntervention, undefined, [codexAgent, claudeAgent]);
+    return { runtime, client: await createClient(runtime) };
+  }
+
   it("list_local_agents는 registry agent를 backend와 함께 모두 반환", async () => {
     const agentWithPreset: AgentProfile = {
       ...codexAgent,
@@ -426,20 +435,12 @@ describe("agent profile backend boundary", () => {
   });
 
   it("create_agent_session은 선택한 backend profile을 executor에 그대로 전달", async () => {
-    const runtime = makeRuntime(
-      queuedIntervention,
-      undefined,
-      [codexAgent, claudeAgent],
-    );
-    const client = await createClient(runtime);
+    const { runtime, client } = await createTwoAgentClient();
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "claude-agent-q",
-        prompt: "hi",
-        model_preset: "claude-mike",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "claude-agent-q",
+      prompt: "hi",
+      model_preset: "claude-mike",
     });
 
     expect(result.isError).not.toBe(true);
@@ -734,12 +735,9 @@ describe("agent profile backend boundary", () => {
     };
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "hi",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "hi",
     });
 
     expect(result.isError).not.toBe(true);
@@ -814,13 +812,10 @@ describe("agent profile backend boundary", () => {
     );
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "hi",
-        model_preset: "opus",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "hi",
+      model_preset: "opus",
     });
 
     expect(result.isError).toBe(true);
@@ -862,21 +857,13 @@ describe("agent profile backend boundary", () => {
   });
 
   it("create_agent_session은 caller_session_id와 caller_info를 로컬 task에 보존한다", async () => {
-    const runtime = makeRuntime(
-      queuedIntervention,
-      undefined,
-      [codexAgent, claudeAgent],
-    );
-    const client = await createClient(runtime);
+    const { runtime, client } = await createTwoAgentClient();
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "child work",
-        caller_session_id: "caller-sess-1",
-        folder_id: "folder-1",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
+      caller_session_id: "caller-sess-1",
+      folder_id: "folder-1",
     });
 
     expect(result.isError).not.toBe(true);
@@ -897,21 +884,13 @@ describe("agent profile backend boundary", () => {
   });
 
   it("create_agent_session은 worktree와 검증할 caller session을 함께 전달한다", async () => {
-    const runtime = makeRuntime(
-      queuedIntervention,
-      undefined,
-      [codexAgent, claudeAgent],
-    );
-    const client = await createClient(runtime);
+    const { runtime, client } = await createTwoAgentClient();
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "child work",
-        caller_session_id: "caller-sess-1",
-        worktree_id: "11111111-1111-4111-8111-111111111111",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
+      caller_session_id: "caller-sess-1",
+      worktree_id: "11111111-1111-4111-8111-111111111111",
     });
 
     expect(result.isError).not.toBe(true);
@@ -931,14 +910,11 @@ describe("agent profile backend boundary", () => {
     );
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "child work",
-        caller_session_id: "caller-sess-1",
-        notify_completion: false,
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
+      caller_session_id: "caller-sess-1",
+      notify_completion: false,
     });
 
     expect(result.isError).not.toBe(true);
@@ -957,20 +933,12 @@ describe("agent profile backend boundary", () => {
   });
 
   it("create_agent_session은 predecessor_session_id를 로컬 task에 보존한다", async () => {
-    const runtime = makeRuntime(
-      queuedIntervention,
-      undefined,
-      [codexAgent, claudeAgent],
-    );
-    const client = await createClient(runtime);
+    const { runtime, client } = await createTwoAgentClient();
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "continue work",
-        predecessor_session_id: "sess-previous",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "continue work",
+      predecessor_session_id: "sess-previous",
     });
 
     expect(result.isError).not.toBe(true);
@@ -991,12 +959,9 @@ describe("agent profile backend boundary", () => {
       },
     });
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "child work",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
     });
 
     expect(result.isError).not.toBe(true);
@@ -1022,13 +987,10 @@ describe("agent profile backend boundary", () => {
     );
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "child work",
-        caller_session_id: "caller-sess-1",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
+      caller_session_id: "caller-sess-1",
     });
 
     expect(result.isError).not.toBe(true);
@@ -1043,12 +1005,7 @@ describe("agent profile backend boundary", () => {
   });
 
   it("reflect_service level=3은 typed runtime snapshot 안에 registry agent 수를 보고", async () => {
-    const runtime = makeRuntime(
-      queuedIntervention,
-      undefined,
-      [codexAgent, claudeAgent],
-    );
-    const client = await createClient(runtime);
+    const { client } = await createTwoAgentClient();
 
     const result = await client.callTool({
       name: "reflect_service",
@@ -1165,13 +1122,10 @@ describe("send_message_to_session", () => {
     });
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "send_message_to_session",
-      arguments: {
-        target_session_id: "target-sess-1",
-        message: "hello",
-        caller_session_id: "caller-sess-1",
-      },
+    const result = await callTool(client, "send_message_to_session", {
+      target_session_id: "target-sess-1",
+      message: "hello",
+      caller_session_id: "caller-sess-1",
     });
 
     expect(result.isError).not.toBe(true);
@@ -1200,13 +1154,10 @@ describe("send_message_to_session", () => {
     const runtime = makeRuntime({ delivered: true });
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "send_message_to_session",
-      arguments: {
-        target_session_id: "target-sess-1",
-        message: "steer now",
-        caller_session_id: "caller-sess-no-email",
-      },
+    const result = await callTool(client, "send_message_to_session", {
+      target_session_id: "target-sess-1",
+      message: "steer now",
+      caller_session_id: "caller-sess-no-email",
     });
 
     expect(result.isError).not.toBe(true);
@@ -1288,12 +1239,9 @@ describe("send_message_to_session", () => {
     confirmRemoteOwnerAfterNotOwner(runtime, "target-sess-3");
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "send_message_to_session",
-      arguments: {
-        target_session_id: "target-sess-3",
-        message: "hello",
-      },
+    const result = await callTool(client, "send_message_to_session", {
+      target_session_id: "target-sess-3",
+      message: "hello",
     });
 
     expect(result.isError).not.toBe(true);
@@ -1314,12 +1262,9 @@ describe("send_message_to_session", () => {
       confirmRemoteOwnerAfterNotOwner(runtime, "target-sess-4");
       const client = await createClient(runtime);
 
-      const result = await client.callTool({
-        name: "send_message_to_session",
-        arguments: {
-          target_session_id: "target-sess-4",
-          message: "hello",
-        },
+      const result = await callTool(client, "send_message_to_session", {
+        target_session_id: "target-sess-4",
+        message: "hello",
       });
 
       expect(result.isError).not.toBe(true);

@@ -58,6 +58,26 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
+  function newService(fetchImpl?: unknown): ClaudeAccountService {
+    return new ClaudeAccountService({
+      accountsDir,
+      homeDir: fakeHomeDir,
+      now: () => nowMs,
+      ...(fetchImpl ? { fetchImpl: fetchImpl as typeof fetch } : {}),
+    });
+  }
+
+  async function registerAccount(
+    svc: ClaudeAccountService,
+    loginId: string,
+    id: string,
+    options: { accessToken?: string; expiresAt?: number; email: string; plan?: string },
+  ): Promise<void> {
+    const { email, plan = "max_20x", ...credentials } = options;
+    writeCredentials(await svc.createPendingDir(loginId), credentials);
+    await svc.registerFromPending({ loginId, id, email, plan });
+  }
+
   async function createSelectorService(
     usageMap: Record<string, unknown>,
     accountIds: string[] = [ACC_A, ACC_B],
@@ -70,12 +90,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
         headers: { "content-type": "application/json" },
       });
     });
-    const svc = new ClaudeAccountService({
-      accountsDir,
-      homeDir: fakeHomeDir,
-      now: () => nowMs,
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-    });
+    const svc = newService(fetchImpl);
 
     for (const [idx, id] of accountIds.entries()) {
       const loginId = `earliest-reset-${idx}`;
@@ -322,12 +337,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
       });
     });
 
-    const svc = new ClaudeAccountService({
-      accountsDir,
-      homeDir: fakeHomeDir,
-      now: () => nowMs,
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-    });
+    const svc = newService(fetchImpl);
 
     for (const [idx, id] of [ACC_A, ACC_B, ACC_C].entries()) {
       const pDir = await svc.createPendingDir(`login-${idx}`);
@@ -573,42 +583,16 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
       return new Response("error", { status: 500 });
     });
 
-    const svc = new ClaudeAccountService({
-      accountsDir,
-      homeDir: fakeHomeDir,
-      now: () => nowMs,
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-    });
+    const svc = newService(fetchImpl);
 
     // ACC_A: ok with a weekly_scoped fixture
-    const pDirA = await svc.createPendingDir("login-a");
-    writeCredentials(pDirA, { accessToken: `tok-${ACC_A}`, expiresAt: nowMs + 7200_000 });
-    await svc.registerFromPending({
-      loginId: "login-a",
-      id: ACC_A,
-      email: "a@example.com",
-      plan: "max_20x",
-    });
+    await registerAccount(svc, "login-a", ACC_A, { accessToken: `tok-${ACC_A}`, expiresAt: nowMs + 7200_000, email: "a@example.com" });
 
     // ACC_B: expired credentials -> auth_state "idle" (unmeasured)
-    const pDirB = await svc.createPendingDir("login-b");
-    writeCredentials(pDirB, { accessToken: `tok-${ACC_B}`, expiresAt: nowMs - 1000 });
-    await svc.registerFromPending({
-      loginId: "login-b",
-      id: ACC_B,
-      email: "b@example.com",
-      plan: "max_20x",
-    });
+    await registerAccount(svc, "login-b", ACC_B, { accessToken: `tok-${ACC_B}`, expiresAt: nowMs - 1000, email: "b@example.com" });
 
     // ACC_C: registered, then we test logging_in / needs_relogin / enabled:false
-    const pDirC = await svc.createPendingDir("login-c");
-    writeCredentials(pDirC, { accessToken: `tok-${ACC_C}`, expiresAt: nowMs - 1000 });
-    await svc.registerFromPending({
-      loginId: "login-c",
-      id: ACC_C,
-      email: "c@example.com",
-      plan: "max_20x",
-    });
+    await registerAccount(svc, "login-c", ACC_C, { accessToken: `tok-${ACC_C}`, expiresAt: nowMs - 1000, email: "c@example.com" });
 
     // Before ACC_A is enabled, only idle/unmeasured accounts are enabled -> best_weekly_remaining_percent and resets_at are null
     await svc.updateAccount(ACC_A, { enabled: false });
@@ -715,12 +699,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
       );
     });
 
-    const svc = new ClaudeAccountService({
-      accountsDir,
-      homeDir: fakeHomeDir,
-      now: () => nowMs,
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-    });
+    const svc = newService(fetchImpl);
 
     for (const [idx, id] of [ACC_A, ACC_B].entries()) {
       const pDir = await svc.createPendingDir(`login-${idx}`);
@@ -804,21 +783,9 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
   });
 
   it("handles deferred delete on active session release without deleting shared symlink targets", async () => {
-    const svc = new ClaudeAccountService({
-      accountsDir,
-      homeDir: fakeHomeDir,
-      now: () => nowMs,
-      fetchImpl: vi.fn(async () => new Response("{}", { status: 200 })) as unknown as typeof fetch,
-    });
+    const svc = newService(vi.fn(async () => new Response("{}", { status: 200 })));
 
-    const pDir = await svc.createPendingDir("login-del");
-    writeCredentials(pDir, { accessToken: `tok-${ACC_A}`, expiresAt: nowMs + 7200_000 });
-    await svc.registerFromPending({
-      loginId: "login-del",
-      id: ACC_A,
-      email: "del@example.com",
-      plan: "max_20x",
-    });
+    await registerAccount(svc, "login-del", ACC_A, { accessToken: `tok-${ACC_A}`, expiresAt: nowMs + 7200_000, email: "del@example.com" });
 
     const sharedProjectFile = path.join(fakeHomeDir, ".claude", "projects", "shared-note.txt");
     fs.writeFileSync(sharedProjectFile, "must-survive");
@@ -860,20 +827,8 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
   });
 
   it("keeps a deferred delete pending after turn release while the account Query is live", async () => {
-    const svc = new ClaudeAccountService({
-      accountsDir,
-      homeDir: fakeHomeDir,
-      now: () => nowMs,
-      fetchImpl: vi.fn(async () => new Response("{}", { status: 200 })) as unknown as typeof fetch,
-    });
-    const pending = await svc.createPendingDir("login-query-live");
-    writeCredentials(pending, { expiresAt: nowMs + 7200_000 });
-    await svc.registerFromPending({
-      loginId: "login-query-live",
-      id: ACC_A,
-      email: "query-live@example.com",
-      plan: "max_20x",
-    });
+    const svc = newService(vi.fn(async () => new Response("{}", { status: 200 })));
+    await registerAccount(svc, "login-query-live", ACC_A, { expiresAt: nowMs + 7200_000, email: "query-live@example.com" });
     const selected = await svc.select({
       session_id: "session-query-live",
       turn_id: "turn-query-live",
@@ -994,30 +949,11 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
       );
     });
 
-    const svc = new ClaudeAccountService({
-      accountsDir,
-      homeDir: fakeHomeDir,
-      now: () => nowMs,
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-    });
+    const svc = newService(fetchImpl);
 
-    const pDirA = await svc.createPendingDir("login-a");
-    writeCredentials(pDirA, { accessToken: `tok-${ACC_A}`, expiresAt: nowMs + 7200_000 });
-    await svc.registerFromPending({
-      loginId: "login-a",
-      id: ACC_A,
-      email: "a@example.com",
-      plan: "max_20x",
-    });
+    await registerAccount(svc, "login-a", ACC_A, { accessToken: `tok-${ACC_A}`, expiresAt: nowMs + 7200_000, email: "a@example.com" });
 
-    const pDirB = await svc.createPendingDir("login-b");
-    writeCredentials(pDirB, { accessToken: `tok-${ACC_B}`, expiresAt: nowMs + 7200_000 });
-    await svc.registerFromPending({
-      loginId: "login-b",
-      id: ACC_B,
-      email: "b@example.com",
-      plan: "max_20x",
-    });
+    await registerAccount(svc, "login-b", ACC_B, { accessToken: `tok-${ACC_B}`, expiresAt: nowMs + 7200_000, email: "b@example.com" });
 
     // Initial poll fetches both ACC_A and ACC_B (2 calls)
     let list = await svc.getAccountList();
@@ -1057,10 +993,8 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     const fetchImpl = vi.fn(async () => status === 200
       ? new Response(JSON.stringify({ five_hour: { utilization: 15, resets_at: "2026-10-28T05:00:00.000Z" } }), { status })
       : new Response("error", { status }));
-    const svc = new ClaudeAccountService({ accountsDir, homeDir: fakeHomeDir, now: () => nowMs, fetchImpl: fetchImpl as unknown as typeof fetch });
-    const pending = await svc.createPendingDir("readonly");
-    writeCredentials(pending, { accessToken: `tok-${ACC_A}`, expiresAt: nowMs + 7200_000 });
-    await svc.registerFromPending({ loginId: "readonly", id: ACC_A, email: "a@example.com", plan: "max" });
+    const svc = newService(fetchImpl);
+    await registerAccount(svc, "readonly", ACC_A, { accessToken: `tok-${ACC_A}`, expiresAt: nowMs + 7200_000, email: "a@example.com", plan: "max" });
     const credPathA = path.join(svc.profileDir(ACC_A)!, ".credentials.json");
     const credBefore = fs.readFileSync(credPathA, "utf8");
 
@@ -1095,10 +1029,8 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
       const utilization = call === 1 ? 15 : 55;
       return new Response(JSON.stringify({ five_hour: { utilization, resets_at: "2026-10-28T05:00:00.000Z" } }), { status: 200 });
     });
-    const svc = new ClaudeAccountService({ accountsDir, homeDir: fakeHomeDir, now: () => nowMs, fetchImpl: fetchImpl as unknown as typeof fetch });
-    const pending = await svc.createPendingDir("race");
-    writeCredentials(pending, { expiresAt: nowMs + 7200_000 });
-    await svc.registerFromPending({ loginId: "race", id: ACC_A, email: "a@example.com", plan: "max" });
+    const svc = newService(fetchImpl);
+    await registerAccount(svc, "race", ACC_A, { expiresAt: nowMs + 7200_000, email: "a@example.com", plan: "max" });
     const initial = await svc.getAccountList({ forceRefresh: true });
     expect(initial.accounts[0]?.usage.five_hour?.used_percent).toBe(15);
 

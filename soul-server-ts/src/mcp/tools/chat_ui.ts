@@ -57,20 +57,14 @@ export function registerChatUiTools(server: McpServer, runtime: McpRuntime): voi
 
       const validation = validateChatUiDocument(document);
       if (!validation.ok) {
-        const message = validation.errors
-          .map((issue) => `${issue.path}: ${issue.reason}`)
-          .join("\n");
-        return errorResultWithContent(message, {
-          code: "INVALID_CHAT_UI",
-          errors: validation.errors,
-        });
+        return invalidChatUi(validation.errors);
       }
 
       const doc = validation.document;
       const registrationId = task.executionRegistration.registrationId;
       const outputCommandId = task.runner?.dispatcher.activeExecutionCommandId?.();
       const images = await validateChatUiImages(doc.body, runtime, sessionId, outputCommandId, extra.signal);
-      if (images.errors.length) return errorResultWithContent(images.errors.map(issue => `${issue.path}: ${issue.reason}`).join("\n"), { code: "INVALID_CHAT_UI", errors: images.errors });
+      if (images.errors.length) return invalidChatUi(images.errors);
       if (images.ids.length && (task.runner?.dispatcher.activeExecutionCommandId?.() !== outputCommandId || runtime.taskManager.getTask(sessionId)?.executionRegistration?.registrationId !== registrationId)) {
         return errorResultWithContent("첨부 검증 중 실행이 바뀌었습니다.", { code: "PUBLISH_FAILED" });
       }
@@ -140,6 +134,13 @@ function previewText(content: string): string {
   const codePoints = Array.from(content);
   const truncated = codePoints.length > 400;
   return `${codePoints.slice(0, 400).join("")}${truncated ? "…" : ""}`;
+}
+
+function invalidChatUi(errors: readonly { path: string; reason: string }[]): CallToolResult {
+  return errorResultWithContent(
+    errors.map((issue) => `${issue.path}: ${issue.reason}`).join("\n"),
+    { code: "INVALID_CHAT_UI", errors },
+  );
 }
 
 function errorResultWithContent(

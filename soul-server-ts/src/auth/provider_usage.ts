@@ -838,7 +838,7 @@ function codexRuntimeLimits(
       } catch {
         continue;
       }
-      const payload = isRecord(item) && isRecord(item.payload) ? item.payload : null;
+      const payload = isRecord(item) ? firstRecord(item.payload) : null;
       if (!payload || payload.type !== "token_count" || !isRecord(payload.rate_limits)) {
         continue;
       }
@@ -854,8 +854,8 @@ function codexRuntimeLimits(
 
       const quotas: ProviderQuota[] = [];
       for (const [fallbackId, window] of [
-        ["primary", isRecord(payload.rate_limits.primary) ? payload.rate_limits.primary : null],
-        ["secondary", isRecord(payload.rate_limits.secondary) ? payload.rate_limits.secondary : null],
+        ["primary", firstRecord(payload.rate_limits.primary)],
+        ["secondary", firstRecord(payload.rate_limits.secondary)],
       ] as const) {
         const minutes = intValue(window?.window_minutes);
         const identity = codexWindowIdentity(minutes, fallbackId);

@@ -199,6 +199,20 @@ if (group === "auth" && action === "login") {
   );
 }
 
+async function createLoginHarness() {
+  const rootDir = await makeTempDir();
+  return { rootDir, state: createFakePort(rootDir), ...createCapturingLogger() };
+}
+
+function loginService(
+  state: FakePortState,
+  logger: Logger,
+  executablePath: string,
+  options: Partial<ConstructorParameters<typeof ClaudeLoginService>[0]> = {},
+): ClaudeLoginService {
+  return new ClaudeLoginService({ port: state.port, logger, executablePath, ...options });
+}
+
 async function waitFor<T>(
   fn: () => Promise<T> | T,
   predicate: (value: T) => boolean,
@@ -337,10 +351,7 @@ if (args[0] === "auth" && args[1] === "login") {
     );
 
     const envKeyA = ["ANTHROPIC", "API", "KEY"].join("_");
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const service = loginService(state, logger, cliPath, {
       baseEnv: {
         ...process.env,
         [envKeyA]: "should-be-removed-1",
@@ -441,10 +452,7 @@ if (args[0] === "auth" && args[1] === "login") {
       `,
     );
 
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const service = loginService(state, logger, cliPath, {
       killGracePeriodMs: 200,
       postKillWaitMs: 200,
     });
@@ -487,9 +495,7 @@ if (args[0] === "auth" && args[1] === "login") {
   });
 
   it("새 계정 추가 중 다시 시작하면 새 흐름이 대체하고 옛 흐름만 pending을 격리한다", async () => {
-    const rootDir = await makeTempDir();
-    const state = createFakePort(rootDir);
-    const { logger } = createCapturingLogger();
+    const { rootDir, state, logger } = await createLoginHarness();
     const newAccountId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
     const cliPath = await createFakeClaudeCli(
@@ -510,10 +516,7 @@ if (args[0] === "auth" && args[1] === "login") {
       `,
     );
 
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const service = loginService(state, logger, cliPath, {
       killGracePeriodMs: 200,
       postKillWaitMs: 200,
     });
@@ -552,16 +555,11 @@ if (args[0] === "auth" && args[1] === "login") {
   });
 
   it("자식이 끝나지 않아도 유예와 상한 뒤 마무리가 돌아 잠금이 풀린다", async () => {
-    const rootDir = await makeTempDir();
-    const state = createFakePort(rootDir);
-    const { logger } = createCapturingLogger();
+    const { state, logger } = await createLoginHarness();
 
     spawnOverride.current = () => createNeverExitingChild();
     try {
-      const service = new ClaudeLoginService({
-        port: state.port,
-        logger,
-        executablePath: "/nonexistent/claude",
+      const service = loginService(state, logger, "/nonexistent/claude", {
         killGracePeriodMs: 40,
         postKillWaitMs: 30,
       });
@@ -615,11 +613,7 @@ if (args[0] === "auth" && args[1] === "login") {
       `,
     );
 
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
-    });
+    const service = loginService(state, logger, cliPath);
 
     const started = await service.start();
     await waitFor(
@@ -639,9 +633,7 @@ if (args[0] === "auth" && args[1] === "login") {
   });
 
   it("status에 UUID가 없을 때 프로필 API account.uuid 폴백을 지원하고 둘 다 없으면 failed로 격리한다", async () => {
-    const rootDir = await makeTempDir();
-    const state = createFakePort(rootDir);
-    const { logger } = createCapturingLogger();
+    const { rootDir, state, logger } = await createLoginHarness();
 
     const cliPath = await createFakeClaudeCli(
       rootDir,
@@ -660,10 +652,7 @@ if (args[0] === "auth" && args[1] === "login") {
       `,
     );
 
-    const serviceWithoutUuid = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const serviceWithoutUuid = loginService(state, logger, cliPath, {
       fetchProfile: async () => ({ account: { email: "fallback@example.com" } }),
     });
 
@@ -683,10 +672,7 @@ if (args[0] === "auth" && args[1] === "login") {
     expect(state.retiredLogins).toEqual([flow1.login_id]);
 
     const fallbackUuid = "33333333-3333-4333-8333-333333333333";
-    const serviceWithProfileUuid = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const serviceWithProfileUuid = loginService(state, logger, cliPath, {
       fetchProfile: async () => ({
         account: {
           uuid: fallbackUuid,
@@ -750,11 +736,7 @@ if (args[0] === "auth" && args[1] === "login") {
       `,
     );
 
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
-    });
+    const service = loginService(state, logger, cliPath);
 
     const started = await service.start();
     await waitFor(
@@ -819,10 +801,7 @@ if (args[0] === "auth" && args[1] === "login") {
       `,
     );
 
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const service = loginService(state, logger, cliPath, {
       activeSessionPollIntervalMs: 20,
     });
 
@@ -885,11 +864,7 @@ if (args[0] === "auth" && args[1] === "login") {
       `,
     );
 
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
-    });
+    const service = loginService(state, logger, cliPath);
 
     const started = await service.start({ account_id: accountId });
     await waitFor(
@@ -908,9 +883,7 @@ if (args[0] === "auth" && args[1] === "login") {
   });
 
   it("취소, timeout, close에서 stdin 닫기 → SIGTERM → SIGKILL → 실제 exit 대기를 수행하고 새 계정 pending을 격리한다", async () => {
-    const rootDir = await makeTempDir();
-    const state = createFakePort(rootDir);
-    const { logger } = createCapturingLogger();
+    const { rootDir, state, logger } = await createLoginHarness();
 
     const cliPath = await createFakeClaudeCli(
       rootDir,
@@ -937,10 +910,7 @@ setInterval(() => {}, 1000);
       `,
     );
 
-    const cancelService = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const cancelService = loginService(state, logger, cliPath, {
       killGracePeriodMs: 80,
     });
 
@@ -961,10 +931,7 @@ setInterval(() => {}, 1000);
     expect(cancelSignals).toContain("stdin_eof");
     expect(cancelSignals).toContain("sigterm");
 
-    const timeoutService = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const timeoutService = loginService(state, logger, cliPath, {
       loginTimeoutMs: 100,
       killGracePeriodMs: 80,
     });
@@ -1001,10 +968,7 @@ setInterval(() => {}, 1000);
     expect(timeoutSignals).toContain("stdin_eof");
     expect(timeoutSignals).toContain("sigterm");
 
-    const closeService = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const closeService = loginService(state, logger, cliPath, {
       killGracePeriodMs: 80,
     });
 
@@ -1022,9 +986,7 @@ setInterval(() => {}, 1000);
   it.each([120, 2_000])(
     "혼합 출력의 도움말 URL을 건너뛰고 %i ms 뒤 완성된 인증 URL을 선택한다",
     async (delayMs) => {
-      const rootDir = await makeTempDir();
-      const state = createFakePort(rootDir);
-      const { logger } = createCapturingLogger();
+      const { rootDir, state, logger } = await createLoginHarness();
       const expectedUrl = makeAuthUrl("delayed-" + delayMs) + "&orgUUID=12345678-1234-4123-8123-123456789abc";
       const optionalSuffixStart = expectedUrl.indexOf("&orgUUID=");
       const prefix = expectedUrl.slice(0, optionalSuffixStart);
@@ -1038,10 +1000,7 @@ setInterval(() => {}, 1000);
         '} else if (group === "auth" && action === "status") { process.exit(1); }',
       ].join("\n");
       const cliPath = await createFakeClaudeCli(rootDir, scriptBody);
-      const service = new ClaudeLoginService({
-        port: state.port,
-        logger,
-        executablePath: cliPath,
+      const service = loginService(state, logger, cliPath, {
         loginTimeoutMs: 5_000,
       });
 
@@ -1061,9 +1020,7 @@ setInterval(() => {}, 1000);
   );
 
   it.each(["partial", "absent"] as const)("인증 URL이 %s 상태로 끝나면 timeout 처리한다", async (urlCase) => {
-    const rootDir = await makeTempDir();
-    const state = createFakePort(rootDir);
-    const { logger } = createCapturingLogger();
+    const { rootDir, state, logger } = await createLoginHarness();
     const partialUrl = makeAuthUrl("missing-tail");
     const stateStart = partialUrl.lastIndexOf("state=") + "state=".length;
     const prefix = partialUrl.slice(0, stateStart + 12);
@@ -1081,10 +1038,7 @@ setInterval(() => {}, 1000);
         '}',
       ].join("\n"),
     );
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const service = loginService(state, logger, cliPath, {
       loginTimeoutMs: 140,
       killGracePeriodMs: 40,
     });
@@ -1195,9 +1149,7 @@ setInterval(() => {}, 1000);
   }, 10_000);
 
   it.each([0, 4])("로그인 자식이 코드 입력 전 종료 코드 %i로 끝나면 상태 검증 없이 실패시킨다", async (exitCode) => {
-    const rootDir = await makeTempDir();
-    const state = createFakePort(rootDir);
-    const { logger } = createCapturingLogger();
+    const { rootDir, state, logger } = await createLoginHarness();
     const cliPath = await createFakeClaudeCli(
       rootDir,
       [
@@ -1208,7 +1160,7 @@ setInterval(() => {}, 1000);
         'if (group === "auth" && action === "status") writeFileSync(join(process.env.CLAUDE_CONFIG_DIR, "status-ran"), "yes");',
       ].join("\n"),
     );
-    const service = new ClaudeLoginService({ port: state.port, logger, executablePath: cliPath });
+    const service = loginService(state, logger, cliPath);
 
     const started = await service.start();
     const failed = await waitFor(
@@ -1224,11 +1176,9 @@ setInterval(() => {}, 1000);
     ["nonzero status exit", 'process.stdout.write(JSON.stringify({ loggedIn: true, email: "status@example.com" })); process.exit(7);'],
     ["malformed status JSON", 'process.stdout.write("not-json"); process.exit(0);'],
   ])("status의 %s는 인증 실패로 격리한다", async (_label, statusScript) => {
-    const rootDir = await makeTempDir();
-    const state = createFakePort(rootDir);
-    const { logger } = createCapturingLogger();
+    const { rootDir, state, logger } = await createLoginHarness();
     const cliPath = await createInteractiveCli(rootDir, "bad-status", statusScript);
-    const service = new ClaudeLoginService({ port: state.port, logger, executablePath: cliPath });
+    const service = loginService(state, logger, cliPath);
 
     const started = await service.start();
     await waitFor(
@@ -1261,7 +1211,7 @@ setInterval(() => {}, 1000);
       "uuid-only-duplicate",
       'process.stdout.write(JSON.stringify({ loggedIn: true, email: "different@example.com", accountUuid: "88888888-8888-4888-8888-888888888888" })); process.exit(0);',
     );
-    const service = new ClaudeLoginService({ port: state.port, logger, executablePath: cliPath });
+    const service = loginService(state, logger, cliPath);
 
     const started = await service.start();
     await waitFor(
@@ -1314,10 +1264,7 @@ setInterval(() => {}, 1000);
         ].join("\n"),
       );
       const timeoutMs = ending === "timeout" ? (phase === "waiting" ? 100 : 700) : 4_000;
-      const service = new ClaudeLoginService({
-        port: state.port,
-        logger,
-        executablePath: cliPath,
+      const service = loginService(state, logger, cliPath, {
         loginTimeoutMs: timeoutMs,
         activeSessionPollIntervalMs: 10,
         killGracePeriodMs: 30,
@@ -1371,10 +1318,7 @@ setInterval(() => {}, 1000);
       "cancel-success-race",
       'process.stdout.write(JSON.stringify({ loggedIn: true, email: "login@example.com", accountUuid: "88888888-8888-4888-8888-888888888888" })); process.exit(0);',
     );
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const service = loginService(state, logger, cliPath, {
       loginTimeoutMs: 5_000,
     });
 
@@ -1416,10 +1360,7 @@ setInterval(() => {}, 1000);
       "timeout-success-race",
       'process.stdout.write(JSON.stringify({ loggedIn: true, email: "login@example.com", accountUuid: "88888888-8888-4888-8888-888888888888" })); process.exit(0);',
     );
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const service = loginService(state, logger, cliPath, {
       loginTimeoutMs: 900,
       killGracePeriodMs: 30,
     });
@@ -1449,9 +1390,7 @@ setInterval(() => {}, 1000);
   }, 8_000);
 
   it("shutdown은 status 자식에 SIGTERM→SIGKILL을 보내고 실제 PID 종료까지 기다린다", async () => {
-    const rootDir = await makeTempDir();
-    const state = createFakePort(rootDir);
-    const { logger } = createCapturingLogger();
+    const { rootDir, state, logger } = await createLoginHarness();
     const cliPath = await createFakeClaudeCli(
       rootDir,
       [
@@ -1470,10 +1409,7 @@ setInterval(() => {}, 1000);
         '}',
       ].join("\n"),
     );
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const service = loginService(state, logger, cliPath, {
       loginTimeoutMs: 5_000,
       killGracePeriodMs: 40,
     });
@@ -1601,9 +1537,7 @@ setInterval(() => {}, 1000);
   }, 8_000);
 
   it("shutdown은 진행 중인 로그인 CLI를 종료하고 pending 계정을 격리한다", async () => {
-    const rootDir = await makeTempDir();
-    const state = createFakePort(rootDir);
-    const { logger } = createCapturingLogger();
+    const { rootDir, state, logger } = await createLoginHarness();
     const cliPath = await createFakeClaudeCli(
       rootDir,
       `
@@ -1613,10 +1547,7 @@ process.on("SIGTERM", () => {});
 setInterval(() => {}, 1000);
       `,
     );
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const service = loginService(state, logger, cliPath, {
       killGracePeriodMs: 80,
     });
 
@@ -1638,9 +1569,7 @@ const SHORT_AUTH_URL = `https://claude.ai/oauth/authorize?${SHORT_AUTH_QUERY}`;
 
 describe("Claude CLI 짧은 인증 주소", () => {
   async function runShortUrlFlow(splitAt: number | null) {
-    const rootDir = await makeTempDir();
-    const state = createFakePort(rootDir);
-    const { logger } = createCapturingLogger();
+    const { rootDir, state, logger } = await createLoginHarness();
     const lines = [
       "Opening browser to sign in…",
       "If the browser didn't open, visit:",
@@ -1686,10 +1615,7 @@ if (args[0] === "auth" && args[1] === "login") {
 }
       `,
     );
-    const service = new ClaudeLoginService({
-      port: state.port,
-      logger,
-      executablePath: cliPath,
+    const service = loginService(state, logger, cliPath, {
       baseEnv: { ...process.env },
     });
     const initial = await service.start();
