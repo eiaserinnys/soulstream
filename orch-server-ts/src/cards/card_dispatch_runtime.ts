@@ -17,7 +17,7 @@ import {
 import { AttachmentReadError, normalizeAttachmentLegacyPath } from "../attachments/attachment_read_service.js";
 import { createLiveAttachmentReadRepository } from "../runtime/live_attachment_read_repository.js";
 import { resolveCardSessionTarget } from "./card_session_target.js";
-import { sendCardChangeOnce } from "./card_change_delivery.js";
+import { cardChangeIntervenePayload, sendCardChangeOnce } from "./card_change_delivery.js";
 import { SessionDeliveryRepository } from "../control_plane/repositories/session_delivery_repository.js";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
 import type { SqlClient as DeliverySqlClient } from "../control_plane/control_plane_types.js";
@@ -275,13 +275,10 @@ export async function createCardDispatchRuntime(options: {
       );
     },
     sendMessage: async (sessionId, text, admission?:{runId:string;executionToken:string;cardId:string;deliveryId?:string}, changeDelivery?:import("./card_change_notification.js").CardChangeDelivery, attachments?:readonly CardAttachment[]) => {
-      const parsed = intervenePayload(sessionId, {
+      const parsed = changeDelivery ? cardChangeIntervenePayload(sessionId, text, changeDelivery) : intervenePayload(sessionId, {
         text,
         ...(admission?.deliveryId ? {delivery_id:admission.deliveryId,delivery_intent:"durable_next_turn",source:"card_orchestration",relation_key:admission.deliveryId,completion_id:admission.deliveryId} : {}),
-        ...(changeDelivery ? {delivery_id:changeDelivery.deliveryId,delivery_intent:"durable_next_turn",source:"card_change",
-          relation_key:changeDelivery.deliveryId,completion_id:changeDelivery.deliveryId} : {}),
-        caller_info: changeDelivery ? { source:changeDelivery.actorKind === "user" ? "browser" : changeDelivery.actorKind === "agent" ? "agent" : "system",
-          ...(changeDelivery.actorSessionId ? {session_id:changeDelivery.actorSessionId} : {}) } : { source: "system" },
+        caller_info: { source: "system" },
       });
       if (!parsed.ok) throw new Error(parsed.message);
       let admittedAttachments: AdmittedAttachmentInput | undefined;
@@ -302,7 +299,7 @@ export async function createCardDispatchRuntime(options: {
       };
       if (changeDelivery) {
         const repository = new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient);
-        return sendCardChangeOnce(repository, payload, send);
+        return sendCardChangeOnce(repository, payload, send, changeDelivery.registeredRow);
       }
       const response = await send(payload);
       if (response.status === "error" || response.type === "error")

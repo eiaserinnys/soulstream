@@ -5,6 +5,7 @@ import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.j
 import { CardControlPlaneService, type CardMutationChange } from "../src/cards/card_control_plane_service.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
 import { CardDispatcher } from "../src/cards/card_dispatcher.js";
+import { prepareCardDeliverySchema } from "./card-reminder-postgres-fixture.js";
 
 // Disposable DB with the real dispatcher and card mutations. Only message transport is mocked.
 const HOUR = 60 * 60 * 1000;
@@ -25,7 +26,7 @@ const changes: CardMutationChange[] = [];
 const warn = vi.fn();
 
 beforeAll(async () => {
-  h = await createPagePostgresHarness();
+  h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h);
   await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN metadata JSONB,
     ADD COLUMN termination_reason TEXT, ADD COLUMN termination_event_id INTEGER`;
   await h.sql`INSERT INTO folders(id,name) VALUES('wake','검증 대기')`;

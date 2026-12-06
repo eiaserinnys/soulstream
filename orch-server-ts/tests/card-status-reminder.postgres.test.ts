@@ -18,7 +18,8 @@ describe("durable card status reminders", () => {
   const human = { actorKind: "user" as const, actorSessionId: null };
   const makeDispatcher = () => new CardDispatcher({ defaultNodeId:()=>"node-a", repository: repo, cards: async () => cards,
     resolveTarget: vi.fn() as never, launch: vi.fn(), notify: vi.fn(), sendMessage: messages, warn,
-    deliveryExists: async (id: string) => (await h.sql`SELECT delivery_id FROM session_deliveries WHERE delivery_id=${id}`).length > 0,
+    deliveryExists: async (id: string, acceptedOnly?: boolean) => (await h.sql`SELECT delivery_id FROM session_deliveries WHERE delivery_id=${id}
+      AND (${acceptedOnly !== true} OR state IN ('queued','delivered') OR aggregate_state='consumed')`).length > 0,
     abandonDelivery: async () => {},
     now: () => now, systemTimezone: () => "Asia/Seoul", orchestration: { enabled: async () => true, kick, ownsSession: async () => false } } as CardDispatcherOptions);
   beforeAll(async () => {
@@ -36,7 +37,8 @@ describe("durable card status reminders", () => {
     messages.mockImplementation(async (sessionId, _text, _admission, delivery) => {
       expect(delivery).toMatchObject({ actorKind: "system", actorSessionId: null });
       await h.sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash,state,aggregate_state,created_at)
-        VALUES (${delivery!.deliveryId},${sessionId},${delivery!.deliveryId},'durable_next_turn','card_change',${"a".repeat(64)},'pending','pending',${new Date(now)})`;
+        VALUES (${delivery!.deliveryId},${sessionId},${delivery!.deliveryId},'durable_next_turn','card_change',${"a".repeat(64)},'pending','pending',${new Date(now)})
+        ON CONFLICT (delivery_id) DO NOTHING`;
     });
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx });
     dispatcher = makeDispatcher();
@@ -68,6 +70,7 @@ describe("durable card status reminders", () => {
     const comment = await cards.addComment({ ...human, cardId, body, idempotencyKey });
     const id = String(comment.id);
     await cards.markCommentDelivered(cardId, id);
+    await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed' WHERE delivery_id LIKE ${`card:${cardId}:comment:%`}`;
     return { id };
   }
   async function tick() { now += 60000; await dispatcher.tick(); await dispatcher.drain(); }

@@ -26,6 +26,7 @@ export interface FolderMutateParams {
   payload: Record<string, unknown>;
   preflight?: (sql: RepositorySql) => Promise<void>;
   apply: (sql: RepositorySql, eventId: number | null) => Promise<void>;
+  inTx?: (sql: RepositorySql, operation: FolderOperationRow) => Promise<void>;
   afterCommit?: () => Promise<void>;
   reason?: string | null;
   idempotencyKey?: string | null;
@@ -47,7 +48,7 @@ export interface SessionlessFolderMutateParams {
   idempotencyKey?: string | null;
 }
 
-type FolderEventParams = Omit<FolderMutateParams, "preflight" | "apply"> & {
+type FolderEventParams = Omit<FolderMutateParams, "preflight" | "apply" | "inTx"> & {
   operationId: string;
 };
 
@@ -99,6 +100,7 @@ export class CardMutationCore {
       payload: params.payload,
       reason: params.reason,
     });
+    await params.inTx?.(sql, operation);
     return { operation, eventId };
   }
 

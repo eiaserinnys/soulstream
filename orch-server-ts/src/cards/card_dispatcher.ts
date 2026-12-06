@@ -2,9 +2,9 @@ import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { hasPendingSessionModelFallback } from "@soulstream/wire-schema/model-preset-fallbacks";
 import { cardAttachmentPaths } from "./card_attachment_paths.js";
 import { blockAssigneeError, isAssigneeError } from "./card_assignee_error.js";
-import { buildCardChangeNotification, buildCardQuestionAnswerNotice, buildCardQuestionThreadNotice, cardQuestionDeliveryTarget, type CardChangeDelivery } from "./card_change_notification.js";
+import { cardQuestionDeliveryTarget, type CardChangeDelivery } from "./card_change_notification.js";
+import type { CardNoticeKind, RegisteredCardNotice } from "./card_notice_registration.js";
 import { buildCardStatusReminder, buildOwnerSilentAction, MAX_REMINDERS_PER_TICK, type CardReminderFacts } from "./card_status_reminder.js";
-import { buildCardBlockedNotice, buildCardDoneNotice, buildCardQuestionNotice, buildCardReviewNotice, selectCardBoardNotice } from "./card_board_notice.js";
 import { type LimitResumeOwner } from "./card_limit_auto_resume.js";
 import { randomUUID } from "node:crypto";
 import type { NodeRegistryEvent } from "../node/registry_types.js";
@@ -12,8 +12,7 @@ import { PendingNodeCommandRejectedError, PendingNodeCommandTimeoutError } from 
 import { isTerminalSessionStatus } from "../session/session_status.js";
 import { isUsageLimitTermination } from "../session/session_limit_termination.js";
 import { buildCardPrompt, buildCardStatus, buildCardChildSessions } from "./card_prompt.js";
-import { dependencyMet } from "./card_dependencies.js";
-import { buildDependencyReleaseNotices } from "./card_dependency_release.js";
+import { mayMeetDependency, newlyMeetsDependency } from "./card_dependency_release.js";
 import type { CardControlPlaneService, CardMutationChange } from "./card_control_plane_service.js";
 import type { CardDispatchRepository, DispatchCard } from "./card_dispatch_repository.js";
 import type { CardRow } from "./control_plane/card_types.js";
@@ -203,74 +202,28 @@ export class CardDispatcher {
             return;
         const card = detail.card;
         const payload = op.payload_json;
-        const commentId=String(payload.comment_id ?? "");
-        const comment=op.operation_type === "add_card_comment" ? detail.comments.find(item=>item.id === commentId) : undefined;
-        // 질문 글타래에 사용자가 남긴 글은 일반 커멘트 알림 대신 질문별 알림으로 전달한다.
-        const threadQuestion=op.operation_type === "add_card_comment" && comment?.author_kind === "user" && comment.question_id != null
-            ? detail.questions.find(question=>String(question.id) === String(comment.question_id)) : undefined;
-        const fallback=comment && !change.previousAssigneeSessionId ? await this.options.repository.latestDispatchedSessionId(card.id) : null;
-        let notification=threadQuestion ? null : buildCardChangeNotification(change,comment,fallback);
-        if (notification && op.operation_type === "add_card_comment" && comment?.author_kind === "user") {
-          const rawItemId=comment.item_id;
-          const itemId=rawItemId == null ? undefined : Number(rawItemId);
-          const itemTarget=itemId === undefined ? undefined : change.committedCard?.items?.find(item=>item.id===itemId);
-          const confirmedItemIds=await cards.listConfirmedItemsSinceLastCommentDelivery(card.id,op.created_at);
-          notification=buildCardChangeNotification(change,comment,fallback,{
-            ...(itemTarget ? {itemTarget:{id:itemTarget.id,title:itemTarget.title,state:itemTarget.state,confirmed:itemTarget.confirmed !== null}} : {}),confirmedItemIds,
-          });
-        }
-        const answeredQuestion=op.operation_type === "answer_card_question" ? detail.questions.find(q=>q.id === payload.question_id) : undefined;
-        // 전달 대상은 배달 시점 카드의 현재 담당이다. 담당이 있으면 질문을 만든 옛 세션으로 되돌아가지 않는다.
-        const answerTargetSessionId=answeredQuestion
-            ? cardQuestionDeliveryTarget(card,{session_id:typeof answeredQuestion.session_id === "string" ? answeredQuestion.session_id : null}) : null;
-        const answerTarget=answerTargetSessionId ? await this.options.repository.ownerSession(answerTargetSessionId) : null;
-        const mergeAnswer=notification && answerTargetSessionId !== null && answerTargetSessionId === notification.sessionId;
-        if (notification && !mergeAnswer) {
-          try {
-            await this.deliver(card,notification.sessionId,notification.text,notification);
-            if (comment) await cards.markCommentDelivered(card.id,commentId);
-          } catch (error) { this.options.warn(`card ${card.id} change delivery failed: ${String(error)}`); }
-        }
-        if (threadQuestion && comment) {
-          const threadTarget=cardQuestionDeliveryTarget(card,{session_id:typeof threadQuestion.session_id === "string" ? threadQuestion.session_id : null});
-          if (threadTarget) {
-            const text=buildCardQuestionThreadNotice(card,{
-              id:String(threadQuestion.id),text:String(threadQuestion.text),title:threadQuestion.title == null ? null : String(threadQuestion.title),
-              answer:threadQuestion.answer == null ? null : String(threadQuestion.answer),
-              selected_option:threadQuestion.selected_option == null ? null : String(threadQuestion.selected_option),
-            },String(comment.body));
-            try {
-              await this.deliver(card,threadTarget,text,{deliveryId:`card:${card.id}:question-comment:${op.id}:${threadTarget}`,actorKind:op.actor_kind,actorSessionId:op.actor_session_id});
-              await cards.markCommentDelivered(card.id,commentId);
-            } catch (error) { this.options.warn(`card ${card.id} question thread delivery failed: ${String(error)}`); }
-          }
-        }
+        const notices = change.deliveries ?? [];
+        const send = (...kinds: CardNoticeKind[]) => this.deliverNotices(cards, card, notices.filter(notice => kinds.includes(notice.kind)));
+        await send("comment", "state", "question-comment");
         if (op.operation_type === "set_card_status" && previousStatus !== "review" && payload.status === "review")
             await this.notify(card, "review");
         if (op.operation_type === "answer_card_question") {
-            const q = answeredQuestion;
+            await send("answer");
+            const q = detail.questions.find(q=>q.id === payload.question_id);
+            // 전달 대상은 배달 시점 카드의 현재 담당이다. 담당이 있으면 질문을 만든 옛 세션으로 되돌아가지 않는다.
+            const answerTargetSessionId=q
+                ? cardQuestionDeliveryTarget(card,{session_id:typeof q.session_id === "string" ? q.session_id : null}) : null;
+            const answerTarget=answerTargetSessionId ? await this.options.repository.ownerSession(answerTargetSessionId) : null;
             const autoResumed=previousStatus === "blocked" && change.committedCard?.status === "running";
-            if (answerTargetSessionId && answerTarget) {
-                const answer=buildCardQuestionAnswerNotice(card,{
-                    id:String(q!.id),text:String(q!.text),title:q!.title == null ? null : String(q!.title),
-                    answer:String(q!.answer),selected_option:q!.selected_option == null ? null : String(q!.selected_option),
-                });
-                try {
-                    if (mergeAnswer) await this.deliver(card,answerTargetSessionId,`${notification!.text}\n${answer}`,notification!);
-                    else await this.deliver(card,answerTargetSessionId,answer,{deliveryId:`card:${card.id}:answer:${op.id}:${answerTargetSessionId}`,actorKind:op.actor_kind,actorSessionId:op.actor_session_id});
-                } catch (error) { this.options.warn(`card ${card.id} answer delivery failed: ${String(error)}`); }
-            }
             if (autoResumed && !answerTarget) {
                 const latest=await cards.getCard(card.id);
                 if (latest?.card.status === "running" && latest.card.version === change.committedCard!.version)
                     await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "queued", expectedVersion: latest.card.version });
             }
         }
-        const settings = previousStatus !== undefined && previousStatus !== card.status && (card.status === "done" || card.status === "review")
-            ? await this.options.repository.settings() : null;
-        const released = settings !== null && previousStatus !== undefined && !dependencyMet(previousStatus,settings.reviewMeetsDependency)
-            && dependencyMet(card.status,settings.reviewMeetsDependency);
-        if (released && settings?.startReleasedDependents && !(await this.options.orchestration?.enabled())) {
+        const settings = mayMeetDependency(previousStatus, card.status) ? await this.options.repository.settings() : null;
+        const released = settings !== null && newlyMeetsDependency(previousStatus!, card.status, settings.reviewMeetsDependency);
+        if (released && settings.startReleasedDependents && !(await this.options.orchestration?.enabled())) {
             const ids = new Set((await this.options.repository.dependents(card.id)).map(item => item.id));
             for (const waiting of await this.options.repository.queued()) {
                 if (!ids.has(waiting.id) || waiting.assignee_kind === "human" || !waiting.assignee_agent_id) continue;
@@ -278,39 +231,20 @@ export class CardDispatcher {
                 if (target.available) await this.dispatchCard(waiting,target);
             }
         }
-        if (released) {
-            try {
-                for (const notice of buildDependencyReleaseNotices(await this.options.repository.startedDependents(card.id))) {
-                    try {
-                        await this.options.sendMessage(notice.sessionId, notice.text, undefined, {deliveryId:notice.deliveryId, actorKind:"system", actorSessionId:null});
-                    } catch (error) { this.options.warn(`card ${card.id} dependency release notice failed: ${String(error)}`); }
-                }
-            } catch (error) { this.options.warn(`card ${card.id} dependency release lookup failed: ${String(error)}`); }
-        }
+        await send("dependencies-met");
         if (released || card.status === "queued" || op.operation_type === "reorder_card_queue" || op.operation_type === "answer_card_question" || (previousStatus !== "review" && card.status === "review"))
             await this.dispatchOnce();
-        const committed = change.committedCard;
-        const kind = committed ? selectCardBoardNotice({operationType:op.operation_type, actorKind:op.actor_kind, previousStatus, committed, payload}) : null;
-        if (kind && committed) {
-            let text: string | null;
-            if (kind === "blocked") {
-                const owner = committed.assignee_session_id ? await this.options.repository.ownerSession(committed.assignee_session_id) : null;
-                const autoResume = committed.blocked_kind === "limit" && committed.limit_resume_session_id===committed.assignee_session_id ? committed.limit_resume_at : null;
-                text = autoResume ? null : buildCardBlockedNotice(committed, owner);
-            } else if (kind === "question") {
-                const question = [...detail.questions].reverse().find(q => q.answer == null && q.withdrawn_at == null
-                    && q.session_id === op.actor_session_id && q.text === payload.text);
-                text = buildCardQuestionNotice(committed, payload.text as string, payload.options as string[], question?.id as string | undefined);
-            } else if (kind === "review") text = buildCardReviewNotice(committed);
-            else text = buildCardDoneNotice(committed);
-            if (text !== null) for (const sessionId of await this.options.repository.boardSessions(committed.id)) {
-                if (sessionId === committed.assignee_session_id || sessionId === op.actor_session_id) continue;
-                const deliveryId = `card-${kind}:${committed.id}:${op.id}:${sessionId}`;
-                try {
-                    if (await this.options.deliveryExists(deliveryId)) continue;
-                    await this.options.sendMessage(sessionId, text, undefined, {deliveryId, actorKind:"system", actorSessionId:null});
-                } catch (error) { this.options.warn(`card ${committed.id} ${kind} notice delivery failed: ${String(error)}`); }
-            }
+        await send("board");
+    }
+    private async deliverNotices(cards: CardControlPlaneService, card: CardRow, notices: readonly RegisteredCardNotice[]): Promise<void> {
+        for (const notice of notices) {
+            try {
+                if (notice.kind === "board" && await this.options.deliveryExists(notice.delivery.deliveryId, true)) continue;
+                const attachments = notice.kind === "board" || notice.kind === "dependencies-met" ? undefined : card.attachments;
+                if (attachments?.length) await this.options.sendMessage(notice.sessionId, notice.text, undefined, notice.delivery, attachments);
+                else await this.options.sendMessage(notice.sessionId, notice.text, undefined, notice.delivery);
+                if (notice.commentId) await cards.markCommentDelivered(card.id, notice.commentId);
+            } catch (error) { this.options.warn(`card ${card.id} ${notice.kind} notice delivery failed: ${String(error)}`); }
         }
     }
     private async deliver(card:CardRow, sessionId:string, text:string, changeDelivery?:CardChangeDelivery):Promise<void> {

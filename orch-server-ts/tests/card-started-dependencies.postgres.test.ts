@@ -110,7 +110,7 @@ describe("dependencies of started cards", () => {
     expect(sessionId).toBe("owner");
     expect(admission).toBeUndefined();
     expect(text).toEqual(expect.stringMatching(/^\[선행 카드 완료\]/));
-    expect(delivery).toEqual({ deliveryId: `card-dependencies-met:${a}:${[b, c].sort().join(",")}`, actorKind: "system", actorSessionId: null });
+    expect(delivery).toMatchObject({ deliveryId: `card-dependencies-met:${a}:${[b, c].sort().join(",")}`, actorKind: "system", actorSessionId: null });
     expect(warn).not.toHaveBeenCalled();
   });
 
