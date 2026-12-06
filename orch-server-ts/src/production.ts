@@ -186,6 +186,8 @@ import { ClaudeCentralService } from "./claude_central/service.js";
 import { SessionDeletionRepository } from "./session/session_deletion_repository.js";
 import { SessionDeletionService } from "./session/session_deletion_service.js";
 import { ChildSessionCheckRepository } from "./session/child_session_check_repository.js";
+import { SessionStartAbortRepository } from "./session/session_start_abort_repository.js";
+import { SESSION_START_ABORT_SOURCE, SessionStartAbortCheckService } from "./session/session_start_abort_check.js";
 import {
   CHILD_SESSION_CHECK_SOURCE,
   ChildSessionCheckService,
@@ -1345,36 +1347,50 @@ export async function createLiveProductionApplication(
     }),
     overrides,
   });
+  const deliverToCaller = async (
+    delivery: { callerSessionId: string; deliveryId: string; text: string },
+    source: string,
+  ): Promise<void> => {
+    const response = await executeSessionIntervention(
+      {
+        ...providers.runtime.sessionActionCommandRoutes,
+        deliveryRepositoryProvider: async () =>
+          (await persistenceRepositoryProvider()).deliveries,
+      },
+      SERVICE_CALLER,
+      delivery.callerSessionId,
+      {
+        text: delivery.text,
+        delivery_id: delivery.deliveryId,
+        delivery_intent: "human_live_steer",
+        relation_key: delivery.deliveryId,
+        completion_id: delivery.deliveryId,
+        source,
+        caller_info: { source: "system" },
+      },
+    );
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(
+        `session delivery to ${delivery.callerSessionId} failed with status ${response.status}: ${JSON.stringify(response.body)}`,
+      );
+    }
+  };
+  const sessionStartAbortCheck = new SessionStartAbortCheckService({
+    store: new SessionStartAbortRepository(
+      async () => (await sqlResolver.resolveSql()) as unknown as SqlClient,
+    ),
+    getConnectedNode: (nodeId) => registry.getConnectedNode(nodeId),
+    reconcileCandidates: (nodeId, connectionId, candidates) =>
+      sessionReconciliation.reconcileCandidates(nodeId, connectionId, candidates),
+    deliver: (delivery) => deliverToCaller(delivery, SESSION_START_ABORT_SOURCE),
+    warn: (message) => context.warn(message),
+  });
   const childSessionCheck = new ChildSessionCheckService({
     systemTimezone: installationSettings.systemTimezone,
     store: new ChildSessionCheckRepository(
       async () => (await sqlResolver.resolveSql()) as unknown as SqlClient,
     ),
-    deliver: async (delivery) => {
-      const response = await executeSessionIntervention(
-        {
-          ...providers.runtime.sessionActionCommandRoutes,
-          deliveryRepositoryProvider: async () =>
-            (await persistenceRepositoryProvider()).deliveries,
-        },
-        SERVICE_CALLER,
-        delivery.callerSessionId,
-        {
-          text: delivery.text,
-          delivery_id: delivery.deliveryId,
-          delivery_intent: "human_live_steer",
-          relation_key: delivery.deliveryId,
-          completion_id: delivery.deliveryId,
-          source: CHILD_SESSION_CHECK_SOURCE,
-          caller_info: { source: "system" },
-        },
-      );
-      if (response.status < 200 || response.status >= 300) {
-        throw new Error(
-          `child session check delivery failed with status ${response.status}: ${JSON.stringify(response.body)}`,
-        );
-      }
-    },
+    deliver: (delivery) => deliverToCaller(delivery, CHILD_SESSION_CHECK_SOURCE),
     nodeState: (nodeId) => {
       if (registry.getConnectedNode(nodeId) === undefined) return { connected: false };
       return {
@@ -1421,6 +1437,10 @@ export async function createLiveProductionApplication(
     runChildSessionCheck: async () => await childSessionCheck.checkOnce(),
     onChildSessionCheckError: (error) => {
       context.warn(warningMessage("child session check failed", error));
+    },
+    runSessionStartAbortCheck: async () => await sessionStartAbortCheck.checkOnce(),
+    onSessionStartAbortCheckError: (error) => {
+      context.warn(warningMessage("session start abort check failed", error));
     },
     onInfo: (event) => {
       app.log.info({ runtimeMemory: event }, "Orchestrator runtime memory");

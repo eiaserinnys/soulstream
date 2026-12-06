@@ -278,4 +278,26 @@ describe("OrchestratorMaintenanceService", () => {
     await stopping;
     expect(stopped).toBe(true);
   });
+
+  it("runs the session start abort check every sweep and reports its failure without stopping", async () => {
+    vi.useFakeTimers();
+    const runSessionStartAbortCheck = vi.fn()
+      .mockRejectedValueOnce(new Error("db down"))
+      .mockResolvedValue(undefined);
+    const onSessionStartAbortCheckError = vi.fn();
+    const service = new OrchestratorMaintenanceService({
+      ...emptySweep(),
+      runSessionStartAbortCheck,
+      onSessionStartAbortCheckError,
+    });
+
+    service.start();
+    await service.waitForSettled();
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_MAINTENANCE_INTERVAL_MS);
+    await service.waitForSettled();
+
+    expect(runSessionStartAbortCheck).toHaveBeenCalledTimes(2);
+    expect(onSessionStartAbortCheckError).toHaveBeenCalledTimes(1);
+    await service.stop();
+  });
 });

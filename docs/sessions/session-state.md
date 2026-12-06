@@ -923,6 +923,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/schedule/resume_dispatch_decision.ts | 2 | 0 | 0 | 한도 재개 판정. |
 | src/schedule/schedule_repository.ts | 1 | 0 | 1 | 정기 작업 상태. |
 | src/session/child_session_check_repository.ts | 0 | 0 | 1 | 세션 상태 읽기. |
+| src/session/session_start_abort_repository.ts | 0 | 0 | 2 | 세션 상태 읽기. |
 | src/session/recurring_session_creation.ts | 1 | 0 | 0 | 노드 응답 상태. |
 | src/session/session_action_command_errors.ts | 1 | 0 | 0 | 노드 응답 상태. |
 | src/session/session_background_schedule_errors.ts | 1 | 0 | 0 | 노드 응답 상태. |
@@ -944,7 +945,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/usage/session_statistics_usage_candidates.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/usage_summary_service.ts | 5 | 0 | 0 | 공급자 오류·사용 상태. |
 
-파일 86개, 비교 91줄, 목록 28줄, SQL 61줄이다.
+파일 87개, 비교 91줄, 목록 28줄, SQL 63줄이다.
 
 ## 다시 만들기
 

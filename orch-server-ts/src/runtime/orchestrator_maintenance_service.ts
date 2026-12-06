@@ -27,6 +27,8 @@ export type OrchestratorMaintenanceServiceOptions = {
   readonly onDeliveryRecoveryError?: (error: unknown) => void;
   readonly runChildSessionCheck?: () => Promise<void>;
   readonly onChildSessionCheckError?: (error: unknown) => void;
+  readonly runSessionStartAbortCheck?: () => Promise<void>;
+  readonly onSessionStartAbortCheckError?: (error: unknown) => void;
   readonly intervalMs?: number;
   readonly nowMs?: () => number;
 };
@@ -47,6 +49,7 @@ export class OrchestratorMaintenanceService {
   private lastMemoryLogAtMs: number | undefined;
   private deliveryRecovery: Promise<void> | undefined;
   private childSessionCheck: Promise<void> | undefined;
+  private sessionStartAbortCheck: Promise<void> | undefined;
 
   constructor(private readonly options: OrchestratorMaintenanceServiceOptions) {
     this.intervalMs = options.intervalMs ?? ORCHESTRATOR_MAINTENANCE_INTERVAL_MS;
@@ -73,7 +76,11 @@ export class OrchestratorMaintenanceService {
   }
 
   async waitForSettled(): Promise<void> {
-    await Promise.all([this.deliveryRecovery, this.childSessionCheck]);
+    await Promise.all([
+      this.deliveryRecovery,
+      this.childSessionCheck,
+      this.sessionStartAbortCheck,
+    ]);
   }
 
   sweepOnce(): OrchestratorMaintenanceSweepStats {
@@ -100,6 +107,7 @@ export class OrchestratorMaintenanceService {
     this.sweepOnce();
     this.runDeliveryRecoveryOnce();
     this.runChildSessionCheckOnce();
+    this.runSessionStartAbortCheckOnce();
   }
 
   private runDeliveryRecoveryOnce(): void {
@@ -123,6 +131,18 @@ export class OrchestratorMaintenanceService {
         if (this.childSessionCheck === running) this.childSessionCheck = undefined;
       });
     this.childSessionCheck = running;
+  }
+
+  /** 첫 지시 없이 멈춘 세션 확인도 매 주기 돈다. 진행 중이면 다음 주기에 이어간다. */
+  private runSessionStartAbortCheckOnce(): void {
+    const check = this.options.runSessionStartAbortCheck;
+    if (!check || this.sessionStartAbortCheck) return;
+    const running = check()
+      .catch((error: unknown) => this.options.onSessionStartAbortCheckError?.(error))
+      .finally(() => {
+        if (this.sessionStartAbortCheck === running) this.sessionStartAbortCheck = undefined;
+      });
+    this.sessionStartAbortCheck = running;
   }
 
   private logMemoryIfDue(stats: OrchestratorMaintenanceSweepStats): void {
