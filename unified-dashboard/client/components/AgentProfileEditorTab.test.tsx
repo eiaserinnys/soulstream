@@ -821,6 +821,27 @@ describe("AgentProfileEditorTab", () => {
     expect(writes[0]).toMatchObject({ aliases: [{ id: "second", default_preset: "p" }], disallowed_tools: ["Read"] });
   });
 
+  it("focuses a newly added alias or atom source and returns to the add button after deleting it", async () => {
+    stubProfiles([{ ...profile, aliases: [], atom_contexts: [] }]);
+    await renderEditor();
+    const focused = () => document.activeElement as HTMLElement;
+
+    clickButton("별칭 추가");
+    expect(focused().getAttribute("aria-label")).toBe("별칭 ID");
+    clickButton("소스 추가");
+    clickButton("소스 추가");
+    const sources = document.body.querySelectorAll('input[aria-label="Atom node UUID"]');
+    expect(focused()).toBe(sources[1]);
+
+    const remove = document.body.querySelector('button[aria-label="Atom 컨텍스트 1 삭제"]');
+    expect(remove?.getAttribute("data-slot")).toBe("dashboard-icon-cap");
+    expect(remove?.textContent).toBe("");
+    clickButtonByLabel("Atom 컨텍스트 1 삭제");
+    expect(focused().getAttribute("aria-label")).toBe("Atom node UUID");
+    clickButtonByLabel("Atom 컨텍스트 1 삭제");
+    expect(focused().textContent).toBe("소스 추가");
+  });
+
   it("offers the same permission modes as the agent profile contract", async () => {
     const contract = readFileSync(path.resolve(__dirname, "../../../packages/agent-profile-contract/src/profile_schema.ts"), "utf8");
     const declared = contract.match(/CLAUDE_PERMISSION_MODES = \[([^\]]*)\]/)?.[1];

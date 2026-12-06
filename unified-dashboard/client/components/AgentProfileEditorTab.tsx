@@ -12,6 +12,7 @@ import {
   LabeledInput,
   SectionHeading,
   inputClassName,
+  useRowFocus,
   type AgentAtomContext,
 } from "./AgentAtomContextFields";
 import { AgentContextAssemblyView } from "./AgentContextAssemblyView";
@@ -68,6 +69,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
   const [profiles, setProfiles] = useState<AgentProfile[]>([]);
   const [bundles, setBundles] = useState<ContextBundle[]>([]);
   const [draft, setDraft] = useState<ProfileDraft | null>(null);
+  const atomRows = useRowFocus(draft?.atom_contexts.length ?? 0);
   const [managingBundles, setManagingBundles] = useState(false);
   // 한눈에: 프로필 편집 자리 전체를 프로필과 소스의 표로 바꾼다.
   const [overview, setOverview] = useState(false);
@@ -574,22 +576,27 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
             </section>
 
             <section>
-              <SectionHeading
-                title={t("agents.context.atom")}
-                actionLabel={t("agents.context.addSource")}
-                onAction={() => setDraft({ ...draft, atom_contexts: [...draft.atom_contexts, { node_id: "", mode: "full" }] })}
-              />
-              <div className="space-y-3">
+              <div ref={atomRows.add}>
+                <SectionHeading
+                  title={t("agents.context.atom")}
+                  actionLabel={t("agents.context.addSource")}
+                  onAction={() => {
+                    atomRows.focusRow(draft.atom_contexts.length);
+                    setDraft({ ...draft, atom_contexts: [...draft.atom_contexts, { node_id: "", mode: "full" }] });
+                  }}
+                />
+              </div>
+              <div ref={atomRows.rows} className="space-y-3">
                 {draft.atom_contexts.map((context, index) => (
                   <AgentAtomContextFields
                     key={index}
                     context={context}
                     index={index}
                     onChange={(next) => updateContext(draft, setDraft, index, next)}
-                    onRemove={() => setDraft({
-                      ...draft,
-                      atom_contexts: draft.atom_contexts.filter((_, current) => current !== index),
-                    })}
+                    onRemove={() => {
+                      atomRows.focusRow(index);
+                      setDraft({ ...draft, atom_contexts: draft.atom_contexts.filter((_, current) => current !== index) });
+                    }}
                   />
                 ))}
                 {draft.atom_contexts.length === 0 && <p className="text-xs text-muted-foreground">{t("agents.context.noSources")}</p>}
