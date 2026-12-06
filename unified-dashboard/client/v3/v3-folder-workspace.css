@@ -657,7 +657,7 @@
   line-clamp: 3;
   text-overflow: ellipsis;
   white-space: normal;
-  word-break: keep-all;
+  word-break: var(--locale-word-break, keep-all);
   overflow-wrap: anywhere;
 }
 

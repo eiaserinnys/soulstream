@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect
 from card2120_desk_fixtures import LONG_TITLE, desk_cards
 from card2120_desk_page import UNREAD, detail, note, prepare, settled
-from card2120_desk_probe import COVERED, CARD_DETAIL, CHAT_EDGE, stop
+from card2120_desk_probe import BEHIND, CARD_DETAIL, CHAT_EDGE, stop
 from card2187_chat_column_probe import FULLSCREEN_CHAT, chat, open_chat, keyboard, failure, focus
 from card2187_review_fixtures import FILES_ALLOW, files_fixture, files_pane, route_sessions
 from lang_cjk import FOLDER, PROJECT, RUN, SAMPLES, SweepFolder
@@ -19,28 +19,42 @@ from settings_i18n import start_vite
 WIDTHS = [1440, 1024, 390, 360]
 THEMES = ["light", "dark"]
 TITLES = {"short": SAMPLES["ko"][0], "korean": LONG_TITLE, "english": "LongUnbrokenWord" * 15}
+COVERED = tuple({"rule": rule, "selector": f":is({BEHIND}, {BEHIND} *):not(.v3-panel-head, .v3-panel-head *)",
+                 "why": "의도한 덮음: 작업대 막 밑의 바깥 화면"} for rule in ("overlap", "contrast"))
 
 
 def measure(page, ctx, header):
     expect(header).to_be_visible()
+    covered_matches = header.evaluate("""(header, selectors) => [header, ...header.querySelectorAll('*')]
+      .filter(node => selectors.some(selector => node.matches(selector))).length""", [item["selector"] for item in COVERED])
+    assert covered_matches == 0, ("머리 요소가 덮음 허용에 포함됨", covered_matches)
     header.screenshot(path=str(ctx["out"] / f"before-check-{ctx['name']}-{ctx['width']}-{ctx['theme']}.png"))
     values = header.evaluate("""el => {
       const rect = node => {const r = node.getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
       const h=rect(el), style=getComputedStyle(el), row=el.querySelector('.v3-panel-header-controls');
       const title=el.querySelector('.v3-panel-header-title'), text=title?.querySelector('.v3-task-title-button, .v3-chat-session-title strong');
+      el.lang='ja';
+      const japaneseWordBreak=text && getComputedStyle(text).wordBreak;
+      el.lang='zh-Hans';
+      const chineseWordBreak=text && getComputedStyle(text).wordBreak;
+      el.removeAttribute('lang');
       return {header:h, inner:[h.left+parseFloat(style.paddingLeft),h.right-parseFloat(style.paddingRight)],
         row:row && rect(row), title:title && rect(title), text:text && {box:rect(text),clamp:getComputedStyle(text).webkitLineClamp,
-          height:text.clientHeight,scrollHeight:text.scrollHeight,line:parseFloat(getComputedStyle(text).lineHeight),overflow:getComputedStyle(text).textOverflow},
+          height:text.clientHeight,scrollHeight:text.scrollHeight,line:parseFloat(getComputedStyle(text).lineHeight),fontSize:getComputedStyle(text).fontSize,
+          wordBreak:getComputedStyle(text).wordBreak,japaneseWordBreak,chineseWordBreak,overflow:getComputedStyle(text).textOverflow},
+        legacyMatches:[row,title].map(node=>node?.matches('.v3-chat-header > div:not(.v3-chat-session-title)')),
+        direction:row && getComputedStyle(row).flexDirection,
         buttons:[...el.querySelectorAll('.dashboard-icon-cap')].map(button=>({box:rect(button),small:button.classList.contains('dashboard-icon-cap--small')})),
         document:[document.documentElement.scrollWidth,innerWidth]};
     }""")
-    note(ctx, **values)
+    note(ctx, covered_head_matches=covered_matches, **values)
     assert values["row"] and values["title"], values
     assert abs(values["title"]["left"] - values["inner"][0]) <= 1, values
     assert abs(values["title"]["right"] - values["inner"][1]) <= 1, values
     assert values["title"]["top"] > values["row"]["bottom"], values
     assert values["text"]["clamp"] == "3" and values["text"]["height"] <= values["text"]["line"] * 3 + 1, values
     assert values["text"]["overflow"] == "ellipsis", values
+    assert values["text"]["japaneseWordBreak"] == values["text"]["chineseWordBreak"] == "normal", values
     assert values["text"]["box"]["width"] >= values["title"]["width"] - 1, values
     assert values["document"][0] <= values["document"][1], values
     for button in values["buttons"]:
@@ -56,8 +70,10 @@ def desk(page, ctx, title):
     measure(page, ctx, detail(page).locator("header"))
 
 
-def open_title_desk(page, ctx, title):
+def open_title_desk(page, ctx, title, status=None):
     cards = desk_cards(TITLES[title])
+    if status:
+        cards[0]["status"] = status
     prepare(page, ctx, cards, UNREAD, ctx["width"])
     page.add_init_script("""document.addEventListener('DOMContentLoaded', () => {
       const style = document.createElement('style');
@@ -164,13 +180,25 @@ def edit_title(page, ctx):
     note(ctx, input_focus="제목 입력", enter="변경 없이 닫기", escape="원래 제목 복원", focus_after="제목")
 
 
-def status_menu(page, ctx):
-    open_title_desk(page, ctx, "short")
+def status_menu(page, ctx, fallback=False, mouse=False):
+    open_title_desk(page, ctx, "short", "awaiting_verification" if fallback else None)
     chip = detail(page).locator("header .v3-panel-header-chips button")
-    chip.focus()
-    page.keyboard.press("Enter")
+    if mouse:
+        chip.click()
+    else:
+        chip.focus()
+        page.keyboard.press("Enter")
     expect(page.locator("[data-card-status-picker]")).to_be_visible()
-    expect(page.locator("[data-card-status-picker] :focus")).to_have_count(1)
+    options = page.locator('[data-card-status-picker] [aria-label="카드 상태 목록"] button')
+    selected = page.locator('[data-card-status-picker] [aria-label="카드 상태 목록"] button[aria-pressed="true"]')
+    expect(options.first).to_be_enabled()
+    if mouse:
+        expect(chip).to_be_focused()
+    elif fallback:
+        expect(selected).to_have_count(0)
+        expect(options.first).to_be_focused()
+    else:
+        expect(selected).to_be_focused()
     first_focus = page.evaluate("() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim()")
     page.keyboard.press("Escape")
     expect(page.locator("[data-card-status-picker]")).to_have_count(0)
@@ -203,6 +231,8 @@ def scenario(probe):
     probe.state("op14-focus", focus, widths=[1440], themes=["light"], allow=allow)
     probe.state("op14-title-edit", edit_title, widths=[390], themes=["light"], allow=allow)
     probe.state("op15-status-menu", status_menu, widths=[1440], themes=["light"], allow=allow)
+    probe.state("op15-status-fallback", lambda page, ctx: status_menu(page, ctx, fallback=True), widths=[1440], themes=["light"], allow=allow)
+    probe.state("op15-status-mouse", lambda page, ctx: status_menu(page, ctx, mouse=True), widths=[1440], themes=["light"], allow=allow)
     probe.state("op15-keyboard", keyboard, widths=[960], themes=["light"], allow=allow)
     probe.state("op16-long", narrow, widths=[360], themes=THEMES, allow=allow)
     probe.state("op17-failure", failure, widths=[1440], themes=["light"], allow=allow)

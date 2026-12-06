@@ -33,6 +33,8 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
   const colorButtonRefs=useRef(new Map<CardColor,HTMLButtonElement>());
   const colorButtonRefCallbacks=useRef(new Map<CardColor,(node:HTMLButtonElement|null)=>void>());
   const pendingColorFocus=useRef(false);
+  const pendingStatusFocus=useRef(false);
+  const statusList=useRef<HTMLDivElement>(null);
   const previousView=useRef<"status"|"color">("status");
   const state=useCardStatusCoordinator(card,{...control,change:async(latest,status,reason)=>{
     if(status==='running' && latest.dependsOn?.some(dependency=>!dependency.met)) {
@@ -60,6 +62,21 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
     if(selected&&!selected.disabled)return selected;
     return CARD_COLOR_KEYS.map(color=>colorButtonRefs.current.get(color)).find(button=>button&&!button.disabled)??false;
   },[currentColor]);
+  const statusFocusTarget=useCallback(()=>statusList.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]:not(:disabled)')
+    ?? statusList.current?.querySelector<HTMLButtonElement>('button:not(:disabled)'),[]);
+  const initialStatusFocus=useCallback((interaction:"mouse"|"touch"|"pen"|"keyboard"|"")=>{
+    if(interaction!=="keyboard")return;
+    const target=statusFocusTarget();
+    pendingStatusFocus.current=!target;
+    return target;
+  },[statusFocusTarget]);
+  useLayoutEffect(()=>{
+    if(!open){pendingStatusFocus.current=false;return;}
+    if(!pendingStatusFocus.current||view!=="status"||unavailable)return;
+    const target=statusFocusTarget();
+    if(!target)return;
+    target.focus();pendingStatusFocus.current=false;
+  },[open,view,unavailable,currentStatus,statusFocusTarget]);
   useLayoutEffect(()=>{
     const enteringColor=previousView.current!=="color"&&view==="color";
     previousView.current=view;
@@ -98,14 +115,14 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
       >
       {trigger==="chip"?<StatusChip label={execution?.phase==="pending"?t("cards.starting"):cardStatusLabel(card,t)} tone={tone}/>:null}
     </PopoverTrigger>
-    <PopoverPopup align={trigger==="more"?"end":"start"} className="v3-surface v3-card-status-picker glass-strong glass-chrome min-w-32 max-w-(--available-width)" data-card-status-picker onClick={event => event.stopPropagation()} initialFocus={view==="color"?initialColorFocus:undefined}>
+    <PopoverPopup align={trigger==="more"?"end":"start"} className="v3-surface v3-card-status-picker glass-strong glass-chrome min-w-32 max-w-(--available-width)" data-card-status-picker onClick={event => event.stopPropagation()} initialFocus={view==="color"?initialColorFocus:initialStatusFocus}>
       <div className="v3-card-status-picker-content">
         {execution && execution.phase!=='pending'?<><p data-v3-selectable-content="true" role={execution.phase==='error'?'alert':'status'}>{execution.phase==="delayed"&&!sampleExecution?t("cards.executionDelayed"):execution.message}</p><Button size="sm" variant="ghost" disabled={busy} onClick={()=>void state.request('running')}>{execution.phase==='delayed'?t("cards.checkAgain"):t("cards.retry")}</Button></>:null}
         {loading ? <FrameLoading inline label={t("cards.loading")} /> : null}
         {error ? <><p data-v3-selectable-content="true" role={error.startsWith("실행 결과" /* i18n-ignore: 실행 결과 안내 접두사로 알림 역할을 판별합니다. */)?"status":"alert"}>{error}</p><Button size="sm" variant="ghost" disabled={busy} onClick={() => void refresh()}>{detail ? t("cards.refreshAndRetry") : t("cards.reload")}</Button></> : null}
         {view==="status"?<>
           {statusOutsideChoices?<p data-v3-selectable-content="true">{t("cards.statusOutsideChoices", {status:t(`cards.status.${statusOutsideChoices}`)})}</p>:null}
-          <div aria-label={t("cards.statusList")}>{cardStatusChoices.map(status => <Button key={status} variant="menu"
+          <div ref={statusList} aria-label={t("cards.statusList")}>{cardStatusChoices.map(status => <Button key={status} variant="menu"
             aria-pressed={status === (detail?.card.status ?? card.status)} disabled={unavailable}
             onClick={() => void change(status)}>{cardStatusLabel({...card, status,blockedKind:null,blockedDetail:null},t)}</Button>)}</div>
           {control.changeColor?<Button variant="menu" aria-pressed="false" disabled={unavailable} onClick={showColors}>
