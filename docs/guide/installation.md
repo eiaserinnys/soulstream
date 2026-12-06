@@ -45,7 +45,7 @@ On one server, the installer sets up:
 - Soulstream (dashboard, orchestrator, and worker).
 - atom, a knowledge tree for instructions and skills (`/home/soulstream/atom`, loopback port `4200`), with its own PostgreSQL database and API key.
 - Starter instructions and skills in atom.
-- One default agent per selected backend (`claude-default`, `codex-default`, `antigravity-default`), created as a central agent profile that you can edit in the dashboard settings. A rerun leaves existing profiles as they are, and an installation that already has `config/agents.yaml` gets none.
+- One default agent per selected backend (`claude-default`, `codex-default`, `antigravity-default`), created as a central agent profile that you can edit in the dashboard settings. A rerun leaves existing profiles as they are, regardless of whether an old local profile file exists.
 - Three systemd services, enabled and started: `soulstream-atom.service`, `soulstream-orch.service`, and `soulstream-worker.service`.
 
 The installer installs required packages, creates the `soulstream` user, sets up Node.js, the selected CLIs, and PostgreSQL, and clones Soulstream and atom. It builds and starts atom, issues an API key, loads starter instructions, then configures Soulstream, builds it, initializes the schema, and starts it under systemd. It creates the local workspace folder and checks service connectivity and authentication. The log is `/var/log/soulstream-install.log`.
@@ -292,11 +292,7 @@ corepack enable
 pnpm install --frozen-lockfile
 ```
 
-2. Copy the example agent registry for the local worker:
-
-```bash
-cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
-```
+2. After starting the services, configure agent profiles in the dashboard settings.
 
 3. Create `.env.soul-server-ts` in the repository root for the worker. Write it before building: the build records a fingerprint of this file in the release manifest, and the worker refuses to start (`release manifest mismatch: deployment_env_identity`) when the file no longer matches.
 
@@ -304,7 +300,7 @@ cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=soul-server-ts/config/agents.yaml
+AGENTS_CONFIG_PATH=config/agents.yaml
 MCP_ENABLED=true
 MCP_PATH=/mcp
 MCP_INTERNAL_PORT=4206

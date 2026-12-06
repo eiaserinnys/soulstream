@@ -719,15 +719,15 @@ describe("AgentProfileEditorTab", () => {
     stubProfiles([toolLimitProfile, { ...profile, agent_id: "agent-q", name: "라온빈" }]);
     await renderEditor();
 
-    expect(choiceText("허용 도구")).toBe("노드 설정 따름");
+    expect(choiceText("허용 도구")).toBe("미설정");
     expect(choiceText("금지 도구")).toBe("직접 정함");
     expect(toolInputs("금지 도구")).toEqual([]);
     expect(choiceText("권한 모드")).toBe("dontAsk");
 
     flushSync(() => profileButton("라온빈").click());
-    expect(choiceText("허용 도구")).toBe("노드 설정 따름");
-    expect(choiceText("금지 도구")).toBe("노드 설정 따름");
-    expect(choiceText("권한 모드")).toBe("노드 설정 따름");
+    expect(choiceText("허용 도구")).toBe("미설정");
+    expect(choiceText("금지 도구")).toBe("미설정");
+    expect(choiceText("권한 모드")).toBe("미설정");
   });
 
   it("sends the three tool limit fields unchanged when the loaded values are not edited", async () => {
@@ -762,8 +762,8 @@ describe("AgentProfileEditorTab", () => {
     });
 
     clickButtonByLabel("금지 도구 1 삭제");
-    await chooseOption("허용 도구", "노드 설정 따름");
-    await chooseOption("권한 모드", "노드 설정 따름");
+    await chooseOption("허용 도구", "미설정");
+    await chooseOption("권한 모드", "미설정");
     clickButton("프로필 저장");
     await settle();
     expect(writes[2]).toMatchObject({
@@ -780,14 +780,14 @@ describe("AgentProfileEditorTab", () => {
     stubProfiles([profile]);
     await renderEditor();
 
-    expect(await openOptions("권한 모드")).toEqual(["노드 설정 따름", ...modes]);
+    expect(await openOptions("권한 모드")).toEqual(["미설정", ...modes]);
   });
 
   it("states which backends each tool limit applies to", async () => {
     stubProfiles([profile]);
     await renderEditor();
 
-    expect(document.body.textContent).toContain("Claude는 세 칸이 모두 걸립니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 노드 설정 따름이면 각 노드의 agents.yaml 값이 걸립니다. 바꾼 값은 새 세션부터 걸립니다.");
+    expect(document.body.textContent).toContain("Claude는 세 칸이 모두 걸립니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 비워 두면 해당 제한을 지정하지 않습니다. 바꾼 값은 새 세션부터 걸립니다.");
   });
 
   const executionProfile = {
@@ -828,9 +828,9 @@ describe("AgentProfileEditorTab", () => {
   it("sends null when an execution field returns to following the node", async () => {
     const writes = stubProfiles([executionProfile]);
     await renderEditor();
-    await chooseOption("백엔드", "노드 설정 따름");
+    await chooseOption("백엔드", "미설정");
     setInput("모델", "");
-    await chooseOption("자동 메모리", "노드 설정 따름");
+    await chooseOption("자동 메모리", "미설정");
     clickButton("프로필 저장");
     await settle();
     expect(writes[0]).toMatchObject({ backend: null, model: null, claude_auto_memory_enabled: null });

@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { Logger } from "pino";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
@@ -158,10 +157,6 @@ export class McpConfigService {
 
   assertCentralReady(): void { this.central.assertReady(); }
 
-  centralAgentMcpProfileId(agentId: string): string | undefined {
-    return this.central.current("runtime")?.agent_bindings[agentId];
-  }
-
   effectiveAgentMcpProfileId(profile: AgentProfile): string | undefined {
     const central = this.central.current("runtime");
     return central ? central.agent_bindings[profile.id] : profile.mcp_profile;
@@ -202,30 +197,6 @@ export class McpConfigService {
         ),
       })),
     };
-  }
-
-  resolveProfiles(profiles: AgentProfile[]): AgentProfile[] {
-    return profiles.map((profile) => this.resolveAgentProfile(profile));
-  }
-
-  resolveProfilesIsolated(
-    profiles: AgentProfile[],
-    logger: Pick<Logger, "warn">,
-  ): AgentProfile[] {
-    return profiles.map((profile) => {
-      try {
-        return this.resolveAgentProfile(profile);
-      } catch (error) {
-        logger.warn(
-          {
-            agentId: profile.id,
-            err: error instanceof Error ? error : new Error(String(error)),
-          },
-          "Agent MCP profile resolution failed; other profiles remain available",
-        );
-        return profile;
-      }
-    });
   }
 
   resolveMcpProfile(profile: AgentProfile): ResolvedMcpProfile | undefined {

@@ -156,7 +156,8 @@ export async function createClusterRoundtripFixture() {
   const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
   const runtime = { nodeId: "worker-node", orch: { baseUrl, headers: { authorization: "Bearer service-token" } }, logger: app.log,
     taskManager: { getTask: (id: string) => ({ profileId: "agent-q", callerInfo: { email: callerEmail(id) } }) },
-    agentRegistry: { get: () => ({ id: "agent-q", name: "라온빈", portrait_path: "portrait.png" }) },
+    agentRegistry: { get: () => ({ id: "agent-q", name: "라온빈" }) },
+    agentProfileSource: { hasPortrait: () => true },
     db: { getSession: readSession } } as unknown as McpRuntime;
   const seed = (missingTransport = false) => {
     recurring.seed(); settings = { key: "card_orchestration", policy, version: 1, updatedAt: now, updatedBy: "owner@example.com" };

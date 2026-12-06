@@ -133,7 +133,7 @@ describe("TaskRuntimeCommands.createSession", () => {
         stale: false,
         checkedAt: "2026-08-07T00:00:00.000Z",
         lastError: null,
-        counts: { db: 1, yaml: 0 },
+        counts: { db: 1 },
       })),
     };
     const { runtime, taskExecutor } = createRuntime({ agentProfileSource: source });
@@ -557,7 +557,7 @@ describe("TaskRuntimeCommands.intervene", () => {
     const source = {
       resolve: vi.fn(),
       list: vi.fn(),
-      state: vi.fn(() => ({ stale: false, checkedAt: null, lastError: null, counts: { db: 1, yaml: 0 } })),
+      state: vi.fn(() => ({ stale: false, checkedAt: null, lastError: null, counts: { db: 1 } })),
     } as unknown as NewSessionAgentProfileSource;
     const { runtime, taskExecutor } = createRuntime({ addIntervention, agentProfileSource: source });
 

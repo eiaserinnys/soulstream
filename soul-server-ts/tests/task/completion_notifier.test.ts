@@ -57,12 +57,11 @@ function makeAgentRegistry(): AgentRegistry {
         name: "Codex Default",
         backend: "codex" as const,
         workspace_dir: "/tmp/codex",
-        portrait_path: "portraits/codex.png",
       };
     }
     return undefined;
   });
-  return { get } as unknown as AgentRegistry;
+  return { get, hasPortrait: () => true } as unknown as AgentRegistry;
 }
 
 interface TaskManagerStub {

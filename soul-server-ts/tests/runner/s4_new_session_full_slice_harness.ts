@@ -17,7 +17,8 @@ import {
   type ProductionOrchestrator,
 } from "../../../orch-server-ts/src/index.js";
 import { sampleModelCatalog } from "../helpers/model_catalog.js";
-import { loadAgentRegistry } from "../../src/agent_registry.js";
+import { AgentRegistry } from "../../src/agent_registry.js";
+import { AgentProfileSource } from "../../src/agent_profile_source.js";
 import { parseEnv } from "../../src/config.js";
 import { McpConfigService } from "../../src/mcp_config_service.js";
 import {
@@ -128,17 +129,6 @@ export class ProductionFullSliceHarness {
     await writeFile(
       join(artifactDirectory, "session_netns_network.py"),
       "#!/usr/bin/env python3\n",
-    );
-    await writeFile(
-      agentsConfigPath,
-      [
-        "agents:",
-        `  - id: ${AGENT_ID}`,
-        "    name: Full Slice Agent",
-        `    backend: ${backend}`,
-        `    workspace_dir: ${controlDirectory}`,
-        "",
-      ].join("\n"),
     );
     const harness = new ProductionFullSliceHarness(
       postgres,
@@ -1095,9 +1085,17 @@ async function runWorkerChild(): Promise<void> {
     agentsConfigPath: env.AGENTS_CONFIG_PATH,
     processEnv: process.env,
   });
-  const agentRegistry = loadAgentRegistry(env.AGENTS_CONFIG_PATH, {
-    profileResolver: (profiles) => mcpConfigService.resolveProfiles(profiles),
+  const agentRegistry = new AgentRegistry([]);
+  const agentProfileSource = new AgentProfileSource({
+    cachePath: env.AGENT_PROFILE_CACHE_PATH, runtimeUrl: "", logger: workerLogger, agentRegistry,
+    profileResolver: (profiles) => profiles.map((profile) => mcpConfigService.resolveAgentProfile(profile)),
+    fetchRuntime: async () => ({ profiles: [{ agent_id: AGENT_ID, name: "Full Slice Agent",
+      backend: requireString(process.env.RUNNER_E2E_FULL_SLICE_BACKEND, "RUNNER_E2E_FULL_SLICE_BACKEND"),
+      node_binding: { workspace_dir: requireString(process.env.RUNNER_E2E_CONTROL_DIR, "RUNNER_E2E_CONTROL_DIR") },
+      atom_contexts: [], default_preset: null, aliases: [], has_portrait: false,
+      version: 1, updated_at: "2000-01-01T00:00:00Z" }] }),
   });
+  await agentProfileSource.initialize();
   const runnerArtifactHash = await hashArtifactSet(env.SOUL_RUNNER_ARTIFACT_DIR!);
   const sourceCommit = createHash("sha1").update(runnerArtifactHash).digest("hex");
   const releaseActivationState = new ReleaseActivationState(buildReleaseManifest({
@@ -1139,6 +1137,7 @@ async function runWorkerChild(): Promise<void> {
       env,
       logger: workerLogger,
       agentRegistry,
+      agentProfileSource,
       mcpConfigService,
       releaseActivationState,
       modelCatalog,

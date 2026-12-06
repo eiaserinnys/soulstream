@@ -47,7 +47,7 @@ Soulstreamダッシュボードとatomは、同じ管理者パスワードを使
 - Soulstreamのダッシュボード、オーケストレーター、ワーカー。
 - 指示とスキルを保存する知識ツリーatom（`/home/soulstream/atom`、ループバックポート`4200`）、専用のPostgreSQLデータベース、APIキー。
 - atomの初期指示とスキル。
-- 選択したバックエンドごとの既定のエージェント（`claude-default`、`codex-default`、`antigravity-default`）。ダッシュボードの設定で編集できる中央エージェントプロファイルとして作成します。再実行しても既存のプロファイルは変更せず、`config/agents.yaml`があるインストールには作成しません。
+- 選択したバックエンドごとの既定のエージェント（`claude-default`、`codex-default`、`antigravity-default`）。ダッシュボードの設定で編集できる中央エージェントプロファイルとして作成します。再実行しても既存のプロファイルは変更せず、古いローカルプロファイルファイルの有無にかかわらず中央プロファイルを作成します。
 - インストール時に有効化して起動する3つのsystemdサービス（`soulstream-atom.service`、`soulstream-orch.service`、`soulstream-worker.service`）。
 
 インストーラーは必要なパッケージをインストールし、`soulstream`ユーザーを作成します。Node.js、選択したCLI、PostgreSQLを準備し、Soulstreamとatomをクローンします。atomをビルドして起動した後、APIキーを発行して初期指示を読み込みます。次にSoulstreamを設定してビルドし、スキーマを初期化してsystemdで起動します。ローカルのワークスペースフォルダーを作成し、サービスの接続と認証を確認します。ログは`/var/log/soulstream-install.log`にあります。
@@ -305,11 +305,7 @@ corepack enable
 pnpm install --frozen-lockfile
 ```
 
-2. ローカルワーカー用のサンプルのエージェントレジストリをコピーします。
-
-```bash
-cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
-```
+2. サービスの起動後、ダッシュボード設定でエージェントプロファイルを構成します。
 
 3. ワーカー用の`.env.soul-server-ts`をリポジトリルートに作成します。ビルド前に用意してください。ビルドはこのファイルのフィンガープリントをリリースマニフェストに記録します。ファイルが一致しなくなると、ワーカーは`release manifest mismatch: deployment_env_identity`を表示して起動を中断します。
 
@@ -317,7 +313,7 @@ cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=soul-server-ts/config/agents.yaml
+AGENTS_CONFIG_PATH=config/agents.yaml
 MCP_ENABLED=true
 MCP_PATH=/mcp
 MCP_INTERNAL_PORT=4206

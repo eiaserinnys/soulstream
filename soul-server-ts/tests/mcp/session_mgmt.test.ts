@@ -1,11 +1,15 @@
 import { toolResult } from "./typecheck-helpers.js";
 import http from "node:http";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AgentRegistry } from "../../src/agent_registry.js";
+import { AgentProfileSource } from "../../src/agent_profile_source.js";
 import type { CatalogService } from "../../src/catalog/catalog_service.js";
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { McpRuntime, OrchProxyConfig } from "../../src/mcp/runtime.js";
@@ -114,7 +118,6 @@ function makeRuntime(
       name: "Codex Default",
       backend: "codex",
       workspace_dir: "/tmp/codex",
-      portrait_path: "portraits/codex.png",
     },
   ]);
   const onResume = vi.fn<StartExecutionCallback>((task, activation) => {
@@ -358,7 +361,7 @@ describe("agent profile backend boundary", () => {
     expect(result.structuredContent).not.toHaveProperty("agents.0.aliases");
   });
 
-  it("list_local_agents는 DB/YAML 출처와 stale 상태를 함께 노출", async () => {
+  it("list_local_agents는 중앙 출처와 stale 상태를 함께 노출", async () => {
     const runtime = makeRuntime(
       queuedIntervention,
       undefined,
@@ -378,7 +381,7 @@ describe("agent profile backend boundary", () => {
         stale: true,
         checkedAt: "2026-08-07T00:00:00.000Z",
         lastError: "orch down",
-        counts: { db: 1, yaml: 0 },
+        counts: { db: 1 },
       })),
     };
     const client = await createClient(runtime);
@@ -398,6 +401,28 @@ describe("agent profile backend boundary", () => {
         stale: true,
       }],
     });
+  });
+
+  it("lists only bound executable central profiles even when local YAML conflicts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "profile-list-"));
+    const runtime = makeRuntime(queuedIntervention, undefined, []);
+    runtime.agentsConfigPath = join(dir, "agents.yaml");
+    writeFileSync(join(dir, "agents.yaml"), "agents:\n  - id: agent-a\n    name: Local\n    backend: claude\n    workspace_dir: /virtual/local\n  - id: local-only\n    name: Local Only\n    backend: codex\n    workspace_dir: /virtual/other\n");
+    const row = { agent_id: "agent-a", name: "Central", backend: "codex", node_binding: { workspace_dir: "/virtual/central" },
+      atom_contexts: [], default_preset: null, aliases: [], has_portrait: false, version: 1, updated_at: "2000-01-01T00:00:00Z" };
+    const source = new AgentProfileSource({ cachePath: join(dir, "cache.json"), runtimeUrl: "http://central.invalid/runtime",
+      logger: createSilentLogger(), agentRegistry: runtime.agentRegistry,
+      fetchRuntime: async () => ({ profiles: [row, { ...row, agent_id: "agent-b", node_binding: null }, { ...row, agent_id: "agent-c", backend: null }] }) });
+    try {
+      await source.initialize();
+      runtime.agentProfileSource = source;
+      const client = await createClient(runtime);
+      const result = await client.callTool({ name: "list_local_agents", arguments: {} });
+      expect(result.structuredContent).toEqual({ agents: [{ id: "agent-a", name: "Central", backend: "codex", max_turns: null, source: "db", stale: false }] });
+    } finally {
+      source.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("create_agent_session은 선택한 backend profile을 executor에 그대로 전달", async () => {
@@ -704,7 +729,7 @@ describe("agent profile backend boundary", () => {
         stale: false,
         checkedAt: "2026-08-07T00:00:00.000Z",
         lastError: null,
-        counts: { db: 1, yaml: 0 },
+        counts: { db: 1 },
       })),
     };
     const client = await createClient(runtime);

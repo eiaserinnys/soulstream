@@ -219,7 +219,7 @@ const AgentAliasSchema = z.union([
 ]);
 
 /**
- * yaml의 단일 agent 엔트리 schema. Python `AgentProfile` dataclass와 키 호환.
+ * 실행 가능한 에이전트 프로필 스키마.
  */
 export const ORCHESTRATION_PURPOSE_TYPE = "card_orchestration_decision" as const;
 export const DedicatedPurposeSchema = z.enum([ORCHESTRATION_PURPOSE_TYPE]);
@@ -258,9 +258,8 @@ export const AgentProfileSchema = z.object({
   requires_trusted_execution: z.boolean().optional(),
   env: z.record(z.string(), z.string()).optional(),
   mcp_profile: z.string().min(1).optional(),
-  portrait_path: z.string().optional(),
   /**
-   * agents.yaml 정본 atom 주입.
+   * 에이전트 프로필의 atom 주입.
    *
    * 각 항목은 atom compile_subtree REST API의
    * node/depth/titles_only/include_ids/mode에 대응한다.

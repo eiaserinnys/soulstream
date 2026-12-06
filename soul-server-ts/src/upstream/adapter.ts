@@ -147,7 +147,7 @@ export class UpstreamAdapter {
   }
 
   /**
-   * agents.yaml hot reload 후 현재 AgentRegistry 전체를 orch에 다시 광고한다.
+   * 중앙 프로필 갱신 후 현재 AgentRegistry 전체를 orch에 다시 광고한다.
    * 별도 wire를 추가하지 않고 초기 등록과 같은 node_register payload를 재사용한다.
    */
   async reannounceAgentCatalog(): Promise<void> {

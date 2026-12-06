@@ -1,6 +1,6 @@
 # Configuration
 
-Soulstream splits configuration between the central orchestrator (`orch-server-ts`) and node-local workers (`soul-server-ts`). Reference templates live in [`orch-server-ts/.env.example`](../../orch-server-ts/.env.example), [`.env.soul-server-ts.example`](../../.env.soul-server-ts.example), and [`soul-server-ts/config/agents.yaml.example`](../../soul-server-ts/config/agents.yaml.example).
+Soulstream splits configuration between the central orchestrator (`orch-server-ts`) and node-local workers (`soul-server-ts`). Reference templates live in [`orch-server-ts/.env.example`](../../orch-server-ts/.env.example), [`.env.soul-server-ts.example`](../../.env.soul-server-ts.example).
 
 ## Orchestrator environment variables
 
@@ -109,7 +109,7 @@ The worker build hashes `.env.soul-server-ts`, so the installer finalizes these 
 
 ### Agent registry, model catalog, and runtime
 
-- `AGENTS_CONFIG_PATH`: path to the node's `agents.yaml` file.
+- `AGENTS_CONFIG_PATH`: path whose parent directory contains `mcp-registry.yaml` and `mcp-profiles.yaml`.
 - `AGENT_PROFILE_CACHE_PATH`: local cache file path for agent profiles.
 - `MODEL_CATALOG_GROUPS`: comma-separated opt-in groups for node-local model presets (empty by default; set `china` only on nodes that should offer China-group models).
 - `CLAUDE_ACCOUNT_POOL_ENABLED`: turns on the Claude account pool (`false` when unset). The Linux installer writes `true`, and a rerun switches an existing install over. With the pool on, Claude accounts are connected from the dashboard (Settings → Connect coding agents) and the node advertises `claude_account_pool_v1`. A pool with no accounts is valid.
@@ -128,25 +128,11 @@ The worker build hashes `.env.soul-server-ts`, so the installer finalizes these 
 - `DASH_USER_NAME`: optional user display name advertised to the orchestrator.
 - `DASH_USER_PORTRAIT`: optional user portrait URL or path advertised to the orchestrator.
 
-## Agent registry (`agents.yaml`)
+## Agent profiles
 
-Selected by `AGENTS_CONFIG_PATH` (see [`soul-server-ts/config/agents.yaml.example`](../../soul-server-ts/config/agents.yaml.example)). Each entry in `agents` defines an agent profile on the node:
+Configure agent profiles in the dashboard's Agent Profiles settings or through the central profile API. A worker uses profiles with a node binding and a backend for that node. The last successful response is cached; when neither central settings nor the cache is available, the worker starts with no agents and refreshes later. Unset fields do not inherit local profile values. A new session retries a central fetch for up to 30 seconds through local MCP or 15 seconds through an orchestrator command. If unavailable, creation fails with the retryable `AGENT_PROFILE_UNAVAILABLE` error.
 
-```yaml
-agents:
-  - id: claude-default
-    name: Claude Default
-    backend: claude
-    workspace_dir: /tmp/claude-default
-    # default_preset: <model catalog preset id>
-    # max_turns: 50
-    # claude_auto_memory_enabled: false
-```
-
-- Required fields: `id`, `name`, `backend`, `workspace_dir`.
-- Optional fields: `default_preset` (a model catalog preset id; when empty, no preset is chosen: the agent runs on the backend's own default model (Claude or Codex), and startup logs a warning that recommends setting it), `max_turns`, `allowed_tools`, `disallowed_tools`, `portrait_path`, `context_scope` (`full` by default; `minimal` omits folder-inherited `page_context`, folder `atom_context`, `board_workspace`, `running_sessions`, and `cogito_context`), `claude_auto_memory_enabled` (Claude-only; `false` disables reading and writing `MEMORY.md`), `mcp_profile`, `atom_contexts`, and `env`. The `model` field is deprecated: it is still accepted and applied, but startup logs a warning, so use `default_preset` instead.
-- `allowed_tools`, `disallowed_tools`, and `claude_permission_mode` can also be set on the central agent profile (`update_central_agent_profile`). During the transition each field is decided on its own: a central value (an empty list included) overrides `agents.yaml`, and a central `null` keeps the node's `agents.yaml` value. A new session retries fetching the central profile for up to 30 seconds through local MCP or 15 seconds through an orchestrator command. If the profile remains unavailable, creation fails with the retryable `AGENT_PROFILE_UNAVAILABLE` error.
-- For Claude sessions, the runner always adds `Monitor` to `disallowed_tools` to block this background task entry point.
+Profiles can set `default_preset`, `max_turns`, `allowed_tools`, `disallowed_tools`, `claude_permission_mode`, `context_scope`, `claude_auto_memory_enabled`, `mcp_profile`, `atom_contexts`, and `env`. Without a default preset, the backend uses its default model. `context_scope` defaults to `full`; `minimal` omits folder-inherited context. Setting `claude_auto_memory_enabled` to `false` disables Claude's automatic memory. The `model` field is deprecated; use `default_preset` instead. For Claude sessions, the runner adds `Monitor` to `disallowed_tools`.
 
 ### Default agents created by the installers
 
@@ -156,7 +142,7 @@ The Linux and Windows installers do not write `config/agents.yaml`. Once the ser
 - `node_bindings`: node `local` with the installation workspace as `workspace_dir`.
 - `atom_contexts` from the nodes loaded with the default instructions: common rules (5), common extra rules (index), coding rules (5), coding extra rules (0), and the Claude rules (5) for `claude` or the Codex rules (5) for `codex`; `antigravity` has none. A node missing from the seed map is left out.
 
-An existing profile is not overwritten, and another refusal only prints a warning: create the agent in the dashboard settings. An installation that already has `config/agents.yaml` gets no central profile, and the file is left as it is. `DEFAULT_PAS_AGENT_ID` is the first backend's `<backend>-default`. Edit agents in the dashboard settings afterwards.
+An existing profile is not overwritten, and another refusal only prints a warning: create the agent in the dashboard settings. `DEFAULT_PAS_AGENT_ID` is the first backend's `<backend>-default`. Edit agents in the dashboard settings afterwards.
 
 ## MCP servers (`mcp-registry.yaml`, `mcp-profiles.yaml`)
 
@@ -210,5 +196,5 @@ The `enabled` and `preferred_model_presets` keys of `orch-server-ts/config/turn-
 ## Secrets guidance
 
 - Store service tokens (`AUTH_BEARER_TOKEN`, `MCP_EXTERNAL_INGRESS_BEARER_TOKEN`), OAuth credentials, `DATABASE_URL`, and provider API keys in untracked `.env` files or your process manager's secret store. Never commit secrets to git.
-- Place `agents.yaml`, `mcp-profiles.yaml`, and `CLAUDE_AUTH_TOKEN_PATH` in a persistent shared directory outside the release checkout so code deployments do not overwrite node configuration or OAuth tokens.
+- Place MCP configuration files and `CLAUDE_AUTH_TOKEN_PATH` in a persistent shared directory outside the release checkout so code deployments do not overwrite node configuration or OAuth tokens.
 - Never forward `MCP_INTERNAL_PORT` through nginx or any public reverse proxy; it must remain bound to `127.0.0.1` for node-local agent runners.

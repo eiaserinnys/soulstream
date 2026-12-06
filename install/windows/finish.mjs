@@ -1,5 +1,5 @@
 // After the services are up: wait for them, create the default workspace folder, refresh the model presets.
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, win32 } from 'node:path';
 import { fillText, readInstallerText } from '../seed/locales/installer-text.mjs';
 import { fail, httpRequest, log, readEnvValue, sleep, waitFor, withLogTails } from './lib.mjs';
@@ -26,7 +26,6 @@ const folderCount = async (ctx, headers, workspaceFolder) => {
 };
 
 async function registerDefaultAgents(ctx, headers, defaultAgentFailed) {
-  if (existsSync(join(ctx.soulDir, 'config', 'agents.yaml'))) return;
   const { nodes } = readAtomSeedMap(join(ctx.soulDir, 'config', '.atom-seed-map.json'));
   for (const backend of ctx.backends) {
     const { name, rules } = DEFAULT_AGENTS[backend];

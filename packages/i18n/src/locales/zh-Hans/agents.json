@@ -29,11 +29,11 @@
     "saveError": "配置保存失败。",
     "toolLimit": {
       "title": "工具限制",
-      "scope": "三项设置对 Claude 全部生效。Gemini 仅在权限模式为 dontAsk 时生效，Codex 仅应用 MCP 工具禁用和 Bash 条目，OpenCode 仅应用 Soulstream MCP 工具禁用。跟随节点设置时，使用各节点 agents.yaml 中的值。修改将在新会话中生效。",
+      "scope": "三项设置对 Claude 全部生效。Gemini 仅在权限模式为 dontAsk 时生效，Codex 仅应用 MCP 工具禁用和 Bash 条目，OpenCode 仅应用 Soulstream MCP 工具禁用。未设置的字段不指定配置专属限制。修改将在新会话中生效。",
       "allowed": "允许的工具",
       "disallowed": "禁用的工具",
       "permissionMode": "权限模式",
-      "followNode": "跟随节点设置",
+      "followNode": "未设置",
       "custom": "直接指定",
       "add": "添加工具",
       "addTo": "{{list}}：添加工具",
@@ -42,7 +42,7 @@
     },
     "execution": {
       "title": "执行设置",
-      "followNode": "遵循节点设置",
+      "followNode": "未设置",
       "backend": "后端",
       "model": "模型",
       "maxTurns": "最大轮数",

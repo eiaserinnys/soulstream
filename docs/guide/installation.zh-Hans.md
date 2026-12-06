@@ -47,7 +47,7 @@ Soulstream 仪表盘和 atom 共用管理员密码。
 - Soulstream 的仪表盘、编排服务器和工作进程。
 - 存放指令和技能的知识树 atom（`/home/soulstream/atom`，环回端口 `4200`），以及它专用的 PostgreSQL 数据库和 API 密钥。
 - atom 中的初始指令和技能。
-- 为每个所选后端创建默认智能体 (`claude-default`、`codex-default`、`antigravity-default`)。它们是可在仪表盘设置中编辑的中央智能体配置。重新运行时保留已有配置；已有 `config/agents.yaml` 的安装不会创建。
+- 为每个所选后端创建默认智能体 (`claude-default`、`codex-default`、`antigravity-default`)。它们是可在仪表盘设置中编辑的中央智能体配置。重新运行时保留已有配置，无论是否存在旧的本地配置文件。
 - 启用并启动三个 systemd 服务 `soulstream-atom.service`、`soulstream-orch.service` 和 `soulstream-worker.service`。
 
 安装程序会安装所需软件包、创建 `soulstream` 用户，配置 Node.js、所选的 CLI 和 PostgreSQL，并克隆 Soulstream 和 atom 仓库。它会构建并启动 atom，签发 API 密钥并加载初始指令。随后配置和构建 Soulstream，初始化数据库架构，并用 systemd 启动服务。最后创建本地工作区文件夹，检查服务连接和认证。安装日志位于 `/var/log/soulstream-install.log`。
@@ -305,11 +305,7 @@ corepack enable
 pnpm install --frozen-lockfile
 ```
 
-2. 为本地工作进程复制示例智能体注册表。
-
-```bash
-cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
-```
+2. 启动服务后，在仪表盘设置中配置智能体。
 
 3. 在仓库根目录为工作进程创建 `.env.soul-server-ts`。请在构建前准备好该文件。构建过程会在发布清单中记录文件的指纹。如果文件不再匹配，工作进程会报告 `release manifest mismatch: deployment_env_identity` 并中止启动。
 
@@ -317,7 +313,7 @@ cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=soul-server-ts/config/agents.yaml
+AGENTS_CONFIG_PATH=config/agents.yaml
 MCP_ENABLED=true
 MCP_PATH=/mcp
 MCP_INTERNAL_PORT=4206

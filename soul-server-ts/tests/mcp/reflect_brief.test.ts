@@ -15,18 +15,6 @@ function tempAgentsConfig() {
   const dir = makeTempDirSync("soul-reflect-brief-");
   tempDirs.push(dir);
   const configPath = path.join(dir, "agents.yaml");
-  fs.writeFileSync(
-    configPath,
-    [
-      "agents:",
-      "  - id: codex-default",
-      "    name: Codex",
-      "    backend: codex",
-      "    workspace_dir: /tmp/codex-ws",
-      "",
-    ].join("\n"),
-    "utf-8",
-  );
   return configPath;
 }
 
@@ -135,7 +123,7 @@ describe("buildBriefSnapshot", () => {
           stale: true,
           checkedAt: "2026-08-07T00:00:00.000Z",
           lastError: "orch down",
-          counts: { db: 1, yaml: 2 },
+          counts: { db: 1 },
         }),
       },
     });
@@ -146,7 +134,7 @@ describe("buildBriefSnapshot", () => {
       stale: true,
       checked_at: "2026-08-07T00:00:00.000Z",
       last_error: "orch down",
-      source_counts: { db: 1, yaml: 2 },
+      source_counts: { db: 1 },
     });
   });
 });

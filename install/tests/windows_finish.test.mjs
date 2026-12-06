@@ -71,9 +71,11 @@ test('finish creates the workspace folder and one default agent per backend, and
     });
     assert.deepEqual(writes(orch).map(({ method, path, body }) => ({ method, path, body: JSON.parse(body) })),
       [expected('claude', 'Claude'), expected('codex', 'Codex')]);
+    const original = structuredClone([...orch.profiles]);
     await waitAndCreateWorkspace(ctx);
     assert.equal(writes(orch).length, 4);
     assert.equal(orch.profiles.size, 2);
+    assert.deepEqual([...orch.profiles], original);
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -87,14 +89,18 @@ test('finish keeps going when the server refuses a default agent', async () => {
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('finish leaves an installation with agents.yaml without a central agent', async () => {
+test('finish preserves central agents across reruns when agents.yaml exists', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
   const orch = await startFakeOrch();
   try {
     const ctx = context(dir, orch.port);
     writeFileSync(join(ctx.soulDir, 'config', 'agents.yaml'), 'agents:\n  - id: agent-a\n');
     await waitAndCreateWorkspace(ctx);
-    assert.deepEqual(writes(orch), []);
+    const original = structuredClone([...orch.profiles]);
+    await waitAndCreateWorkspace(ctx);
+    assert.equal(writes(orch).length, 4);
+    assert.equal(orch.profiles.size, 2);
+    assert.deepEqual([...orch.profiles], original);
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 

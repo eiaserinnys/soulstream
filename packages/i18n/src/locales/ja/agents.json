@@ -29,11 +29,11 @@
     "saveError": "プロフィールを保存できませんでした。",
     "toolLimit": {
       "title": "ツール制限",
-      "scope": "Claudeには3つの項目すべてが適用されます。Geminiは権限モードがdontAskのときだけ適用し、CodexはMCPツールの禁止とBashの項目のみ、OpenCodeはSoulstream MCPツールの禁止のみを適用します。ノード設定に従う場合は、各ノードのagents.yamlの値が適用されます。変更した値は新しいセッションから適用されます。",
+      "scope": "Claudeには3つの項目すべてが適用されます。Geminiは権限モードがdontAskのときだけ適用し、CodexはMCPツールの禁止とBashの項目のみ、OpenCodeはSoulstream MCPツールの禁止のみを適用します。未設定の項目にはプロファイル固有の制限を指定しません。変更した値は新しいセッションから適用されます。",
       "allowed": "許可ツール",
       "disallowed": "禁止ツール",
       "permissionMode": "権限モード",
-      "followNode": "ノード設定に従う",
+      "followNode": "未設定",
       "custom": "直接指定",
       "add": "ツールを追加",
       "addTo": "{{list}}: ツールを追加",
@@ -42,7 +42,7 @@
     },
     "execution": {
       "title": "実行設定",
-      "followNode": "ノード設定に従う",
+      "followNode": "未設定",
       "backend": "バックエンド",
       "model": "モデル",
       "maxTurns": "最大ターン",

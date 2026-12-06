@@ -111,7 +111,7 @@ describe("worker composition boundary", () => {
       env,
       db,
       logger: pino({ level: "silent" }),
-      agentRegistry: { get: vi.fn() } as never,
+      agentRegistry: { get: vi.fn(), hasPortrait: () => false } as never,
       taskManager,
       engineFactory: vi.fn() as never,
       modelCatalog: { resolve: vi.fn() } as never,

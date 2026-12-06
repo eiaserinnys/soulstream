@@ -19,7 +19,7 @@ function makeRuntime(): McpRuntime {
     agentRegistry: {
       get: (agentId: string) => (
         agentId === "codex-default"
-          ? { name: "Codex", portrait_path: "/portrait.png" }
+          ? { name: "Codex" }
           : undefined
       ),
     },

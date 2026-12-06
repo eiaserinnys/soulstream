@@ -44,18 +44,11 @@ test(
 
     try {
       await mkdir(workspaceDirectory);
-      await writeFile(
-        agentsConfigPath,
-        [
-          "agents:",
-          "  - id: bundle-contract",
-          "    name: Bundle Contract",
-          "    backend: codex",
-          `    workspace_dir: ${workspaceDirectory}`,
-          "",
-        ].join("\n"),
-        "utf8",
-      );
+      await writeFile(join(temporaryRoot, "agent-profile-cache.json"), JSON.stringify({
+        schema_version: 1, fetched_at: "2000-01-01T00:00:00Z", profiles: [{ agent_id: "agent-a", name: "Agent A",
+          backend: "codex", node_binding: { workspace_dir: workspaceDirectory }, atom_contexts: [],
+          default_preset: null, aliases: [], has_portrait: false, version: 1, updated_at: "2000-01-01T00:00:00Z" }],
+      }));
       await cp(sourceDist, distRoot, { recursive: true });
       // The release is built in a clean environment and started by a service process
       // whose PATH carries per-boot shims and whose HOME differs. Neither may move the

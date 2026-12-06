@@ -176,7 +176,7 @@ export interface EngineExecuteParams {
    */
   claudeSystemPromptBlocks?: string[];
   /**
-   * agents.yaml의 `allowed_tools` — Claude SDK `ClaudeAgentOptions.allowedTools`로 forward.
+   * agent profile의 `allowed_tools` — Claude SDK `ClaudeAgentOptions.allowedTools`로 forward.
    * Codex 어댑터는 무시 (Codex CLI에 turn-level 권한 표면 없음).
    */
   allowedTools?: string[];
@@ -185,7 +185,7 @@ export interface EngineExecuteParams {
    * 그 MCP 서버의 `disabled_tools`로 넘긴다.
    */
   disallowedTools?: string[];
-  /** agents.yaml의 `max_turns` — Claude SDK `maxTurns`로 forward. Codex 무시. */
+  /** agent profile의 `max_turns` — Claude SDK `maxTurns`로 forward. Codex 무시. */
   maxTurns?: number;
   /** 요청별 MCP 사용 여부. Claude 어댑터는 false면 명시 mcpServers 로딩을 생략. Codex 무시. */
   useMcp?: boolean;
@@ -193,7 +193,7 @@ export interface EngineExecuteParams {
   opencodeMcpToolAllowlist?: Record<string, string[]>;
   /** Claude Agent SDK permissionMode. 없으면 현행 bypassPermissions 동작을 유지한다. */
   claudePermissionMode?: ClaudePermissionMode;
-  /** agents.yaml의 `claude_auto_memory_enabled` — false면 Claude SDK `settings.autoMemoryEnabled=false`로 forward. Codex 무시. */
+  /** agent profile의 `claude_auto_memory_enabled` — false면 Claude SDK `settings.autoMemoryEnabled=false`로 forward. Codex 무시. */
   claudeAutoMemoryEnabled?: boolean;
   extraEnv?: Record<string, string>;
   /** OpenAI Agents SDK serialized RunState. Backend-specific; other adapters ignore. */

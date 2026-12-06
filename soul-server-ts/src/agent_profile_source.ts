@@ -6,14 +6,10 @@ import type { Logger } from "pino";
 import { z } from "zod";
 
 import { writeFileAtomically } from "@soulstream/atomic-file-rename";
-import {
-  AgentRegistry,
-  AgentsConfigSchema,
-  readAgentsConfig,
-} from "./agent_registry.js";
+import { AgentRegistry, AgentsConfigSchema } from "./agent_registry.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import { RuntimeAgentProfileSchema, type RuntimeAgentProfile } from "./agent_profile_schema.js";
-import { mergeProfiles } from "./agent_profile_merge.js";
+import { profilesFromCentral } from "./agent_profile_merge.js";
 export { RemoteAgentProfileSchema } from "./agent_profile_schema.js";
 export type { RemoteAgentProfile } from "./agent_profile_schema.js";
 
@@ -49,16 +45,15 @@ export type AgentProfileSourceState = {
   readonly lastError: string | null;
   readonly counts: {
     readonly db: number;
-    readonly yaml: number;
   };
 };
 
 export type AgentProfileResolution = {
   readonly profile: AgentProfile;
-  readonly source: "db" | "yaml";
+  readonly source: "db";
   readonly stale: boolean;
   readonly hasPortrait: boolean;
-  readonly portraitSource: "db" | "yaml" | "none";
+  readonly portraitSource: "db" | "none";
 };
 
 export interface NewSessionAgentProfileSource {
@@ -67,12 +62,12 @@ export interface NewSessionAgentProfileSource {
   readonly resolveForNewSession: (profileId: string | undefined, waitMs: number) => Promise<AgentProfileResolution | undefined>;
   readonly list: () => Promise<readonly AgentProfileResolution[]>;
   readonly state: () => AgentProfileSourceState;
+  readonly hasPortrait?: (profileId: string) => boolean;
   readonly rebuild?: () => void;
   readonly subscribe?: (listener: () => void) => () => void;
 }
 
 export type AgentProfileSourceOptions = {
-  readonly agentsConfigPath: string;
   readonly cachePath: string;
   readonly runtimeUrl: string;
   readonly headers?: Readonly<Record<string, string>>;
@@ -91,7 +86,7 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
     stale: true,
     checkedAt: null,
     lastError: "agent profile source has not been checked",
-    counts: { db: 0, yaml: 0 },
+    counts: { db: 0 },
   };
   private refreshInFlight: Promise<boolean> | null = null;
   private lastRefreshAttemptAtMs: number | null = null;
@@ -99,7 +94,6 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
   private hasLastGood = false;
   private refreshTimer: NodeJS.Timeout | null = null;
   private readonly listeners = new Set<() => void>();
-  private readonly loggedOverrideVersions = new Map<string, RuntimeAgentProfile["version"]>();
 
   constructor(private readonly options: AgentProfileSourceOptions) {}
 
@@ -146,9 +140,9 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
         ? this.options.profileResolver([profile])
         : [profile];
       if (!resolved) throw new Error(`Agent MCP profile resolution returned no profile: ${profile.id}`);
-      return this.resolution(resolved, snapshot.dbIds, snapshot.portraits);
+      return this.resolution(resolved, snapshot.registry);
     }
-    return this.resolution(profile, snapshot.dbIds, snapshot.portraits);
+    return this.resolution(profile, snapshot.registry);
   }
 
   async list(): Promise<readonly AgentProfileResolution[]> {
@@ -157,11 +151,15 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
 
   private listIn(snapshot: ProfileSnapshot): readonly AgentProfileResolution[] {
     return snapshot.registry.list().map((profile) =>
-      this.resolution(profile, snapshot.dbIds, snapshot.portraits));
+      this.resolution(profile, snapshot.registry));
   }
 
   state(): AgentProfileSourceState {
     return this.currentState;
+  }
+
+  hasPortrait(profileId: string): boolean {
+    return this.buildSnapshot().registry.hasPortrait(profileId);
   }
 
   rebuild(): void {
@@ -184,21 +182,14 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
     this.currentState = {
       ...this.currentState,
       counts: {
-        db: snapshot.dbIds.size,
-        yaml: snapshot.registry.list().length - snapshot.dbIds.size,
+        db: snapshot.registry.list().length,
       },
     };
     return snapshot;
   }
 
   private createSnapshot(overlays: readonly RuntimeAgentProfile[]): ProfileSnapshot {
-    const yamlProfiles = readAgentsConfig(this.options.agentsConfigPath).agents;
-    const merged = mergeProfiles(
-      yamlProfiles,
-      overlays,
-      this.options.logger,
-      this.loggedOverrideVersions,
-    );
+    const merged = profilesFromCentral(overlays, this.options.logger);
     const unresolvedProfileIds = new Set<string>();
     const resolved = merged.profiles.map((profile) => {
       try {
@@ -213,29 +204,25 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
       }
     });
     const validated = AgentsConfigSchema.parse({ agents: resolved });
-    const registry = this.options.agentRegistry ?? new AgentRegistry(validated.agents);
-    if (this.options.agentRegistry) registry.replace(validated.agents);
+    const registry = this.options.agentRegistry ?? new AgentRegistry([]);
+    registry.replace(validated.agents, merged.portraits);
     return {
       registry,
-      dbIds: merged.dbIds,
-      portraits: merged.portraits,
       unresolvedProfileIds,
     };
   }
 
   private resolution(
     profile: AgentProfile,
-    dbIds: ReadonlySet<string>,
-    portraits: ReadonlyMap<string, boolean>,
+    registry: AgentRegistry,
   ): AgentProfileResolution {
-    const dbPortrait = portraits.get(profile.id) === true;
-    const yamlPortrait = Boolean(profile.portrait_path);
+    const dbPortrait = registry.hasPortrait(profile.id);
     return {
       profile,
-      source: dbIds.has(profile.id) ? "db" : "yaml",
+      source: "db",
       stale: this.currentState.stale,
-      hasPortrait: dbPortrait || yamlPortrait,
-      portraitSource: dbPortrait ? "db" : yamlPortrait ? "yaml" : "none",
+      hasPortrait: dbPortrait,
+      portraitSource: dbPortrait ? "db" : "none",
     };
   }
 
@@ -301,6 +288,7 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
           );
       const response = RuntimeResponseSchema.parse(payload);
       const previous = this.cachedSnapshot?.registry.list() ?? this.options.agentRegistry?.list() ?? [];
+      const previousPortraits = previous.map((profile) => [profile.id, this.cachedSnapshot?.registry.hasPortrait(profile.id)]);
       const snapshot = this.createSnapshot(response.profiles);
       this.overlays = response.profiles;
       this.cachedSnapshot = snapshot;
@@ -320,7 +308,8 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
         counts: this.currentState.counts,
       };
       this.buildSnapshot();
-      if (!isDeepStrictEqual(previous, snapshot.registry.list())) {
+      const portraits = snapshot.registry.list().map((profile) => [profile.id, snapshot.registry.hasPortrait(profile.id)]);
+      if (!isDeepStrictEqual(previous, snapshot.registry.list()) || !isDeepStrictEqual(previousPortraits, portraits)) {
         for (const listener of this.listeners) {
           try { listener(); } catch (error) {
             this.options.logger.warn({ error: errorMessage(error) }, "Agent profile change listener failed");
@@ -343,7 +332,7 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
           this.overlays = [];
           this.options.logger.warn(
             { error: errorMessage(cacheError), cachePath: this.options.cachePath },
-            "Last-known-good agent profile cache is not executable with the current YAML base",
+            "Last-known-good agent profile cache is not executable",
           );
         }
       } else if (!this.hasLastGood) {
@@ -359,7 +348,7 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
       this.buildSnapshot();
       this.options.logger.warn(
         { error: message, cachePath: this.options.cachePath, cacheHit },
-        "Agent profile runtime unavailable; using last-known-good overlay",
+        "Agent profile runtime unavailable; using last-known-good profiles",
       );
       return false;
     }
@@ -368,8 +357,6 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
 
 type ProfileSnapshot = {
   readonly registry: AgentRegistry;
-  readonly dbIds: ReadonlySet<string>;
-  readonly portraits: ReadonlyMap<string, boolean>;
   readonly unresolvedProfileIds: ReadonlySet<string>;
 };
 

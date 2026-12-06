@@ -210,7 +210,7 @@ function makeRealNotifier(
   return new TaskCompletionNotifier(
     "node-test",
     { addIntervention: vi.fn() } as never,
-    { get: vi.fn() } as never,
+    { get: vi.fn(), hasPortrait: () => false } as never,
     vi.fn() as never,
     silentLogger,
     undefined,

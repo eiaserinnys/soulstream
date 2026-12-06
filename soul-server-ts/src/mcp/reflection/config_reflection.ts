@@ -1,5 +1,3 @@
-import fs from "node:fs";
-
 import type { McpRuntime } from "../runtime.js";
 
 import { SELF_IDENTITY } from "./identity.js";
@@ -17,7 +15,6 @@ interface ConfigReflectionEntry {
 }
 
 export function buildConfigReflection(runtime: McpRuntime): ConfigReflectionEntry[] {
-  const agentsConfigExists = fs.existsSync(runtime.agentsConfigPath);
   return [
     {
       key: "SOULSTREAM_NODE_ID",
@@ -29,12 +26,11 @@ export function buildConfigReflection(runtime: McpRuntime): ConfigReflectionEntr
     },
     {
       key: "AGENTS_CONFIG_PATH",
-      status: agentsConfigExists ? "present" : "unavailable",
+      status: "present",
       source: "runtime",
       required: false,
       sensitive: false,
       value: runtime.agentsConfigPath,
-      reason: agentsConfigExists ? undefined : "configured file is not readable from this process",
     },
     envEntry("SOULSTREAM_UPSTREAM_URL", { required: true, sensitive: false }),
     envEntry("CLAUDE_SESSION_RUNTIME_V2_ENABLED", {

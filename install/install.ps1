@@ -377,13 +377,6 @@ Write-Step "Preparing soul-server-ts configuration..."
 
 $configDir = Join-Path $monoRepoDir "config"
 New-Item -ItemType Directory -Force -Path $configDir | Out-Null
-$agentsConfigPath = Join-Path $configDir "agents.yaml"
-if (-not (Test-Path $agentsConfigPath)) {
-    [System.IO.File]::WriteAllText($agentsConfigPath, "agents: []`n", [System.Text.UTF8Encoding]::new($false))
-    Write-Ok "Minimal agents.yaml written."
-} else {
-    Write-Ok "agents.yaml already exists."
-}
 
 Write-Step "Building soul-server-ts..."
 

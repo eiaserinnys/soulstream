@@ -71,7 +71,7 @@ exports[`cluster MCP roundtrip > preserves archive_recurring_job absent resource
 
 exports[`cluster MCP roundtrip > preserves create cron > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves create cron > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"name":"새 작업","prompt":"수행","scheduleKind":"recurring","scheduleExpressions":["0 9 * * *"],"runAt":null,"eventTrigger":null,"timezone":"Asia/Seoul","nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","lateRunWindowSeconds":1800,"schedule":{"timezone":"Asia/Seoul","scheduleExpressions":["0 9 * * *"],"expressions":[{"source":"0 9 * * *","minute":{"wildcard":false},"hour":{"wildcard":false},"dayOfMonth":{"wildcard":true},"month":{"wildcard":true},"dayOfWeek":{"wildcard":true}}]}},"requireAvailableTarget":true,"purpose":"settings"}]]"`;
+exports[`cluster MCP roundtrip > preserves create cron > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"name":"새 작업","prompt":"수행","scheduleKind":"recurring","scheduleExpressions":["0 9 * * *"],"runAt":null,"eventTrigger":null,"timezone":"Asia/Seoul","nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","lateRunWindowSeconds":1800,"schedule":{"timezone":"Asia/Seoul","scheduleExpressions":["0 9 * * *"],"expressions":[{"source":"0 9 * * *","minute":{"wildcard":false},"hour":{"wildcard":false},"dayOfMonth":{"wildcard":true},"month":{"wildcard":true},"dayOfWeek":{"wildcard":true}}]}},"requireAvailableTarget":true,"purpose":"settings"}]]"`;
 
 exports[`cluster MCP roundtrip > preserves create cron > result 1`] = `
 "{
@@ -122,7 +122,7 @@ exports[`cluster MCP roundtrip > preserves create cron > result 1`] = `
 
 exports[`cluster MCP roundtrip > preserves create once > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves create once > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"name":"새 작업","prompt":"수행","scheduleKind":"once","scheduleExpressions":[],"runAt":"2099-10-01T09:00:00+09:00","eventTrigger":null,"timezone":"Asia/Seoul","nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","lateRunWindowSeconds":1800,"schedule":null},"requireAvailableTarget":true,"purpose":"settings"}]]"`;
+exports[`cluster MCP roundtrip > preserves create once > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"name":"새 작업","prompt":"수행","scheduleKind":"once","scheduleExpressions":[],"runAt":"2099-10-01T09:00:00+09:00","eventTrigger":null,"timezone":"Asia/Seoul","nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","lateRunWindowSeconds":1800,"schedule":null},"requireAvailableTarget":true,"purpose":"settings"}]]"`;
 
 exports[`cluster MCP roundtrip > preserves create once > result 1`] = `
 "{
@@ -856,7 +856,7 @@ exports[`cluster MCP roundtrip > preserves ownerless run another owner's job > r
 
 exports[`cluster MCP roundtrip > preserves ownerless update another owner's job > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves ownerless update another owner's job > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"other@example.com","actorId":"no-email","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait"},"source":"agent"},"target":{"jobId":"job-other","ownerEmail":"other@example.com","executionCaller":{"source":"browser","email":"other@example.com"},"name":"Updated by ownerless","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":true,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":"2026-10-03T00:00:00.000Z","version":1,"createdIdempotencyKey":"other-seed","createdBy":"other@example.com","updatedBy":"other@example.com","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
+exports[`cluster MCP roundtrip > preserves ownerless update another owner's job > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"other@example.com","actorId":"no-email","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait"},"source":"agent"},"target":{"jobId":"job-other","ownerEmail":"other@example.com","executionCaller":{"source":"browser","email":"other@example.com"},"name":"Updated by ownerless","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":true,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":"2026-10-03T00:00:00.000Z","version":1,"createdIdempotencyKey":"other-seed","createdBy":"other@example.com","updatedBy":"other@example.com","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
 
 exports[`cluster MCP roundtrip > preserves ownerless update another owner's job > result 1`] = `
 "{
@@ -972,7 +972,7 @@ exports[`cluster MCP roundtrip > preserves recurring bad cron > result 1`] = `
 
 exports[`cluster MCP roundtrip > preserves recurring bad version > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves recurring bad version > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"jobId":"job-1","ownerEmail":"owner@example.com","executionCaller":{"source":"agent","email":"owner@example.com"},"name":"정기 작업","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":true,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":"2026-10-03T00:00:00.000Z","version":1,"createdIdempotencyKey":"seed","createdBy":"caller","updatedBy":"caller","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
+exports[`cluster MCP roundtrip > preserves recurring bad version > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"jobId":"job-1","ownerEmail":"owner@example.com","executionCaller":{"source":"agent","email":"owner@example.com"},"name":"정기 작업","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":true,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":"2026-10-03T00:00:00.000Z","version":1,"createdIdempotencyKey":"seed","createdBy":"caller","updatedBy":"caller","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
 
 exports[`cluster MCP roundtrip > preserves recurring bad version > result 1`] = `
 "{
@@ -1180,7 +1180,7 @@ exports[`cluster MCP roundtrip > preserves reflect brief > result 1`] = `
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote administrator unrestricted > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"forbidden-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote administrator unrestricted > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"forbidden-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote administrator unrestricted > recurring actors 1`] = `"[]"`;
 
@@ -1200,7 +1200,7 @@ exports[`cluster MCP roundtrip > preserves remote administrator unrestricted > r
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote card > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","reasoningEffort":"high","folderId":"inherited-folder","cardId":"card-1","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote card > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","reasoningEffort":"high","folderId":"inherited-folder","cardId":"card-1","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote card > recurring actors 1`] = `"[]"`;
 
@@ -1220,7 +1220,7 @@ exports[`cluster MCP roundtrip > preserves remote card > result 1`] = `
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote explicit folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"forbidden-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote explicit folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"forbidden-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote explicit folder > recurring actors 1`] = `"[]"`;
 
@@ -1240,7 +1240,7 @@ exports[`cluster MCP roundtrip > preserves remote explicit folder > result 1`] =
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote inherited folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"inherited-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote inherited folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"inherited-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote inherited folder > recurring actors 1`] = `"[]"`;
 
@@ -1279,7 +1279,7 @@ exports[`cluster MCP roundtrip > preserves remote limited forbidden > result 1`]
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote limited omitted > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_session_id":"limited","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait","email":"limited@example.com"},"folderId":"allowed-folder","profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote limited omitted > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_session_id":"limited","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"limited@example.com"},"folderId":"allowed-folder","profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote limited omitted > recurring actors 1`] = `"[]"`;
 
@@ -1337,7 +1337,7 @@ exports[`cluster MCP roundtrip > preserves remote missing preset > result 1`] = 
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote no notification > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"inherited-folder","notify_completion":false,"caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote no notification > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"inherited-folder","notify_completion":false,"caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote no notification > recurring actors 1`] = `"[]"`;
 
@@ -1357,7 +1357,7 @@ exports[`cluster MCP roundtrip > preserves remote no notification > result 1`] =
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote null folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote null folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote null folder > recurring actors 1`] = `"[]"`;
 
@@ -1683,7 +1683,7 @@ exports[`cluster MCP roundtrip > preserves unavailable transport for list_recurr
 
 exports[`cluster MCP roundtrip > preserves update recurring > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves update recurring > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/nodes/worker-node/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"jobId":"job-1","ownerEmail":"owner@example.com","executionCaller":{"source":"agent","email":"owner@example.com"},"name":"정기 작업","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":false,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":null,"version":1,"createdIdempotencyKey":"seed","createdBy":"caller","updatedBy":"caller","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
+exports[`cluster MCP roundtrip > preserves update recurring > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"jobId":"job-1","ownerEmail":"owner@example.com","executionCaller":{"source":"agent","email":"owner@example.com"},"name":"정기 작업","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":false,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":null,"version":1,"createdIdempotencyKey":"seed","createdBy":"caller","updatedBy":"caller","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
 
 exports[`cluster MCP roundtrip > preserves update recurring > result 1`] = `
 "{

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AgentRegistry, readAgentsConfig } from "../src/agent_registry.js";
+import { AgentRegistry } from "../src/agent_registry.js";
 import { AgentProfileSource } from "../src/agent_profile_source.js";
 import * as profileSource from "../src/agent_profile_source.js";
 
@@ -29,6 +29,8 @@ async function fixture() {
 
 function remote(overrides: Record<string, unknown> = {}) {
   return {
+    backend: "codex",
+    node_binding: { workspace_dir: "/virtual/agent-q" },
     agent_id: "agent-q",
     name: "DB Rowan",
     atom_contexts: [{ node_id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", depth: 2, mode: "titles" }],
@@ -109,37 +111,9 @@ describe("AgentProfileSource", () => {
     await vi.waitFor(() => expect(fetchRuntime).toHaveBeenCalledTimes(2));
   });
 
-  it("logs the DB identity override once per profile version", async () => {
-    const files = await fixture();
-    const info = vi.fn();
-    let profiles = [remote({ version: 3 })];
-    let nowMs = Date.parse("2026-08-01T00:00:00.000Z");
-    const source = new AgentProfileSource({
-      ...files,
-      runtimeUrl: "http://orch/api/agent-profiles/runtime",
-      logger: { info, warn: vi.fn() } as never,
-      fetchRuntime: async () => ({ profiles }),
-      now: () => new Date(nowMs),
-    });
-    const overrideLogs = () => info.mock.calls.filter(
-      ([, message]) => message === "DB agent profile overrides YAML-owned identity fields",
-    );
-
-    await source.initialize();
-    source.rebuild();
-    source.rebuild();
-    expect(overrideLogs()).toHaveLength(1);
-
-    profiles = [remote({ version: 4 })];
-    nowMs += 60_000;
-    await source.resolve("agent-q");
-    await vi.waitFor(() => expect(overrideLogs()).toHaveLength(2));
-    expect(overrideLogs()[1]![0]).toEqual({ agentId: "agent-q", version: 4 });
-  });
-
   it("updates the shared registry so resumed sessions keep the DB overlay", async () => {
     const files = await fixture();
-    const agentRegistry = new AgentRegistry(readAgentsConfig(files.agentsConfigPath).agents);
+    const agentRegistry = new AgentRegistry([]);
     const sourceOptions = {
       ...files,
       runtimeUrl: "http://orch/api/agent-profiles/runtime",
@@ -157,47 +131,13 @@ describe("AgentProfileSource", () => {
     });
   });
 
-  it("preserves YAML behavior exactly when the DB runtime list is empty", async () => {
+  it("uses only central profiles even when local YAML exists", async () => {
     const files = await fixture();
-    const source = new AgentProfileSource({
-      ...files,
-      runtimeUrl: "http://orch/api/agent-profiles/runtime",
-      logger,
-      fetchRuntime: async () => ({ profiles: [] }),
-    });
-
-    const resolved = await source.resolve("yaml-alias");
-
-    expect(resolved?.profile).toMatchObject({
-      id: "agent-q",
-      name: "YAML Rowan",
-      workspace_dir: "/tmp/agent-q",
-      default_preset: "yaml-preset",
-    });
-    expect(resolved?.source).toBe("yaml");
-    expect(source.state()).toMatchObject({ stale: false, counts: { db: 0, yaml: 1 } });
-  });
-
-  it("overlays only DB-owned fields and retains YAML execution fields", async () => {
-    const files = await fixture();
-    const source = new AgentProfileSource({
-      ...files,
-      runtimeUrl: "http://orch/api/agent-profiles/runtime",
-      logger,
-      fetchRuntime: async () => ({ profiles: [remote()] }),
-    });
-
-    const resolved = await source.resolve("db-alias");
-
-    expect(resolved).toMatchObject({ source: "db", stale: false, hasPortrait: true });
-    expect(resolved?.profile).toMatchObject({
-      id: "agent-q",
-      name: "DB Rowan",
-      backend: "codex",
-      workspace_dir: "/tmp/agent-q",
-      default_preset: "db-preset",
-      aliases: [{ id: "db-alias" }],
-    });
+    const source = new AgentProfileSource({ ...files, runtimeUrl: "http://orch/runtime", logger,
+      fetchRuntime: async () => ({ profiles: [remote()] }) });
+    expect((await source.resolve("agent-q"))?.profile).toMatchObject({ name: "DB Rowan", backend: "codex", workspace_dir: "/virtual/agent-q" });
+    expect(await source.resolve("yaml-alias")).toBeUndefined();
+    expect(source.state()).toMatchObject({ stale: false, counts: { db: 1 } });
   });
 
   it("preserves DB atom_contexts applies_when for compiler evaluation", async () => {
@@ -247,7 +187,7 @@ describe("AgentProfileSource", () => {
     expect(offline.state()).toMatchObject({ stale: true, lastError: "orch down" });
   });
 
-  it("falls back to YAML and stale=true when the cache is corrupt", async () => {
+  it("returns no profile and stale=true when the cache is corrupt", async () => {
     const files = await fixture();
     await mkdir(dirname(files.cachePath), { recursive: true });
     await writeFile(files.cachePath, "not-json", "utf8");
@@ -258,7 +198,7 @@ describe("AgentProfileSource", () => {
       fetchRuntime: async () => { throw new Error("orch down"); },
     });
 
-    expect((await source.resolve("agent-q"))?.profile.name).toBe("YAML Rowan");
+    expect(await source.resolve("agent-q")).toBeUndefined();
     expect(source.state().stale).toBe(true);
   });
 
@@ -338,47 +278,23 @@ describe("AgentProfileSource", () => {
 });
 
 describe("AgentProfileSource tool restriction fields", () => {
-  const yamlRestrictions = { allowed_tools: ["Read"], disallowed_tools: ["Bash"], claude_permission_mode: "plan" };
-
-  async function restrictedFixture() {
-    const files = await fixture();
-    const yaml = await readFile(files.agentsConfigPath, "utf8");
-    await writeFile(files.agentsConfigPath, `${yaml}    allowed_tools: [Read]\n    disallowed_tools: [Bash]\n    claude_permission_mode: plan\n`, "utf8");
-    return { ...files, runtimeUrl: "http://orch/api/agent-profiles/runtime", logger };
-  }
-
   it.each([
-    [{ allowed_tools: null, disallowed_tools: null, claude_permission_mode: null }, yamlRestrictions],
-    [{ allowed_tools: [], disallowed_tools: [], claude_permission_mode: null }, { allowed_tools: [], disallowed_tools: [], claude_permission_mode: "plan" }],
-    [{ allowed_tools: null, disallowed_tools: ["Write"], claude_permission_mode: "dontAsk" }, { allowed_tools: ["Read"], disallowed_tools: ["Write"], claude_permission_mode: "dontAsk" }],
-    [{}, yamlRestrictions],
-  ])("merges central %o per field over YAML", async (central, expected) => {
-    const options = await restrictedFixture();
-    const source = new AgentProfileSource({ ...options, fetchRuntime: async () => ({ profiles: [remote(central)] }) });
-
-    const resolved = await source.resolve("agent-q");
-
-    expect(resolved).toMatchObject({ source: "db", stale: false });
-    expect(resolved?.profile).toMatchObject(expected);
+    [{ allowed_tools: null, disallowed_tools: null, claude_permission_mode: null }, {}],
+    [{ allowed_tools: [], disallowed_tools: [], claude_permission_mode: null }, { allowed_tools: [], disallowed_tools: [] }],
+    [{ allowed_tools: ["Read"], disallowed_tools: ["Write"], claude_permission_mode: "dontAsk" }, { allowed_tools: ["Read"], disallowed_tools: ["Write"], claude_permission_mode: "dontAsk" }],
+  ])("uses central restrictions %o", async (central, expected) => {
+    const files = await fixture();
+    const source = new AgentProfileSource({ ...files, runtimeUrl: "http://orch/runtime", logger,
+      fetchRuntime: async () => ({ profiles: [remote(central)] }) });
+    expect((await source.resolve("agent-q"))?.profile).toMatchObject(expected);
   });
-
-  it("reads central values and an old cache without the fields from disk", async () => {
-    const options = await restrictedFixture();
-    const offline = () => new AgentProfileSource({
-      ...options,
-      fetchRuntime: async () => { throw new Error("orch down"); },
-    });
-    await mkdir(dirname(options.cachePath), { recursive: true });
-    const writeCacheFile = (profile: unknown) => writeFile(options.cachePath, JSON.stringify({
-      schema_version: 1, fetched_at: "2026-08-07T00:00:00.000Z", profiles: [profile],
-    }), "utf8");
-
-    await writeCacheFile(remote());
-    const old = await offline().resolve("agent-q");
-    expect(old).toMatchObject({ source: "db", stale: true });
-    expect(old?.profile).toMatchObject(yamlRestrictions);
-
-    await writeCacheFile(remote({ allowed_tools: [] }));
-    expect((await offline().resolve("agent-q"))?.profile.allowed_tools).toEqual([]);
+  it("uses restrictions from the cached central profile when offline", async () => {
+    const files = await fixture();
+    await mkdir(dirname(files.cachePath), { recursive: true });
+    await writeFile(files.cachePath, JSON.stringify({ schema_version: 1, fetched_at: "2000-01-01T00:00:00Z",
+      profiles: [remote({ allowed_tools: [], disallowed_tools: ["Write"] })] }));
+    const source = new AgentProfileSource({ ...files, runtimeUrl: "http://orch/runtime", logger,
+      fetchRuntime: async () => { throw new Error("offline"); } });
+    expect((await source.resolve("agent-q"))?.profile).toMatchObject({ allowed_tools: [], disallowed_tools: ["Write"] });
   });
 });

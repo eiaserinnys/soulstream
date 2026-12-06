@@ -93,7 +93,7 @@ function makeNotifier(
   const taskManager = {
     addIntervention: vi.fn(async () => ({ queued: true, queuePosition: 1 })),
   } as unknown as TaskManager;
-  const agentRegistry = { get: vi.fn(() => undefined) } as unknown as AgentRegistry;
+  const agentRegistry = { get: vi.fn(() => undefined), hasPortrait: () => false } as unknown as AgentRegistry;
   return new TaskCompletionNotifier(
     "node-test",
     taskManager,

@@ -126,7 +126,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 - [基本概念](docs/guide/concepts.md)介绍文件夹、卡片、会话、常驻助手会话、智能体、模型预设和节点。先阅读[功能概览](docs/guide/concepts.md#feature-overview)。
 - [架构](docs/guide/architecture.md)包括系统图、控制平面与工作进程的职责、多节点路由、后端和仓库结构。
 - [安装指南](docs/guide/installation.zh-Hans.md)说明 Linux 单行安装、更新、Tailscale Serve、卸载、Windows 完整安装与工作进程安装、源码构建、数据库初始化和本地开发服务器。
-- [配置](docs/guide/configuration.md)介绍编排服务器和工作进程的环境变量、`agents.yaml`、安装程序管理的文件、atom 设置、中央模型目录设置和密钥处理。
+- [配置](docs/guide/configuration.md)介绍编排服务器和工作进程的环境变量、中央智能体配置、安装程序管理的文件、atom 设置、中央模型目录设置和密钥处理。
 - [智能体与工具](docs/guide/agents-and-tools.md)介绍技能目录 (`load_skill`)、MCP 工具组、工作树、页面、定期任务、自定义视图、附件和用量统计。
 - [开发](docs/guide/development.md)包含软件包类型检查和测试脚本、Playwright 测试套件、截图重新生成方法和内部架构资料。
 - [部署](docs/guide/deployment.md)介绍 Haniel 发布清单、数据库迁移的中央管理和工作进程的发布。

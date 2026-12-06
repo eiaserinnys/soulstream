@@ -4,7 +4,7 @@ import { ZodError } from "zod";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { loadAgentRegistry } from "./agent_registry.js";
+import { AgentRegistry } from "./agent_registry.js";
 import { AgentProfileSource } from "./agent_profile_source.js";
 import { startNodeModelDiscovery } from "./model_discovery/node_discovery.js";
 import { DiscoveredModelStore } from "./model_discovery/store.js";
@@ -130,19 +130,17 @@ async function main(): Promise<void> {
     processEnv: process.env,
     modePath: resolveMcpCentralModePath(env),
   });
-  let agentRegistry;
-  try {
-    agentRegistry = loadAgentRegistry(env.AGENTS_CONFIG_PATH, {
-      profileResolver: (profiles) => mcpConfigService.resolveProfilesIsolated(profiles, logger),
-    });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`Failed to load agent registry from "${env.AGENTS_CONFIG_PATH}": ${message}`);
-    console.error(
-      "Hint: AGENTS_CONFIG_PATH env or Haniel install.configs.soul-server-ts-env may be missing.",
-    );
-    process.exit(1);
-  }
+  const agentRegistry = new AgentRegistry([]);
+  const agentProfileSource = new AgentProfileSource({
+    cachePath: env.AGENT_PROFILE_CACHE_PATH,
+    runtimeUrl: `${orchProxyConfig.baseUrl}/api/agent-profiles/runtime`,
+    headers: orchProxyConfig.headers,
+    logger,
+    profileResolver: (profiles) =>
+      profiles.map((profile) => mcpConfigService.resolveAgentProfile(profile)),
+    agentRegistry,
+  });
+  await agentProfileSource.initialize();
   for (const profile of agentRegistry.list()) {
     if (profile.model) {
       logger.warn(
@@ -157,18 +155,6 @@ async function main(): Promise<void> {
       );
     }
   }
-  const agentProfileSource = new AgentProfileSource({
-    agentsConfigPath: env.AGENTS_CONFIG_PATH,
-    cachePath: env.AGENT_PROFILE_CACHE_PATH,
-    runtimeUrl: `${orchProxyConfig.baseUrl}/api/agent-profiles/runtime`,
-    headers: orchProxyConfig.headers,
-    logger,
-    profileResolver: (profiles) =>
-      profiles.map((profile) => mcpConfigService.resolveAgentProfile(profile)),
-    agentRegistry,
-  });
-  await agentProfileSource.initialize();
-
   logger.info(
     {
       nodeId: env.SOULSTREAM_NODE_ID,
@@ -205,7 +191,7 @@ async function main(): Promise<void> {
     !env.CLAUDE_AUTH_TOKEN_PATH
   ) {
     console.error(
-      "CLAUDE_AUTH_TOKEN_PATH is required when agents.yaml contains a Claude backend agent.",
+      "CLAUDE_AUTH_TOKEN_PATH is required when a central profile uses the Claude backend.",
     );
     console.error(
       "TS Claude auth storage must be explicit; Python .env and ~/.claude are not shared.",
