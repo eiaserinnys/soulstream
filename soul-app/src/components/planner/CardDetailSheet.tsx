@@ -348,7 +348,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
           {!duo ? <PanelHeaderButton icon="chevron-back" iconTestID="card-detail-back-icon" accessibilityLabel={translate('app-shell:tabNavigation.back')} onPress={onClose} /> : null}
           {props.headerLeading}
           </> : null,
-          chips: card ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={translate('app-cards:detail.changeStatus')} disabled={locked || !api} onPress={() => setStatusMenuOpen(true)}><CardStatusChip card={card} detail surface={inCardDesk ? t.persistentSession.paper : undefined} testID="card-detail-status" /></CompactTouchTarget> : null,
+          chips: card ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={translate('app-cards:detail.changeStatus')} disabled={locked || !api} frameStyle={duo && !props.headerLeading ? { alignItems: 'flex-start' } : undefined} onPress={() => setStatusMenuOpen(true)}><CardStatusChip card={card} detail surface={inCardDesk ? t.persistentSession.paper : undefined} testID="card-detail-status" /></CompactTouchTarget> : null,
           title:
           <View testID="card-detail-title-surface" style={styles.titleHitSurface}>
             <Text testID="card-detail-title" lineBreakStrategyIOS="hangul-word" numberOfLines={3}

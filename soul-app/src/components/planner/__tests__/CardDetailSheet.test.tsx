@@ -381,8 +381,8 @@ test('제목과 양 끝 단추가 내용 끝선에 맞는 스타일을 쓴다', 
   const titleStyle = StyleSheet.flatten(title.props.style);
   const controls = StyleSheet.flatten(screen.getByTestId('panel-header-controls').props.style);
   expect({flex: titleStyle.flex, flexGrow: titleStyle.flexGrow, maxWidth: titleStyle.maxWidth, lines: title.props.numberOfLines,
-    horizontal: controls.marginHorizontal,
-  }).toEqual({ flex: undefined, flexGrow: undefined, maxWidth: '100%', lines: 3, horizontal: -overhang });
+    left: controls.marginLeft, right: controls.marginRight,
+  }).toEqual({ flex: undefined, flexGrow: undefined, maxWidth: '100%', lines: 3, left: -overhang, right: -overhang });
 });
 test('상태와 동작은 윗줄, 제목은 온 폭 아랫줄에 놓인다', async () => {
   const api = { getCard: jest.fn().mockResolvedValue(detail) };

@@ -85,6 +85,12 @@ HEADER_METRICS = """(header, titleId) => {
   };
   const controls = header.querySelector('[data-testid="panel-header-controls"]');
   const title = header.querySelector(`[data-testid="${titleId}"]`);
+  const first = [...controls.children[0].children].find(visible);
+  const firstButton = first?.matches('[role="button"], button') ? first : first?.querySelector('[role="button"], button');
+  const chip = first?.querySelector('[data-testid="card-detail-status"]');
+  const firstCaps = firstButton && !chip ? [firstButton, ...firstButton.querySelectorAll('*')].filter(e => visible(e) && painted(e)) : [];
+  firstCaps.sort((a, c) => c.getBoundingClientRect().width * c.getBoundingClientRect().height - a.getBoundingClientRect().width * a.getBoundingClientRect().height);
+  const firstVisible = chip || firstCaps[0] || (!firstButton ? first : null);
   const buttons = [...controls.querySelectorAll('[role="button"], button')].filter(visible)
     .filter(b => !b.querySelector('[data-testid="card-detail-status"]'))
     .filter(b => !b.parentElement.closest('[role="button"], button') || !controls.contains(b.parentElement.closest('[role="button"], button')))
@@ -96,7 +102,7 @@ HEADER_METRICS = """(header, titleId) => {
         iconSize:icon ? parseFloat(getComputedStyle(icon).fontSize) : null,
         group:[...controls.children].findIndex(group => group.contains(b))};
     });
-  return {buttons, titleGap:title.getBoundingClientRect().top - controls.getBoundingClientRect().bottom};
+  return {buttons, firstVisible:firstVisible ? rect(firstVisible) : null, titleGap:title.getBoundingClientRect().top - controls.getBoundingClientRect().bottom};
 }"""
 
 
@@ -114,17 +120,21 @@ def check_header(page, ctx, header_id, title_id, long_title=False):
     h, t, tr = header.bounding_box(), title.bounding_box(), title_row.bounding_box()
     assert h and t and tr
     if row.count():
-        key = (ctx['width'], ctx['theme'])
+        reference_width = ctx.get('reference_width', ctx['width'])
+        key = (reference_width, ctx['theme'])
         if key not in REFERENCES:
             reference = page.context.new_page()
             try:
-                open_review(reference, ctx, f"section=cardDesk&safeArea=fixture&scene=running&headerTitle={quote(TITLES['short'])}")
+                open_review(reference, {**ctx, 'width': reference_width}, f"section=cardDesk&safeArea=fixture&scene=running&headerTitle={quote(TITLES['short'])}")
                 ref_header = reference.get_by_test_id('card-detail-header').filter(visible=True).first
                 REFERENCES[key] = ref_header.evaluate(HEADER_METRICS, 'card-detail-title')
             finally:
                 reference.close()
         ref = REFERENCES[key]
         measured = header.evaluate(HEADER_METRICS, title_id)
+        if ctx['name'] in ('card-short', 'chat-short', 'folder-short', 'overlay', 'overlay-chat', 'card-overlay', 'card-overlay-chat', 'duo-card-status', 'duo-chat-dot'):
+            path = Path(ctx['out']) / f"header-{ctx['name']}-{ctx['width']}-{ctx['theme']}.json"
+            path.write_text(json.dumps({'title': tr, **measured}, ensure_ascii=False, indent=2), encoding='utf-8')
         ref_cap = ref['buttons'][-1]['cap']
         ref_icon = ref['buttons'][-1]['iconSize']
         ref_gap = ref['buttons'][-1]['cap']['x'] - (ref['buttons'][-2]['cap']['x'] + ref['buttons'][-2]['cap']['width'])
@@ -142,10 +152,10 @@ def check_header(page, ctx, header_id, title_id, long_title=False):
                     errors.append(f"캡 간격 {gap}, 카드 기준 {ref_gap}")
         if abs(measured['titleGap'] - ref['titleGap']) > 1:
             errors.append(f"윗줄과 제목 간격 {measured['titleGap']}, 카드 기준 {ref['titleGap']}")
-        leading = [b for b in measured['buttons'] if b['group'] == 0 and b['cap']]
         actions = [b for b in measured['buttons'] if b['group'] == 1 and b['cap']]
-        if leading and abs(leading[0]['cap']['x'] - tr['x']) > 1:
-            errors.append(f"첫 캡 시작선 {leading[0]['cap']['x']}, 제목 시작선 {tr['x']}")
+        first = measured['firstVisible']
+        if first and abs(first['x'] - tr['x']) > 1:
+            errors.append(f"첫 요소 시작선 {first['x']}, 제목 시작선 {tr['x']}")
         if actions and abs(actions[-1]['cap']['x'] + actions[-1]['cap']['width'] - tr['x'] - tr['width']) > 1:
             errors.append(f"마지막 캡 끝선 {actions[-1]['cap']}, 제목 끝선 {tr['x'] + tr['width']}")
         assert not errors, (header_id, errors)
@@ -220,6 +230,17 @@ def card(page, ctx, case):
     title = TITLES[case]
     open_review(page, ctx, f'section=cardDesk&safeArea=fixture&scene=running&headerTitle={quote(title)}')
     check_header(page, ctx, 'card-detail-header', 'card-detail-title', case != 'short')
+    if case == 'short' and ctx['width'] == 834:
+        duo = page.context.new_page()
+        try:
+            open_review(duo, ctx, 'section=iphoneDuo&sample=main-layout&frame=outer-portrait&tab=FolderTab&view=card-detail&card=public-todo')
+            header = duo.get_by_test_id('card-detail-header').filter(visible=True).first
+            expect(header.get_by_test_id('card-detail-status')).to_be_visible()
+            expect(header.get_by_test_id('card-detail-back-icon')).to_have_count(0)
+            check_header(duo, {**ctx, 'name': 'duo-card-status', 'reference_width': 390}, 'card-detail-header', 'card-detail-title')
+            duo.screenshot(path=str(Path(ctx['out']) / f"duo-card-status-{ctx['width']}-{ctx['theme']}.png"))
+        finally:
+            duo.close()
 
 
 def card_loading(page, ctx):
@@ -242,11 +263,18 @@ def entry(page, ctx, area, case):
         page.wait_for_timeout(1500)
         check_header(page, ctx, 'phone-chat-header' if frame == 'phone' else 'tablet-chat-header', 'phone-chat-title' if frame == 'phone' else 'tablet-chat-title', case != 'short')
         if ctx['width'] == 1210:
-            folder_title = page.get_by_test_id('task-workspace-tablet-header').filter(visible=True).first.get_by_test_id('task-workspace-tablet-title-text')
+            folder_header = page.get_by_test_id('task-workspace-tablet-header').filter(visible=True).first
+            folder_title = folder_header.get_by_test_id('task-workspace-tablet-title-text')
             chat_title = page.get_by_test_id('tablet-chat-title').filter(visible=True).first
             expect(folder_title).to_be_visible()
             a, b = folder_title.bounding_box(), chat_title.bounding_box()
             assert a and b and abs(a['y'] - b['y']) <= 1, (a, b)
+            folder = folder_header.evaluate(HEADER_METRICS, 'task-workspace-tablet-title-text')
+            title_row = folder_header.get_by_test_id('panel-header-title').bounding_box()
+            assert title_row and folder['firstVisible'] and abs(folder['firstVisible']['x'] - title_row['x']) <= 1, (folder, title_row)
+            if case == 'short':
+                path = Path(ctx['out']) / f"header-adjacent-folder-{ctx['width']}-{ctx['theme']}.json"
+                path.write_text(json.dumps({'title': title_row, **folder}, ensure_ascii=False, indent=2), encoding='utf-8')
     else:
         if frame == 'phone':
             page.get_by_test_id('phone-tab-FolderTab').click()
@@ -267,6 +295,19 @@ def overlay(page, ctx):
     sample = 'empty' if ctx['width'] == 834 else 'session'
     open_review(page, ctx, f'section=tabletPanes&overlay={sample}&safeArea=fixture')
     check_header(page, ctx, 'workspace-read-header', 'workspace-read-title')
+    if ctx['width'] == 1210:
+        for sample in ('session', 'card-with-chat'):
+            paired = page.context.new_page()
+            try:
+                open_review(paired, ctx, f'section=tabletPanes&overlay={sample}&safeArea=fixture')
+                if sample == 'card-with-chat':
+                    expect(paired.get_by_test_id('card-detail-title').filter(visible=True).first).not_to_have_text('카드')
+                    check_header(paired, {**ctx, 'name': 'card-overlay'}, 'card-detail-header', 'card-detail-title')
+                name = 'overlay-chat' if sample == 'session' else 'card-overlay-chat'
+                check_header(paired, {**ctx, 'name': name}, 'tablet-chat-header', 'tablet-chat-title')
+                paired.screenshot(path=str(Path(ctx['out']) / f"{name}-{ctx['width']}-{ctx['theme']}.png"))
+            finally:
+                paired.close()
     mark_baseline(page, ctx)
 
 
@@ -281,6 +322,15 @@ def duo_empty(page, ctx):
         paddingBottom: parseFloat(s.paddingBottom), height: box.height, minHeight: parseFloat(s.minHeight), titleHeight: t.height }; }""")
     assert abs(metrics['top'] - metrics['paddingTop']) <= 1, metrics
     assert metrics['height'] <= max(metrics['minHeight'], metrics['titleHeight'] + metrics['paddingTop'] + metrics['paddingBottom']) + 1, metrics
+    chat = page.context.new_page()
+    try:
+        open_review(chat, ctx, 'section=iphoneDuo&sample=main-layout&frame=outer-portrait&tab=FeedTab&view=chat')
+        chat_header = chat.get_by_test_id('duo-chat-title').filter(visible=True).first
+        expect(chat_header.get_by_test_id('panel-header-controls')).to_be_visible()
+        check_header(chat, {**ctx, 'name': 'duo-chat-dot', 'reference_width': 390}, 'duo-chat-title', 'phone-chat-title')
+        chat.screenshot(path=str(Path(ctx['out']) / f"duo-chat-dot-{ctx['width']}-{ctx['theme']}.png"))
+    finally:
+        chat.close()
     page.evaluate(DOM_QUIET)
     mark_baseline(page, ctx)
 

@@ -13,7 +13,7 @@ export function TabletPaneHeader({ style, twoLine, ...props }: ViewProps & { two
   if (!twoLine) return <View {...props} style={[styles.header, style]} />;
   const { leading, chips, actions, title } = twoLine;
   return <View {...props} style={[styles.header, styles.twoLine, style]}>
-    {leading || chips || actions ? <View testID="panel-header-controls" style={styles.controls}>
+    {leading || chips || actions ? <View testID="panel-header-controls" style={[styles.controls, leading && styles.leadingOverhang, actions && styles.actionsOverhang]}>
       <PanelHeaderGroup>{leading}{chips}</PanelHeaderGroup>
       <PanelHeaderGroup>{actions}</PanelHeaderGroup>
     </View> : null}
@@ -54,8 +54,9 @@ function makeStyles(t: DesignTokens) {
       paddingVertical: header.paddingVertical,
     },
     twoLine: { flexDirection: 'column', alignItems: 'stretch' },
-    controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.spacing.sm,
-      marginHorizontal: -(t.hitTarget.min - t.foundation.iconFrame.compact) / 2 },
+    controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.spacing.sm },
+    leadingOverhang: { marginLeft: -(t.hitTarget.min - t.foundation.iconFrame.compact) / 2 },
+    actionsOverhang: { marginRight: -(t.hitTarget.min - t.foundation.iconFrame.compact) / 2 },
     title: { alignSelf: 'stretch', minWidth: 0, ...(Platform.OS === 'web' ? { wordBreak: 'keep-all', overflowWrap: 'anywhere' } as ViewStyle : {}) },
   });
 }
