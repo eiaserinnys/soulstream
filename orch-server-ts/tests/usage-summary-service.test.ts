@@ -4,18 +4,29 @@ import {
   UsageSummaryService,
   type UsageSummaryBridge,
   type UsageSummaryRegistry,
+  type UsageSummaryServiceOptions,
   type UsageSummarySnapshot,
 } from "../src/usage/usage_summary_service.js";
 import { resolvePresetAvailability } from "../src/model/model_preset_availability.js";
 import { mergeClaudePoolObservations } from "../src/usage/claude_account_pool_observation.js";
 import { createApp, parseOrchServerConfig } from "../src/index.js";
 
+type BridgeCall = { node: { nodeId: string }; command: { message: { provider?: string } } };
+type Blocked = { until: string; scope: "all" | "mike" };
+
+const T0 = "2026-07-20T10:00:00.000Z";
+const POOL_AGGREGATE = {
+  available_count: 1,
+  total_count: 1,
+  best_weekly_remaining_percent: 84,
+  best_weekly_resets_at: null,
+  earliest_available_at: null,
+};
+
 describe("UsageSummaryService", () => {
   it("preserves existing availability for an operating node with all three providers", async () => {
-    const response = successResponse(10, 10);
-    Object.assign(response.data.providers.antigravity, limits(10, 10, []));
-    const now = new Date("2026-07-20T10:00:00.000Z");
-    const service = new UsageSummaryService({ registry: fakeRegistry(["node-a"]), bridge: { sendPendingCommand: vi.fn(async () => response) } as unknown as UsageSummaryBridge, pollIntervalMs: 300_000, sharedAccountGroups: [], now: () => now });
+    const now = new Date(T0);
+    const service = serviceFor(fakeRegistry(["node-a"]), () => threeProviderResponse(), { now: () => now });
     await service.collectOnce();
     for (const backend of ["claude", "codex", "antigravity"] as const) {
       expect(resolvePresetAvailability("node-a", { id: backend, label: backend, backend, available: true, usage_provider: backend }, service.getSummary(), now)).toMatchObject({ available: true, reason: null, usage_warning: false });
@@ -23,11 +34,9 @@ describe("UsageSummaryService", () => {
   });
 
   it("fills login_supported on codex and antigravity from the node's agent_login_v1 capability only", async () => {
-    const response = successResponse(10, 10);
-    Object.assign(response.data.providers.antigravity, limits(10, 10, []));
     const registry = fakeRegistry(["login-node", "plain-node"]);
     registry.getConnectedNode("login-node")!.capabilities = { agent_login_v1: true };
-    const service = new UsageSummaryService({ registry, bridge: { sendPendingCommand: vi.fn(async () => response) } as unknown as UsageSummaryBridge, pollIntervalMs: 300_000, sharedAccountGroups: [] });
+    const service = serviceFor(registry, () => threeProviderResponse());
     await service.collectOnce();
 
     const nodes = Object.fromEntries(service.getSummary().nodes.map((node) => [node.nodeId, node.providers]));
@@ -47,20 +56,19 @@ describe("UsageSummaryService", () => {
   it("keeps an error when there has never been a successful provider sample", async () => {
     const response = successResponse(10);
     Object.assign(response.data.providers.codex, providerErrorLimits());
-    const service = new UsageSummaryService({ registry: fakeRegistry(["node-a"]), bridge: { sendPendingCommand: vi.fn(async () => response) } as unknown as UsageSummaryBridge, pollIntervalMs: 300_000, sharedAccountGroups: [] });
+    const service = serviceFor(fakeRegistry(["node-a"]), () => response);
     await service.collectOnce();
     expect(service.getSummary().nodes[0]?.providers.codex?.status).toBe("error");
   });
+
   it.each(["claude", "codex", "antigravity"] as const)("unblocks %s after login through POST /api/usage/refresh", async (provider) => {
     let loggedIn = false;
-    const registry = fakeRegistry(["node-a"]);
-    const bridge = { sendPendingCommand: vi.fn(async () => {
+    const now = new Date(T0);
+    const service = serviceFor(fakeRegistry(["node-a"]), () => {
       const response = successResponse(10, 10);
       Object.assign(response.data.providers[provider], loggedIn ? limits(10, 10, []) : { ...limits(null, null, []), status: "not_configured" });
       return response;
-    }) } as unknown as UsageSummaryBridge;
-    const now = new Date("2026-07-20T10:00:00.000Z");
-    const service = new UsageSummaryService({ registry, bridge, pollIntervalMs: 300_000, sharedAccountGroups: [], now: () => now });
+    }, { now: () => now });
     const app = createApp({ config: parseOrchServerConfig({ environment: "test", databaseUrl: "postgres://soulstream_test@localhost/soulstream_test", authBearerToken: "test-token" }), usageSummaryRoutes: { service } });
     const preset = { id: `${provider}-test`, label: provider, backend: provider, available: true, usage_provider: provider };
     await service.collectOnce();
@@ -73,105 +81,64 @@ describe("UsageSummaryService", () => {
 
   it.each(["claude", "codex", "antigravity"] as const)("keeps %s success on errors, but applies logout, in both collection paths", async (provider) => {
     let status: "auto" | "error" | "not_configured" = "auto";
-    const registry = fakeRegistry(["node-a"]);
-    const bridge = { sendPendingCommand: vi.fn(async ({ command }: { command: { message: { provider?: string } } }) => {
+    const service = serviceFor(fakeRegistry(["node-a"]), ({ command }) => {
       const value = { ...limits(10, 10, []), status };
       if (command.message.provider) return { success: true, data: command.message.provider === provider ? value : limits(10, 10, []) };
       const response = successResponse(10, 10);
       Object.assign(response.data.providers[provider], value);
       return response;
-    }) } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({ registry, bridge, pollIntervalMs: 300_000, sharedAccountGroups: [] });
+    });
+    const current = () => service.getSummary().nodes[0]?.providers[provider]?.status;
     await service.collectOnce();
     status = "error";
     await service.collectOnce();
-    expect(service.getSummary().nodes[0]?.providers[provider]?.status).toBe("auto");
+    expect(current()).toBe("auto");
     await service.refreshNode("node-a");
-    expect(service.getSummary().nodes[0]?.providers[provider]?.status).toBe("auto");
+    expect(current()).toBe("auto");
     status = "not_configured";
     await service.refreshNode("node-a");
-    expect(service.getSummary().nodes[0]?.providers[provider]?.status).toBe("not_configured");
+    expect(current()).toBe("not_configured");
     status = "auto";
     await service.collectOnce();
     status = "not_configured";
     await service.collectOnce();
-    expect(service.getSummary().nodes[0]?.providers[provider]?.status).toBe("not_configured");
+    expect(current()).toBe("not_configured");
   });
+
   it("preserves source observation rather than collector time and wakes after a committed collection", async () => {
     const response = successResponse(16);
     Object.assign(response.data.providers.claude, { source: "claude-api", sourceKind: "remote", observedAt: "2026-07-20T09:59:00.000Z" });
     Object.assign(response.data.providers.claude.quotas[0]!, { source: "claude-api", purpose: "execution" });
     const onCollected = vi.fn();
-    const service = new UsageSummaryService({ registry: fakeRegistry(["node"]), bridge: { sendPendingCommand: vi.fn(async () => response) } as unknown as UsageSummaryBridge, pollIntervalMs: 300_000, sharedAccountGroups: [], now: () => new Date("2026-07-20T10:00:00Z"), onCollected });
+    const service = serviceFor(fakeRegistry(["node"]), () => response, { now: () => new Date("2026-07-20T10:00:00Z"), onCollected });
     await service.collectOnce();
     const claude = service.getSummary().nodes[0]?.providers.claude;
     expect(claude).toMatchObject({ observedAt: "2026-07-20T09:59:00.000Z", source: "claude-api", sourceKind: "remote", quotas: [{ source: "claude-api", purpose: "execution" }] });
-    expect(claude).not.toHaveProperty("mode");
-    expect(claude).not.toHaveProperty("accounts");
-    expect(claude).not.toHaveProperty("pool");
-    expect(claude).not.toHaveProperty("scoped_pools");
+    for (const key of ["mode", "accounts", "pool", "scoped_pools"]) expect(claude).not.toHaveProperty(key);
     expect(onCollected).toHaveBeenCalledOnce();
     expect(onCollected.mock.calls[0]?.[0].collectedAt).toBe("2026-07-20T10:00:00.000Z");
   });
 
   it("preserves Claude account-pool fields through parser and summary projection", async () => {
-    const response = successResponse(16);
-    const registry = fakeRegistry(["node-a"]);
-    registry.getConnectedNode("node-a")!.capabilities = { claude_account_pool_v1: true };
     const account = poolAccount("account-a");
-    const pool = {
-      available_count: 1,
-      total_count: 1,
-      best_weekly_remaining_percent: 84,
-      best_weekly_resets_at: "2026-07-21T10:00:00.000Z",
-      earliest_available_at: null,
-    };
-    Object.assign(response.data.providers.claude, {
-      mode: "pool",
-      accounts: [account],
-      pool,
-      scoped_pools: { mike: { ...pool, best_weekly_remaining_percent: 72 } },
-    });
-    const service = new UsageSummaryService({
-      registry,
-      bridge: { sendPendingCommand: vi.fn(async () => response) } as unknown as UsageSummaryBridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-    });
+    const pool = { ...POOL_AGGREGATE, best_weekly_resets_at: "2026-07-21T10:00:00.000Z" };
+    const poolFields = pooledClaude([account], pool, { mike: { ...pool, best_weekly_remaining_percent: 72 } });
+    const response = successResponse(16);
+    Object.assign(response.data.providers.claude, poolFields);
+    const service = serviceFor(poolRegistry(["node-a"]), () => response);
 
     await service.collectOnce();
 
-    expect(service.getSummary().nodes[0]?.providers.claude).toMatchObject({
-      mode: "pool",
-      accounts: [account],
-      pool,
-      scoped_pools: { mike: { ...pool, best_weekly_remaining_percent: 72 } },
-    });
+    expect(service.getSummary().nodes[0]?.providers.claude).toMatchObject(poolFields);
   });
 
   it("collects pool usage per node while retaining legacy shared-provider projection", async () => {
-    const registry = fakeRegistry(["pool-node", "legacy-node"]);
-    registry.getConnectedNode("pool-node")!.capabilities = { claude_account_pool_v1: true };
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ node }: { node: { nodeId: string } }) => {
-        const response = successResponse(node.nodeId === "pool-node" ? 10 : 30);
-        if (node.nodeId === "pool-node") {
-          Object.assign(response.data.providers.claude, {
-            mode: "pool",
-            accounts: [poolAccount("pool-account")],
-            pool: null,
-            scoped_pools: {},
-          });
-        }
-        return response;
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [{ provider: "claude", nodeIds: ["pool-node", "legacy-node"] }],
-    });
+    const registry = poolRegistry(["pool-node", "legacy-node"], ["pool-node"]);
+    const service = serviceFor(registry, ({ node }) => {
+      const response = successResponse(node.nodeId === "pool-node" ? 10 : 30);
+      if (node.nodeId === "pool-node") Object.assign(response.data.providers.claude, pooledClaude([poolAccount("pool-account")]));
+      return response;
+    }, { sharedAccountGroups: [{ provider: "claude", nodeIds: ["pool-node", "legacy-node"] }] });
 
     await service.collectOnce();
 
@@ -186,56 +153,23 @@ describe("UsageSummaryService", () => {
 
   it("uses the freshest observation for a same-UUID pool account without copying sibling accounts", async () => {
     const accountId = "11111111-1111-4111-8111-111111111111";
-    const localAccount = {
-      ...poolAccount(accountId),
-      usage: { five_hour: { used_percent: 30, resets_at: null }, seven_day: null, scoped: [] },
-      observed_at: "2026-10-28T03:00:00.000Z",
-      blocked: { until: "2026-10-28T05:00:00.000Z", scope: "all" as const },
-    };
-    const newerAccount = {
-      ...poolAccount(accountId),
-      usage: { five_hour: { used_percent: 85, resets_at: null }, seven_day: null, scoped: [] },
-      observed_at: "2026-10-28T03:30:00.000Z",
-      blocked: null,
-    };
+    const nullObservationId = "44444444-4444-4444-8444-444444444444";
+    const localAccount = observedAccount(accountId, 30, "2026-10-28T03:00:00.000Z", { until: "2026-10-28T05:00:00.000Z", scope: "all" });
+    const newerAccount = observedAccount(accountId, 85, "2026-10-28T03:30:00.000Z");
     const localOnlyAccount = poolAccount("22222222-2222-4222-8222-222222222222");
     const siblingOnlyAccount = poolAccount("33333333-3333-4333-8333-333333333333");
-    const nullObservationId = "44444444-4444-4444-8444-444444444444";
-    const localNullObservationAccount = {
-      ...poolAccount(nullObservationId),
-      usage: { five_hour: { used_percent: 20, resets_at: null }, seven_day: null, scoped: [] },
-      observed_at: "2026-10-28T03:15:00.000Z",
-      blocked: { until: "2026-10-28T06:00:00.000Z", scope: "mike" as const },
-    };
-    const nullObservationPeerAccount = {
-      ...poolAccount(nullObservationId),
-      usage: { five_hour: { used_percent: 99, resets_at: null }, seven_day: null, scoped: [] },
-      observed_at: null,
-      blocked: { until: "2026-10-28T08:00:00.000Z", scope: "mike" as const },
-    };
-    const registry = fakeRegistry(["pool-a", "pool-b", "legacy-node"]);
-    registry.getConnectedNode("pool-a")!.capabilities = { claude_account_pool_v1: true };
-    registry.getConnectedNode("pool-b")!.capabilities = { claude_account_pool_v1: true };
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ node }: { node: { nodeId: string } }) => {
-        const response = successResponse(0);
-        if (node.nodeId !== "legacy-node") {
-          Object.assign(response.data.providers.claude, {
-            mode: "pool",
-            accounts: node.nodeId === "pool-a"
-              ? [localAccount, localOnlyAccount, localNullObservationAccount]
-              : [newerAccount, siblingOnlyAccount, nullObservationPeerAccount],
-            pool: null,
-            scoped_pools: {},
-          });
-        }
-        return response;
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
+    const localNullObservationAccount = observedAccount(nullObservationId, 20, "2026-10-28T03:15:00.000Z", { until: "2026-10-28T06:00:00.000Z", scope: "mike" });
+    const nullObservationPeerAccount = observedAccount(nullObservationId, 99, null, { until: "2026-10-28T08:00:00.000Z", scope: "mike" });
+    const registry = poolRegistry(["pool-a", "pool-b", "legacy-node"], ["pool-a", "pool-b"]);
+    const service = serviceFor(registry, ({ node }) => {
+      const response = successResponse(0);
+      if (node.nodeId !== "legacy-node") {
+        Object.assign(response.data.providers.claude, pooledClaude(node.nodeId === "pool-a"
+          ? [localAccount, localOnlyAccount, localNullObservationAccount]
+          : [newerAccount, siblingOnlyAccount, nullObservationPeerAccount]));
+      }
+      return response;
+    }, {
       sharedAccountGroups: [{ provider: "claude", nodeIds: ["pool-a", "pool-b", "legacy-node"] }],
       now: () => new Date("2026-10-28T04:00:00.000Z"),
     });
@@ -254,12 +188,7 @@ describe("UsageSummaryService", () => {
     const correlated = service.getClaudePoolAccountsForAvailability("pool-a", summaryAccounts);
 
     expect(correlated).toMatchObject([
-      {
-        id: accountId,
-        usage: newerAccount.usage,
-        observed_at: newerAccount.observed_at,
-        blocked: localAccount.blocked,
-      },
+      { id: accountId, usage: newerAccount.usage, observed_at: newerAccount.observed_at, blocked: localAccount.blocked },
       { id: localOnlyAccount.id },
       {
         id: nullObservationId,
@@ -283,52 +212,17 @@ describe("UsageSummaryService", () => {
   it("merges central pool accounts across every node regardless of shared account groups", async () => {
     const centralId = "11111111-1111-4111-8111-111111111111";
     const localOnlyId = "22222222-2222-4222-8222-222222222222";
-    const centralLocal = {
-      ...poolAccount(centralId),
-      source: "central" as const,
-      usage: { five_hour: { used_percent: 10, resets_at: null }, seven_day: null, scoped: [] },
-      observed_at: "2026-10-28T03:00:00.000Z",
-    };
-    const localOnly = {
-      ...poolAccount(localOnlyId),
-      usage: { five_hour: { used_percent: 40, resets_at: null }, seven_day: null, scoped: [] },
-      observed_at: "2026-10-28T03:00:00.000Z",
-    };
-    const centralFresh = {
-      ...poolAccount(centralId),
-      source: "central" as const,
-      usage: { five_hour: { used_percent: 90, resets_at: null }, seven_day: null, scoped: [] },
-      observed_at: "2026-10-28T03:30:00.000Z",
-    };
-    const sameLocalIdOnPeer = {
-      ...poolAccount(localOnlyId),
-      usage: { five_hour: { used_percent: 99, resets_at: null }, seven_day: null, scoped: [] },
-      observed_at: "2026-10-28T03:30:00.000Z",
-    };
-    const registry = fakeRegistry(["pool-a", "pool-b"]);
-    registry.getConnectedNode("pool-a")!.capabilities = { claude_account_pool_v1: true };
-    registry.getConnectedNode("pool-b")!.capabilities = { claude_account_pool_v1: true };
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ node }: { node: { nodeId: string } }) => {
-        const response = successResponse(0);
-        Object.assign(response.data.providers.claude, {
-          mode: "pool",
-          accounts: node.nodeId === "pool-a"
-            ? [centralLocal, localOnly]
-            : [centralFresh, sameLocalIdOnPeer],
-          pool: null,
-          scoped_pools: {},
-        });
-        return response;
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => new Date("2026-10-28T04:00:00.000Z"),
-    });
+    const centralLocal = { ...observedAccount(centralId, 10, "2026-10-28T03:00:00.000Z"), source: "central" as const };
+    const localOnly = observedAccount(localOnlyId, 40, "2026-10-28T03:00:00.000Z");
+    const centralFresh = { ...observedAccount(centralId, 90, "2026-10-28T03:30:00.000Z"), source: "central" as const };
+    const sameLocalIdOnPeer = observedAccount(localOnlyId, 99, "2026-10-28T03:30:00.000Z");
+    const service = serviceFor(poolRegistry(["pool-a", "pool-b"]), ({ node }) => {
+      const response = successResponse(0);
+      Object.assign(response.data.providers.claude, pooledClaude(node.nodeId === "pool-a"
+        ? [centralLocal, localOnly]
+        : [centralFresh, sameLocalIdOnPeer]));
+      return response;
+    }, { now: () => new Date("2026-10-28T04:00:00.000Z") });
     await service.collectOnce();
 
     const summaryAccounts = service.getSummary().nodes
@@ -344,15 +238,8 @@ describe("UsageSummaryService", () => {
 
   it("retains a later Mike peer block alongside an earlier all-scope local block", () => {
     const accountId = "11111111-1111-4111-8111-111111111111";
-    const local = {
-      ...poolAccount(accountId),
-      blocked: { scope: "all" as const, until: "2026-10-28T05:00:00.000Z" },
-    };
-    const peer = {
-      ...poolAccount(accountId),
-      observed_at: null,
-      blocked: { scope: "mike" as const, until: "2026-10-28T07:00:00.000Z" },
-    };
+    const local = { ...poolAccount(accountId), blocked: { scope: "all" as const, until: "2026-10-28T05:00:00.000Z" } };
+    const peer = { ...poolAccount(accountId), blocked: { scope: "mike" as const, until: "2026-10-28T07:00:00.000Z" } };
 
     expect(mergeClaudePoolObservations([local], [[peer]])[0]).toMatchObject({
       blocked: { scope: "mike", until: "2026-10-28T07:00:00.000Z" },
@@ -361,92 +248,49 @@ describe("UsageSummaryService", () => {
   });
 
   it("refreshes the target node providers and publishes the exact GET snapshot", async () => {
-    const registry = fakeRegistry(["node-a", "node-b"]);
-    registry.getConnectedNode("node-a")!.capabilities = { claude_account_pool_v1: true };
+    const registry = poolRegistry(["node-a", "node-b"], ["node-a"]);
     let refreshedAccounts = [poolAccount("account-a")];
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ node, command }: {
-        node: { nodeId: string };
-        command: { message: { provider?: string } };
-      }) => {
-        if (command.message.provider === "claude") {
-          const response = providerSuccessResponse("claude", 10);
-          Object.assign(response.data, {
-            mode: "pool",
-            accounts: refreshedAccounts,
-            pool: null,
-            scoped_pools: {},
-          });
-          return response;
-        }
-        if (command.message.provider) return providerSuccessResponse(command.message.provider, 80);
-        return successResponse(node.nodeId === "node-a" ? 20 : 40);
-      }),
-    } as unknown as UsageSummaryBridge;
     const onCollected = vi.fn();
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      onCollected,
-      now: () => new Date("2026-10-28T04:00:00.000Z"),
-    });
+    const service = serviceFor(registry, ({ node, command }) => {
+      if (command.message.provider === "claude") {
+        const response = providerSuccessResponse("claude", 10);
+        Object.assign(response.data, pooledClaude(refreshedAccounts));
+        return response;
+      }
+      if (command.message.provider) return providerSuccessResponse(command.message.provider, 80);
+      return successResponse(node.nodeId === "node-a" ? 20 : 40);
+    }, { onCollected, now: () => new Date("2026-10-28T04:00:00.000Z") });
     await service.collectOnce();
     const published: unknown[] = [];
     const unsubscribe = service.subscribe((snapshot) => published.push(snapshot));
     refreshedAccounts = [poolAccount("account-b")];
 
     const returned = await service.refreshNode("node-a");
+    const providersOf = (nodeId: string) => returned.nodes.find((node) => node.nodeId === nodeId)?.providers;
 
     expect(returned).toEqual(service.getSummary());
-    expect(returned.nodes.find((node) => node.nodeId === "node-a")?.providers.claude)
-      .toMatchObject({ mode: "pool", accounts: [{ id: "account-b" }] });
-    expect(returned.nodes.find((node) => node.nodeId === "node-a")?.providers.codex)
-      .toMatchObject({ weeklyRemainingPercent: 20 });
-    expect(returned.nodes.find((node) => node.nodeId === "node-b")?.providers.claude)
-      .toMatchObject({ weeklyRemainingPercent: 60 });
+    expect(providersOf("node-a")?.claude).toMatchObject({ mode: "pool", accounts: [{ id: "account-b" }] });
+    expect(providersOf("node-a")?.codex).toMatchObject({ weeklyRemainingPercent: 20 });
+    expect(providersOf("node-b")?.claude).toMatchObject({ weeklyRemainingPercent: 60 });
     expect(published).toEqual([returned]);
     expect(onCollected).toHaveBeenCalledTimes(2);
     unsubscribe();
   });
 
   it("marks cached usage stale and notifies subscribers when a refresh fails", async () => {
-    let now = new Date("2026-10-28T04:00:00.000Z");
     let failRefresh = false;
-    const registry = fakeRegistry(["node-a"]);
-    registry.getConnectedNode("node-a")!.capabilities = { claude_account_pool_v1: true };
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ command }: {
-        command: { message: { provider?: string } };
-      }) => {
-        if (failRefresh && command.message.provider === "claude") throw new Error("provider unavailable");
-        const response = successResponse(16);
-        Object.assign(response.data.providers.claude, {
-          mode: "pool",
-          accounts: [poolAccount("account-a")],
-          pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null },
-          scoped_pools: { mike: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null } },
-        });
-        return command.message.provider === "claude"
-          ? providerSuccessResponse("claude", 16)
-          : response;
-      }),
-    } as unknown as UsageSummaryBridge;
     const onCollected = vi.fn();
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => now,
-      onCollected,
-    });
+    const { service, setNow } = clocked(poolRegistry(["node-a"]), ({ command }) => {
+      if (failRefresh && command.message.provider === "claude") throw new Error("provider unavailable");
+      return command.message.provider === "claude"
+        ? providerSuccessResponse("claude", 16)
+        : pooledResponse(16, [poolAccount("account-a")]);
+    }, "2026-10-28T04:00:00.000Z", { onCollected });
     await service.collectOnce();
     const published: UsageSummarySnapshot[] = [];
     const unsubscribe = service.subscribe((snapshot) => published.push(snapshot));
     failRefresh = true;
-    now = new Date("2026-10-28T04:11:00.000Z");
+    setNow("2026-10-28T04:11:00.000Z");
 
     await expect(service.refreshNode("node-a")).rejects.toThrow("provider unavailable");
 
@@ -463,21 +307,9 @@ describe("UsageSummaryService", () => {
   });
 
   it("hides cached pool fields as soon as a connected node stops advertising pool capability", async () => {
-    const registry = fakeRegistry(["node-a"]);
-    registry.getConnectedNode("node-a")!.capabilities = { claude_account_pool_v1: true };
-    const response = successResponse(16);
-    Object.assign(response.data.providers.claude, {
-      mode: "pool",
-      accounts: [poolAccount("account-a")],
-      pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null },
-      scoped_pools: { mike: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null } },
-    });
-    const service = new UsageSummaryService({
-      registry,
-      bridge: { sendPendingCommand: vi.fn(async () => response) } as unknown as UsageSummaryBridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-    });
+    const registry = poolRegistry(["node-a"]);
+    const response = pooledResponse(16, [poolAccount("account-a")]);
+    const service = serviceFor(registry, () => response);
     await service.collectOnce();
     const pooled = service.getSummary().nodes[0]?.providers.claude;
     expect(pooled?.mode).toBe("pool");
@@ -507,34 +339,16 @@ describe("UsageSummaryService", () => {
       stale: false,
       fetchedAt: expect.any(String),
     });
-    expect(legacy).not.toHaveProperty("mode");
-    expect(legacy).not.toHaveProperty("accounts");
-    expect(legacy).not.toHaveProperty("pool");
-    expect(legacy).not.toHaveProperty("scoped_pools");
+    for (const key of ["mode", "accounts", "pool", "scoped_pools"]) expect(legacy).not.toHaveProperty(key);
   });
 
   it("shares durable rejection memory by configured provider account across collections", async () => {
-    const service = new UsageSummaryService({
-      registry: fakeRegistry(["node-a", "node-b"]),
-      bridge: {
-        sendPendingCommand: vi.fn(async () => successResponse(16)),
-      } as unknown as UsageSummaryBridge,
-      pollIntervalMs: 300_000,
+    const service = serviceFor(fakeRegistry(["node-a", "node-b"]), () => successResponse(16), {
       sharedAccountGroups: [{ provider: "codex", nodeIds: ["node-b", "node-a"] }],
-      now: () => new Date("2026-07-20T10:00:00.000Z"),
+      now: () => new Date(T0),
     });
 
-    service.observeProviderExecution({
-      nodeId: "node-a",
-      eventType: "error",
-      payload: {
-        type: "error",
-        error_code: "codex_usage_limit_exceeded",
-        rate_limit_type: "five_hour",
-        resets_at: "2026-07-20T11:00:00.000Z",
-      },
-      createdAt: "2026-07-20T09:59:00.000Z",
-    });
+    service.observeProviderExecution(codexLimitError("five_hour", "2026-07-20T11:00:00.000Z", "2026-07-20T09:59:00.000Z"));
     const rejection = service.getLimitRejection("node-b", "codex");
     expect(rejection).toMatchObject({
       rejectedUntil: "2026-07-20T11:00:00.000Z",
@@ -563,24 +377,8 @@ describe("UsageSummaryService", () => {
       }]),
       observedAt: "2026-07-20T11:00:00.000Z",
     });
-    const service = new UsageSummaryService({
-      registry: fakeRegistry(["node-a"]),
-      bridge: { sendPendingCommand: vi.fn(async () => response) } as unknown as UsageSummaryBridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => new Date("2026-07-20T11:00:00.000Z"),
-    });
-    service.observeProviderExecution({
-      nodeId: "node-a",
-      eventType: "error",
-      payload: {
-        type: "error",
-        error_code: "codex_usage_limit_exceeded",
-        rate_limit_type: "seven_day",
-        resets_at: "2026-07-23T10:00:00.000Z",
-      },
-      createdAt: "2026-07-20T10:00:00.000Z",
-    });
+    const service = serviceFor(fakeRegistry(["node-a"]), () => response, { now: () => new Date("2026-07-20T11:00:00.000Z") });
+    service.observeProviderExecution(codexLimitError("seven_day", "2026-07-23T10:00:00.000Z", "2026-07-20T10:00:00.000Z"));
     const rejection = service.getLimitRejection("node-a", "codex");
     expect(rejection).not.toBeNull();
 
@@ -588,20 +386,15 @@ describe("UsageSummaryService", () => {
 
     expect(service.getLimitRejection("node-a", "codex")).toEqual(kept ? rejection : null);
   });
+
   it("fans out to connected nodes in parallel and projects remaining percentages", async () => {
     const pending = new Map<string, (value: unknown) => void>();
     const registry = fakeRegistry(["node-b", "node-a"]);
     const bridge = {
-      sendPendingCommand: vi.fn(async ({ node }: { node: { nodeId: string } }) =>
+      sendPendingCommand: vi.fn(async ({ node }: BridgeCall) =>
         await new Promise((resolve) => pending.set(node.nodeId, resolve))),
     } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => new Date("2026-07-20T10:00:00.000Z"),
-    });
+    const service = new UsageSummaryService({ registry, bridge, pollIntervalMs: 300_000, sharedAccountGroups: [], now: () => new Date(T0) });
 
     const collection = service.collectOnce();
     await Promise.resolve();
@@ -612,11 +405,11 @@ describe("UsageSummaryService", () => {
     await collection;
 
     expect(service.getSummary()).toMatchObject({
-      collectedAt: "2026-07-20T10:00:00.000Z",
+      collectedAt: T0,
       nodes: [
         {
           nodeId: "node-a",
-          fetchedAt: "2026-07-20T10:00:00.000Z",
+          fetchedAt: T0,
           stale: false,
           staleSince: null,
           providers: {
@@ -631,146 +424,80 @@ describe("UsageSummaryService", () => {
         { nodeId: "node-b", stale: false },
       ],
     });
-    expect(registry.createCommand).toHaveBeenCalledWith(
-      "node-a",
-      { type: "provider_usage_get" },
-      { timeoutMs: 46_000 },
-    );
+    expectUsageQuery(registry, "node-a");
   });
 
   it("preserves the last success and marks only failed nodes stale", async () => {
-    let now = new Date("2026-07-20T10:00:00.000Z");
     let failNodeA = false;
-    const registry = fakeRegistry(["node-a", "node-b"]);
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ node }: { node: { nodeId: string } }) => {
-        if (node.nodeId === "node-a" && failNodeA) throw new Error("timeout");
-        return successResponse(node.nodeId === "node-a" ? 16 : 30);
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => now,
+    const { service, setNow } = clocked(fakeRegistry(["node-a", "node-b"]), ({ node }) => {
+      if (node.nodeId === "node-a" && failNodeA) throw new Error("timeout");
+      return successResponse(node.nodeId === "node-a" ? 16 : 30);
     });
 
     await service.collectOnce();
     failNodeA = true;
-    now = new Date("2026-07-20T10:05:00.000Z");
+    setNow("2026-07-20T10:05:00.000Z");
     await service.collectOnce();
 
     expect(service.getSummary().nodes).toMatchObject([
-      {
-        nodeId: "node-a",
-        fetchedAt: "2026-07-20T10:00:00.000Z",
-        stale: false,
-        staleSince: null,
-        providers: { claude: { weeklyRemainingPercent: 84 } },
-      },
-      {
-        nodeId: "node-b",
-        fetchedAt: "2026-07-20T10:05:00.000Z",
-        stale: false,
-        staleSince: null,
-      },
+      { nodeId: "node-a", fetchedAt: T0, stale: false, staleSince: null, providers: { claude: { weeklyRemainingPercent: 84 } } },
+      { nodeId: "node-b", fetchedAt: "2026-07-20T10:05:00.000Z", stale: false, staleSince: null },
     ]);
 
-    now = new Date("2026-07-20T10:11:00.000Z");
+    setNow("2026-07-20T10:11:00.000Z");
     await service.collectOnce();
 
     expect(service.getSummary().nodes).toMatchObject([
-      {
-        nodeId: "node-a",
-        fetchedAt: "2026-07-20T10:00:00.000Z",
-        stale: true,
-        staleSince: "2026-07-20T10:10:46.000Z",
-        providers: { claude: { weeklyRemainingPercent: 84 } },
-      },
-      {
-        nodeId: "node-b",
-        fetchedAt: "2026-07-20T10:11:00.000Z",
-        stale: false,
-        staleSince: null,
-      },
+      { nodeId: "node-a", fetchedAt: T0, stale: true, staleSince: "2026-07-20T10:10:46.000Z", providers: { claude: { weeklyRemainingPercent: 84 } } },
+      { nodeId: "node-b", fetchedAt: "2026-07-20T10:11:00.000Z", stale: false, staleSince: null },
     ]);
   });
 
-  it("keeps the last value and stays fresh within staleAfterMs after a failed cycle", async () => {
-    let now = new Date("2026-07-20T10:00:00.000Z");
+  it.each([
+    { name: "stays fresh within staleAfterMs after a failed cycle", at: "2026-07-20T10:05:00.000Z", stale: false, staleSince: null },
+    { name: "marks only the provider stale past staleAfterMs and derives staleSince from its fetchedAt", at: "2026-07-20T10:11:00.000Z", stale: true, staleSince: "2026-07-20T10:10:46.000Z" },
+  ])("keeps the last Claude value when its query throws and $name", async ({ at, stale, staleSince }) => {
     let failClaude = false;
     const registry = fakeRegistry(["node-a"]);
     registry.getConnectedNode("node-a")!.supportedBackends = ["claude", "codex"];
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ command }: { command: { message: { provider: string } } }) => {
-        if (failClaude && command.message.provider === "claude") throw new Error("timeout");
-        return providerSuccessResponse(
-          command.message.provider,
-          command.message.provider === "claude" ? 16 : 20,
-        );
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => now,
+    const { service, setNow } = clocked(registry, ({ command }) => {
+      if (failClaude && command.message.provider === "claude") throw new Error("timeout");
+      return providerSuccessResponse(command.message.provider!, command.message.provider === "claude" ? 16 : 20);
     });
 
     await service.collectOnce();
     failClaude = true;
-    now = new Date("2026-07-20T10:05:00.000Z");
+    setNow(at);
     await service.collectOnce();
 
     expect(service.getSummary().nodes[0]).toMatchObject({
-      fetchedAt: "2026-07-20T10:00:00.000Z",
-      stale: false,
-      staleSince: null,
+      fetchedAt: T0,
+      stale,
+      staleSince,
       providers: {
-        claude: { weeklyRemainingPercent: 84, stale: false, fetchedAt: "2026-07-20T10:00:00.000Z" },
-        codex: { weeklyRemainingPercent: 80, stale: false, fetchedAt: "2026-07-20T10:05:00.000Z" },
+        claude: { weeklyRemainingPercent: 84, stale, fetchedAt: T0 },
+        codex: { weeklyRemainingPercent: 80, stale: false, fetchedAt: at },
       },
     });
   });
 
   it("keeps the last successful value and freshness when a fulfilled snapshot reports provider status error", async () => {
-    let now = new Date("2026-07-20T10:00:00.000Z");
     let failClaude = false;
-    const registry = fakeRegistry(["node-a"]);
     const onWarning = vi.fn();
-    const bridge = {
-      sendPendingCommand: vi.fn(async () => {
-        const response = successResponse(16);
-        if (!failClaude) return response;
-        return {
-          ...response,
-          data: { providers: { ...response.data.providers, claude: providerErrorLimits() } },
-        };
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => now,
-      onWarning,
-    });
+    const { service, setNow } = clocked(fakeRegistry(["node-a"]), () => claudeStatusErrorResponse(failClaude), T0, { onWarning });
 
     await service.collectOnce();
     failClaude = true;
-    now = new Date("2026-07-20T10:05:00.000Z");
+    setNow("2026-07-20T10:05:00.000Z");
     await service.collectOnce();
 
     const summary = service.getSummary();
     expect(summary.nodes[0]).toMatchObject({
-      fetchedAt: "2026-07-20T10:00:00.000Z",
+      fetchedAt: T0,
       stale: false,
       staleSince: null,
       providers: {
-        claude: { status: "auto", weeklyRemainingPercent: 84, stale: false, fetchedAt: "2026-07-20T10:00:00.000Z" },
+        claude: { status: "auto", weeklyRemainingPercent: 84, stale: false, fetchedAt: T0 },
         codex: { status: "auto", weeklyRemainingPercent: 20, stale: false, fetchedAt: "2026-07-20T10:05:00.000Z" },
       },
     });
@@ -781,83 +508,52 @@ describe("UsageSummaryService", () => {
       "node-a",
       { id: "claude-tango", label: "Sonnet", backend: "claude", available: true, usage_provider: "claude" },
       summary,
-      now,
+      new Date("2026-07-20T10:05:00.000Z"),
     );
     expect(availability).toMatchObject({ available: true, reason: null, usage_warning: false });
   });
 
   it("marks only the provider stale when its status errors persist past staleAfterMs", async () => {
-    let now = new Date("2026-07-20T10:00:00.000Z");
     let failClaude = false;
-    const registry = fakeRegistry(["node-a"]);
-    const bridge = {
-      sendPendingCommand: vi.fn(async () => {
-        const response = successResponse(16);
-        if (!failClaude) return response;
-        return {
-          ...response,
-          data: { providers: { ...response.data.providers, claude: providerErrorLimits() } },
-        };
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => now,
-    });
+    const { service, setNow } = clocked(fakeRegistry(["node-a"]), () => claudeStatusErrorResponse(failClaude));
 
     await service.collectOnce();
     failClaude = true;
-    now = new Date("2026-07-20T10:05:00.000Z");
+    setNow("2026-07-20T10:05:00.000Z");
     await service.collectOnce();
-    now = new Date("2026-07-20T10:11:00.000Z");
+    setNow("2026-07-20T10:11:00.000Z");
     await service.collectOnce();
 
     expect(service.getSummary().nodes[0]).toMatchObject({
       stale: true,
       staleSince: "2026-07-20T10:10:46.000Z",
       providers: {
-        claude: { weeklyRemainingPercent: 84, stale: true, fetchedAt: "2026-07-20T10:00:00.000Z" },
+        claude: { weeklyRemainingPercent: 84, stale: true, fetchedAt: T0 },
         codex: { weeklyRemainingPercent: 20, stale: false, fetchedAt: "2026-07-20T10:11:00.000Z" },
       },
     });
   });
 
   it("keeps the previous Claude value when a manual refresh receives a status error", async () => {
-    let now = new Date("2026-07-20T10:00:00.000Z");
     let failRefresh = false;
-    const registry = fakeRegistry(["node-a"]);
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ command }: {
-        command: { message: { provider?: string } };
-      }) => {
-        if (command.message.provider === "claude") {
-          return failRefresh
-            ? { type: "provider_usage_result", success: true, data: providerErrorLimits(), provider: "claude" }
-            : providerSuccessResponse("claude", 16);
-        }
-        if (command.message.provider) return providerSuccessResponse(command.message.provider, 80);
-        return successResponse(16);
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => now,
+    const { service, setNow } = clocked(fakeRegistry(["node-a"]), ({ command }) => {
+      if (command.message.provider === "claude") {
+        return failRefresh
+          ? { type: "provider_usage_result", success: true, data: providerErrorLimits(), provider: "claude" }
+          : providerSuccessResponse("claude", 16);
+      }
+      if (command.message.provider) return providerSuccessResponse(command.message.provider, 80);
+      return successResponse(16);
     });
 
     await service.collectOnce();
     failRefresh = true;
-    now = new Date("2026-07-20T10:05:00.000Z");
+    setNow("2026-07-20T10:05:00.000Z");
 
     const summary = await service.refreshNode("node-a");
 
     expect(summary.nodes[0]).toMatchObject({
-      fetchedAt: "2026-07-20T10:00:00.000Z",
+      fetchedAt: T0,
       stale: false,
       staleSince: null,
       providers: {
@@ -866,61 +562,14 @@ describe("UsageSummaryService", () => {
           weeklyRemainingPercent: 84,
           quotas: [expect.objectContaining({ id: "claude:weekly_scoped:mike", remainingPercent: 84 })],
           stale: false,
-          fetchedAt: "2026-07-20T10:00:00.000Z",
+          fetchedAt: T0,
         },
       },
     });
   });
 
-  it("marks only the stale provider past staleAfterMs and derives staleSince from its fetchedAt", async () => {
-    let now = new Date("2026-07-20T10:00:00.000Z");
-    let failClaude = false;
-    const registry = fakeRegistry(["node-a"]);
-    registry.getConnectedNode("node-a")!.supportedBackends = ["claude", "codex"];
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ command }: { command: { message: { provider: string } } }) => {
-        if (failClaude && command.message.provider === "claude") throw new Error("timeout");
-        return providerSuccessResponse(
-          command.message.provider,
-          command.message.provider === "claude" ? 16 : 20,
-        );
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => now,
-    });
-
-    await service.collectOnce();
-    failClaude = true;
-    now = new Date("2026-07-20T10:11:00.000Z");
-    await service.collectOnce();
-
-    expect(service.getSummary().nodes[0]).toMatchObject({
-      fetchedAt: "2026-07-20T10:00:00.000Z",
-      stale: true,
-      staleSince: "2026-07-20T10:10:46.000Z",
-      providers: {
-        claude: { weeklyRemainingPercent: 84, stale: true, fetchedAt: "2026-07-20T10:00:00.000Z" },
-        codex: { weeklyRemainingPercent: 80, stale: false, fetchedAt: "2026-07-20T10:11:00.000Z" },
-      },
-    });
-  });
-
   it("represents a first-cycle failure without inventing provider data", async () => {
-    const registry = fakeRegistry(["node-a"]);
-    const service = new UsageSummaryService({
-      registry,
-      bridge: {
-        sendPendingCommand: vi.fn(async () => { throw new Error("offline"); }),
-      } as unknown as UsageSummaryBridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => new Date("2026-07-20T10:00:00.000Z"),
-    });
+    const service = serviceFor(fakeRegistry(["node-a"]), () => { throw new Error("offline"); }, { now: () => new Date(T0) });
 
     expect(service.getSummary()).toMatchObject({ collectedAt: null, nodes: [] });
     await service.collectOnce();
@@ -942,17 +591,12 @@ describe("UsageSummaryService", () => {
         nodeId: "node-a",
         fetchedAt: null,
         stale: true,
-        staleSince: "2026-07-20T10:00:00.000Z",
+        staleSince: T0,
         providers: {
           claude: errorProvider,
           codex: { ...errorProvider, login_supported: false },
           antigravity: { ...errorProvider, login_supported: false },
-          opencode_go: {
-            ...errorProvider,
-            status: "not_configured",
-            stale: false,
-            fetchedAt: "2026-07-20T10:00:00.000Z",
-          },
+          opencode_go: { ...errorProvider, status: "not_configured", stale: false, fetchedAt: T0 },
         },
       },
     ]);
@@ -985,29 +629,13 @@ describe("UsageSummaryService", () => {
         { id: "opencode_go:monthly", label: "월", window: "monthly", model: null, remainingPercent: 91, resetAt: 1_810_000_000 },
       ],
     };
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ node, command }: {
-        node: { nodeId: string };
-        command: { message: { provider?: string } };
-      }) => {
-        const provider = command.message.provider;
-        if (provider === undefined) {
-          const response = successResponse(10, 20);
-          if (node.nodeId === "go-node") {
-            Object.assign(response.data.providers, { opencode_go: goLimits });
-          }
-          return response;
-        }
-        throw new Error(`unexpected provider query: ${provider}`);
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => new Date("2026-07-20T10:00:00.000Z"),
-    });
+    const service = serviceFor(registry, ({ node, command }) => {
+      const provider = command.message.provider;
+      if (provider !== undefined) throw new Error(`unexpected provider query: ${provider}`);
+      const response = successResponse(10, 20);
+      if (node.nodeId === "go-node") Object.assign(response.data.providers, { opencode_go: goLimits });
+      return response;
+    }, { now: () => new Date(T0) });
 
     await service.collectOnce();
 
@@ -1034,12 +662,7 @@ describe("UsageSummaryService", () => {
     vi.useFakeTimers();
     try {
       const registry = fakeRegistry([]);
-      const service = new UsageSummaryService({
-        registry,
-        bridge: { sendPendingCommand: vi.fn() } as unknown as UsageSummaryBridge,
-        pollIntervalMs: 300_000,
-        sharedAccountGroups: [],
-      });
+      const service = serviceFor(registry, () => undefined);
 
       service.start();
       await vi.advanceTimersByTimeAsync(0);
@@ -1056,52 +679,31 @@ describe("UsageSummaryService", () => {
 
   it("queries shared providers once and copies their limits to connected group members", async () => {
     const registry = fakeRegistry(["node-c", "node-b", "node-a"]);
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ node, command }: {
-        node: { nodeId: string };
-        command: { message: { provider?: string } };
-      }) => {
-        const provider = command.message.provider;
-        if (provider === undefined) return successResponse(10, 20);
-        const usedPercentByQuery: Readonly<Record<string, number>> = {
-          "node-a:claude": 40,
-          "node-b:antigravity": 50,
-        };
-        const usedPercent = usedPercentByQuery[`${node.nodeId}:${provider}`];
-        if (usedPercent === undefined) throw new Error("unexpected provider query");
-        return providerSuccessResponse(provider, usedPercent);
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
+    const usedPercentByQuery: Readonly<Record<string, number>> = {
+      "node-a:claude": 40,
+      "node-b:antigravity": 50,
+    };
+    const service = serviceFor(registry, ({ node, command }) => {
+      const provider = command.message.provider;
+      if (provider === undefined) return successResponse(10, 20);
+      const usedPercent = usedPercentByQuery[`${node.nodeId}:${provider}`];
+      if (usedPercent === undefined) throw new Error("unexpected provider query");
+      return providerSuccessResponse(provider, usedPercent);
+    }, {
       sharedAccountGroups: [
         { provider: "claude", nodeIds: ["node-c", "node-b"] },
         { provider: "codex", nodeIds: ["node-c", "node-b", "node-a"] },
         { provider: "antigravity", nodeIds: ["node-c", "node-a"] },
       ],
-      now: () => new Date("2026-07-20T10:00:00.000Z"),
+      now: () => new Date(T0),
     });
 
     await service.collectOnce();
 
     expect(registry.createCommand).toHaveBeenCalledTimes(3);
-    expect(registry.createCommand).toHaveBeenCalledWith(
-      "node-c",
-      { type: "provider_usage_get" },
-      { timeoutMs: 46_000 },
-    );
-    expect(registry.createCommand).toHaveBeenCalledWith(
-      "node-a",
-      { type: "provider_usage_get", provider: "claude" },
-      { timeoutMs: 46_000 },
-    );
-    expect(registry.createCommand).toHaveBeenCalledWith(
-      "node-b",
-      { type: "provider_usage_get", provider: "antigravity" },
-      { timeoutMs: 46_000 },
-    );
+    expectUsageQuery(registry, "node-c");
+    expectUsageQuery(registry, "node-a", "claude");
+    expectUsageQuery(registry, "node-b", "antigravity");
     expect(service.getSummary().nodes).toMatchObject([
       {
         nodeId: "node-a",
@@ -1132,97 +734,62 @@ describe("UsageSummaryService", () => {
 
   it("uses the first connected member in configured order as the shared representative", async () => {
     const registry = fakeRegistry(["node-a", "node-z"]);
-    const bridge = {
-      sendPendingCommand: vi.fn(async () => successResponse(10, 20)),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [
-        { provider: "claude", nodeIds: ["node-z", "node-a"] },
-        { provider: "codex", nodeIds: ["node-z", "node-a"] },
-        { provider: "antigravity", nodeIds: ["node-z", "node-a"] },
-      ],
-      now: () => new Date("2026-07-20T10:00:00.000Z"),
+    const service = serviceFor(registry, () => successResponse(10, 20), {
+      sharedAccountGroups: (["claude", "codex", "antigravity"] as const).map((provider) => ({ provider, nodeIds: ["node-z", "node-a"] })),
+      now: () => new Date(T0),
     });
 
     await service.collectOnce();
 
     expect(registry.createCommand).toHaveBeenCalledTimes(1);
-    expect(registry.createCommand).toHaveBeenCalledWith(
-      "node-z",
-      { type: "provider_usage_get" },
-      { timeoutMs: 46_000 },
-    );
+    expectUsageQuery(registry, "node-z");
   });
 
   it("keeps every member stale when the shared representative query fails", async () => {
-    let now = new Date("2026-07-20T10:00:00.000Z");
     let failRepresentative = false;
     const registry = fakeRegistry(["node-b", "node-a"]);
-    const bridge = {
-      sendPendingCommand: vi.fn(async ({ node, command }: {
-        node: { nodeId: string };
-        command: { message: { provider?: string } };
-      }) => {
-        if (node.nodeId === "node-a" && failRepresentative) throw new Error("timeout");
-        const provider = command.message.provider;
-        return provider === undefined
-          ? successResponse(10, 20)
-          : providerSuccessResponse(provider, provider === "claude" ? 40 : 50);
-      }),
-    } as unknown as UsageSummaryBridge;
-    const service = new UsageSummaryService({
-      registry,
-      bridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [
-        { provider: "codex", nodeIds: ["node-a", "node-b"] },
-      ],
-      now: () => now,
-    });
+    const { service, setNow } = clocked(registry, ({ node, command }) => {
+      if (node.nodeId === "node-a" && failRepresentative) throw new Error("timeout");
+      const provider = command.message.provider;
+      return provider === undefined
+        ? successResponse(10, 20)
+        : providerSuccessResponse(provider, provider === "claude" ? 40 : 50);
+    }, T0, { sharedAccountGroups: [{ provider: "codex", nodeIds: ["node-a", "node-b"] }] });
 
     await service.collectOnce();
     failRepresentative = true;
-    now = new Date("2026-07-20T10:05:00.000Z");
+    setNow("2026-07-20T10:05:00.000Z");
     await service.collectOnce();
 
     expect(service.getSummary().nodes).toMatchObject([
-      {
-        nodeId: "node-a",
-        fetchedAt: "2026-07-20T10:00:00.000Z",
-        stale: false,
-        staleSince: null,
-        providers: { codex: { weeklyRemainingPercent: 80 } },
-      },
+      { nodeId: "node-a", fetchedAt: T0, stale: false, staleSince: null, providers: { codex: { weeklyRemainingPercent: 80 } } },
       {
         nodeId: "node-b",
-        fetchedAt: "2026-07-20T10:00:00.000Z",
+        fetchedAt: T0,
         stale: false,
         staleSince: null,
         providers: {
           claude: { fetchedAt: "2026-07-20T10:05:00.000Z", stale: false },
-          codex: { weeklyRemainingPercent: 80, fetchedAt: "2026-07-20T10:00:00.000Z", stale: false },
+          codex: { weeklyRemainingPercent: 80, fetchedAt: T0, stale: false },
           antigravity: { fetchedAt: "2026-07-20T10:05:00.000Z", stale: false },
         },
       },
     ]);
 
-    now = new Date("2026-07-20T10:11:00.000Z");
+    setNow("2026-07-20T10:11:00.000Z");
     await service.collectOnce();
 
     expect(service.getSummary().nodes).toMatchObject([
       {
         nodeId: "node-a",
-        fetchedAt: "2026-07-20T10:00:00.000Z",
+        fetchedAt: T0,
         stale: true,
         staleSince: "2026-07-20T10:10:46.000Z",
         providers: { codex: { weeklyRemainingPercent: 80, stale: true } },
       },
       {
         nodeId: "node-b",
-        fetchedAt: "2026-07-20T10:00:00.000Z",
+        fetchedAt: T0,
         stale: true,
         staleSince: "2026-07-20T10:10:46.000Z",
         providers: {
@@ -1239,35 +806,22 @@ describe("UsageSummaryService", () => {
   });
 
   it("marks a disconnected node stale immediately and clears the mark on reconnect", async () => {
-    let now = new Date("2026-07-20T10:00:00.000Z");
-    const nodes = new Map([["node-a", {
+    const connected = (connectionId: string) => ({
       nodeId: "node-a",
-      connectionId: "connection-node-a",
+      connectionId,
       connected: true,
       supportedBackends: ["claude", "codex", "antigravity"],
-    }]]);
-    const registry = {
-      listConnectedNodes: vi.fn(() => [...nodes.values()]),
-      getConnectedNode: vi.fn((nodeId: string) => nodes.get(nodeId)),
-      createCommand: fakeCreateCommand(),
-    } as unknown as UsageSummaryRegistry;
-    const service = new UsageSummaryService({
-      registry,
-      bridge: {
-        sendPendingCommand: vi.fn(async () => successResponse(16)),
-      } as unknown as UsageSummaryBridge,
-      pollIntervalMs: 300_000,
-      sharedAccountGroups: [],
-      now: () => now,
     });
+    const nodes = new Map([["node-a", connected("connection-node-a")]]);
+    const { service, setNow } = clocked(registryOver(nodes), () => successResponse(16));
 
     await service.collectOnce();
     nodes.delete("node-a");
-    now = new Date("2026-07-20T10:05:00.000Z");
+    setNow("2026-07-20T10:05:00.000Z");
     await service.collectOnce();
 
     expect(service.getSummary().nodes[0]).toMatchObject({
-      fetchedAt: "2026-07-20T10:00:00.000Z",
+      fetchedAt: T0,
       stale: true,
       staleSince: "2026-07-20T10:05:00.000Z",
       providers: {
@@ -1276,13 +830,8 @@ describe("UsageSummaryService", () => {
       },
     });
 
-    nodes.set("node-a", {
-      nodeId: "node-a",
-      connectionId: "connection-node-a-2",
-      connected: true,
-      supportedBackends: ["claude", "codex", "antigravity"],
-    } as never);
-    now = new Date("2026-07-20T10:06:00.000Z");
+    nodes.set("node-a", connected("connection-node-a-2"));
+    setNow("2026-07-20T10:06:00.000Z");
     await service.collectOnce();
 
     expect(service.getSummary().nodes[0]).toMatchObject({
@@ -1293,18 +842,75 @@ describe("UsageSummaryService", () => {
   });
 });
 
-function fakeRegistry(nodeIds: readonly string[]): UsageSummaryRegistry {
-  const nodes = new Map(nodeIds.map((nodeId) => [nodeId, {
+function serviceFor(
+  registry: UsageSummaryRegistry,
+  send: (call: BridgeCall) => unknown,
+  options: Partial<UsageSummaryServiceOptions> = {},
+): UsageSummaryService {
+  return new UsageSummaryService({
+    registry,
+    bridge: { sendPendingCommand: vi.fn(async (call: BridgeCall) => send(call)) } as unknown as UsageSummaryBridge,
+    pollIntervalMs: 300_000,
+    sharedAccountGroups: [],
+    ...options,
+  });
+}
+
+function clocked(
+  registry: UsageSummaryRegistry,
+  send: (call: BridgeCall) => unknown,
+  startIso = T0,
+  options: Partial<UsageSummaryServiceOptions> = {},
+) {
+  let now = new Date(startIso);
+  const service = serviceFor(registry, send, { now: () => now, ...options });
+  return { service, setNow: (iso: string) => { now = new Date(iso); } };
+}
+
+function expectUsageQuery(registry: UsageSummaryRegistry, nodeId: string, provider?: string): void {
+  expect(registry.createCommand).toHaveBeenCalledWith(
     nodeId,
-    connectionId: `connection-${nodeId}`,
-    connected: true,
-    supportedBackends: ["claude", "codex", "antigravity"],
-  }]));
+    provider === undefined ? { type: "provider_usage_get" } : { type: "provider_usage_get", provider },
+    { timeoutMs: 46_000 },
+  );
+}
+
+function codexLimitError(rateLimitType: string, resetsAt: string, createdAt: string) {
+  return {
+    nodeId: "node-a",
+    eventType: "error",
+    payload: { type: "error", error_code: "codex_usage_limit_exceeded", rate_limit_type: rateLimitType, resets_at: resetsAt },
+    createdAt,
+  };
+}
+
+function claudeStatusErrorResponse(failClaude: boolean) {
+  const response = successResponse(16);
+  if (!failClaude) return response;
+  return { ...response, data: { providers: { ...response.data.providers, claude: providerErrorLimits() } } };
+}
+
+function registryOver(nodes: Map<string, { nodeId: string; connectionId: string; connected: boolean; supportedBackends: string[] }>): UsageSummaryRegistry {
   return {
     listConnectedNodes: vi.fn(() => [...nodes.values()]),
     getConnectedNode: vi.fn((nodeId: string) => nodes.get(nodeId)),
     createCommand: fakeCreateCommand(),
   } as unknown as UsageSummaryRegistry;
+}
+
+function fakeRegistry(nodeIds: readonly string[]): UsageSummaryRegistry {
+  return registryOver(new Map(nodeIds.map((nodeId) => [nodeId, {
+    nodeId,
+    connectionId: `connection-${nodeId}`,
+    connected: true,
+    supportedBackends: ["claude", "codex", "antigravity"],
+  }])));
+}
+
+function poolRegistry(nodeIds: readonly string[], poolNodeIds: readonly string[] = nodeIds): UsageSummaryRegistry {
+  const registry = fakeRegistry(nodeIds);
+  for (const nodeId of poolNodeIds) registry.getConnectedNode(nodeId)!.capabilities = { claude_account_pool_v1: true };
+  return registry;
 }
 
 function fakeCreateCommand() {
@@ -1345,6 +951,22 @@ function successResponse(
   };
 }
 
+function threeProviderResponse() {
+  const response = successResponse(10, 10);
+  Object.assign(response.data.providers.antigravity, limits(10, 10, []));
+  return response;
+}
+
+function pooledResponse(claudeWeeklyUsedPercent: number, accounts: readonly unknown[]) {
+  const response = successResponse(claudeWeeklyUsedPercent);
+  Object.assign(response.data.providers.claude, pooledClaude(accounts, POOL_AGGREGATE, { mike: POOL_AGGREGATE }));
+  return response;
+}
+
+function pooledClaude(accounts: readonly unknown[], pool: unknown = null, scopedPools: unknown = {}) {
+  return { mode: "pool", accounts, pool, scoped_pools: scopedPools };
+}
+
 function poolAccount(id: string) {
   return {
     id,
@@ -1358,6 +980,15 @@ function poolAccount(id: string) {
     blocked: null,
     active_sessions: 0,
   } as const;
+}
+
+function observedAccount(id: string, fiveHourUsedPercent: number, observedAt: string | null, blocked: Blocked | null = null) {
+  return {
+    ...poolAccount(id),
+    usage: { five_hour: { used_percent: fiveHourUsedPercent, resets_at: null }, seven_day: null, scoped: [] },
+    observed_at: observedAt,
+    blocked,
+  };
 }
 
 function providerSuccessResponse(provider: string, weeklyUsedPercent: number) {
@@ -1399,7 +1030,7 @@ it("projects Antigravity and fills only its absence in full snapshots", async ()
   // Preserve compatibility when a full snapshot omits the added provider.
   const { antigravity: _antigravity, ...legacyProviders } = successResponse(16).data.providers;
   let response: unknown = { ...successResponse(16), data: { providers: legacyProviders } };
-  const service = new UsageSummaryService({ registry: fakeRegistry(["node-a"]), bridge: { sendPendingCommand: vi.fn(async () => response) } as unknown as UsageSummaryBridge, pollIntervalMs: 300_000, sharedAccountGroups: [] });
+  const service = serviceFor(fakeRegistry(["node-a"]), () => response);
   await service.collectOnce();
   expect(service.getSummary().nodes[0]?.providers.antigravity).toMatchObject({ status: "not_configured", quotas: [] });
   response = { ...successResponse(16), data: { providers: { ...successResponse(16).data.providers, antigravity: limits(10, 20, [{ id: "antigravity:gemini:weekly", label: "7일", window: "7d", model: null, remainingPercent: 90, resetAt: 1_753_100_000 }]) } } };
@@ -1412,25 +1043,15 @@ it.each([false, true])("keeps existing usage fresh without requesting an unadver
   const registry = fakeRegistry(["node-a", "node-b"]);
   registry.getConnectedNode("node-b")!.supportedBackends = ["claude", "codex", "gemini"];
   const onWarning = vi.fn();
-  const bridge = {
-    sendPendingCommand: vi.fn(async ({ node, command }: {
-      node: { nodeId: string };
-      command: { message: { provider?: string } };
-    }) => {
-      const provider = command.message.provider;
-      if (node.nodeId === "node-b" && provider === "antigravity") {
-        return { success: false, error: "provider must be one of: claude, codex, gemini" };
-      }
-      return provider === undefined
-        ? successResponse(10, 20)
-        : providerSuccessResponse(provider, provider === "claude" ? 10 : provider === "codex" ? 20 : 30);
-    }),
-  } as unknown as UsageSummaryBridge;
-  const service = new UsageSummaryService({
-    registry, bridge, pollIntervalMs: 300_000,
-    sharedAccountGroups: shared ? [{ provider: "codex", nodeIds: ["node-a", "node-b"] }] : [],
-    onWarning,
-  });
+  const service = serviceFor(registry, ({ node, command }) => {
+    const provider = command.message.provider;
+    if (node.nodeId === "node-b" && provider === "antigravity") {
+      return { success: false, error: "provider must be one of: claude, codex, gemini" };
+    }
+    return provider === undefined
+      ? successResponse(10, 20)
+      : providerSuccessResponse(provider, provider === "claude" ? 10 : provider === "codex" ? 20 : 30);
+  }, { sharedAccountGroups: shared ? [{ provider: "codex", nodeIds: ["node-a", "node-b"] }] : [], onWarning });
 
   await service.collectOnce();
 
@@ -1447,39 +1068,28 @@ it.each([false, true])("keeps existing usage fresh without requesting an unadver
 });
 
 it("preserves collection errors from an advertised Antigravity backend", async () => {
-  const registry = fakeRegistry(["node-a", "node-b"]);
-  const bridge = {
-    sendPendingCommand: vi.fn(async ({ command }: { command: { message: { provider?: string } } }) => {
-      const provider = command.message.provider;
-      if (provider === "antigravity") return { success: true, data: { ...limits(null, null, []), status: "error" } };
-      return provider === undefined ? successResponse(10, 20) : providerSuccessResponse(provider, 10);
-    }),
-  } as unknown as UsageSummaryBridge;
-  const service = new UsageSummaryService({
-    registry, bridge, pollIntervalMs: 300_000,
-    sharedAccountGroups: [{ provider: "codex", nodeIds: ["node-a", "node-b"] }],
-  });
+  const service = serviceFor(fakeRegistry(["node-a", "node-b"]), ({ command }) => {
+    const provider = command.message.provider;
+    if (provider === "antigravity") return { success: true, data: { ...limits(null, null, []), status: "error" } };
+    return provider === undefined ? successResponse(10, 20) : providerSuccessResponse(provider, 10);
+  }, { sharedAccountGroups: [{ provider: "codex", nodeIds: ["node-a", "node-b"] }] });
   await service.collectOnce();
   expect(service.getSummary().nodes.find((node) => node.nodeId === "node-b")?.providers.antigravity).toMatchObject({ status: "error", quotas: [] });
 });
 
 it("ignores the legacy Gemini key at the snapshot boundary even when it is malformed", async () => {
   const response = successResponse(16);
-  const service = new UsageSummaryService({ registry: fakeRegistry(['node-a']),
-    bridge: { sendPendingCommand: vi.fn(async () => ({ ...response, data: { providers: { ...response.data.providers, gemini: 'retired' } } })) } as unknown as UsageSummaryBridge,
-    pollIntervalMs: 300_000, sharedAccountGroups: [] });
+  const service = serviceFor(fakeRegistry(["node-a"]), () => ({ ...response, data: { providers: { ...response.data.providers, gemini: "retired" } } }));
   await service.collectOnce();
   const node = service.getSummary().nodes[0]!;
   expect(node.stale).toBe(false);
-  expect(Object.keys(node.providers)).toEqual(['claude', 'codex', 'antigravity', 'opencode_go']);
+  expect(Object.keys(node.providers)).toEqual(["claude", "codex", "antigravity", "opencode_go"]);
 });
 
 it("requests only Claude and Codex from a worker that does not advertise Antigravity", async () => {
-  const registry = fakeRegistry(['legacy']);
-  registry.getConnectedNode('legacy')!.supportedBackends = ['claude', 'codex'];
-  const service = new UsageSummaryService({ registry,
-    bridge: { sendPendingCommand: vi.fn(async ({ command }: { command: { message: { provider: string } } }) => providerSuccessResponse(command.message.provider, 20)) } as unknown as UsageSummaryBridge,
-    pollIntervalMs: 300_000, sharedAccountGroups: [] });
+  const registry = fakeRegistry(["legacy"]);
+  registry.getConnectedNode("legacy")!.supportedBackends = ["claude", "codex"];
+  const service = serviceFor(registry, ({ command }) => providerSuccessResponse(command.message.provider!, 20));
   await service.collectOnce();
-  expect((registry.createCommand as ReturnType<typeof vi.fn>).mock.calls.map(call => call[1].provider)).toEqual(['claude', 'codex']);
+  expect((registry.createCommand as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[1].provider)).toEqual(["claude", "codex"]);
 });
