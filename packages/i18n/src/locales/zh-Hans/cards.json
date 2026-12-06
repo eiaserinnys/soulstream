@@ -109,6 +109,7 @@
   "appendPlaceholder": "输入补充内容",
   "answerFreely": "另行回复",
   "answerPlaceholder": "自由作答",
+  "answerTarget": "回答：{{title}}",
   "agent": "智能体",
   "node": "节点",
   "noConnectedNodes": "没有已连接的节点。",

@@ -537,6 +537,26 @@ test('철회 질문을 표시하고 답 선택에서 건너뛴다', async () => 
     { mode: 'text', answer: '선택한 답', idempotencyKey: expect.any(String) });
 });
 
+test.each([1, 2])('열린 질문 %i건의 자유 답은 첫 질문으로 보내고 여러 질문일 때만 대상을 보인다', async count => {
+  const first = { ...detail.questions[0], id: 'first', title: '먼저 물은 질문', text: '첫 질문 내용' };
+  const second = { ...first, id: 'second', title: '나중에 물은 질문', text: '둘째 질문 내용' };
+  const current = { ...detail, questions: [first, second].slice(0, count) };
+  const api = { getCard: jest.fn().mockResolvedValue(current), answerCardQuestion: jest.fn().mockResolvedValue({ card, folderId: card.folderId }) };
+  const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
+  await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')).toBeTruthy());
+  openComposer(screen, true);
+  const notice = screen.queryByTestId('card-answer-target');
+  const noticeText = notice ? within(notice).queryByText('답하기: 먼저 물은 질문') : null;
+  const release = notice ? within(notice).queryByLabelText('대상 해제') : null;
+  fireEvent.changeText(screen.getByPlaceholderText('다르게 답하기'), '자유 답변');
+  await act(async () => fireEvent.press(screen.getByLabelText('답 보내기')));
+  expect(api.answerCardQuestion).toHaveBeenCalledWith(card.id, 'first',
+    { mode: 'text', answer: '자유 답변', idempotencyKey: expect.any(String) });
+  if (count === 2) expect(noticeText).toBeTruthy();
+  else expect(notice).toBeNull();
+  expect(release).toBeNull();
+});
+
 test('탭 밖에서 보낸 뒤 안내는 불투명한 알약 표면으로 목록과 구분한다', async () => {
   const source = { ...detail, card: { ...card, status: 'running' as const, blockedKind: null }, questions: [] };
   const saved = { id: 'notice-comment', cardId: card.id, authorKind: 'user' as const,

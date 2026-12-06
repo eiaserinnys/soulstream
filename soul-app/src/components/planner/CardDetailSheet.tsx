@@ -211,7 +211,8 @@ export function CardDetailContent(props: CardDetailContentProps) {
       void run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: CARD_REQUEST_DONE_OPTION, idempotencyKey: cardOperationId() })).then(ok => { if (ok) { onProcessed?.('answer'); advance?.(); } });
     } }), [api, avatar.uri, cardId, run, onProcessed, planAdvance]);
   const locked = pending || statusAction.pending || comments.pending || composerBusy;
-  const question = [...(detail?.questions ?? [])].reverse().find(item => item.answer === null && !item.withdrawnAt);
+  const openQuestions = (detail?.questions ?? []).filter(item => item.answer === null && !item.withdrawnAt);
+  const question = openQuestions[0];
   const dockBottom = keyboardOverlap > 0
     ? t.uiSpacing.sm
     : tablet
@@ -458,7 +459,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
             onChoose={answer => { if (question) questionHandlers.onChoose(question.id, answer); }} /> : null}
           {composing && !selectedItem && !questionTarget.target ? <CardComposerNotice testID="card-composer-fold" text={translate('persistent:thread.instruct')} onRelease={() => setComposing(false)} /> : null}
           {composing ? <CardCommentComposer key={`composer:${cardId}`} ref={composer} api={api} cardId={cardId} sessionId={card?.assigneeSessionId} nodeId={nodeId}
-            question={question} cardLoaded={!!card} locked={locked} sending={comments.pending || pending} onBusyChange={setComposerBusy}
+            question={question} showAnswerTarget={openQuestions.length > 1} cardLoaded={!!card} locked={locked} sending={comments.pending || pending} onBusyChange={setComposerBusy}
             sendComment={comments.send} runMutation={(mutation, onAccepted) => {
               const advance = !questionTarget.target && !selectedItem && question ? planAdvance() : null;
               return run(mutation, onAccepted).then(ok => { answerAdvance.current = ok ? advance : null; return ok; });

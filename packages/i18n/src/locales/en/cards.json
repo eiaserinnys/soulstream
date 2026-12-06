@@ -109,6 +109,7 @@
   "appendPlaceholder": "Add to your answer",
   "answerFreely": "Other answer",
   "answerPlaceholder": "Write an answer",
+  "answerTarget": "Answering: {{title}}",
   "agent": "Agent",
   "node": "Node",
   "noConnectedNodes": "No nodes connected",

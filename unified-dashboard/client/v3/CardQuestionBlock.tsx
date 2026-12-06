@@ -200,7 +200,7 @@ export function CardQuestionAnswered({ view, onAppend }: { view: CardQuestionVie
   </div>;
 }
 
-export function CardQuestionNotice({ label, onClear }: { label: ReactNode; onClear(): void }) {
+export function CardQuestionNotice({ label, onClear }: { label: ReactNode; onClear?(): void }) {
  const {t}=useTranslation();
-  return <div className="v3-card-target-notice" role="status"><span>{label}</span><button type="button" onClick={onClear}>{t("cards.clear")}</button></div>;
+  return <div className="v3-card-target-notice" role="status"><span>{label}</span>{onClear?<button type="button" onClick={onClear}>{t("cards.clear")}</button>:null}</div>;
 }
