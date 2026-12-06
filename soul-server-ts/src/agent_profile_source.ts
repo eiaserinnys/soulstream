@@ -11,7 +11,6 @@ import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import { RuntimeAgentProfileSchema, type RuntimeAgentProfile } from "./agent_profile_schema.js";
 import { profilesFromCentral } from "./agent_profile_merge.js";
 export { RemoteAgentProfileSchema } from "./agent_profile_schema.js";
-export type { RemoteAgentProfile } from "./agent_profile_schema.js";
 
 const RuntimeResponseSchema = z.object({
   profiles: z.array(RuntimeAgentProfileSchema),

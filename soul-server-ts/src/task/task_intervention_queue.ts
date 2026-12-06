@@ -129,12 +129,6 @@ export function removeInterventionMessage(
   return true;
 }
 
-export function dequeueInterventions(task: Task): InterventionMessage[] {
-  const drained = sortInterventionsByPriority(task.interventionQueue);
-  task.interventionQueue = [];
-  return drained;
-}
-
 /**
  * A runtime follow-up owns a deterministic input UUID, so it can never share a
  * model input with another delivery. Ordinary high-priority inputs may still
