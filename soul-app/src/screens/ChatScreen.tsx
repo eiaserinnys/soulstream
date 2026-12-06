@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next';
 import React, { useCallback, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useIsFocused } from '@react-navigation/native';
 import type { FeedStackParamList } from '../navigation/TabNavigator';
@@ -25,10 +24,9 @@ import {
 } from '../navigation/phoneSessionNavigation';
 import { usePhonePanelHistory } from '../navigation/phonePanelHistory';
 import { useSearchStore } from '../store/searchStore';
-import { LiquidGlassButton } from '../components/LiquidGlassButton';
 import { useDuoSideBand } from '../navigation/duoSideBand';
 import { useRegisterDuoRailOverride } from '../navigation/phoneRailActions';
-import { TabletPaneHeader } from '../components/split/TabletPaneHeader';
+import { PanelHeaderButton, TabletPaneHeader } from '../components/split/TabletPaneHeader';
 import { usePhoneRailMode } from '../navigation/tabContract';
 
 type Props = NativeStackScreenProps<FeedStackParamList, 'Chat'>;
@@ -122,37 +120,23 @@ export function ChatScreen({ route, navigation }: Props) {
   return (
     <SafeAreaView edges={railMode ? ['top', 'left'] : ['top', 'left', 'right']} style={styles.container}>
       <TabletPaneHeader testID={duo ? 'duo-chat-title' : 'phone-chat-header'} twoLine={{
-        leading: !duo ?           <LiquidGlassButton
-            iconOnly
+        leading: !duo ? <PanelHeaderButton icon="chevron-back"
             testID="chat-back-button"
             accessibilityLabel={translate('app-shell:chatScreen.backToPreviousPanel')}
             accessibilityHint={translate('app-shell:chatScreen.returnsToTheScreenYouWereViewing')}
-            contentStyle={styles.headerBackAction}
             onPress={() =>
               openPreviousPhonePanel(navigation, route.params?.returnTab ?? panelHistory.getReturnTab())
             }
-          >
-            <Ionicons
-              name="arrow-back"
-              color={t.colors.textPrimary}
-              size={t.iconSize.navigation}
-            />
-          </LiquidGlassButton> : null,
+          /> : null,
         chips: session?.status ? <StatusDot status={session.status} /> : null,
-        actions: !duo ? <>        {cardChat ? <LiquidGlassButton iconOnly variant={showDetails ? 'paper' : 'plain'} accessibilityLabel={translate('sessions:workDetails')} accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined} contentStyle={showDetails ? { backgroundColor: t.colors.secondaryAction } : undefined}
-          onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={translate('sessions:sessionFiles')}
-          style={styles.headerMenu} onPress={() => navigation.navigate('SessionFiles', { sessionId })}>
-          <Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} />
-        </TouchableOpacity>
-        <TouchableOpacity
+        actions: !duo ? <>        {cardChat ? <PanelHeaderButton icon="list-outline" color={showDetails ? t.colors.secondaryActionText : t.colors.textSecondary} accessibilityLabel={translate('sessions:workDetails')} accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined}
+          onPress={() => setDetails({ sessionId, visible: !showDetails })} /> : null}
+        <PanelHeaderButton icon="folder-open-outline" color={t.colors.textSecondary} accessibilityLabel={translate('sessions:sessionFiles')}
+          onPress={() => navigation.navigate('SessionFiles', { sessionId })} />
+        <PanelHeaderButton icon="ellipsis-horizontal" color={t.colors.textSecondary}
           onPress={() => menus.openSessionMenu({ sessionId })}
-          accessibilityRole="button"
           accessibilityLabel={translate('app-shell:chatScreen.sessionMenu')}
-          style={styles.headerMenu}
-        >
-          <Text style={styles.headerMenuText}>•••</Text>
-        </TouchableOpacity></> : null,
+        /></> : null,
         title: <Text testID="phone-chat-title" numberOfLines={3} lineBreakStrategyIOS="hangul-word" ellipsizeMode="tail" style={{ ...t.foundation.typography.navigation, color: t.colors.textPrimary }}>{getSessionDisplayName(session, sessionId)}</Text>,
       }} />
       {cardChat ? <CardManuscriptFrame>{chat}</CardManuscriptFrame> : chat}
@@ -209,20 +193,5 @@ function makeStyles(t: DesignTokens) {
       fontSize: t.chatFontSize.body,
       fontWeight: '700',
     },
-    headerMenu: {
-      minWidth: t.hitTarget.min,
-      minHeight: t.hitTarget.min,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: t.spacing.sm,
-      paddingVertical: t.spacing.xs,
-    },
-    headerBackAction: {
-      minWidth: t.hitTarget.min,
-      minHeight: t.hitTarget.min,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    headerMenuText: { color: c.accent, fontSize: t.chatFontSize.body, fontWeight: '700' },
   });
 }

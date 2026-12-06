@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Platform, Pressable, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppKeyboardAvoidingView } from '../AppKeyboardAvoidingView';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { createApiClient, type ApiClient } from '../../api/client';
 import { type PlannerFolder, plannerFolderDetailToSummary } from '../../api/plannerTypes';
 import { usePlannerActions } from '../../hooks/usePlannerActions';
@@ -15,7 +14,7 @@ import { useDeviceType, useTokens } from '../../theme';
 import { plannerDescriptionText } from '../../lib/planner-description-blocks';
 import { useSessionStore } from '../../store/sessionStore';
 import { SessionSuccessionHost } from './SessionSuccessionHost';
-import { TabletPaneHeader } from '../split/TabletPaneHeader';
+import { PanelHeaderButton, TabletPaneHeader } from '../split/TabletPaneHeader';
 import { TabletHeaderSlotFill, useTabletHeaderSlot } from '../split/tabletHeaderSlot';
 import { FolderSessionHistory } from './FolderSessionHistory';
 import { FolderCards, type FolderCardsHandle } from './FolderCards';
@@ -74,7 +73,6 @@ export function FolderWorkspace({
   const duo = useDuoBandOwnsPanelActions();
   const headerSlot = useTabletHeaderSlot();
   const styles = useMemo(() => makeFolderWorkspaceStyles(t), [t]);
-  // 카드 패널 머리와 같은 관례: 한 줄이 머리 버튼(48) 가운데에 서고 세 줄까지 자란다.
   const tabletTitleLayout = useMemo(() => {
     const lineHeight = t.foundation.typography.navigation.lineHeight;
     return {
@@ -363,7 +361,6 @@ export function FolderWorkspace({
   const toggleActions = (
     <FolderWorkspaceToggleActions
       key={folderSummary.page.id}
-      appearance={headerSlot ? 'paneHeader' : 'inline'}
       starred={folderSummary.page.metadata.starred === true}
       showToggles={folder?.id !== 'claude' && folder?.id !== 'llm'}
       starredDisabled={!scopedApi}
@@ -399,7 +396,7 @@ export function FolderWorkspace({
         setEditingTabletTitle(false);
       }}
       accessibilityLabel={translate('app-planner:folder.title')}
-      style={styles.tabletTitle}
+      style={[styles.tabletTitle, { marginTop: -tabletTitleLayout.verticalPadding }]}
       minHeight={tabletTitleLayout.minHeight}
       maxHeight={Number.POSITIVE_INFINITY}
       verticalPadding={tabletTitleLayout.verticalPadding}
@@ -413,6 +410,7 @@ export function FolderWorkspace({
       style={[styles.tabletTitleRead, {
         minHeight: t.hitTarget.min,
         paddingVertical: tabletTitleLayout.verticalPadding,
+        marginTop: -tabletTitleLayout.verticalPadding,
       }]}
       onPress={() => setEditingTabletTitle(true)}
     >
@@ -465,22 +463,12 @@ export function FolderWorkspace({
       ) : tablet ? (
         <TabletPaneHeader testID="task-workspace-tablet-header" style={styles.tabletHeader} twoLine={{
           title: tabletTitle,
-          leading: !duo && onClose ? (
-            <TouchableOpacity
-              testID="task-workspace-close"
-              accessibilityLabel={translate('app-planner:folder.closePanel')}
-              style={styles.closeButton}
-              onPress={requestClose}
-            >
-              <Ionicons name="close" size={t.iconSize.navigation} color={t.colors.textMuted} />
-            </TouchableOpacity>
-          ) : null,
+          leading: !duo && onClose ? <PanelHeaderButton testID="task-workspace-close" icon="close"
+            color={t.colors.textMuted} accessibilityLabel={translate('app-planner:folder.closePanel')} onPress={requestClose} /> : null,
           actions: !duo ? toggleActions : null,
         }} />
       ) : <TabletPaneHeader testID="task-workspace-phone-header" style={styles.tabletHeader} twoLine={{
-        leading: !duo && onClose ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={translate('app-shell:tabNavigation.back')} style={styles.closeButton} onPress={requestClose}>
-          <Ionicons name="chevron-back" size={t.iconSize.navigation} color={t.colors.textPrimary} />
-        </TouchableOpacity> : null,
+        leading: !duo && onClose ? <PanelHeaderButton icon="chevron-back" accessibilityLabel={translate('app-shell:tabNavigation.back')} onPress={requestClose} /> : null,
         actions: !duo ? toggleActions : null,
         title: <Text testID="task-workspace-phone-title" style={styles.tabletTitle} numberOfLines={3} lineBreakStrategyIOS="hangul-word" ellipsizeMode="tail">{visibleTitle}</Text>,
       }} />}

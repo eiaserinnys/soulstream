@@ -23,12 +23,6 @@ export function makeFolderWorkspaceStyles(t: DesignTokens) {
       flex: 1,
       flexDirection: 'row',
     },
-    closeButton: {
-      minWidth: planner.actionColumn,
-      minHeight: planner.actionColumn,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
     content: { padding: planner.pageInset, gap: t.spacing.lg },
     sectionGroup: { gap: t.spacing.sm },
     empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: planner.pageInset },

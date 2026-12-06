@@ -14,7 +14,6 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createApiClient } from '../../api/client';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -24,10 +23,9 @@ import { useSessionStore } from '../../store/sessionStore';
 import { useCardStore } from '../../store/cardStore';
 import { createPlannerVisualRoles, useDeviceType, useTokens, type DesignTokens } from '../../theme';
 import { ChatPane, ChatPaneMinimumBottomPaddingContext } from '../split/ChatPane';
-import { TabletPaneHeader } from '../split/TabletPaneHeader';
+import { PanelHeaderButton, TabletPaneHeader } from '../split/TabletPaneHeader';
 import { AppGlassCard } from '../AppGlassCard';
 import { CardDetailContent } from './CardDetailSheet';
-import { GlassButton } from '../GlassSurface';
 import { FolderWorkspace } from './FolderWorkspace';
 import { retryPlannerSessionWorkspace } from '../../lib/planner-folder-workspace';
 import { coordinateFolderWorkspaceClose } from '../../lib/planner-folder-title-save';
@@ -146,14 +144,10 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
                 ? getSessionDisplayName(session, sessionId)
                 : translate('ui:chat.selectSession')}
             </Text>,
-            actions: !duo ? <TouchableOpacity
+            actions: !duo ? <PanelHeaderButton icon="close" color={t.colors.textMuted}
               onPress={onClose}
-              accessibilityRole="button"
               accessibilityLabel={translate('app-cards:folder.closeSessionPanel')}
-              style={styles.closeButton}
-            >
-              <Ionicons name="close" size={t.iconSize.navigation} color={t.colors.textMuted} />
-            </TouchableOpacity> : null,
+            /> : null,
           }} />
           <ScrollView contentContainerStyle={styles.folderContent}>
             {resolution?.status === 'loading' ? (
@@ -248,20 +242,12 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
     : [{ id: 'close', label: translate('app-cards:folder.closeChat'), icon: 'close', onPress: onClose }];
   useRegisterDuoRailOverride('folder-chat', duo && active && (step === 'chat' || (!cardId && !pageId && !!sessionId)), chatActions);
   const backButton = (
-    <GlassButton
+    <PanelHeaderButton
       testID="folder-workspace-step-back"
-      iconOnly
-      size="compact"
-      borderRadius={t.foundation.radius.capsule}
+      icon="chevron-back"
       accessibilityLabel={translate('app-cards:folder.backToDetail')}
       onPress={returnToDetail}
-    >
-      <Ionicons
-        name="chevron-back"
-        size={t.foundation.typography.body.fontSize}
-        color={t.colors.textPrimary}
-      />
-    </GlassButton>
+    />
   );
   // 폴더·카드에 연결되지 않은 단독 세션은 상세 안내 화면 없이 대화를 바로 보여 준다.
   const unlinkedSession = !resolution || resolution.status === 'unlinked';
@@ -544,12 +530,6 @@ function makeStyles(t: DesignTokens) {
       flex: 1,
       color: t.colors.textPrimary,
       ...planner.typography.navigation,
-    },
-    closeButton: {
-      width: planner.actionColumn,
-      height: planner.actionColumn,
-      alignItems: 'center',
-      justifyContent: 'center',
     },
     folderContent: { padding: planner.pageInset, gap: t.spacing.lg },
     sessionOnlyHint: { color: t.colors.textTertiary, ...planner.typography.meta },

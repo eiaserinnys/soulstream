@@ -22,6 +22,7 @@ export function ReviewCardDesk() {
   const tailSession = query.get('tailSession') === '1';
   const phoneDetail = query.get('phoneDetail') === '1';
   const headerTitle = query.get('headerTitle');
+  const loading = query.get('loading') === '1';
   const [scene, setScene] = useState<Scene>(selected === 'question' || selected === 'running' || selected === 'todo' ? selected : 'review');
   const api = useMemo(() => {
     const base = createReviewApi('normal');
@@ -58,6 +59,6 @@ export function ReviewCardDesk() {
   return <View style={{ flex: 1, gap: t.uiSpacing.sm }}>
     <SettingsSegmentedControl<Scene> id="card-desk-scene" value={scene} onChange={next => { useCardStore.setState({ rows: {}, details: {} }); setScene(next); }}
       options={[{ value: 'review', label: '검수 대기' }, { value: 'question', label: '열린 질문' }, { value: 'running', label: '실행 중' }, { value: 'todo', label: '대기' }]} />
-    <CardDetailContent key={scene} api={api} cardId={`desk-${scene}`} onClose={() => {}} inline={!phoneDetail} />
+    <CardDetailContent key={scene} api={loading ? null : api} cardId={`desk-${scene}`} onClose={() => {}} inline={!phoneDetail} />
   </View>;
 }

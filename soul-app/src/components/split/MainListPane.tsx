@@ -12,7 +12,7 @@ import { createSurfaceRoles, useTokens, type DesignTokens } from '../../theme';
 import { LiquidGlassButton } from '../LiquidGlassButton';
 import { AppGlassCard } from '../AppGlassCard';
 import { RootSectionHeaderTitle } from '../navigation/RootSectionHeaderTitle';
-import { TabletPaneHeader } from './TabletPaneHeader';
+import { PanelHeaderButton, PanelHeaderGroup, TabletPaneHeader } from './TabletPaneHeader';
 import { SessionSearchField } from '../search/SessionSearchField';
 import { useSearchStore } from '../../store/searchStore';
 import { SettingsSegmentedControl } from '../settings/SettingsSegmentedControl';
@@ -102,23 +102,19 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
         testID="tablet-main-header"
         twoLine={folderHeaderFilled && !effectiveShowSearch ? {
           leading: onMenuPress ? (
-          <LiquidGlassButton
-            iconOnly
-            borderRadius={t.foundation.radius.capsule}
+          <PanelHeaderButton
+            icon="menu"
             onPress={onMenuPress}
             accessibilityLabel={translate('app-shell:appContextMenu.menu')}
-            contentStyle={styles.headerAction}
-          >
-            <Ionicons name="menu" color={t.colors.textPrimary} size={t.iconSize.navigation} />
-          </LiquidGlassButton>
+          />
         ) : null,
-          actions: <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
+          actions: <PanelHeaderGroup>
         <TabletHeaderSlotOutlet slot={folderHeaderSlot} render={(folderHeader) => folderHeader?.actions} />
         {view === 'board' && !effectiveShowSearch ? <CardBoardHeaderActions cardDisplay={cardDisplay} refreshing={boardRefreshing}
-          slotTestID="tablet-board-header-refresh-slot" compact={compactHeader} overflowOpen={overflowOpen}
+          panelHeader slotTestID="tablet-board-header-refresh-slot" compact={compactHeader} overflowOpen={overflowOpen}
           onToggleOverflow={() => setOverflowOpen(open => !open)} onCreate={() => boardRef.current?.openCreate()} onExpand={() => boardRef.current?.openExpanded()} /> : null}
-        <TabletPersistentEntry />
-        </View>,
+        <TabletPersistentEntry panelHeader />
+        </PanelHeaderGroup>,
           title: <TabletHeaderSlotOutlet slot={folderHeaderSlot} render={(folderHeader) => folderHeader ? <View testID="tablet-main-title">{folderHeader.title}</View> : null} />,
         } : undefined}
         style={[topInsetPadding && {

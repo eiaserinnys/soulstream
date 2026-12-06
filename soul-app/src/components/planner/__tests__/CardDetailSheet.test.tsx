@@ -379,17 +379,10 @@ test('제목과 양 끝 단추가 내용 끝선에 맞는 스타일을 쓴다', 
   const overhang = (tokens.hitTarget.min - tokens.foundation.iconFrame.compact) / 2;
   const title = screen.getByTestId('card-detail-title');
   const titleStyle = StyleSheet.flatten(title.props.style);
-  let ancestor = screen.getByLabelText('완료').parent;
-  let right: number | undefined;
-  while (ancestor) {
-    const margin = StyleSheet.flatten(ancestor.props.style)?.marginRight;
-    if (margin !== undefined) { right = margin; break; }
-    ancestor = ancestor.parent;
-  }
+  const controls = StyleSheet.flatten(screen.getByTestId('panel-header-controls').props.style);
   expect({flex: titleStyle.flex, flexGrow: titleStyle.flexGrow, maxWidth: titleStyle.maxWidth, lines: title.props.numberOfLines,
-    right,
-    left: StyleSheet.flatten(screen.getByLabelText('뒤로').props.style).marginLeft,
-  }).toEqual({ flex: undefined, flexGrow: undefined, maxWidth: '100%', lines: 3, right: -overhang, left: -overhang });
+    horizontal: controls.marginHorizontal,
+  }).toEqual({ flex: undefined, flexGrow: undefined, maxWidth: '100%', lines: 3, horizontal: -overhang });
 });
 test('상태와 동작은 윗줄, 제목은 온 폭 아랫줄에 놓인다', async () => {
   const api = { getCard: jest.fn().mockResolvedValue(detail) };

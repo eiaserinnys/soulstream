@@ -15,6 +15,7 @@ from ipad_parity import go_feed
 
 HEIGHTS = {390: 844, 834: 1210, 1210: 834}
 TITLES = {'short': '검수 제목', 'korean': '긴 제목을 안전하게 표시하는 화면 검수 '.join(['예시'] * 25), 'english': 'LongUnbrokenExample' * 12}
+REFERENCES = {}
 BASELINE = json.loads((Path(__file__).with_name('card2247_app_head_baseline.json')).read_text(encoding='utf-8'))
 EXISTING = tuple({'rule': rule, 'selector': f'[data-card2247-existing-{rule}="true"]',
                   'why': '대상 밖 기존 결함: 같은 폭과 테마의 기준 번들에서 같은 요소와 감사 항목을 확인했다.'}
@@ -74,6 +75,29 @@ UNDER_FRONT_SHEET = """headerId => {
   for (const el of covered) el.inert = true;
   return covered.length;
 }"""
+HEADER_METRICS = """(header, titleId) => {
+  const visible = el => { const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1; };
+  const rect = el => { const r = el.getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height}; };
+  const painted = el => {
+    const s = getComputedStyle(el), bg = s.backgroundColor;
+    const alpha = bg.startsWith('rgba') ? parseFloat(bg.split(',')[3]) : (bg === 'transparent' ? 0 : 1);
+    return alpha > .02 || parseFloat(s.borderTopWidth) > 0 || s.boxShadow !== 'none' || (s.backdropFilter && s.backdropFilter !== 'none');
+  };
+  const controls = header.querySelector('[data-testid="panel-header-controls"]');
+  const title = header.querySelector(`[data-testid="${titleId}"]`);
+  const buttons = [...controls.querySelectorAll('[role="button"], button')].filter(visible)
+    .filter(b => !b.querySelector('[data-testid="card-detail-status"]'))
+    .filter(b => !b.parentElement.closest('[role="button"], button') || !controls.contains(b.parentElement.closest('[role="button"], button')))
+    .map(b => {
+      const caps = [b, ...b.querySelectorAll('*')].filter(e => visible(e) && painted(e));
+      caps.sort((a, c) => c.getBoundingClientRect().width * c.getBoundingClientRect().height - a.getBoundingClientRect().width * a.getBoundingClientRect().height);
+      const icon = [...b.querySelectorAll('*')].find(e => visible(e) && [...e.childNodes].some(n => n.nodeType === Node.TEXT_NODE && /[\uE000-\uF8FF]/.test(n.textContent)));
+      return {hit:rect(b), cap:caps[0] ? rect(caps[0]) : null,
+        iconSize:icon ? parseFloat(getComputedStyle(icon).fontSize) : null,
+        group:[...controls.children].findIndex(group => group.contains(b))};
+    });
+  return {buttons, titleGap:title.getBoundingClientRect().top - controls.getBoundingClientRect().bottom};
+}"""
 
 
 def open_review(page, ctx, query):
@@ -90,6 +114,41 @@ def check_header(page, ctx, header_id, title_id, long_title=False):
     h, t, tr = header.bounding_box(), title.bounding_box(), title_row.bounding_box()
     assert h and t and tr
     if row.count():
+        key = (ctx['width'], ctx['theme'])
+        if key not in REFERENCES:
+            reference = page.context.new_page()
+            try:
+                open_review(reference, ctx, f"section=cardDesk&safeArea=fixture&scene=running&headerTitle={quote(TITLES['short'])}")
+                ref_header = reference.get_by_test_id('card-detail-header').filter(visible=True).first
+                REFERENCES[key] = ref_header.evaluate(HEADER_METRICS, 'card-detail-title')
+            finally:
+                reference.close()
+        ref = REFERENCES[key]
+        measured = header.evaluate(HEADER_METRICS, title_id)
+        ref_cap = ref['buttons'][-1]['cap']
+        ref_icon = ref['buttons'][-1]['iconSize']
+        ref_gap = ref['buttons'][-1]['cap']['x'] - (ref['buttons'][-2]['cap']['x'] + ref['buttons'][-2]['cap']['width'])
+        errors = []
+        for button in measured['buttons']:
+            cap = button['cap']
+            if not cap or abs(cap['width'] - ref_cap['width']) > 1 or abs(cap['height'] - ref_cap['height']) > 1:
+                errors.append(f"캡 크기 {cap}, 카드 기준 {ref_cap}")
+            if button['iconSize'] and button['iconSize'] != ref_icon:
+                errors.append(f"아이콘 크기 {button['iconSize']}, 카드 기준 {ref_icon}")
+        for left, right in zip(measured['buttons'], measured['buttons'][1:]):
+            if left['group'] == right['group'] and left['cap'] and right['cap']:
+                gap = right['cap']['x'] - (left['cap']['x'] + left['cap']['width'])
+                if abs(gap - ref_gap) > 1:
+                    errors.append(f"캡 간격 {gap}, 카드 기준 {ref_gap}")
+        if abs(measured['titleGap'] - ref['titleGap']) > 1:
+            errors.append(f"윗줄과 제목 간격 {measured['titleGap']}, 카드 기준 {ref['titleGap']}")
+        leading = [b for b in measured['buttons'] if b['group'] == 0 and b['cap']]
+        actions = [b for b in measured['buttons'] if b['group'] == 1 and b['cap']]
+        if leading and abs(leading[0]['cap']['x'] - tr['x']) > 1:
+            errors.append(f"첫 캡 시작선 {leading[0]['cap']['x']}, 제목 시작선 {tr['x']}")
+        if actions and abs(actions[-1]['cap']['x'] + actions[-1]['cap']['width'] - tr['x'] - tr['width']) > 1:
+            errors.append(f"마지막 캡 끝선 {actions[-1]['cap']}, 제목 끝선 {tr['x'] + tr['width']}")
+        assert not errors, (header_id, errors)
         r = row.bounding_box()
         assert tr['y'] >= r['y'] + r['height'] - 1, (header_id, r, tr)
         for button in row.get_by_role('button').all():
@@ -163,6 +222,15 @@ def card(page, ctx, case):
     check_header(page, ctx, 'card-detail-header', 'card-detail-title', case != 'short')
 
 
+def card_loading(page, ctx):
+    open_review(page, ctx, 'section=cardDesk&safeArea=fixture&loading=1')
+    header = page.get_by_test_id('card-detail-header').filter(visible=True).first
+    expect(header.get_by_test_id('card-detail-title')).to_have_text('카드')
+    expect(header.get_by_role('button', name='뒤로')).to_be_visible()
+    expect(header.get_by_test_id('card-detail-status')).to_have_count(0)
+    check_header(page, ctx, 'card-detail-header', 'card-detail-title')
+
+
 def entry(page, ctx, area, case):
     title = '공개 예시 세션 10' if area == 'chat' and case == 'short' else TITLES[case]
     key = 'sessionTitle' if area == 'chat' else 'folderTitle'
@@ -173,6 +241,12 @@ def entry(page, ctx, area, case):
         page.get_by_text(title, exact=True).filter(visible=True).first.click()
         page.wait_for_timeout(1500)
         check_header(page, ctx, 'phone-chat-header' if frame == 'phone' else 'tablet-chat-header', 'phone-chat-title' if frame == 'phone' else 'tablet-chat-title', case != 'short')
+        if ctx['width'] == 1210:
+            folder_title = page.get_by_test_id('task-workspace-tablet-header').filter(visible=True).first.get_by_test_id('task-workspace-tablet-title-text')
+            chat_title = page.get_by_test_id('tablet-chat-title').filter(visible=True).first
+            expect(folder_title).to_be_visible()
+            a, b = folder_title.bounding_box(), chat_title.bounding_box()
+            assert a and b and abs(a['y'] - b['y']) <= 1, (a, b)
     else:
         if frame == 'phone':
             page.get_by_test_id('phone-tab-FolderTab').click()
@@ -224,6 +298,7 @@ def scenario(probe):
         probe.state(f'card-{case}', lambda page, ctx, case=case: card(page, ctx, case), widths=WIDTHS, themes=THEMES, allow=STATUS[:1] + BLANK_FRAGMENT)
         for area in ('chat', 'folder'):
             probe.state(f'{area}-{case}', lambda page, ctx, area=area, case=case: entry(page, ctx, area, case), widths=WIDTHS, themes=THEMES, allow=EXISTING + BLANK_FRAGMENT)
+    probe.state('card-loading', card_loading, widths=[390, 1210], themes=THEMES, allow=STATUS[:1] + BLANK_FRAGMENT)
     probe.state('overlay', overlay, widths=[834, 1210], themes=THEMES, allow=EXISTING + BLANK_FRAGMENT)
     probe.state('duo-empty', duo_empty, widths=[834], themes=THEMES, allow=EXISTING)
     probe.state('op14-focus', focus, widths=[390], themes=THEMES)

@@ -4,18 +4,15 @@ import type { DesignTokens } from '../../theme';
 export function cardDetailStyles(t: DesignTokens) {
   const type = t.foundation.typography;
   const s = t.uiSpacing;
-  const iconOverhang = (t.hitTarget.min - t.foundation.iconFrame.compact) / 2;
   const sendNoticeSurfaceHeight = t.controlHeight.chip + s.xs + s.xxs;
-  const titlePaddingVertical = (t.hitTarget.min - type.navigation.lineHeight) / 2;
   return StyleSheet.create({
     container: { flex: 1 },
     frame: { flex: 1, minHeight: 0 },
-    header: { paddingHorizontal: t.foundation.pageInset, paddingTop: s.lg, paddingBottom: s.md, gap: s.md },
-    headerRow: { flexDirection: 'row', alignItems: 'center', gap: s.md },
+    header: { paddingHorizontal: t.foundation.pageInset, paddingTop: s.md, paddingBottom: s.md, gap: s.md },
+    headerRow: { flexDirection: 'row', alignItems: 'center', gap: s.md,
+      marginTop: (t.hitTarget.min - type.navigation.lineHeight) / 2 },
     panelHeader: { paddingHorizontal: 0, paddingVertical: 0, minHeight: 0 },
-    headerActions: { flexDirection: 'row', alignItems: 'center', marginRight: -iconOverhang },
-    backFrame: { marginLeft: -iconOverhang },
-    titleHitSurface: { flex: 1, minWidth: 0, width: '100%', alignSelf: 'stretch', alignItems: 'flex-start', justifyContent: 'center', paddingVertical: titlePaddingVertical },
+    titleHitSurface: { flex: 1, minWidth: 0, width: '100%', alignSelf: 'stretch', alignItems: 'flex-start' },
     heading: { flex: 1, minWidth: 0, ...type.section, color: t.colors.textPrimary },
     title: { minWidth: 0, maxWidth: '100%', ...type.navigation, fontWeight: '700', color: t.colors.textPrimary },
     chips: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: s.xs },
