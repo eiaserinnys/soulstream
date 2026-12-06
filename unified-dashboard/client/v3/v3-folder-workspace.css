@@ -622,6 +622,17 @@
   min-inline-size: 0;
 }
 
+@container v3-folder-head (width < 640px) {
+  .v3-folder-panel-header:has(.v3-folder-start-chat) .v3-task-title-button {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    word-break: var(--locale-word-break, keep-all);
+    overflow-wrap: anywhere;
+  }
+}
+
 .v3-folder-panel-header > .v3-status-chip {
   flex: none;
 }

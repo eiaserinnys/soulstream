@@ -29,6 +29,7 @@ export interface V3VisualQaRouteOptions {
   contextMenuParity?: boolean;
   taskDefaultAssignment?: boolean;
   taskAssignmentModelPreset?: string;
+  alphaInheritsSessionDefaults?: boolean;
   outsideTaskSession?: boolean;
   sessionModelPresets?: Readonly<Record<string, string | null>>;
   sessionReasoningEfforts?: Readonly<Record<string, string | null>>;
@@ -711,8 +712,10 @@ export async function installV3VisualQaRoutes(
         if (unifiedPlannerMatch[2] === "subfolders") return fulfillJson(route, subfolders);
         if (unifiedPlannerMatch[2] === "sessions") return fulfillJson(route, sessionSlice);
         const snapshot = tasks[folderId] as ReturnType<typeof task> | undefined;
+        const blocks = pageReads[folderPage.id]?.blocks ?? [];
         return fulfillJson(route, { cards: options.postitCards?.filter(card=>card.folderId===folderId)??[], folder, page: folderPage,
-          blocks: pageReads[folderPage.id]?.blocks ?? [],
+          blocks: folderId === "rb-alpha" && options.alphaInheritsSessionDefaults
+            ? blocks.filter(block => block.block_type !== "session_defaults") : blocks,
           sections: snapshot ? [{ ...unifiedSection, folderId }] : [unifiedSection],
           items: snapshot ? snapshot.items.map((item) => ({ ...unifiedItem, id: item.id,
             sectionId: "section-amber", title: item.title, status: item.status })) : [unifiedItem],

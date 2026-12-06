@@ -166,15 +166,15 @@ for (const theme of ["dark", "light"] as const) {
       }
 
       // 일반 작업 분기의 채팅 패널에는 닫기 버튼이 없다. 채팅을 연 채로
-      // 상세 패널의 세션 히스토리에서 승계 모달을 열어 캡처한다.
-      let sessionHistoryPane = page.locator(".v3-workspace");
+      // 상세 패널의 제목 줄에서 채팅 시작 대화상자를 열어 캡처한다.
+      let folderPane = page.locator(".v3-workspace");
       if (viewport.name === "mobile") {
         // 모바일 작업 공간은 한 번에 한 패널만 보여준다. 폴더 탭으로 옮기면
-        // 플래너 안의 인라인 상세로 돌아가고, 세션 히스토리도 그쪽에 있다.
+        // 플래너 안의 인라인 상세로 돌아간다.
         await page.getByTestId("v3-mobile-tab-task").click();
-        sessionHistoryPane = page.getByTestId("v3-planner-scroll");
+        folderPane = page.getByTestId("v3-planner-scroll");
       }
-      await sessionHistoryPane.getByRole("button", { name: "새 세션", exact: true }).dispatchEvent("click");
+      await folderPane.getByRole("button", { name: "새 세션", exact: true }).dispatchEvent("click");
       await expect(page.getByRole("dialog", { name: "새 세션", exact: true })).toBeVisible();
       await capture(page, outputDir, "07-session-succession", diagnostics);
       await page.getByRole("button", { name: "승계 닫기" }).click();

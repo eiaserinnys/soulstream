@@ -106,7 +106,6 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
     }
     await page.locator(".v3-run-row").filter({ hasText: "세션 #1" }).first().waitFor({ state: "visible" });
 
-    // 세션을 만든 뒤에는 세션 히스토리 쪽에도 같은 이름의 단추가 생기므로 폴더 화면의 단추로 좁힌다.
     const openButton = page.getByTestId("v3-planner-scroll").getByRole("button", { name: "새 세션", exact: true });
     await openButton.click();
     const modal = page.locator(".v3-succession-modal");
@@ -133,6 +132,7 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
       if (await disclosure.getAttribute("open") === null) await disclosure.locator("summary").click();
     }
     const effort = modal.getByRole("combobox", { name: "추론 강도 선택" });
+    await modal.getByRole("switch", { name: "이전 세션 이어받기" }).click();
     const predecessor = modal.getByRole("combobox", { name: "이어받을 이전 세션" });
     await modal.getByTestId("succession-effort-unsupported").waitFor({ state: "visible" });
     const defaultButton = modal.getByTestId("succession-effort-use-default");
