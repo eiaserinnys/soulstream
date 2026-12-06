@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,7 +30,7 @@ vi.mock("./NodeProvidersPanel", () => ({
 }));
 
 import { NodePanel } from "./NodePanel";
-import { enableReactAct } from "../tests/dom_test_helpers";
+import { createDomView, enableReactAct, settleTicks, type DomView } from "../tests/dom_test_helpers";
 
 enableReactAct();
 
@@ -63,49 +62,62 @@ const hourMinute = (iso: string) => new Intl.DateTimeFormat(undefined, {
   hour12: false,
 }).format(new Date(iso));
 
+const AT_1550 = "2026-11-07T15:50:00+09:00";
+const AT_1605 = "2026-11-07T16:05:00+09:00";
+const summaryAt = (fetchedAt: string) => data(snapshot(summaryNode(fetchedAt)));
+
+function usageRequest(extra: (path: string) => Response | undefined = () => undefined) {
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const path = String(input);
+    return extra(path) ?? summaryAt(path.endsWith("/api/usage/refresh") ? AT_1605 : AT_1550);
+  });
+}
+
+const cogito = (nodeId: string) => ({ node_id: nodeId, status: "ok", data: { status: "ok" } });
+
 function nodesMap() {
   return new Map([["node-a", { nodeId: "node-a", status: "connected" }]]);
 }
 
 describe("NodePanel", () => {
+  let view: DomView;
   let host: HTMLDivElement;
-  let root: Root;
   let client: QueryClient;
 
   beforeEach(() => {
-    host = document.createElement("div");
-    document.body.append(host);
+    view = createDomView();
+    host = view.container;
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    root = createRoot(host);
   });
 
   afterEach(async () => {
-    await act(async () => root.unmount());
+    await view.dispose();
     client.clear();
-    host.remove();
   });
 
   async function settle() {
-    for (let index = 0; index < 10; index += 1) {
-      await act(async () => {
-        await Promise.resolve();
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-    }
+    for (let index = 0; index < 10; index += 1) await settleTicks(1);
   }
 
   async function mount(request: typeof fetch, nodes = nodesMap()) {
-    await act(async () => root.render(
+    await view.render(
       <QueryClientProvider client={client}>
         <NodePanel request={request} sampleNodes={nodes as never} />
       </QueryClientProvider>,
-    ));
+    );
     await settle();
   }
 
   const card = () => host.querySelector<HTMLElement>('[data-testid="node-card"]')!;
   const head = () => card().firstElementChild as HTMLElement;
   const providers = () => host.querySelector<HTMLElement>('[data-testid="providers"]');
+
+  async function pressRefresh() {
+    const cap = head().querySelector<HTMLButtonElement>('button[aria-label="사용량 새로 고침"]')!;
+    await act(async () => cap.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    await settle();
+    return cap;
+  }
 
   async function expand() {
     await act(async () => head().dispatchEvent(new MouseEvent("click", { bubbles: true })));
@@ -115,19 +127,16 @@ describe("NodePanel", () => {
   it("tells that no node is connected when the node list is empty", async () => {
     const request = vi.fn(async () => data({}));
 
-    await mount(request as unknown as typeof fetch, new Map() as never);
+    await mount(request, new Map() as never);
 
     expect(host.querySelector('[data-testid="node-card-list"]')?.textContent).toBe("연결된 노드가 없습니다");
   });
 
   it("fetches the usage summary only after the node is expanded", async () => {
-    const request = vi.fn(async (input: RequestInfo | URL) => {
-      const path = String(input);
-      if (path.endsWith("/api/usage/summary")) return data(snapshot(summaryNode("2026-11-07T15:50:00+09:00")));
-      return data({});
-    });
+    const request = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith("/api/usage/summary") ? summaryAt(AT_1550) : data({}));
 
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
     expect(request.mock.calls.some(([input]) => String(input).endsWith("/api/usage/summary"))).toBe(false);
 
     await expand();
@@ -136,9 +145,9 @@ describe("NodePanel", () => {
   });
 
   it("opens the node from the keyboard toggle at the end of the header", async () => {
-    const request = vi.fn(async () => data(snapshot(summaryNode("2026-11-07T15:50:00+09:00"))));
+    const request = usageRequest();
 
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
 
     const toggle = head().querySelector<HTMLButtonElement>('button[aria-label="펼치기"]')!;
     expect(toggle).not.toBeNull();
@@ -163,9 +172,9 @@ describe("NodePanel", () => {
   });
 
   it("shows the update time of the expanded node next to the node name", async () => {
-    const request = vi.fn(async () => data(snapshot(summaryNode("2026-11-07T15:50:00+09:00"))));
+    const request = usageRequest();
 
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
     await expand();
 
     expect(head().textContent).toContain(`${hourMinute("2026-11-07T15:50:00+09:00")} 갱신`);
@@ -175,7 +184,7 @@ describe("NodePanel", () => {
   it("marks a stale summary with the collection delay badge", async () => {
     const request = vi.fn(async () => data(snapshot(summaryNode("2026-11-07T14:00:00+09:00", true, "2026-11-07T15:20:00+09:00"))));
 
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
     await expand();
 
     expect(head().textContent).toContain(`수집 지연 · ${hourMinute("2026-11-07T15:20:00+09:00")}`);
@@ -183,19 +192,13 @@ describe("NodePanel", () => {
   });
 
   it("posts a refresh, keeps the node expanded and swaps in the returned snapshot", async () => {
-    const request = vi.fn(async (input: RequestInfo | URL) => {
-      const path = String(input);
-      if (path.endsWith("/api/usage/refresh")) return data(snapshot(summaryNode("2026-11-07T16:05:00+09:00")));
-      return data(snapshot(summaryNode("2026-11-07T15:50:00+09:00")));
-    });
+    const request = usageRequest();
 
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
     await expand();
     expect(providers()?.dataset.fetchedAt).toBe("2026-11-07T15:50:00+09:00");
 
-    const refreshCap = head().querySelector<HTMLButtonElement>('button[aria-label="사용량 새로 고침"]')!;
-    await act(async () => refreshCap.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    await settle();
+    await pressRefresh();
 
     const refreshCall = request.mock.calls.find(([input]) => String(input).endsWith("/api/usage/refresh"));
     expect(refreshCall).toBeDefined();
@@ -205,22 +208,16 @@ describe("NodePanel", () => {
 
   it("keeps the previous values and marks the failure when the refresh fails", async () => {
     let failRefresh = false;
-    const request = vi.fn(async (input: RequestInfo | URL) => {
-      const path = String(input);
-      if (path.endsWith("/api/usage/refresh")) {
-        if (failRefresh) throw new TypeError("network down");
-        return data(snapshot(summaryNode("2026-11-07T16:05:00+09:00")));
-      }
-      return data(snapshot(summaryNode("2026-11-07T15:50:00+09:00")));
+    const request = usageRequest((path) => {
+      if (failRefresh && path.endsWith("/api/usage/refresh")) throw new TypeError("network down");
+      return undefined;
     });
 
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
     await expand();
     failRefresh = true;
 
-    const refreshCap = head().querySelector<HTMLButtonElement>('button[aria-label="사용량 새로 고침"]')!;
-    await act(async () => refreshCap.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    await settle();
+    await pressRefresh();
 
     expect(providers()?.dataset.fetchedAt).toBe("2026-11-07T15:50:00+09:00");
     expect(head().textContent).toContain("갱신 실패");
@@ -231,23 +228,17 @@ describe("NodePanel", () => {
     const accounts = { mode: "legacy", accounts: [], pool: null, scoped_pools: {} };
     client.setQueryData(["claude-auth-accounts", "node-a"], accounts);
     let failAccounts = false;
-    const request = vi.fn(async (input: RequestInfo | URL) => {
-      const path = String(input);
-      if (path.endsWith("/api/usage/refresh")) return data(snapshot(summaryNode("2026-11-07T16:05:00+09:00")));
-      if (path.endsWith("/claude-auth/accounts")) {
-        if (failAccounts) throw new TypeError("accounts down");
-        return data(accounts);
-      }
-      return data(snapshot(summaryNode("2026-11-07T15:50:00+09:00")));
+    const request = usageRequest((path) => {
+      if (!path.endsWith("/claude-auth/accounts")) return undefined;
+      if (failAccounts) throw new TypeError("accounts down");
+      return data(accounts);
     });
 
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
     await expand();
     failAccounts = true;
 
-    const refreshCap = head().querySelector<HTMLButtonElement>('button[aria-label="사용량 새로 고침"]')!;
-    await act(async () => refreshCap.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    await settle();
+    const refreshCap = await pressRefresh();
 
     // 요약 갱신은 성공했으므로 새 시각이 반영되고, 계정 재조회 실패만 배지로 드러난다.
     expect(providers()?.dataset.fetchedAt).toBe("2026-11-07T16:05:00+09:00");
@@ -261,25 +252,15 @@ describe("NodePanel", () => {
   });
 
   it("shows the expanded node's cogito inside it, and only that node's", async () => {
-    const request = vi.fn(async (input: RequestInfo | URL) => {
-      const path = String(input);
-      if (path === "/cogito/briefs") return data({
-        status: "ok",
-        checked_at: "2026-11-07T15:50:00+09:00",
-        node_count: 2,
-        nodes: [
-          { node_id: "node-a", status: "ok", data: { status: "ok" } },
-          { node_id: "node-b", status: "ok", data: { status: "ok" } },
-        ],
-      });
-      return data(snapshot(summaryNode("2026-11-07T15:50:00+09:00")));
-    });
+    const request = usageRequest((path) => path === "/cogito/briefs"
+      ? data({ status: "ok", checked_at: AT_1550, node_count: 2, nodes: [cogito("node-a"), cogito("node-b")] })
+      : undefined);
     const nodes = new Map([
       ["node-a", { nodeId: "node-a", status: "connected" }],
       ["node-b", { nodeId: "node-b", status: "connected" }],
     ]);
 
-    await mount(request as unknown as typeof fetch, nodes as never);
+    await mount(request, nodes as never);
 
     // 접힌 상태에서는 cogito 행이 없고, 목록 위 별도 카드도 없다.
     expect(host.querySelectorAll('[data-testid="cogito-node-health"]')).toHaveLength(0);
@@ -299,50 +280,36 @@ describe("NodePanel", () => {
   });
 
   it("refetches cogito together with the node refresh cap", async () => {
-    const request = vi.fn(async (input: RequestInfo | URL) => {
-      const path = String(input);
-      if (path === "/cogito/briefs") return data({
-        status: "ok",
-        node_count: 1,
-        nodes: [{ node_id: "node-a", status: "ok", data: { status: "ok" } }],
-      });
-      if (path.endsWith("/api/usage/refresh")) return data(snapshot(summaryNode("2026-11-07T16:05:00+09:00")));
-      return data(snapshot(summaryNode("2026-11-07T15:50:00+09:00")));
-    });
+    const request = usageRequest((path) => path === "/cogito/briefs"
+      ? data({ status: "ok", node_count: 1, nodes: [cogito("node-a")] })
+      : undefined);
 
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
     await expand();
     const before = request.mock.calls.filter(([input]) => String(input) === "/cogito/briefs").length;
 
-    const refreshCap = head().querySelector<HTMLButtonElement>('button[aria-label="사용량 새로 고침"]')!;
-    await act(async () => refreshCap.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    await settle();
+    await pressRefresh();
 
     const after = request.mock.calls.filter(([input]) => String(input) === "/cogito/briefs").length;
     expect(after).toBeGreaterThan(before);
   });
 
   it("does not collapse the node when the refresh cap is pressed", async () => {
-    const request = vi.fn(async () => data(snapshot(summaryNode("2026-11-07T15:50:00+09:00"))));
+    const request = usageRequest();
 
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
     await expand();
 
-    const refreshCap = head().querySelector<HTMLButtonElement>('button[aria-label="사용량 새로 고침"]')!;
-    await act(async () => refreshCap.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    await settle();
+    await pressRefresh();
 
     expect(providers()).not.toBeNull();
   });
 
   it("puts the central pool card above the node cards and does not read its list until it is opened", async () => {
-    const request = vi.fn(async (input: RequestInfo | URL) => {
-      const path = String(input);
-      if (path.endsWith("/api/usage/summary")) return data(snapshot(summaryNode("2026-11-07T15:50:00+09:00")));
-      return data({});
-    });
+    const request = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith("/api/usage/summary") ? summaryAt(AT_1550) : data({}));
 
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
 
     const body = host.querySelector<HTMLElement>('[data-testid="node-panel-body"]')!;
     const central = host.querySelector<HTMLElement>('[data-testid="claude-central-pool-card"]')!;

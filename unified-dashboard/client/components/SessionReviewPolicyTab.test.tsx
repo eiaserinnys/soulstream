@@ -2,19 +2,17 @@
 
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SessionReviewPolicyTab } from "./SessionReviewPolicyTab";
-import { createDomView, jsonResponse } from "../tests/dom_test_helpers";
+import { createDomView, jsonResponse, macrotasks, typeIntoSync, type DomView } from "../tests/dom_test_helpers";
+
+let view: DomView | undefined;
 
 describe("SessionReviewPolicyTab", () => {
-  let root: Root | undefined;
-  let container: HTMLDivElement | undefined;
-
   afterEach(() => {
-    if (root) flushSync(() => root?.unmount());
-    container?.remove();
+    view?.disposeSync();
+    view = undefined;
     document.body.innerHTML = "";
     vi.unstubAllGlobals();
   });
@@ -28,20 +26,9 @@ describe("SessionReviewPolicyTab", () => {
       .mockResolvedValueOnce(jsonResponse(policyPayload(2, ["slack", "clipper"])));
     vi.stubGlobal("fetch", fetchMock);
 
-    ({ container, root } = createDomView());
-    flushSync(() => root!.render(createElement(SessionReviewPolicyTab)));
-    await settle();
+    await mountTab();
 
-    const input = document.body.querySelector<HTMLInputElement>('[aria-label="추가할 출처 ID"]')!;
-    const setter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )!.set!;
-    flushSync(() => {
-      setter.call(input, "external-llm");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    clickButton("추가");
+    addSource("external-llm");
     clickButton("정책 저장");
     await settle();
 
@@ -67,9 +54,7 @@ describe("SessionReviewPolicyTab", () => {
       .mockReturnValueOnce(saveResponse);
     vi.stubGlobal("fetch", fetchMock);
 
-    ({ container, root } = createDomView());
-    flushSync(() => root!.render(createElement(SessionReviewPolicyTab)));
-    await settle();
+    await mountTab();
 
     expect(document.body.textContent).toContain("로그인한 브라우저 요청은 항상 검수합니다");
     expect(document.body.textContent).toContain("새로 만드는 세션부터 모든 노드에 적용됩니다");
@@ -79,16 +64,7 @@ describe("SessionReviewPolicyTab", () => {
     expect(document.body.textContent).not.toContain("MCP");
     expect(document.body.textContent).not.toContain("·");
 
-    const input = document.body.querySelector<HTMLInputElement>('[aria-label="추가할 출처 ID"]')!;
-    const setter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )!.set!;
-    flushSync(() => {
-      setter.call(input, "external-llm");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    clickButton("추가");
+    const input = addSource("external-llm");
     clickButton("정책 저장");
     await settle();
 
@@ -115,26 +91,28 @@ describe("SessionReviewPolicyTab", () => {
     vi.stubGlobal("fetch", vi.fn()
       .mockResolvedValueOnce(jsonResponse(policyPayload(1, ["slack"]))));
 
-    ({ container, root } = createDomView());
-    flushSync(() => root!.render(createElement(SessionReviewPolicyTab)));
-    await settle();
+    await mountTab();
 
-    const input = document.body.querySelector<HTMLInputElement>('[aria-label="추가할 출처 ID"]')!;
-    const setter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )!.set!;
-    flushSync(() => {
-      setter.call(input, "browser");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    clickButton("추가");
+    addSource("browser");
 
     expect(document.body.textContent)
       .toContain("로그인한 브라우저 요청은 항상 검수하므로 이 목록에 추가할 필요가 없습니다");
     expect(document.body.textContent).not.toContain("신원 조건부");
   });
 });
+
+async function mountTab() {
+  view = createDomView();
+  view.renderSync(createElement(SessionReviewPolicyTab));
+  await settle();
+}
+
+function addSource(sourceId: string) {
+  const input = document.body.querySelector<HTMLInputElement>('[aria-label="추가할 출처 ID"]')!;
+  typeIntoSync(input, sourceId);
+  clickButton("추가");
+  return input;
+}
 
 function clickButton(label: string) {
   const target = button(label);
@@ -148,12 +126,7 @@ function button(label: string): HTMLButtonElement {
   return target!;
 }
 
-async function settle() {
-  for (let index = 0; index < 5; index += 1) {
-    await Promise.resolve();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-}
+const settle = () => macrotasks(5);
 
 function policyPayload(version: number, sourceAllowlist: string[]) {
   return {
