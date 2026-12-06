@@ -4,6 +4,7 @@ import type { Logger } from "pino";
 
 import type { AgentRegistry } from "../agent_registry.js";
 import { AgentAtomContextSchema, type AgentProfile } from "@soulstream/agent-profile-contract";
+import type { ContextPreviewResult } from "@soulstream/wire-schema";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { NewSessionAgentProfileSource } from "../agent_profile_source.js";
 import { formatAtomMarkdown, type AtomFetchConfig, type AtomContextSpec } from "./atom_context.js";
@@ -41,13 +42,6 @@ export class ContextPreviewError extends Error {
     super(message);
     this.name = "ContextPreviewError";
   }
-}
-
-export interface ContextPreviewResult {
-  manifest: unknown;
-  assembled: string | null;
-  sections: unknown[];
-  atom_base_url: string | null;
 }
 
 export async function buildContextPreview(
