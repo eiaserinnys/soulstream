@@ -7,6 +7,7 @@ import { CardDispatcher } from "../src/cards/card_dispatcher.js";
 import { registerCardRoutes } from "../src/cards/card_routes.js";
 import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
+import { prepareCardDeliverySchema } from "./card-reminder-postgres-fixture.js";
 
 describe("card question withdrawal", () => {
   let h: PagePostgresHarness;
@@ -18,7 +19,7 @@ describe("card question withdrawal", () => {
   const key = () => `question-withdrawal:${++sequence}`;
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
+    h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h);
     await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN metadata JSONB,
       ADD COLUMN termination_reason TEXT, ADD COLUMN termination_event_id INTEGER`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('withdrawal-folder','질문 철회')`;

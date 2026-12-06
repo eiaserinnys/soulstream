@@ -7,6 +7,7 @@ import { registerCardRoutes } from "../src/cards/card_routes.js";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import type { McpCallContext, McpHostOptions } from "../src/mcp/types.js";
 import { appendCardEventTx } from "./card-work-postgres-fixture.js";
+import { prepareCardDeliverySchema } from "./card-reminder-postgres-fixture.js";
 
 let h: PagePostgresHarness, cards: CardControlPlaneService;
 const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director" };
@@ -19,7 +20,7 @@ const wakeIn = (ms: number) => new Date(Date.now() + ms).toISOString();
 const HOUR = 60 * 60 * 1000;
 
 beforeAll(async () => {
-  h = await createPagePostgresHarness();
+  h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h); await h.sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS metadata JSONB`;
   await h.sql`INSERT INTO folders(id,name) VALUES('wait','검증 대기')`;
   await h.sql`INSERT INTO sessions(session_id,status) VALUES('owner','running')`;
   cards = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: appendCardEventTx });

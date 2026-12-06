@@ -4,10 +4,11 @@ import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.j
 import { readAssignedCardContext } from "../src/cards/assigned_card_context.js";
 import { CardControlPlaneService, type CardMutationChange } from "../src/cards/card_control_plane_service.js";
 import { buildCardChangeNotification } from "../src/cards/card_change_notification.js";
+import { prepareCardDeliverySchema } from "./card-reminder-postgres-fixture.js";
 
 describe("bounded assigned cards and locked mutation snapshots",()=>{
   let h:PagePostgresHarness;
-  beforeAll(async()=>{h=await createPagePostgresHarness();await h.sql`INSERT INTO folders(id,name) VALUES ('f','폴더')`;await h.sql`INSERT INTO sessions(session_id,status) VALUES ('owner','running'),('other','running'),('subtask','running')`;},60000);
+  beforeAll(async()=>{h=await createPagePostgresHarness(); await prepareCardDeliverySchema(h);await h.sql`INSERT INTO folders(id,name) VALUES ('f','폴더')`;await h.sql`INSERT INTO sessions(session_id,status) VALUES ('owner','running'),('other','running'),('subtask','running')`;},60000);
   afterAll(async()=>await h?.cleanup());
   beforeEach(async()=>{await h.sql`DELETE FROM cards`;});
   it("includes completed and cancelled ownership, keeps activity times and excludes archive",async()=>{

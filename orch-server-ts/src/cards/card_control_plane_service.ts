@@ -45,6 +45,7 @@ import { readCardProgress } from "./card_progress_repository.js";
 import { randomUUID } from "node:crypto";
 import { generateKeyBetween } from "@soulstream/fractional-position";
 import { CardRepository } from "./control_plane/card_repository.js";
+import { registerCardNoticesTx, type RegisteredCardNotice } from "./card_notice_registration.js";
 import { CardMaintenanceService, type BulkSetCardStatusInput, type CardMaintenanceChange, type MergeCardsInput, type MergeCardsResult, type UpdateUnstartedFields, type UpdateUnstartedResult, type AuthorizeFolder } from "./card_maintenance_service.js";
 import { dependentCards, replaceCardDependencies } from "./card_dependencies.js";
 import type {
@@ -87,7 +88,7 @@ export type CardMutationParams = FolderActorParams & { cardId: string; expectedV
 class CardNowUnchanged extends Error {
   constructor(readonly folderId:string) { super(); }
 }
-export type CardMutationChange = {result:CardMutationResult;previousStatus?:CardStatus;previousAssigneeSessionId?:string | null;committedCard?:CardRow};
+export type CardMutationChange = {result:CardMutationResult;previousStatus?:CardStatus;previousAssigneeSessionId?:string | null;committedCard?:CardRow;deliveries?:readonly RegisteredCardNotice[]};
 type CreateCardParams = FolderActorParams & {
   folderId: string; title: string; request: string; attachments?: CardAttachment[]; queue?: boolean; assignee?: CardAssigneeInput | null;
   nodeId?: string | null; modelPreset?: string | null; idempotencyKey?: string | null; brief?: string;
@@ -182,9 +183,6 @@ export class CardControlPlaneService {
   }
   getCardProgress(cardId: string) { return readCardProgress(this.repoSql, cardId); }
   listReports(cardId: string) { return this.repo.listReports(cardId); }
-  listConfirmedItemsSinceLastCommentDelivery(cardId:string,throughAt:Date) {
-    return this.repo.listConfirmedItemsSinceLastCommentDelivery(cardId,throughAt);
-  }
   async listCardNotes(params:CardMutationParams & {limit?:number;before?:string}) {
     const card=await this.repo.getCard(params.cardId);
     if (!card) throw Object.assign(new Error("Card not found"),{statusCode:404});
@@ -783,6 +781,7 @@ export class CardControlPlaneService {
     if (!card) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
     const clean=Object.fromEntries(Object.entries(payload).filter(([,v])=>v !== undefined));
     let previousStatus:CardStatus | undefined,previousAssigneeSessionId:string | null | undefined,committedCard:CardRow | undefined;
+    let deliveries:RegisteredCardNotice[]=[];
     let previousCard:Pick<CardRow,"now"|"title"|"archived"|"number"> | undefined;
     let applyQuestionChanged=false;
     let preflightCard:CardRow | undefined;
@@ -809,6 +808,9 @@ export class CardControlPlaneService {
         applyQuestionChanged=await apply(sql,locked,eventId,clean)===true;
         committedCard=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${card.id}`)[0];
       },
+      ...(notifyMutation && {inTx:async(sql:RepositorySql,operation:FolderOperationRow)=>{
+        deliveries=await registerCardNoticesTx(sql,{operation,previousStatus,previousAssigneeSessionId,committedCard});
+      }}),
       afterCommit: async () => {
         const questionChanged = applyQuestionChanged || operationType === "ask_card_question" || operationType === "answer_card_question"
           || operationType === "withdraw_card_question";
@@ -819,7 +821,7 @@ export class CardControlPlaneService {
           await this.broadcastDependents(card.id);
       } }).catch(error=>translateAssigneeConflict(this.repoSql,error,
         typeof clean.assignee_session_id === "string" ? clean.assignee_session_id : params.actorSessionId ?? card.assignee_session_id));
-    if (!result.idempotent && notifyMutation) this.onMutation?.({result,previousStatus,previousAssigneeSessionId,committedCard});
+    if (!result.idempotent && notifyMutation) this.onMutation?.({result,previousStatus,previousAssigneeSessionId,committedCard,deliveries});
     return result;
   }
   private async afterCommitMaintenance(changes:CardMaintenanceChange[],dependencyCards: string[] = []):Promise<void> {
@@ -833,7 +835,7 @@ export class CardControlPlaneService {
         if (folderId) {
           const snapshot=await this.repo.getMutationSnapshot(folderId,"card",cardId);
           if (snapshot) this.onMutation?.({result:{...change.result,eventId:change.result.eventId ?? 0,snapshot},previousStatus:change.previousStatus,
-            previousAssigneeSessionId:change.previousAssigneeSessionId,committedCard:change.committedCard});
+            previousAssigneeSessionId:change.previousAssigneeSessionId,committedCard:change.committedCard,deliveries:change.deliveries});
         }
       } catch (error) { this.warn(`카드 ${cardId} 정비 후처리 실패: ${String(error)}`); }
     }

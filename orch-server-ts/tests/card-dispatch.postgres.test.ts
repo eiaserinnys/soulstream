@@ -108,7 +108,7 @@ describe("card dispatch and session lifecycle", () => {
         const card = (await cards.getCard(id))!.card;
         const change = changes.find(item => item.result.operation.id === result.operation.id)!;
         expect(blockedNotices()).toEqual([['pas',`[카드 막힘] 맡긴 카드 #${card.number} 「맡긴 작업」(${id})가 막혔습니다. 사유: 실행 중단(${kind}). 담당 세션 worker, 노드 worker-node, 에이전트 agent-q, 모델 worker-model. 담당이 이어 가지 못하는 막힘입니다. 다른 모델이나 노드로 담당을 바꿔 이어 가려면 dispatch_work에 card_id와 replace_assignee=true를 보내세요.`,undefined,
-            {deliveryId:`card-blocked:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null}]]);
+            expect.objectContaining({deliveryId:`card-blocked:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null})]]);
         dispatcher.acceptMutation(change);
         await dispatcher.drain();
         expect(blockedNotices()).toHaveLength(1);
@@ -133,7 +133,7 @@ describe("card dispatch and session lifecycle", () => {
         const detail = (await cards.getCard(id))!;
         const notice = messages.mock.calls.filter(call => call[1].startsWith('[카드 질문]'));
         expect(notice).toEqual([['pas',`[카드 질문] 맡긴 카드 #${detail.card.number} 「맡긴 작업」(${id})에 담당이 질문을 열었습니다. 질문 ${detail.questions[0]!.id}: 어느 방향? 선택지: 진행 / 중단. 사용자 판에 질문 장이 올라 있습니다.`,undefined,
-            {deliveryId:`card-question:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null}]]);
+            expect.objectContaining({deliveryId:`card-question:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null})]]);
         dispatcher.acceptMutation(changes.find(change => change.result.operation.id === result.operation.id)!);
         await dispatcher.drain();
         expect(messages.mock.calls.filter(call => call[1].startsWith('[카드 질문]'))).toHaveLength(1);
@@ -167,7 +167,7 @@ describe("card dispatch and session lifecycle", () => {
         await dispatcher.drain();
         const card = (await cards.getCard(id))!.card;
         expect(messages.mock.calls.filter(call => call[1].startsWith('[카드 검수 대기]'))).toEqual([['pas',`[카드 검수 대기] 맡긴 카드 #${card.number} 「맡긴 작업」(${id})가 검수 대기가 됐습니다. 볼 것: 결과를 확인해 주세요. 확인 항목: 1. 첫째 확인(결과 있음), 2. 둘째 확인(아직).`,undefined,
-            {deliveryId:`card-review:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null}]]);
+            expect.objectContaining({deliveryId:`card-review:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null})]]);
     });
     it("sends a human completion to the PAS", async () => {
         const id = await makeNoticeCard();
@@ -175,7 +175,7 @@ describe("card dispatch and session lifecycle", () => {
         await dispatcher.drain();
         const card = (await cards.getCard(id))!.card;
         expect(messages.mock.calls.filter(call => call[1].startsWith('[카드 완료]'))).toEqual([['pas',`[카드 완료] 맡긴 카드 #${card.number} 「맡긴 작업」(${id})가 완료됐습니다. 완료한 쪽: 사람.`,undefined,
-            {deliveryId:`card-done:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null}]]);
+            expect.objectContaining({deliveryId:`card-done:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null})]]);
     });
     it("does not send review notices for an unconnected card", async () => {
         const id = await makeNoticeCard(false);

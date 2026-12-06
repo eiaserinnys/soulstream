@@ -1,10 +1,9 @@
 import { ACTIVE_SESSION_STATUSES, cardCapacitySessions } from "./card_capacity.js";
 import { endedCardWork } from "./card_work_lifecycle.js";
 import type { CardOwnerSession } from "./card_session_target.js";
-import type { CardRow, SqlClient } from "./control_plane/card_types.js";
+import type { CardRow, RepositorySql, SqlClient } from "./control_plane/card_types.js";
 import { readCardDispatchSettings } from "./card_dispatch_settings.js";
 import { readCardReminderFacts } from "./card_status_reminder_repository.js";
-import { readCardBoardSessions } from "../session/persistent_report_service.js";
 import { dependentCards, readCardDependencies } from "./card_dependencies.js";
 import type { DependencyWaiter } from "./card_dependency_release.js";
 export type DispatchCard = CardRow & {
@@ -22,10 +21,28 @@ export type CardSession = {
     /** 일반 세션 모델 대체 pending 판정에 쓴다. */
     metadata?: unknown;
 };
+export async function readOwnerSession(sql: RepositorySql, id: string): Promise<(CardOwnerSession & Pick<CardSession,"termination_reason" | "termination_event_id">) | null> {
+    return (await sql<(CardOwnerSession & Pick<CardSession,"termination_reason" | "termination_event_id">)[]>`SELECT session_id,node_id,agent_id,model_preset,status,metadata,termination_reason,termination_event_id FROM sessions WHERE session_id=${id}`)[0]??null;
+}
+/** Started cards whose assignee session may be waiting on `cardId`, with all their predecessors. */
+export async function readStartedDependents(sql: RepositorySql, cardId: string): Promise<DependencyWaiter[]> {
+    const rows = await sql<Omit<DependencyWaiter, "dependencies">[]> `SELECT c.id,c.number,c.assignee_session_id FROM card_dependencies d
+      JOIN cards c ON c.id=d.card_id JOIN folders f ON f.id=c.folder_id
+      WHERE d.depends_on_card_id=${cardId} AND c.assignee_kind='session' AND c.assignee_session_id IS NOT NULL
+        AND NOT c.archived AND NOT f.archived AND c.status IN ('running','blocked','awaiting_verification')`;
+    const dependencies = await readCardDependencies(sql,rows.map(row => row.id));
+    return rows.map(row => ({ ...row, dependencies: dependencies.get(row.id) ?? [] }));
+}
+export async function readLatestDispatchedSessionId(sql: RepositorySql, cardId: string): Promise<string | null> {
+    const rows=await sql<{ session_id:string | null }[]>`SELECT payload_json->>'session_id' AS session_id FROM folder_operations
+      WHERE target_kind='card' AND target_id=${cardId} AND operation_type='dispatch_card'
+        AND NULLIF(payload_json->>'session_id','') IS NOT NULL
+      ORDER BY created_at DESC,id DESC LIMIT 1`;
+    return rows[0]?.session_id ?? null;
+}
 export class CardDispatchRepository {
     constructor(private readonly resolveSql: () => Promise<SqlClient>) { }
     async reminderFacts(now: number, endedRootId?: string) { return readCardReminderFacts(await this.resolveSql(), now, endedRootId); }
-    async boardSessions(cardId: string) { return readCardBoardSessions(await this.resolveSql(), cardId); }
     async settings() { return readCardDispatchSettings(await this.resolveSql()); }
     async queued(): Promise<DispatchCard[]> {
         const sql = await this.resolveSql();
@@ -36,16 +53,6 @@ export class CardDispatchRepository {
     }
     async dependencies(cardId: string) { return (await readCardDependencies(await this.resolveSql(),[cardId])).get(cardId) ?? []; }
     async dependents(cardId: string) { return dependentCards(await this.resolveSql(),cardId); }
-    /** Started cards whose assignee session may be waiting on `cardId`, with all their predecessors. */
-    async startedDependents(cardId: string): Promise<DependencyWaiter[]> {
-        const sql = await this.resolveSql();
-        const rows = await sql<Omit<DependencyWaiter, "dependencies">[]> `SELECT c.id,c.number,c.assignee_session_id FROM card_dependencies d
-      JOIN cards c ON c.id=d.card_id JOIN folders f ON f.id=c.folder_id
-      WHERE d.depends_on_card_id=${cardId} AND c.assignee_kind='session' AND c.assignee_session_id IS NOT NULL
-        AND NOT c.archived AND NOT f.archived AND c.status IN ('running','blocked','awaiting_verification')`;
-        const dependencies = await readCardDependencies(sql,rows.map(row => row.id));
-        return rows.map(row => ({ ...row, dependencies: dependencies.get(row.id) ?? [] }));
-    }
     async limited(): Promise<DispatchCard[]> {
         const sql = await this.resolveSql();
         return sql<DispatchCard[]> `SELECT c.*,f.name AS folder_name FROM cards c JOIN folders f ON f.id=c.folder_id
@@ -99,9 +106,7 @@ export class CardDispatchRepository {
       GROUP BY op.payload_json->>'node_id'`;
         return Object.fromEntries(rows.map(row => [row.node_id, row.count]));
     }
-    async ownerSession(id:string):Promise<(CardOwnerSession & Pick<CardSession,"termination_reason" | "termination_event_id">) | null> {
-        return (await (await this.resolveSql())<(CardOwnerSession & Pick<CardSession,"termination_reason" | "termination_event_id">)[]>`SELECT session_id,node_id,agent_id,model_preset,status,metadata,termination_reason,termination_event_id FROM sessions WHERE session_id=${id}`)[0]??null;
-    }
+    async ownerSession(id:string) { return readOwnerSession(await this.resolveSql(), id); }
     async hasPendingExecution(cardId: string) {
         return (await (await this.resolveSql())`SELECT id FROM card_execution_requests WHERE card_id=${cardId} AND state='pending' LIMIT 1`).length > 0;
     }
@@ -131,14 +136,6 @@ export class CardDispatchRepository {
         const sql = await this.resolveSql();
         return (await sql<CardSession[]> `SELECT session_id,card_id,node_id,status,model_preset,termination_reason,termination_event_id
       FROM sessions WHERE card_id=${cardId} ORDER BY created_at DESC,session_id DESC LIMIT 1`)[0] ?? null;
-    }
-    async latestDispatchedSessionId(cardId:string): Promise<string | null> {
-        const sql = await this.resolveSql();
-        const rows=await sql<{ session_id:string | null }[]>`SELECT payload_json->>'session_id' AS session_id FROM folder_operations
-      WHERE target_kind='card' AND target_id=${cardId} AND operation_type='dispatch_card'
-        AND NULLIF(payload_json->>'session_id','') IS NOT NULL
-      ORDER BY created_at DESC,id DESC LIMIT 1`;
-        return rows[0]?.session_id ?? null;
     }
     async cardCreatorActor(cardId:string): Promise<{actor_session_id:string|null;actor_user_id:string|null}|null> {
         const sql=await this.resolveSql();

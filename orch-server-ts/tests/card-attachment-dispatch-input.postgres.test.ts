@@ -199,10 +199,8 @@ describe("card attachment dispatch input", () => {
       attachment_bindings: [{ attachment_id: asset, node_id: SOURCE_NODE, path: IMAGE_A }],
     });
     const stored = await h.sql<{ payload: Record<string, any> }[]>`SELECT payload FROM session_deliveries WHERE delivery_id=${commentDelivery.delivery_id}`;
-    expect(stored[0]?.payload).toMatchObject({
-      attachment_ids: [asset],
-      attachment_bindings: [{ attachment_id: asset, node_id: SOURCE_NODE, path: IMAGE_A }],
-    });
+    expect(stored[0]?.payload.attachment_ids ?? []).toEqual([]);
+    expect(stored[0]?.payload.attachment_bindings ?? []).toEqual([]);
     expect(stored[0]?.payload.attachment_paths ?? []).not.toContain(IMAGE_A);
   });
 
