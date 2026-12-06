@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { SqlClient } from "../control_plane/control_plane_types.js";
+import { VersionedSettingStore } from "./versioned_setting_store.js";
 
 const SETTING_KEY = "session_isolation";
 
@@ -54,7 +55,6 @@ export type SessionIsolationResult = {
   version: number;
   source: "default" | "settings";
 };
-type Row = { value: unknown; version: number | string };
 type Issue = { path: (string | number)[]; message: string };
 
 export class SessionIsolationSettingsError extends Error {
@@ -65,37 +65,28 @@ export class SessionIsolationSettingsError extends Error {
 
 export class SessionIsolationSettings {
   private cached: { value: SessionIsolationDocument; version: number } | null = null;
-  private revision = 0;
   private loaded = false;
-  private timer?: ReturnType<typeof setInterval>;
+  private readonly store: VersionedSettingStore;
 
-  constructor(
-    private readonly sql: () => Promise<SqlClient>,
-    private readonly warn: (message: string) => void,
-  ) {}
+  constructor(sql: () => Promise<SqlClient>, warn: (message: string) => void) {
+    this.store = new VersionedSettingStore(sql, warn);
+  }
 
   async start(): Promise<void> {
     await this.refresh();
-    this.timer = setInterval(() => { void this.refresh(); }, 30_000);
-    this.timer.unref();
+    this.store.schedule(() => this.refresh());
   }
 
-  close(): void { if (this.timer) clearInterval(this.timer); }
+  close(): void { this.store.close(); }
 
-  async refresh(): Promise<void> {
-    const revision = this.revision;
-    try {
-      const sql = await this.sql();
-      const rows = await sql<Row[]>`SELECT value, version FROM system_settings WHERE setting_key=${SETTING_KEY}`;
-      const row = rows[0];
-      const next = row
-        ? { value: SessionIsolationDocumentSchema.parse(row.value), version: Number(row.version) }
-        : null;
-      if (revision === this.revision) this.cached = next;
+  refresh(): Promise<void> {
+    return this.store.refresh("Failed to refresh session isolation settings", async read => {
+      const row = await read(SETTING_KEY);
+      return row ? { value: SessionIsolationDocumentSchema.parse(row.value), version: Number(row.version) } : null;
+    }, (next, current) => {
+      if (current) this.cached = next;
       this.loaded = true;
-    } catch (error) {
-      this.warn(`Failed to refresh session isolation settings: ${String(error)}`);
-    }
+    });
   }
 
   async get(): Promise<SessionIsolationResult> {
@@ -131,21 +122,13 @@ export class SessionIsolationSettings {
     if (!parsed.success || issues.length) {
       throw new SessionIsolationSettingsError(422, "SESSION_ISOLATION_INVALID", "Invalid session isolation settings", issues);
     }
-    const sql = await this.sql();
-    const json = sql.json(parsed.data);
-    const actor = input.updatedBy.trim().toLowerCase();
-    const rows = input.expectedVersion === 0
-      ? await sql<Row[]>`INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by)
-          VALUES (${SETTING_KEY}, ${json}, 1, NOW(), ${actor}) ON CONFLICT (setting_key) DO NOTHING RETURNING value, version`
-      : await sql<Row[]>`UPDATE system_settings SET value=${json}, version=version+1, updated_at=NOW(), updated_by=${actor}
-          WHERE setting_key=${SETTING_KEY} AND version=${input.expectedVersion} RETURNING value, version`;
-    if (!rows[0]) {
+    const row = await this.store.write(SETTING_KEY, parsed.data, input.expectedVersion, input.updatedBy);
+    if (!row) {
       await this.refresh();
       throw new SessionIsolationSettingsError(409, "SESSION_ISOLATION_CONFLICT", "Session isolation settings changed; reload before saving");
     }
-    this.revision++;
     this.loaded = true;
-    this.cached = { value: parsed.data, version: Number(rows[0].version) };
+    this.cached = { value: parsed.data, version: Number(row.version) };
     return { ...this.cached, source: "settings" };
   }
 }

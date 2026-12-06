@@ -45,7 +45,7 @@ describe("production orchestrator entrypoint", () => {
     const unexpectedSqlStatements: string[] = [];
     const nodeCredentialQueries: string[] = [];
     const sqlTransactions: Promise<unknown>[] = [];
-    const schemaQuery = vi.fn(async (strings: TemplateStringsArray) => {
+    const schemaQuery = vi.fn(async (strings: TemplateStringsArray, ...args: unknown[]) => {
       const statement = strings.join(" ");
       if (statement.includes("FROM schema_migrations")) return [databaseSchema];
       if (statement.includes("FROM node_credentials")) {
@@ -60,8 +60,8 @@ describe("production orchestrator entrypoint", () => {
           created_at: new Date("2026-07-10T00:00:00.000Z"),
         }];
       }
-      if (statement.includes("FROM system_settings") && statement.includes("model_catalog")) return [{ value: catalog.snapshot(), version: 1 }];
-      if (statement.includes("FROM system_settings") && statement.includes("persistent_defaults")) return [];
+      if (statement.includes("FROM system_settings") && args[0] === "model_catalog") return [{ value: catalog.snapshot(), version: 1 }];
+      if (statement.includes("FROM system_settings") && args[0] === "persistent_defaults") return [];
       if (statement.includes("FROM system_settings")) {
         return [{
           value: {
@@ -127,7 +127,7 @@ describe("production orchestrator entrypoint", () => {
     // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache, the session isolation settings cache, the default execution node and installation settings caches and the node credential store load during composition.
     expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(15);
     expect(schemaQuery).toHaveBeenCalledTimes(10);
-    expect(schemaQuery.mock.calls.some(([strings]) => strings.join("?").includes("persistent_defaults"))).toBe(true);
+    expect(schemaQuery.mock.calls.some(([, ...args]) => args[0] === "persistent_defaults")).toBe(true);
     expect(application.app.hasRoute({
       method: "GET",
       url: "/api/session-statistics",

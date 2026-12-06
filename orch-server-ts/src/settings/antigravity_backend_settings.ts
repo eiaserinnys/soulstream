@@ -1,4 +1,5 @@
 import type { SqlClient } from "../control_plane/control_plane_types.js";
+import { VersionedSettingStore, type SettingRow } from "./versioned_setting_store.js";
 
 export const ANTIGRAVITY_ACKNOWLEDGEMENTS = {
   ko: "인지했습니다",
@@ -17,8 +18,6 @@ export type AntigravityBackendResult = {
   source: "default" | "settings";
 };
 export type AntigravityBackendUpdate = { value: unknown; expectedVersion: number; updatedBy: string };
-
-type Row = { value: unknown; version: number | string };
 
 export class AntigravityBackendError extends Error {
   constructor(readonly statusCode: number, readonly code: string, message: string) { super(message); }
@@ -48,36 +47,28 @@ export async function seedAntigravityBackend(
 
 /** Process-local cache of the install-wide Antigravity switch; a missing row means off. */
 export class AntigravityBackendSettings {
-  private cached: Row | null = null;
-  private revision = 0;
-  private timer?: ReturnType<typeof setInterval>;
+  private cached: SettingRow | null = null;
+  private readonly store: VersionedSettingStore;
 
-  constructor(
-    private readonly sql: () => Promise<SqlClient>,
-    private readonly warn: (message: string) => void,
-  ) {}
+  constructor(sql: () => Promise<SqlClient>, warn: (message: string) => void) {
+    this.store = new VersionedSettingStore(sql, warn);
+  }
 
   async start(): Promise<void> {
     await this.refresh();
-    this.timer = setInterval(() => { void this.refresh(); }, 30_000);
-    this.timer.unref();
+    this.store.schedule(() => this.refresh());
   }
-  close(): void { if (this.timer) clearInterval(this.timer); }
+  close(): void { this.store.close(); }
 
   enabled(): boolean {
     const value = this.cached?.value as AntigravityBackendValue | undefined;
     return value?.enabled === true;
   }
 
-  async refresh(): Promise<void> {
-    const revision = this.revision;
-    try {
-      const sql = await this.sql();
-      const rows = await sql<Row[]>`SELECT value, version FROM system_settings WHERE setting_key=${SETTING_KEY}`;
-      if (revision === this.revision) this.cached = rows[0] ?? null;
-    } catch (error) {
-      this.warn(`Failed to refresh Antigravity backend setting: ${String(error)}`);
-    }
+  refresh(): Promise<void> {
+    return this.store.refresh("Failed to refresh Antigravity backend setting", read => read(SETTING_KEY), (row, current) => {
+      if (current) this.cached = row;
+    });
   }
 
   async get(): Promise<AntigravityBackendResult> {
@@ -104,20 +95,12 @@ export class AntigravityBackendSettings {
     const stored: AntigravityBackendValue = enabled === true
       ? { enabled: true, acknowledged_at: new Date().toISOString() }
       : { enabled: false };
-    const sql = await this.sql();
-    const json = sql.json(stored);
-    const actor = input.updatedBy.trim().toLowerCase();
-    const rows = input.expectedVersion === 0
-      ? await sql<Row[]>`INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by)
-          VALUES (${SETTING_KEY}, ${json}, 1, NOW(), ${actor}) ON CONFLICT (setting_key) DO NOTHING RETURNING value, version`
-      : await sql<Row[]>`UPDATE system_settings SET value=${json}, version=version+1, updated_at=NOW(), updated_by=${actor}
-          WHERE setting_key=${SETTING_KEY} AND version=${input.expectedVersion} RETURNING value, version`;
-    if (!rows[0]) {
+    const row = await this.store.write(SETTING_KEY, stored, input.expectedVersion, input.updatedBy);
+    if (!row) {
       await this.refresh();
       throw new AntigravityBackendError(409, "ANTIGRAVITY_BACKEND_CONFLICT", "Antigravity setting changed; reload before saving");
     }
-    this.revision++;
-    this.cached = rows[0];
-    return { value: stored, version: Number(rows[0].version), source: "settings" };
+    this.cached = row;
+    return { value: stored, version: Number(row.version), source: "settings" };
   }
 }

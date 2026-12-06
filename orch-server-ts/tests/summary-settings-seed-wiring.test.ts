@@ -25,7 +25,7 @@ async function composeWith(localOverlay: string | undefined) {
   const seededValues: unknown[] = [];
   const schemaQuery = vi.fn(async (strings: TemplateStringsArray, ...args: unknown[]) => {
     const statement = strings.join("?");
-    if (statement.includes("FROM system_settings") && statement.includes("model_catalog")) return [{ value: sampleModelCatalogStore().snapshot(), version: 1 }];
+    if (statement.includes("FROM system_settings") && args[0] === "model_catalog") return [{ value: sampleModelCatalogStore().snapshot(), version: 1 }];
     if (statement.includes("FROM schema_migrations")) {
       return [{ migration_id: "088_test_schema", checksum: "test-schema-checksum", ordinal: 88 }];
     }

@@ -19,11 +19,11 @@ function harness() {
     if (query.includes("SELECT")) return row ? [{ ...row }] : [];
     if (query.includes("INSERT")) {
       if (row) return [];
-      row = { value: args[0], version: 1 };
+      row = { value: args[1], version: 1 };
       return [row];
     }
     if (query.includes("UPDATE")) {
-      if (!row || Number(row.version) !== args[2]) return [];
+      if (!row || Number(row.version) !== args[3]) return [];
       row = { value: args[0], version: String(Number(row.version) + 1) };
       return [row];
     }
