@@ -26,7 +26,7 @@ export type AgentAlias = string | {
 
 type ClaudePermissionMode = (typeof CLAUDE_PERMISSION_MODES)[number];
 
-/** null이면 중앙이 정하지 않은 칸이라 노드 agents.yaml 값을 쓴다. 빈 배열은 값이다. */
+/** null이면 설정하지 않은 칸이고 빈 배열은 값이다. */
 export type AgentToolRestrictions = {
   readonly allowedTools: readonly string[] | null;
   readonly disallowedTools: readonly string[] | null;

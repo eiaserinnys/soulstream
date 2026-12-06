@@ -12,7 +12,7 @@ export type RawNodeAgentProfile = {
   backend?: unknown;
   aliases?: unknown;
   default_preset?: unknown;
-  /** 정체성 칸이 중앙 프로필 행(db)에서 왔는지 agents.yaml(yaml)에서 왔는지. */
+  /** 중앙 프로필 행의 존재 여부에 따른 출처. */
   source?: unknown;
 };
 

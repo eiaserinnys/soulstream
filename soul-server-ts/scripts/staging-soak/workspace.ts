@@ -44,7 +44,6 @@ export async function prepareSoakWorkspace(
     `${config.paths.codexHome}/config.toml`,
     "# Isolated runner staging soak; MCP is supplied by Soulstream.\n",
   );
-  await writePrivate(config.paths.agentsConfig, agentsYaml(config));
   await writePrivate(config.paths.mcpRegistry, mcpRegistryYaml(config));
   await writePrivate(config.paths.mcpProfiles, mcpProfilesYaml());
 }
@@ -67,7 +66,6 @@ async function ensureRunnerStateAlias(config: ResolvedSoakConfig): Promise<void>
 
 export async function assertPreparedWorkspace(config: ResolvedSoakConfig): Promise<void> {
   for (const path of [
-    config.paths.agentsConfig,
     config.paths.mcpRegistry,
     config.paths.mcpProfiles,
     config.paths.claudeAuthToken,
@@ -76,26 +74,6 @@ export async function assertPreparedWorkspace(config: ResolvedSoakConfig): Promi
     const content = await readFile(path, "utf8");
     if (content.length === 0) throw new Error(`staging preparation file is empty: ${path}`);
   }
-}
-
-function agentsYaml(config: ResolvedSoakConfig): string {
-  return [
-    "agents:",
-    `  - id: ${yaml(config.profile)}`,
-    "    name: Runner staging soak",
-    "    backend: claude",
-    `    workspace_dir: ${yaml(config.paths.workspace)}`,
-    `    default_preset: ${yaml(config.modelPreset)}`,
-    "    claude_permission_mode: bypassPermissions",
-    "    mcp_profile: staging-soak",
-    `  - id: ${yaml(config.codexProfile)}`,
-    "    name: Runner staging soak Codex",
-    "    backend: codex",
-    `    workspace_dir: ${yaml(config.paths.workspace)}`,
-    `    default_preset: ${yaml(config.codexModelPreset)}`,
-    "    mcp_profile: staging-soak",
-    "",
-  ].join("\n");
 }
 
 function mcpRegistryYaml(config: ResolvedSoakConfig): string {

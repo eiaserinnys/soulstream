@@ -735,7 +735,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     const notifier = new TaskCompletionNotifier(
       "node-1",
       { addIntervention } as never,
-      { get: () => undefined } as never,
+      { get: () => undefined, hasPortrait: () => false } as never,
       vi.fn(),
       { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never,
       undefined,

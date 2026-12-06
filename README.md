@@ -119,7 +119,7 @@ To run the whole stack on Windows without Docker, run `irm https://raw.githubuse
 - [Concepts](docs/guide/concepts.md): folders, cards, sessions, persistent assistant sessions, agents, model presets, and nodes. Start with the [feature overview](docs/guide/concepts.md#feature-overview).
 - [Architecture](docs/guide/architecture.md): system diagram, control plane and worker roles, multi-node routing, backends, and repository layout.
 - [Installation](docs/guide/installation.md): Linux one-line installer, updates, Tailscale Serve, uninstalling, Windows full installer, Windows worker installer, source build, database initialization, and local dev servers.
-- [Configuration](docs/guide/configuration.md): orchestrator and worker environment variables, `agents.yaml`, installer-managed files, atom settings, central model catalog settings, and secret handling.
+- [Configuration](docs/guide/configuration.md): orchestrator and worker environment variables, central agent profiles, installer-managed files, atom settings, central model catalog settings, and secret handling.
 - [Agents and tools](docs/guide/agents-and-tools.md): skill catalog (`load_skill`), MCP tool groups, worktrees, pages, recurring jobs, custom views, attachments, and usage stats.
 - [Development](docs/guide/development.md): package typecheck and test scripts, Playwright suites, screenshot regeneration, and internal architecture references.
 - [Deployment](docs/guide/deployment.md): Haniel release manifests, central database migration authority, and worker rollout.

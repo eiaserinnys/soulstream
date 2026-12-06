@@ -129,11 +129,11 @@ export interface ClaudeRunOptions {
    * `SYSTEM_PROMPT_DYNAMIC_BOUNDARY` 앞 블록만 세션 사이 캐시된다.
    */
   systemPromptBlocks?: string[];
-  /** Python `agents.yaml.allowed_tools` → Claude SDK `ClaudeAgentOptions.allowedTools`. */
+  /** Python `agent profile.allowed_tools` → Claude SDK `ClaudeAgentOptions.allowedTools`. */
   allowedTools?: string[];
-  /** Python `agents.yaml.disallowed_tools` → Claude SDK `disallowedTools`. */
+  /** Python `agent profile.disallowed_tools` → Claude SDK `disallowedTools`. */
   disallowedTools?: string[];
-  /** Python `agents.yaml.max_turns` → Claude SDK `maxTurns`. */
+  /** Python `agent profile.max_turns` → Claude SDK `maxTurns`. */
   maxTurns?: number;
   /** Python `Task.use_mcp` → SDK mcpServers 로딩 게이트. undefined면 true. */
   useMcp?: boolean;
@@ -143,7 +143,7 @@ export interface ClaudeRunOptions {
   internalMcpUrl?: string;
   /** Claude Agent SDK permissionMode. undefined면 legacy bypassPermissions. */
   claudePermissionMode?: ClaudePermissionMode;
-  /** agents.yaml `claude_auto_memory_enabled` → Claude SDK `settings.autoMemoryEnabled`. undefined면 settings를 싣지 않는다. */
+  /** agent profile `claude_auto_memory_enabled` → Claude SDK `settings.autoMemoryEnabled`. undefined면 settings를 싣지 않는다. */
   autoMemoryEnabled?: boolean;
   env?: Record<string, string>;
   runnerRequest?: (

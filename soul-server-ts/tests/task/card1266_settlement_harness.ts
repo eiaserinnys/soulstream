@@ -85,8 +85,9 @@ export function makeTask(overrides: Partial<Task> = {}): Task {
 function agentRegistry(): AgentRegistry {
   return {
     get: vi.fn((id: string) => id === "codex-default"
-      ? { id, name: "Codex Default", backend: "codex" as const, workspace_dir: "/tmp", portrait_path: "p.png" }
+      ? { id, name: "Codex Default", backend: "codex" as const, workspace_dir: "/tmp" }
       : undefined),
+    hasPortrait: () => true,
   } as unknown as AgentRegistry;
 }
 

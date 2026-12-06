@@ -2,6 +2,6 @@ agents:
   - id: codex-default
     name: Codex
     backend: codex
-    default_preset: codex-6.2-sol
-    workspace_dir: /home/soulstream/workspace
+    default_preset: preset-b
+    workspace_dir: /virtual/workspace
     mcp_profile: default

@@ -59,8 +59,8 @@ cp .env.soul-server-ts.example .env.soul-server-ts
 | `PORT` | `4205` | Worker HTTP port. |
 | `ENVIRONMENT` | `development` | Runtime environment. |
 | `LOG_LEVEL` | `info` | Pino log level. |
-| `AGENTS_CONFIG_PATH` | `config/agents.yaml` | Agent registry YAML path, resolved from the working directory. |
-| `AGENT_PROFILE_CACHE_PATH` | `.local/cache/agent-profiles.json` | Last-known-good orchestrator profile overlay. |
+| `AGENTS_CONFIG_PATH` | `config/agents.yaml` | Path whose parent directory contains the MCP configuration files. |
+| `AGENT_PROFILE_CACHE_PATH` | `.local/cache/agent-profiles.json` | Last-known-good central agent profiles. |
 | `MODEL_CATALOG_GROUPS` | empty | Comma-separated opt-in groups for node-local model presets (`china` advertises the China-group presets). Presets come from central settings and are cached in the node data directory. |
 | `INCOMING_FILE_DIR` | `.local/incoming` | Files delivered by the orchestrator for agent turns. |
 | `MCP_ENABLED` | `false` | Enables the worker MCP endpoint. |
@@ -94,17 +94,16 @@ Run these commands from the repository root:
 corepack enable
 pnpm install --frozen-lockfile
 
-cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
 cp .env.soul-server-ts.example .env.soul-server-ts
 ```
 
-Point the worker configuration at the copied files:
+Configure agent profiles in the dashboard settings and point the worker at the MCP configuration folder:
 
 ```dotenv
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=soul-server-ts/config/agents.yaml
+AGENTS_CONFIG_PATH=config/agents.yaml
 ENVIRONMENT=development
 ```
 

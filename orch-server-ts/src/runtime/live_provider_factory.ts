@@ -310,7 +310,6 @@ export function createLiveOrchestratorProviderBundle(
   });
   const nodeAgentProfileProviders = createLiveNodeAgentProfileRouteProviders({
     registry: options.runtimeServices.registry,
-    bridge: options.runtimeServices.sessionBridge,
     nodeHttpClient: options.dependencies.nodeHttpClient,
     agentProfileRepository: options.dependencies.dbCatalogRepository.agentProfileRepository,
     forwardAuth: {

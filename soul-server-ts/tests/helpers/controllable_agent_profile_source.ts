@@ -1,4 +1,3 @@
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import pino from "pino";
@@ -14,14 +13,11 @@ import { makeTempDirSync } from "./temp_dir.js";
  */
 export async function createSourceWithPendingRefresh() {
   const directory = makeTempDirSync("agent-profile-new-session-");
-  const agentsConfigPath = join(directory, "agents.yaml");
-  writeFileSync(agentsConfigPath, "agents:\n  - id: codex-default\n    name: Codex\n    backend: codex\n    workspace_dir: /tmp/codex\n");
   let allowedTools = ["Old"];
   let nowMs = Date.parse("2026-08-01T00:00:00.000Z");
   let hold = false;
   let release = () => {};
   const source = new AgentProfileSource({
-    agentsConfigPath,
     cachePath: join(directory, "profiles.json"),
     runtimeUrl: "http://orch/api/agent-profiles/runtime",
     logger: pino({ level: "silent" }),
@@ -30,7 +26,7 @@ export async function createSourceWithPendingRefresh() {
       const response = { profiles: [{
         agent_id: "codex-default", name: "Codex", atom_contexts: [], default_preset: null, aliases: [],
         has_portrait: false, version: 1, updated_at: "2026-08-07T00:00:00.000Z",
-        allowed_tools: allowedTools,
+        allowed_tools: allowedTools, backend: "codex", node_binding: { workspace_dir: "/virtual/agent" },
       }] };
       if (hold) {
         hold = false;
@@ -49,14 +45,11 @@ export async function createSourceWithPendingRefresh() {
 
 export async function createSourceWithOutage(mode: "recover" | "fail" | "hang") {
   const directory = makeTempDirSync("agent-profile-outage-");
-  const agentsConfigPath = join(directory, "agents.yaml");
-  writeFileSync(agentsConfigPath, "agents:\n  - id: codex-default\n    name: Codex\n    backend: codex\n    workspace_dir: /tmp/codex\n");
   let attempts = 0;
   let notifyAttempt = () => {};
   const firstAttempt = new Promise<void>((resolve) => { notifyAttempt = resolve; });
   let online = true;
   const source = new AgentProfileSource({
-    agentsConfigPath,
     cachePath: join(directory, "profiles.json"),
     runtimeUrl: "http://orch/api/agent-profiles/runtime",
     headers: { authorization: "Bearer test" },
@@ -71,7 +64,7 @@ export async function createSourceWithOutage(mode: "recover" | "fail" | "hang") 
       return { profiles: [{
         agent_id: "codex-default", name: "Codex", atom_contexts: [], default_preset: null, aliases: [],
         has_portrait: false, version: 1, updated_at: "2026-08-07T00:00:00.000Z",
-        allowed_tools: online ? ["Old"] : ["New"],
+        allowed_tools: online ? ["Old"] : ["New"], backend: "codex", node_binding: { workspace_dir: "/virtual/agent" },
       }] };
     },
   });

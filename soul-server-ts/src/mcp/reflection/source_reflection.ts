@@ -170,7 +170,7 @@ const SOURCE_MANIFEST: SourceManifestItem[] = [
   },
   {
     relativePath: "agent_registry.ts",
-    role: "agents.yaml schema and runtime registry",
+    role: "central agent profile runtime registry",
     capabilities: ["session_mgmt", "agent_config", "cogito"],
     entries: [{ symbol: "AgentRegistry", search: /^export class AgentRegistry/ }],
   },

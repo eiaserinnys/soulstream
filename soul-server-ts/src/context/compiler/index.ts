@@ -1,7 +1,7 @@
 /**
  * Context compiler pipeline.
  *
- * The caller resolves yaml/session/folder sources into AtomContextSpec. Explicit Phase B modes
+ * The caller resolves profile/session/folder sources into AtomContextSpec. Explicit Phase B modes
  * render and annotate here, while mode-less legacy specs retain their Phase A bytes. Phase C
  * evaluates applies_when here; the remaining budget pass-through stays behind the same consumer API.
  */

@@ -39,7 +39,6 @@ type LiveNodeAgentProfileHttpClient = Pick<
 
 export type CreateLiveNodeAgentProfileRouteProviderOptions = {
   readonly registry: NodeCommandRegistryPort;
-  readonly bridge?: unknown;
   readonly nodeHttpClient: LiveNodeAgentProfileHttpClient;
   readonly agentProfileRepository: Pick<AgentProfileRepository, "list">;
   /** Mints the node cookie for Tailscale callers; absent means cookie/authorization only. */

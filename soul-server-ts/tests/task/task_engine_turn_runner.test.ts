@@ -948,19 +948,19 @@ describe("TaskEngineTurnRunner", () => {
         agent: {
           ...agent,
           env: {
-            ANTHROPIC_API_KEY: "${SOULSTREAM_TEST_MISSING_API_KEY}",
-            ANTHROPIC_BASE_URL: "https://api.moonshot.cn/anthropic",
+            FEATURE_API_KEY: "${SOULSTREAM_TEST_MISSING_API_KEY}",
+            FEATURE_BASE_URL: "https://service.example.test",
           },
         } as AgentProfile,
         runner: createInProcessTaskRunnerRuntime(engine),
         input: { prompt: "turn prompt" },
       }),
     ).toThrow(
-      /agents\.yaml env 'ANTHROPIC_API_KEY' references missing environment variable 'SOULSTREAM_TEST_MISSING_API_KEY'/,
+      /agent profile env 'FEATURE_API_KEY' references missing environment variable 'SOULSTREAM_TEST_MISSING_API_KEY'/,
     );
   });
 
-  it("labels unresolved preset env separately from legacy agents.yaml env", () => {
+  it("labels unresolved preset env separately from agent profile env", () => {
     const task = makeTask({
       modelPresetBackend: "claude",
       modelPresetEnv: {

@@ -107,13 +107,8 @@ export const EnvSchema = z
     /** Retention window before fully ACKed terminal session state is deleted. */
     SOUL_RUNNER_TERMINAL_RETENTION_MS: z.coerce
       .number().int().positive().default(86_400_000),
-    /**
-     * agent_registry yaml 경로 (Phase B-3).
-     * Haniel cwd `services/soulstream/` 기준 상대 경로 default — `.env.soul-server-ts`
-     * dotenv 로딩과 같은 cwd 협약. 운영에서 변경 시 절대 경로 설정.
-     */
     AGENTS_CONFIG_PATH: z.string().default("config/agents.yaml"),
-    /** Last-known-good DB-owned agent profile overlay. */
+    /** Last-known-good central agent profiles. */
     AGENT_PROFILE_CACHE_PATH: z.string().default(".local/cache/agent-profiles.json"),
     /**
      * Comma-separated node opt-in groups from the repository model catalog.

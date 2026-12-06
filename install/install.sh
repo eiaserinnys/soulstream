@@ -1398,7 +1398,6 @@ UNIT
 register_default_agents() {
   local root=$1
   shift
-  [[ ! -e "$root/config/agents.yaml" ]] || return 0
   local -A ATOM_NODES=()
   local ATOM_SEED_WARNINGS= projects backend name contexts body status
   read_atom_seed_map "$root/config/.atom-seed-map.json" || return 1

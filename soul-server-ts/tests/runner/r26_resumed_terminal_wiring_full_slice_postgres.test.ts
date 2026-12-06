@@ -107,7 +107,7 @@ describe("R26 resumed terminal wiring production full slice", () => {
             queuePosition: 1,
           })),
         } as never,
-        { get: vi.fn() } as never,
+        { get: vi.fn(), hasPortrait: () => false } as never,
         vi.fn(),
         logger,
         undefined,

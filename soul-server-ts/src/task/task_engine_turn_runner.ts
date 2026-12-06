@@ -117,7 +117,7 @@ export class TaskEngineTurnRunner {
       ? resolveModelPresetEnv(
           hasResolvedPreset ? (task.modelPresetEnv ?? {}) : agent.env,
           process.env,
-          hasResolvedPreset ? "model preset" : "agents.yaml",
+          hasResolvedPreset ? "model preset" : "agent profile",
           this.deps.modelCatalog?.presetSecrets,
         )
       : undefined;

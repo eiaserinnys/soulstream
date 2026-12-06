@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { readAgentsConfig } from "../src/agent_registry.js";
 import { McpConfigService } from "../src/mcp_config_service.js";
 import { writeConfigGeneration } from "../../portable-node/lib/config.mjs";
 
@@ -26,7 +25,6 @@ describe("portable node default config", () => {
     });
     const agentsConfigPath = path.join(configDir, "agents.yaml");
     expect(fs.existsSync(agentsConfigPath)).toBe(false);
-    expect(readAgentsConfig(agentsConfigPath).agents).toEqual([]);
 
     expect(fs.readdirSync(configDir).sort()).toEqual(["mcp-profiles.yaml", "mcp-registry.yaml"]);
 

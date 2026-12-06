@@ -9,15 +9,16 @@ import { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import type { Task } from "../../src/task/task_models.js";
 
 function makeRegistry() {
-  return new AgentRegistry([
+  const registry = new AgentRegistry([
     {
       id: "codex-default",
       name: "Codex Default",
       backend: "codex",
       workspace_dir: "/tmp/codex-default",
-      portrait_path: "/var/portraits/codex.png",
     },
   ]);
+  registry.replace(registry.list(), new Map([["codex-default", true]]));
+  return registry;
 }
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -107,7 +108,7 @@ describe("emitSessionCreated", () => {
     const session = (send.mock.calls[0]![0] as Record<string, unknown>).session as Record<string, unknown>;
     expect(session.agentName).toBe("DB Codex");
     expect(session.agentPortraitUrl).toBe(
-      "/api/nodes/node-l-ts/agents/codex-default/portrait",
+      "/api/agents/codex-default/portrait",
     );
   });
 

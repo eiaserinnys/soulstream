@@ -48,7 +48,7 @@ export function registerSessionMgmtTools(
         ? await profileSource.list()
         : runtime.agentRegistry.list().map((profile) => ({
             profile,
-            source: "yaml" as const,
+            source: "db" as const,
             stale: false,
           }));
       return jsonResult({

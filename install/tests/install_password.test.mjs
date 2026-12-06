@@ -365,13 +365,14 @@ test('a rerun that meets existing agents succeeds without further writes, and an
   }
 });
 
-test('an installation that already has agents.yaml gets no central agent and keeps the file', async () => {
+test('an installation that already has agents.yaml registers central agents and keeps the file', async () => {
   const yaml = 'agents:\n  - id: agent-a\n    name: Agent A\n    backend: claude\n    workspace_dir: /srv/agent-a\n';
   const agents = (t) => join(t.root, 'config', 'agents.yaml');
   const run = await finishInstall({}, { prepare: (t) => writeFileSync(agents(t), yaml), runs: 2 });
   try {
     assert.equal(run.result.status, 0, run.result.stderr);
-    assert.deepEqual(run.writes, []);
+    assert.deepEqual(run.writes.map((write) => `${write.method} ${write.path}`),
+      Array(2).fill(['PUT /api/agent-profiles/claude-default', 'PUT /api/agent-profiles/codex-default']).flat());
     assert.equal(readFileSync(agents(run.t), 'utf8'), yaml);
     assert.ok(!existsSync(`${agents(run.t)}.installer-new`));
   } finally { await run.cleanup(); }

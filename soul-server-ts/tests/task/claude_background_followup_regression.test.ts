@@ -102,7 +102,7 @@ function makeNotifier(addIntervention: ReturnType<typeof vi.fn>) {
   return new TaskCompletionNotifier(
     "node-1",
     { addIntervention } as never,
-    { get: () => undefined } as never,
+    { get: () => undefined, hasPortrait: () => false } as never,
     vi.fn(),
     silentLogger,
   );
@@ -429,7 +429,7 @@ describe("Claude background follow-up regression", () => {
     const notifier = new TaskCompletionNotifier(
       "node-1",
       { addIntervention } as never,
-      { get: () => undefined } as never,
+      { get: () => undefined, hasPortrait: () => false } as never,
       vi.fn(),
       silentLogger,
       undefined,

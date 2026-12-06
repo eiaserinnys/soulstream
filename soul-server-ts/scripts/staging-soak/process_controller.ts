@@ -21,6 +21,7 @@ export class SoakProcessController {
     await this.assertBuildArtifacts();
     try {
       await this.startOrch();
+      await this.registerProfiles();
       await this.startSoul();
     } catch (error) {
       await this.stopManaged(this.config.paths.soulPid).catch(() => {});
@@ -57,6 +58,24 @@ export class SoakProcessController {
     await this.spawnManaged("soul", entry, this.environments.soul,
       this.config.paths.soulLog, this.config.paths.soulPid);
     await waitForHttp(`http://${this.config.host}:${this.config.soulPort}/health`, 30_000);
+  }
+
+  private async registerProfiles(): Promise<void> {
+    const profiles = [
+      { id: this.config.profile, backend: "claude", preset: this.config.modelPreset },
+      { id: this.config.codexProfile, backend: "codex", preset: this.config.codexModelPreset },
+    ];
+    for (const profile of profiles) {
+      const response = await fetch(`http://${this.config.host}:${this.config.orchPort}/api/agent-profiles/${encodeURIComponent(profile.id)}`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${this.environments.orch.AUTH_BEARER_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ expected_version: null, name: profile.id, backend: profile.backend,
+          default_preset: profile.preset, mcp_profile: "staging-soak",
+          ...(profile.backend === "claude" ? { claude_permission_mode: "bypassPermissions" } : {}),
+          node_bindings: [{ node_id: this.environments.soul.SOULSTREAM_NODE_ID, workspace_dir: this.config.paths.workspace }] }),
+      });
+      if (!response.ok && response.status !== 409) throw new Error(`Staging agent profile registration failed: HTTP ${response.status}`);
+    }
   }
 
   async readSoulPid(): Promise<number> {

@@ -1,27 +1,11 @@
-import fs from "node:fs";
-import path from "node:path";
-
 import { describe, expect, it } from "vitest";
 import { ZodError } from "zod";
 
 import {
   AgentRegistry,
-  loadAgentRegistry,
+  AgentsConfigSchema,
 } from "../src/agent_registry.js";
 import { AgentProfileSchema } from "@soulstream/agent-profile-contract";
-
-import { makeTempDirSync } from "./helpers/temp_dir.js";
-
-function withTempYaml<T>(content: string, fn: (p: string) => T): T {
-  const dir = makeTempDirSync("agentreg-");
-  const file = path.join(dir, "agents.yaml");
-  fs.writeFileSync(file, content, "utf-8");
-  try {
-    return fn(file);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
 
 describe("AgentProfileSchema", () => {
   it("preserves the trusted execution requirement", () => {
@@ -486,152 +470,15 @@ describe("AgentRegistry", () => {
 
 });
 
-describe("loadAgentRegistry", () => {
-  it("정상 yaml 로딩", () => {
-    const yaml = `
-agents:
-  - id: codex-default
-    name: Codex Default
-    backend: codex
-    workspace_dir: /tmp/codex-default
-`;
-    withTempYaml(yaml, (p) => {
-      const r = loadAgentRegistry(p);
-      expect(r.has("codex-default")).toBe(true);
-      expect(r.get("codex-default")?.name).toBe("Codex Default");
-    });
+describe("central profile collection validation", () => {
+  const entry = { id: "agent-a", name: "Agent A", backend: "codex", workspace_dir: "/virtual/a" };
+  it("rejects duplicate ids and aliases", () => {
+    expect(() => AgentsConfigSchema.parse({ agents: [entry, entry] })).toThrow(/Duplicate agent id/);
+    expect(() => AgentsConfigSchema.parse({ agents: [
+      { ...entry, aliases: ["shared"] }, { ...entry, id: "agent-b", aliases: ["shared"] },
+    ] })).toThrow(/Duplicate agent alias/);
   });
-
-  it("빈 yaml → 빈 registry", () => {
-    withTempYaml("", (p) => {
-      const r = loadAgentRegistry(p);
-      expect(r.list()).toEqual([]);
-    });
-  });
-
-  it("agents: [] 명시도 정상", () => {
-    withTempYaml("agents: []\n", (p) => {
-      expect(loadAgentRegistry(p).list()).toEqual([]);
-    });
-  });
-
-  it("ENOENT — 파일 부재 시 빈 registry", () => {
-    expect(loadAgentRegistry("/nonexistent/agents.yaml").list()).toEqual([]);
-  });
-
-  it("schema 위반 → ZodError", () => {
-    const yaml = `agents:\n  - id: a\n    backend: codex\n`;  // name·workspace_dir 누락
-    withTempYaml(yaml, (p) => {
-      expect(() => loadAgentRegistry(p)).toThrow(ZodError);
-    });
-  });
-
-  it("중복 id → throw", () => {
-    const yaml = `
-agents:
-  - id: dup
-    name: X
-    backend: codex
-    workspace_dir: /tmp/x
-  - id: dup
-    name: Y
-    backend: codex
-    workspace_dir: /tmp/y
-`;
-    withTempYaml(yaml, (p) => {
-      expect(() => loadAgentRegistry(p)).toThrow(/Duplicate agent id/);
-    });
-  });
-
-  it("alias 충돌은 yaml 로드 시점에 명시적으로 거부", () => {
-    const yaml = `
-agents:
-  - id: agent-s
-    name: 새마음
-    backend: codex
-    workspace_dir: /tmp/agent-s
-    aliases:
-      - id: agent-s-opus
-        default_preset: claude-sigma
-  - id: agent-q
-    name: 라온빈
-    backend: codex
-    workspace_dir: /tmp/agent-q
-    aliases:
-      - agent-s-opus
-`;
-    withTempYaml(yaml, (p) => {
-      expect(() => loadAgentRegistry(p)).toThrow(
-        /Duplicate agent alias in registry: agent-s-opus/,
-      );
-    });
-  });
-
-  it("optional 필드(max_turns, allowed_tools) 로딩", () => {
-    const yaml = `
-agents:
-  - id: a
-    name: A
-    backend: codex
-    workspace_dir: /tmp/a
-    max_turns: 50
-    model: gpt-5.3-codex-spark
-    allowed_tools:
-      - bash
-      - read
-`;
-    withTempYaml(yaml, (p) => {
-      const r = loadAgentRegistry(p);
-      const a = r.get("a");
-      expect(a?.max_turns).toBe(50);
-      expect(a?.model).toBe("gpt-5.3-codex-spark");
-      expect(a?.allowed_tools).toEqual(["bash", "read"]);
-    });
-  });
-
-  it("env override 로딩", () => {
-    const yaml = `
-agents:
-  - id: agent-q-kimi
-    name: Rowan Kimi
-    backend: claude
-    workspace_dir: /tmp/agent-q-kimi
-    env:
-      ANTHROPIC_API_KEY: \${KIMI_API_KEY}
-      ANTHROPIC_BASE_URL: https://api.moonshot.cn/anthropic
-`;
-    withTempYaml(yaml, (p) => {
-      const r = loadAgentRegistry(p);
-      expect(r.get("agent-q-kimi")?.env).toEqual({
-        ANTHROPIC_API_KEY: "${KIMI_API_KEY}",
-        ANTHROPIC_BASE_URL: "https://api.moonshot.cn/anthropic",
-      });
-    });
-  });
-
-  it("atom_contexts 로딩", () => {
-    const yaml = `
-agents:
-  - id: a
-    name: A
-    backend: codex
-    workspace_dir: /tmp/a
-    atom_contexts:
-      - node_id: 11111111-2222-3333-4444-555555555555
-        depth: 2
-        titles_only: true
-        include_ids: false
-`;
-    withTempYaml(yaml, (p) => {
-      const r = loadAgentRegistry(p);
-      expect(r.get("a")?.atom_contexts).toEqual([
-        {
-          node_id: "11111111-2222-3333-4444-555555555555",
-          depth: 2,
-          titles_only: true,
-          include_ids: false,
-        },
-      ]);
-    });
+  it("rejects malformed profiles", () => {
+    expect(() => AgentsConfigSchema.parse({ agents: [{ id: "agent-a", backend: "codex" }] })).toThrow(ZodError);
   });
 });

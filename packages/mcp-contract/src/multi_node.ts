@@ -25,7 +25,7 @@ export const clusterTools = {
       inputSchema: {},
     } },
   list_node_agents: { name: "list_node_agents", audience: "all", config: {
-      description: "특정 노드의 에이전트 목록 조회. source는 이름·별칭·기본 프리셋이 중앙 프로필(db)에서 왔는지 노드 agents.yaml(yaml)에서 왔는지 보인다.",
+      description: "특정 노드의 에이전트 목록 조회. source는 중앙 프로필 행의 존재 여부를 보인다.",
       inputSchema: { node_id: z.string().min(1) },
     } },
   get_central_agent_profile: { name: "get_central_agent_profile", audience: "internal", config: {
@@ -35,7 +35,7 @@ export const clusterTools = {
     } },
   update_central_agent_profile: { name: "update_central_agent_profile", audience: "internal", config: {
       description:
-        "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. 실행 설정은 중앙에 저장하며 노드 적용은 별도다. node_bindings는 배열 전체를 교체한다. expected_version이 null이면 새 행을 만든다(이때 name 필수). 기존 프로필 칸은 노드 agents.yaml의 같은 칸을 덮는다. allowed_tools, disallowed_tools, claude_permission_mode는 빼면 유지, null이면 비워서 agents.yaml 값을 쓰고, 빈 배열은 빈 목록으로 덮는다.",
+        "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. 실행 설정은 중앙에 저장하며 노드 적용은 별도다. node_bindings는 배열 전체를 교체한다. expected_version이 null이면 새 행을 만든다(이때 name 필수). allowed_tools, disallowed_tools, claude_permission_mode는 빼면 유지하고 null이면 비우며 빈 배열은 빈 목록으로 저장한다.",
       inputSchema: {
         agent_id: z.string().min(1),
         expected_version: z.number().int().positive().nullable(),
@@ -54,7 +54,7 @@ export const clusterTools = {
     } },
   delete_central_agent_profile: { name: "delete_central_agent_profile", audience: "internal", config: {
       description:
-        "오케스트레이터 DB의 중앙 에이전트 프로필 행을 지운다. 행이 있으면 그 값이 노드 agents.yaml의 같은 칸을 덮었으므로, 지우면 그 칸은 다시 agents.yaml이 정본이 된다.",
+        "오케스트레이터 DB의 중앙 에이전트 프로필 행을 지운다. 프로필이 삭제되면 해당 에이전트는 노드 목록에서 사라진다.",
       inputSchema: {
         agent_id: z.string().min(1),
         expected_version: z.number().int().positive(),

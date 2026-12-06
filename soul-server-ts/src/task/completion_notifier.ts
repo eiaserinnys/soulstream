@@ -380,9 +380,7 @@ export class TaskCompletionNotifier implements CompletionNotifier {
       agentNode: this.nodeId,
       agentId: profile?.id ?? task.profileId ?? null,
       agentName: profile?.name ?? null,
-      portraitPath: task.agentProfileHasDbPortrait
-        ? `/api/agents/${profile?.id ?? task.profileId}/portrait`
-        : profile?.portrait_path ?? null,
+      hasPortrait: this.agentRegistry.hasPortrait(profile?.id ?? task.profileId ?? ""),
       email: typeof sourceEmail === "string" ? sourceEmail : undefined,
     });
   }

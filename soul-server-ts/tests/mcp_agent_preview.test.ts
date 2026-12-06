@@ -109,7 +109,7 @@ describe("agent MCP preview", () => {
     const send = vi.fn(async (_value: unknown) => {});
     const dispatcher = new CommandDispatcher({ send, logger: pino({ enabled: false }), nodeId: "test", agentRegistry: new AgentRegistry([agent]),
       taskManager: {} as never, taskExecutor: {} as never, reflectionRuntime: { mcpConfigService: service } as never,
-      agentProfileSource: { resolve: async () => ({ profile: agent, portraitSource: "yaml" }) } as never,
+      agentProfileSource: { resolve: async () => ({ profile: agent, portraitSource: "none" }) } as never,
       mcpPreviewContext: { nodeId: "test", codexMode: "app-server", isolationEnabled: true, localMcpPolicy: () => policy } });
     await dispatcher.dispatch({ type: "preview_agent_mcp", requestId: "preview", agent_id: "a" });
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "preview_agent_mcp", requestId: "preview", success: true,

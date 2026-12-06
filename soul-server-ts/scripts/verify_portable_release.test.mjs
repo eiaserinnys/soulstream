@@ -56,14 +56,11 @@ before(async () => {
   appRoot = join(temporaryRoot, "app");
   await mkdir(join(appRoot, "workspace"), { recursive: true });
   await mkdir(join(appRoot, "runner-state"), { recursive: true });
-  await writeFile(join(appRoot, "agents.yaml"), [
-    "agents:",
-    "  - id: portable-release",
-    "    name: Portable Release",
-    "    backend: codex",
-    `    workspace_dir: ${join(appRoot, "workspace")}`,
-    "",
-  ].join("\n"), "utf8");
+  await writeFile(join(appRoot, "agent-profile-cache.json"), JSON.stringify({
+    schema_version: 1, fetched_at: "2000-01-01T00:00:00Z", profiles: [{ agent_id: "agent-a", name: "Agent A",
+      backend: "codex", node_binding: { workspace_dir: join(appRoot, "workspace") }, atom_contexts: [],
+      default_preset: null, aliases: [], has_portrait: false, version: 1, updated_at: "2000-01-01T00:00:00Z" }],
+  }));
 
   const outRoot = join(temporaryRoot, "out");
   // No --source-commit and no bypass: the pack builds the artifact sets itself
@@ -348,6 +345,7 @@ test("fetch_node_bundle downloads the release, binds it, and the swapped dist st
   await mkdir(join(serviceDirectory, "runner-state"), { recursive: true });
   // bind reads this document while the payload still sits at dist.next; startup
   // later reads the same bytes from dist, so a copy is enough for identity.
+  await cp(join(appRoot, "agent-profile-cache.json"), join(serviceDirectory, "agent-profile-cache.json"));
   const fetchEnvFile = join(serviceDirectory, ".env.soul-server-ts");
   const port = await reservePort();
   const envLines = [

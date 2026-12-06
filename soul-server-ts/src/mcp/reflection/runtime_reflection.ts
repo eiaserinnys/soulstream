@@ -7,7 +7,7 @@ export interface RuntimeReflectionData extends Record<string, unknown> {
     stale: boolean;
     checked_at: string | null;
     last_error: string | null;
-    source_counts: { db: number; yaml: number };
+    source_counts: { db: number };
   };
   process: {
     pid: number;
@@ -98,7 +98,7 @@ function profileSourceState(runtime: McpRuntime): RuntimeReflectionData["agent_p
         stale: false,
         checked_at: null,
         last_error: null,
-        source_counts: { db: 0, yaml: runtime.agentRegistry.list().length },
+        source_counts: { db: runtime.agentRegistry.list().length },
       };
 }
 

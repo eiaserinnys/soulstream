@@ -63,15 +63,6 @@ if [[ ! -f "$LAB_CLAUDE_AUTH_FILE" ]]; then
   install -m 600 "$LAB_CLAUDE_AUTH_SOURCE" "$LAB_CLAUDE_AUTH_FILE"
 fi
 
-cat >"$LAB_ROOT/state/config/agents.yaml" <<EOF
-agents:
-  - id: lab-claude
-    name: Lab Claude
-    backend: claude
-    workspace_dir: $LAB_ROOT/workspace
-    default_preset: $LAB_MODEL_PRESET
-EOF
-
 cat >"$LAB_REPO/.env.soul-server-ts" <<EOF
 SOULSTREAM_NODE_ID=soulstream-lab
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:$LAB_ORCH_PORT/ws/node

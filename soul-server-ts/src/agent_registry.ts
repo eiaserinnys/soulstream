@@ -1,20 +1,7 @@
-/**
- * AgentRegistry — yaml 기반 agent 프로필 정본 (Phase B-3).
- *
- * Python `service/agent_registry.py`의 *구조*를 참조하되 *코드 복사 아님*
- * (정본 둘 안티패턴 회피, atom d7a1ad86). TS는 zod 검증 + ESM import 기반.
- *
- * yaml schema는 Python과 *키 호환* — 운영 시 두 서비스가 서로 다른 yaml 파일을
- * 사용 가능하나 같은 키 구조 유지.
- */
-
-import fs from "node:fs";
-import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
 import { AgentProfileSchema, type AgentProfile } from "@soulstream/agent-profile-contract";
 
-/** yaml 파일 최상위 schema. */
 export const AgentsConfigSchema = z.object({
   agents: z.array(AgentProfileSchema).default([]),
 }).superRefine((config, ctx) => {
@@ -55,19 +42,10 @@ export const AgentsConfigSchema = z.object({
 
 export type AgentsConfig = z.infer<typeof AgentsConfigSchema>;
 
-export interface LoadAgentRegistryOptions {
-  profileResolver?: (profiles: AgentProfile[]) => AgentProfile[];
-}
-
-/**
- * agent 프로필 컬렉션. Python `AgentRegistry`와 동일 인터페이스(`get`/`list`/`has`).
- *
- * 시작 시 agents.yaml을 1회 로딩하고, MCP agents.yaml 편집 도구는 같은 registry
- * 인스턴스의 `replace()`로 프로필 컬렉션을 갱신한다.
- */
 export class AgentRegistry {
   private readonly profiles: Map<string, AgentProfile>;
   private readonly aliases: Map<string, AgentProfile>;
+  private portraits = new Map<string, boolean>();
 
   constructor(profiles: AgentProfile[]) {
     const maps = buildRegistryMaps(profiles);
@@ -87,12 +65,17 @@ export class AgentRegistry {
     return this.get(id) !== undefined;
   }
 
-  replace(profiles: AgentProfile[]): void {
+  hasPortrait(id: string): boolean {
+    return this.portraits.get(this.get(id)?.id ?? id) === true;
+  }
+
+  replace(profiles: AgentProfile[], portraits: ReadonlyMap<string, boolean> = new Map()): void {
     const next = buildRegistryMaps(profiles);
     this.profiles.clear();
     for (const [id, profile] of next.profiles) this.profiles.set(id, profile);
     this.aliases.clear();
     for (const [id, profile] of next.aliases) this.aliases.set(id, profile);
+    this.portraits = new Map(portraits);
   }
 
   /** 등록된 backend 목록 (중복 제거, registration.supported_backends 산출용). */
@@ -136,37 +119,4 @@ function buildRegistryMaps(profiles: AgentProfile[]): {
     }
   }
   return { profiles: canonical, aliases };
-}
-
-export function readAgentsConfig(configPath: string): AgentsConfig {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(configPath, "utf-8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return AgentsConfigSchema.parse({});
-    throw error;
-  }
-  const parsed: unknown = parseYaml(raw) ?? {};
-  return AgentsConfigSchema.parse(parsed);
-}
-
-/**
- * yaml 파일에서 AgentRegistry를 로딩한다.
- *
- * - 파일 부재: 빈 registry 반환
- * - yaml 파싱 오류: YAMLParseError throw
- * - schema 위반: ZodError throw
- * - 중복 agent id: Error throw (`AgentRegistry` constructor)
- *
- * 빈 파일·`agents: []`은 정상 — 빈 registry 반환. node_register agents 광고는 빈 배열.
- */
-export function loadAgentRegistry(
-  configPath: string,
-  options: LoadAgentRegistryOptions = {},
-): AgentRegistry {
-  const validated = readAgentsConfig(configPath);
-  const profiles = options.profileResolver
-    ? options.profileResolver(validated.agents)
-    : validated.agents;
-  return new AgentRegistry(profiles);
 }

@@ -27,7 +27,6 @@
     "*/dist/**",
     "portable-node/.state",
     "portable-node/.state/**",
-    "soul-app/node_modules",
-    "soul-server-ts/config/agents.yaml"
+    "soul-app/node_modules"
   ]
 }
