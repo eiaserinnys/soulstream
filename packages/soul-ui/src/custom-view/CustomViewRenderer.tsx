@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { CUSTOM_VIEW_CSP, type CustomViewBindingRecord } from "../lib/custom-view-binding";
+import { customViewCsp, type CustomViewBindingRecord } from "../lib/custom-view-binding";
+import { usePublishOrigins } from "../hooks/useAtomPublicUrl";
 
 export interface CustomViewBindingData {
   taskItems: Record<string, CustomViewBindingRecord>;
@@ -81,16 +82,17 @@ export function renderCustomViewFragment(
   });
 }
 
-function cspMeta(): string {
-  return `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(CUSTOM_VIEW_CSP)}">`;
+function cspMeta(origins: readonly string[]): string {
+  return `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(customViewCsp(origins))}">`;
 }
 
 export function renderCustomViewSrcDoc(
   html: string,
   data: CustomViewBindingData = EMPTY_BINDINGS,
+  origins: readonly string[] = [],
 ): string {
   const fragment = renderCustomViewFragment(html, data);
-  const meta = cspMeta();
+  const meta = cspMeta(origins);
   if (/<head[\s>]/i.test(fragment)) {
     return fragment.replace(/<head([^>]*)>/i, `<head$1><meta charset="utf-8">${meta}`);
   }
@@ -111,9 +113,10 @@ export function CustomViewIframe({
   title: string;
   className?: string;
 }) {
+  const origins = usePublishOrigins();
   const srcDoc = useMemo(
-    () => renderCustomViewSrcDoc(html, bindings ?? EMPTY_BINDINGS),
-    [bindings, html],
+    () => renderCustomViewSrcDoc(html, bindings ?? EMPTY_BINDINGS, origins),
+    [bindings, html, origins],
   );
   return (
     <iframe

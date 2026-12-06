@@ -1,3 +1,4 @@
+import { InstallationSettings } from "./settings/installation_settings.js";
 import { ModelCatalogSettings } from "./settings/model_catalog_settings.js";
 import { isDirectHumanSessionInput, recordDirectHumanSessionInput } from "./cards/card_human_session_input.js";
 import { warnWhenProductionHasNoLogin } from "./auth/first_login_access.js";
@@ -401,6 +402,10 @@ export async function createLiveProductionApplication(
     async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn, config.default_execution_node_id,
   );
   await defaultExecutionNode.start();
+  const installationSettings = new InstallationSettings(async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn, {
+    skillCatalogNodeId: config.skill_catalog_node_id || null, domainCatalogNodeId: config.domain_catalog_node_id || null,
+  });
+  await installationSettings.start();
   const persistentDefaults = new PersistentDefaultsSettings(
     async () => await sqlResolver.resolveSql() as unknown as SqlClient, modelCatalog, context.warn,
     () => antigravityBackend.enabled(),
@@ -1103,7 +1108,8 @@ export async function createLiveProductionApplication(
     sessionAccess: outboundSessionAccess,
   };
   const mcpSkills = { enabled: config.atom_enabled, serverUrl: config.atom_server_url, apiKey: config.atom_api_key,
-    nodeId: config.skill_catalog_node_id, catalogsNodeId: config.domain_catalog_node_id,
+    get nodeId() { return installationSettings.skillCatalogs().skillCatalogNodeId ?? ""; },
+    get catalogsNodeId() { return installationSettings.skillCatalogs().domainCatalogNodeId ?? ""; },
     typesafeApiKey: config.typesafe_api_key, httpClient: createLiveAtomHttpClient({ timeoutMs: 30_000 }) };
   const app = createApp({
     oauthRoutes: {
@@ -1208,6 +1214,7 @@ export async function createLiveProductionApplication(
       config.persistent_session_bootstrap,
       mcpCentralActions,
       modelPresetSecretSync,
+      installationSettings.publishOrigins,
     ),
     agentCharacterRoutes: { directory: config.agent_characters_dir }, nodeReleaseRoutes: {
       authBearerToken: config.auth_bearer_token,
@@ -1269,6 +1276,7 @@ export async function createLiveProductionApplication(
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
     sessionIsolationRoutes: { ...adminAccess, service: sessionIsolationSettings },
     defaultExecutionNodeRoutes: { ...adminAccess, service: defaultExecutionNode },
+    installationSettingsRoutes: { ...adminAccess, service: installationSettings },
     summarySettingsRoutes: { ...adminAccess, service: summarySettings },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
     cardOrchestrationRoutes: {
@@ -1569,6 +1577,7 @@ export async function createLiveProductionApplication(
     antigravityBackend.close();
     sessionIsolationSettings.close();
     defaultExecutionNode.close();
+    installationSettings.close();
     await runShutdownStep("push_notifier_close", () => pushNotifier.close());
     await runShutdownStep("db_catalog_close", () => dbCatalogRepository.close());
   };
@@ -1791,6 +1800,7 @@ export function buildProductionRouteOptions(
   persistentSessionBootstrap?: boolean,
   mcpCentralActions?: ReturnType<typeof createMcpTestPreviewService>,
   modelPresetSecretSync?: ModelPresetSecretSyncService,
+  publishOrigins?: () => string[],
 ): CreateAppOptions {
   const adminAccess = resolveMcpSessionOwner === undefined ? providers.adminUsersRoutes.provider : createAgentAccessProvider({
     provider: providers.adminUsersRoutes.provider,
@@ -2026,6 +2036,7 @@ export function buildProductionRouteOptions(
     nodeWsRoute: providers.runtime.nodeWsRoute,
     publicStatusRoutes: {
       ...providers.publicStatusRoutes,
+      publishOrigins,
       lifecycle,
       configProvider: providers.configProviders.publicStatusRoutes.configProvider,
       ...(databaseSchemaProvider ? { databaseSchemaProvider } : {}),

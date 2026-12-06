@@ -1,3 +1,4 @@
+import { InstallationSettingsTab } from "./installation/InstallationSettingsTab";
 import "./config/config-layout.css";
 import "../v3/v3-card-board.css";
 import { DEFAULT_WALLPAPER_PHOTO_URL, WALLPAPER_PRESETS, fileToWallpaperDataUrl } from "@seosoyoung/soul-ui/lib/wallpaper-settings";
@@ -207,6 +208,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 <SessionReviewPolicyTab request={api?.request} />
               ) : selectedDefinition?.id === "file_storage" ? (
                 <FileStorageTab request={api?.request} />
+              ) : selectedDefinition?.id === "installation" ? (
+                <InstallationSettingsTab request={api?.request} />
               ) : selectedDefinition?.id === "card_dispatch" ? (
                 <CardDispatchTab api={api?.cards} orchestration={api?.orchestration} />
               ) : selectedDefinition?.id === "coding_agents" ? (

@@ -35,6 +35,7 @@ export type PublicStatusFolderCountsProvider = {
 
 export type PublicStatusRouteOptions = {
   configProvider: PublicStatusRouteConfigProvider;
+  publishOrigins?: () => string[];
   folderCountsProvider: PublicStatusFolderCountsProvider;
   databaseSchemaProvider?: PublicDatabaseSchemaProvider;
   startTimeSeconds?: number;
@@ -110,6 +111,7 @@ export function registerPublicStatusRoutes(
       healthy: lifecycle?.healthy ?? true,
       atom_enabled: config.atomEnabled,
       atom_public_url: config.atomPublicUrl ?? null,
+      publish_origins: options.publishOrigins?.() ?? [],
     };
   });
 

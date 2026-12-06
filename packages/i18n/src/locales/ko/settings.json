@@ -94,6 +94,10 @@
     "file_storage": {
       "label": "파일 저장소",
       "description": "첨부 파일을 보관할 저장소를 연결합니다."
+    },
+    "installation": {
+      "label": "설치 환경",
+      "description": "발행 출처와 카탈로그를 정합니다."
     }
   },
   "groups": {

@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useSyncExternalStore } from "react";
+import { validPublishOrigins } from "../lib/custom-view-binding";
 
 const STATUS_URL = "/api/status";
 export const ATOM_PUBLIC_URL_REFRESH_MS = 60_000;
@@ -27,6 +28,7 @@ export function parseAtomPublicUrl(value: unknown): string | null {
 }
 
 let currentValue: string | null = null;
+let currentOrigins: string[] = [];
 let lastReadAt: number | null = null;
 let inflight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -44,16 +46,34 @@ export function loadAtomPublicUrl(): Promise<void> {
   inflight = (async () => {
     try {
       const res = await fetch(STATUS_URL);
-      if (!res.ok) return;
-      const data = (await res.json()) as { atom_public_url?: unknown } | null;
+      if (!res.ok) { setOrigins([]); return; }
+      const data = (await res.json()) as { atom_public_url?: unknown; publish_origins?: unknown } | null;
       setValue(parseAtomPublicUrl(data?.atom_public_url));
+      setOrigins(validPublishOrigins(data?.publish_origins));
     } catch {
-      // 이전 값을 유지한다.
+      setOrigins([]);
     } finally {
       inflight = null;
     }
   })();
   return inflight;
+}
+
+function setOrigins(next: string[]): void {
+  if (JSON.stringify(next) === JSON.stringify(currentOrigins)) return;
+  currentOrigins = next;
+  for (const listener of [...listeners]) listener();
+}
+
+export function usePublishOrigins(): string[] {
+  const value = useSyncExternalStore(subscribe, () => currentOrigins, () => currentOrigins);
+  useEffect(() => {
+    void loadAtomPublicUrl();
+    const onVisibility = () => { if (document.visibilityState === "visible") void loadAtomPublicUrl(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+  return value;
 }
 
 function refreshIfStale(): void {
@@ -91,6 +111,7 @@ export function useAtomPublicUrl(): string | null {
 /** 시험 전용: 모듈 상태를 처음으로 되돌린다. */
 export function resetAtomPublicUrlForTests(): void {
   currentValue = null;
+  currentOrigins = [];
   lastReadAt = null;
   inflight = null;
   listeners.clear();

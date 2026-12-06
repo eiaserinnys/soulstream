@@ -71,6 +71,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "session_review", label: "settings.tabs.session_review.label", description: "settings.tabs.session_review.description", group: "records", adminOnly: true, icon: ShieldCheck },
   { id: "users", label: "settings.tabs.users.label", description: "settings.tabs.users.description", group: "records", adminOnly: true, icon: Users },
   { id: "file_storage", label: "settings.tabs.file_storage.label", description: "settings.tabs.file_storage.description", group: "records", adminOnly: true, icon: HardDrive },
+  { id: "installation", label: "settings.tabs.installation.label", description: "settings.tabs.installation.description", group: "records", adminOnly: false, icon: HardDrive },
 ];
 
 export const DEFAULT_CONFIG_TAB_ID = "appearance";

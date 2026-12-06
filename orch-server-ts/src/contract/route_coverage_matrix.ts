@@ -1,3 +1,4 @@
+import { installationSettingsRouteAuthRequirements } from "../admin/installation_settings_routes.js";
 import { modelCatalogRouteAuthRequirements } from "../admin/model_catalog_routes.js";
 import { persistentDefaultsRouteAuthRequirements } from "../admin/persistent_defaults_routes.js";
 import { antigravityBackendRouteAuthRequirements } from "../admin/antigravity_backend_routes.js";
@@ -89,6 +90,7 @@ export const routeCoverageOwners = [
   {owner:"admin.model-catalog",authRequirements:modelCatalogRouteAuthRequirements},
   {owner:"admin.antigravity-backend",authRequirements:antigravityBackendRouteAuthRequirements},
   {owner:"admin.session-isolation",authRequirements:sessionIsolationRouteAuthRequirements},
+  {owner:"admin.installation-settings",authRequirements:installationSettingsRouteAuthRequirements},
   {owner:"admin.default-execution-node",authRequirements:defaultExecutionNodeRouteAuthRequirements},
   {owner:"admin.summary-settings",authRequirements:summarySettingsRouteAuthRequirements},
   {owner:"cards.settings",authRequirements:cardDispatchSettingsRouteAuthRequirements},
@@ -242,6 +244,10 @@ export const tsOnlyRouteKeys = [
   "GET /api/admin/settings/session-isolation",
   "GET /api/session-isolation/runtime",
   "PUT /api/admin/settings/session-isolation",
+  "GET /api/admin/settings/publish-origins",
+  "PUT /api/admin/settings/publish-origins",
+  "GET /api/admin/settings/skill-catalogs",
+  "PUT /api/admin/settings/skill-catalogs",
   "GET /api/admin/settings/default-execution-node",
   "PUT /api/admin/settings/default-execution-node",
   "GET /api/admin/settings/summaries",

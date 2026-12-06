@@ -50,7 +50,7 @@ endpoint remains unavailable until login and consent are integrated.
 - `SKILL_CATALOG_NODE_ID`: Atom node ID for the shared skill catalog.
 - `DOMAIN_CATALOG_NODE_ID`: Atom node ID for domain catalogs used by `load_skill`.
 
-The Linux installer always writes `SKILL_CATALOG_NODE_ID` and `DOMAIN_CATALOG_NODE_ID`, taking the values from the seed map `config/.atom-seed-map.json` written when the default instructions are loaded. When the map has no value (for example, because Atom already had a tree), the line is written with an empty value: the orchestrator still starts, and `search_skills` and `load_skill` return a catalog lookup error until you set the node IDs. Leaving the lines out would fall back to built-in node IDs that do not exist on a new Atom installation.
+The installer writes these IDs from the seed map as initial inputs. When no catalog setting exists and either ID is set, the orchestrator copies them into central settings once. Later changes belong in Settings > Installation. If the catalogs are unset, catalog tools return an instruction to configure them.
 - `TYPESAFE_API_KEY`: optional API key for Jev reranking in expanded session search (when absent, expanded search returns partial RRF results; see [`orch-server-ts/docs/session-search-deployment.md`](../../orch-server-ts/docs/session-search-deployment.md)).
 - `CODEX_CLI_PATH`: optional path override for the Codex CLI binary on ephemeral routes.
 - `AGY_CLI_PATH`: optional path override for the Antigravity (`agy`) CLI binary.

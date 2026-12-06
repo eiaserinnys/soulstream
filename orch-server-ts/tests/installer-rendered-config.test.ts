@@ -6,7 +6,6 @@ import { parseEnv } from "node:util";
 import { describe, expect, it } from "vitest";
 import { resolveDashboardLoginMode } from "../src/auth/login_mode.js";
 import { loadOrchServerEnvironment, toOrchServerTsConfig } from "../src/config.js";
-import { DEFAULT_DOMAIN_CATALOG_NODE_ID, DEFAULT_SKILL_CATALOG_NODE_ID } from "../src/skills/skill_catalog.js";
 
 // The installer reads the U10 seed map and the issued atom API key before it renders configuration.
 const SEED_NAMES = ["skill_catalog", "domain_catalog", "common_rules", "common_rules_extra", "common_rules_templates", "codex_rules",
@@ -54,7 +53,5 @@ describe("installer orchestrator configuration", () => {
     expect(toOrchServerTsConfig(env)).toBeDefined();
     expect(env.skill_catalog_node_id).toBe("");
     expect(env.domain_catalog_node_id).toBe("");
-    expect(env.skill_catalog_node_id).not.toBe(DEFAULT_SKILL_CATALOG_NODE_ID);
-    expect(env.domain_catalog_node_id).not.toBe(DEFAULT_DOMAIN_CATALOG_NODE_ID);
   });
 });

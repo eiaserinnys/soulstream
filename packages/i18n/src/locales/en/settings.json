@@ -94,6 +94,10 @@
     "file_storage": {
       "label": "File storage",
       "description": "Connect storage for attachments."
+    },
+    "installation": {
+      "label": "Installation",
+      "description": "Set publish origins and catalogs."
     }
   },
   "groups": {

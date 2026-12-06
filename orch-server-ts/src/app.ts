@@ -1,3 +1,4 @@
+import { registerInstallationSettingsRoutes, type InstallationSettingsRoutes } from "./admin/installation_settings_routes.js";
 import { registerModelCatalogRoutes, type ModelCatalogRoutes } from "./admin/model_catalog_routes.js";
 import { registerDefaultExecutionNodeRoutes, type DefaultExecutionNodeRoutes } from "./admin/default_execution_node_routes.js";
 import { registerSessionIsolationRoutes, type SessionIsolationRoutes } from "./admin/session_isolation_routes.js";
@@ -246,6 +247,7 @@ export type CreateAppOptions = {
   antigravityBackendRoutes?: AntigravityBackendRoutes;
   sessionIsolationRoutes?: SessionIsolationRoutes;
   defaultExecutionNodeRoutes?: DefaultExecutionNodeRoutes;
+  installationSettingsRoutes?: InstallationSettingsRoutes;
   summarySettingsRoutes?: SummarySettingsRoutes;
   cardDispatchSettingsRoutes?:CardDispatchSettingsRouteOptions;
   cardOrchestrationRoutes?:CardOrchestrationRouteOptions;
@@ -509,6 +511,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.antigravityBackendRoutes) registerAntigravityBackendRoutes(app, options.antigravityBackendRoutes);
   if (options.sessionIsolationRoutes) registerSessionIsolationRoutes(app, options.sessionIsolationRoutes);
   if (options.defaultExecutionNodeRoutes) registerDefaultExecutionNodeRoutes(app, options.defaultExecutionNodeRoutes);
+  if (options.installationSettingsRoutes) registerInstallationSettingsRoutes(app, options.installationSettingsRoutes);
   if (options.summarySettingsRoutes) registerSummarySettingsRoutes(app, options.summarySettingsRoutes);
   if (options.cardDispatchSettingsRoutes) registerCardDispatchSettingsRoutes(app,options.cardDispatchSettingsRoutes);
   if (options.cardOrchestrationRoutes) registerCardOrchestrationRoutes(app,options.cardOrchestrationRoutes);

@@ -3,7 +3,6 @@ import { rankByRelevance } from "../relevance/typesafe_client.js";
 import {
   CatalogFetchError,
   catalogEvaluationText,
-  DEFAULT_DOMAIN_CATALOG_NODE_ID,
   loadAtomNodeBody,
   loadAtomNodeMetadata,
   loadDomainCatalog,
@@ -27,6 +26,7 @@ export const skillHandlers = {
   search_skills: async (options, { query, limit }) => {
       const skills = options.skills;
       if (!skills || !skills.logger) return errorResult("skill search is not configured");
+      if (!skills.nodeId || !skills.catalogsNodeId) return errorResult("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
       const nodeId = skills.nodeId;
       let catalog;
       try {
@@ -103,10 +103,11 @@ export const skillHandlers = {
     const skills = options.skills;
     if (!skills || !skills.logger) return errorResult("skill catalog matching is not configured");
 
+    if (!skills.catalogsNodeId || !skills.nodeId) return errorResult("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
     let catalogs;
     try {
       catalogs = await loadDomainCatalog({
-        nodeId: skills.catalogsNodeId ?? DEFAULT_DOMAIN_CATALOG_NODE_ID,
+        nodeId: skills.catalogsNodeId ?? "",
         atom: {
           enabled: skills.enabled,
           serverUrl: skills.serverUrl,
@@ -189,6 +190,7 @@ export const skillHandlers = {
     const skills = options.skills;
     if (!skills?.logger) return errorResult("skill loading is not configured");
 
+    if (!skills.nodeId || !skills.catalogsNodeId) return errorResult("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
     const deadlineAt = Date.now() + 170_000;
     let catalog;
     try {
@@ -209,7 +211,7 @@ export const skillHandlers = {
     if (!skill) {
       try {
         const catalogs = await loadDomainCatalog({
-          nodeId: skills.catalogsNodeId ?? DEFAULT_DOMAIN_CATALOG_NODE_ID,
+          nodeId: skills.catalogsNodeId ?? "",
           atom,
           logger: skills.logger,
           httpClient: skills.httpClient,
@@ -258,7 +260,7 @@ export const skillHandlers = {
           ...(readOptions?.depth !== undefined ? { depth: readOptions.depth } : {}),
         }),
         loadCatalogs: () => loadDomainCatalog({
-          nodeId: skills.catalogsNodeId ?? DEFAULT_DOMAIN_CATALOG_NODE_ID,
+          nodeId: skills.catalogsNodeId ?? "",
           atom,
           logger: skills.logger!,
           httpClient: skills.httpClient,

@@ -88,7 +88,7 @@ Trusted sessions with a verified owner email, as well as the web dashboard (`Rec
 Agents can create sandboxed HTML widgets on folder boards using `create_custom_view`, `patch_custom_view`, `get_custom_view`, and `list_custom_views`.
 
 - Custom views run inside an `allow-scripts` sandbox without `allow-same-origin`.
-- External pages published to allowlisted origins (`CUSTOM_VIEW_FRAME_ORIGINS`) can be embedded via `<iframe>`, and live session or task fields can be bound declaratively using `<soul-bind>`.
+- External pages published to origins configured in Settings > Installation can be embedded via `<iframe>`, and live session or task fields can be bound declaratively using `<soul-bind>`.
 
 ## External LLM ingress
 

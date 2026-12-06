@@ -1,3 +1,4 @@
+import { usePublishOrigins } from '../../store/publishOriginsStore';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, View, useWindowDimensions } from 'react-native';
@@ -28,17 +29,18 @@ export function CardReportView({ report, timeline = false }: { report: CardRepor
 }
 
 function CardReportContent({ report, timeline }: { report: CardReport; timeline: boolean }) {
+  const origins = usePublishOrigins();
   const t = useTokens();
   const { width } = useWindowDimensions();
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const openContentLink = useOpenContentLink();
   const [height, setHeight] = useState(t.foundation.minHeight.memo);
   const attachment = createSessionVisualRoles(t).chat.attachment;
-  const html = useMemo(() => renderDocumentHtml(report.body, buildCustomViewBindings(null, {})), [report.body]);
+  const html = useMemo(() => renderDocumentHtml(report.body, buildCustomViewBindings(null, {}), origins), [report.body, origins]);
   if (report.format === 'markdown') return <CardMarkdownReport report={report} timeline={timeline} />;
   return <View testID={`card-report-html-frame-${report.id}`} style={{ overflow: 'hidden', borderRadius: attachment.radius }}>
     <WebView key={`${report.id}:${width}`} testID={`card-report-html-${report.id}`} source={{ html }}
-      {...webViewContentLinks(serverUrl, openContentLink)} javaScriptEnabled allowFileAccess={false}
+      {...webViewContentLinks(serverUrl, openContentLink, origins)} javaScriptEnabled allowFileAccess={false}
       scrollEnabled={false} style={{ height, backgroundColor: LIGHT_COLORS.background }}
       injectedJavaScript={'(function(){function size(){window.ReactNativeWebView.postMessage(String(Math.max(document.body.scrollHeight,document.documentElement.scrollHeight)));}new ResizeObserver(size).observe(document.body);size();})();true;'}
       onMessage={(event) => { const next = Number(event.nativeEvent.data); if (Number.isFinite(next) && next > 0) setHeight(Math.max(t.foundation.minHeight.memo, next)); }} />

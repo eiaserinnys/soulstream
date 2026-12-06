@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { resolveDashboardLoginMode } from "./auth/login_mode.js";
 import { loadExternalIngressEnvironment, EXTERNAL_INGRESS_ENVIRONMENT_VARIABLES, type ExternalIngressEnvironmentConfig } from "./config_external_ingress.js";
-import { DEFAULT_DOMAIN_CATALOG_NODE_ID, DEFAULT_SKILL_CATALOG_NODE_ID } from "./skills/skill_catalog.js";
 
 import {
   USAGE_SUMMARY_PROVIDER_NAMES,
@@ -202,8 +201,8 @@ export function loadOrchServerEnvironment(
     ...(installLanguage === null ? {} : { install_language: installLanguage }),
     atom_api_key: env.ATOM_API_KEY ?? "",
     atom_root_node_id: optionalString(env.ATOM_ROOT_NODE_ID),
-    skill_catalog_node_id: env.SKILL_CATALOG_NODE_ID ?? DEFAULT_SKILL_CATALOG_NODE_ID,
-    domain_catalog_node_id: env.DOMAIN_CATALOG_NODE_ID ?? DEFAULT_DOMAIN_CATALOG_NODE_ID,
+    skill_catalog_node_id: env.SKILL_CATALOG_NODE_ID ?? "",
+    domain_catalog_node_id: env.DOMAIN_CATALOG_NODE_ID ?? "",
     auth_bearer_token: authBearerToken,
     cors_allowed_origins: corsAllowedOrigins,
     google_client_id: googleClientId,

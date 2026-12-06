@@ -82,6 +82,7 @@ describe("public/status/folder-count route harness", () => {
       healthy: true,
       atom_enabled: true,
       atom_public_url: "https://atom.example.test",
+      publish_origins: [],
     });
     expect(options.configProvider.getConfig).toHaveBeenCalledTimes(2);
 
