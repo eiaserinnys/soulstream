@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../menus/AppContextMenu', () => ({ showAppContextMenu: jest.fn() }));
 jest.mock('react-native-enriched-markdown', () => {
   const React = require('react');

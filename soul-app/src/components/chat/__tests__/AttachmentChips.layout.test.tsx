@@ -5,8 +5,6 @@ import { CompactTouchTarget } from '../../CompactTouchTarget';
 import { AttachmentChips } from '../AttachmentChips';
 import { makeStyles } from '../ChatBody.styles';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 test('editable attachments scroll in one row and leave undo accessible', () => {
   const tokens = renderHook(() => useTokens()).result.current;
   const styles = makeStyles(tokens);

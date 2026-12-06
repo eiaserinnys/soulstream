@@ -1,5 +1,4 @@
 jest.mock('../../../theme', () => ({ ...jest.requireActual('../../../theme'), useDeviceType: () => 'phone' }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../hooks/useCardActions', () => ({
   useCardActions: () => ({ run: jest.fn(), pending: false }),
 }));

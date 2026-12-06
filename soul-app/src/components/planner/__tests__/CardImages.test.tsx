@@ -17,7 +17,6 @@ import { useOpenContentLink } from '../../../hooks/useOpenContentLink';
 import { openContentLinkNavigation } from '../../../lib/content-link-navigation';
 
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../hooks/useOpenContentLink', () => ({ useOpenContentLink: jest.fn() }));
 jest.mock('../PlannerMarkdownText', () => ({ PlannerMarkdownText: ({ markdown }: any) => {
   const React = require('react');

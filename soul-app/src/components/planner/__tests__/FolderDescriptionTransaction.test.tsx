@@ -12,8 +12,6 @@ jest.mock('../../../theme/useDeviceType', () => ({
   useDeviceType: () => 'tabletPortrait',
   deviceTypeToBaseKey: () => 'tablet',
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 jest.mock('react-native-enriched-markdown', () => {
   const React = require('react');

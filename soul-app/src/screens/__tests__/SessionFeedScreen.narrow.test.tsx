@@ -8,7 +8,6 @@ jest.mock('../../components/SessionCard', () => {
   return { SessionCard: jest.fn(({ session }: { session: Session }) => React.createElement(Text, null, session.agentSessionId)) };
 });
 jest.mock('../../theme', () => ({ ...jest.requireActual('../../theme'), useDeviceType: () => 'tabletPortrait' }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 
 import { act, fireEvent, render } from '@testing-library/react-native';
 import type { Session } from '../../api/types';

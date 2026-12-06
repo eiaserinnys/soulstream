@@ -46,7 +46,6 @@ jest.mock('expo-file-system', () => {
   }
   return { Directory, File, deleted, Paths: { cache: { uri: 'file:///mock/cache' } } };
 });
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native-enriched-markdown', () => ({
   EnrichedMarkdownText: (props: any) => require('react').createElement(
     require('react-native').Text,

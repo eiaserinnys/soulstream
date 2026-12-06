@@ -8,7 +8,6 @@ import { createFolderReviewFixture, installFolderReviewScope } from '../longFold
 
 // Same icon mock as the production ProjectListScreen render suite; font loading
 // is outside the height/lifecycle contract being observed here.
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 let mockNativeAvailable = false;
 jest.mock('expo-glass-effect', () => ({
   GlassView: (props: unknown) => require('react').createElement(require('react-native').View, props),

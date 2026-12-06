@@ -9,7 +9,6 @@ import { AppGlassCard } from '../../AppGlassCard';
 
 let mockDimensions = { width: 1024, height: 1366, scale: 2, fontScale: 1 };
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../hooks/useChatAttachments', () => ({
   useChatAttachments: () => ({
     attachments: [],

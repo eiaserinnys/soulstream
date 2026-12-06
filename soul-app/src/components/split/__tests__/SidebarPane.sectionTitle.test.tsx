@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 const mockRefreshStarred = jest.fn();
 const mockMoveStarredFolderOrder = jest.fn();
 const mockStarredFolderListProps = jest.fn();

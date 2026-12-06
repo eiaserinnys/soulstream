@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 const mockUseSessionSearch = jest.fn();
 jest.mock('../../../hooks/useSessionSearch', () => ({ useSessionSearch: () => mockUseSessionSearch() }));
 

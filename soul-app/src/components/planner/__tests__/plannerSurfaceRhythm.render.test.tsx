@@ -25,7 +25,6 @@ jest.mock('react-native-webview', () => {
   const { View } = require('react-native');
   return { WebView: (props: any) => React.createElement(View, props) };
 });
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../hooks/usePlannerFolder', () => ({
   usePlannerFolder: (...args: unknown[]) => mockUsePlannerFolder(...args),
 }));

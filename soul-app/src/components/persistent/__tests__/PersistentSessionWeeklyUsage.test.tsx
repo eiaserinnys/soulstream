@@ -1,5 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 import { fireEvent, render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { formatUsageUpdatedLabel, type UsageSummaryGauge, type UsageSummaryNode } from '../../../../../packages/soul-ui/src/lib/usage-summary';

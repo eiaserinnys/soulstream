@@ -2,8 +2,6 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { CardSessionLine } from '../CardSessionLine';
 import { LIGHT_COLORS } from '../../../theme/colors';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 it('줄 폭에 따라 칩을 표시하고 세션을 연다', () => {
   const open = jest.fn();
   const session = { agentSessionId: 'child', agentName: '라온빈', displayName: null, agentId: 'agent-q', nodeId: 'node-1', modelLabel: 'Codex Quebec', status: 'running', createdAt: '', updatedAt: '', lastActivity: { kind: 'text', text: '작업 중', at: '' } } as const;

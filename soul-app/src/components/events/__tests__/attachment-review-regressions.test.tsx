@@ -7,7 +7,6 @@ import { useAuthStore } from '../../../store/authStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { resetAuthScopeForTest } from '../../../lib/auth-scope';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native-enriched-markdown', () => {
   const React = require('react'); const { Text } = require('react-native');
   return { EnrichedMarkdownText: (props: any) => React.createElement(Text, { ...props, testID: 'body-markdown' }, props.markdown) };

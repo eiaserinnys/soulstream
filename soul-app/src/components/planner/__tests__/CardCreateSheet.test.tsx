@@ -1,7 +1,6 @@
 jest.mock('expo-crypto', () => { let serial = 0; return { randomUUID: jest.fn(() => `draft-id-${++serial}`) }; });
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';

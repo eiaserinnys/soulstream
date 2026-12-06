@@ -2,7 +2,6 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { CARD_COMPLETION_UNDO_MS } from '../../../../../packages/wire-schema/src/persistent_report';
 import { CardDecideBar } from '../CardDecideBar';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../persistent/UndoCountdownRing', () => ({ UndoCountdownRing: () => null }));
 
 const card = { id: 'card-1', status: 'review', blockedKind: null, version: 1 } as any;

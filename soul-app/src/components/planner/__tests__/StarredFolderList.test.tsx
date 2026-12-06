@@ -3,8 +3,6 @@ import { ActivityIndicator } from 'react-native';
 import type { PlannerFolder } from '../../../api/plannerTypes';
 import { StarredFolderList } from '../StarredFolderList';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 const folder = {
   page: {
     id: 'starred-1', title: '별표 업무', version: 1,

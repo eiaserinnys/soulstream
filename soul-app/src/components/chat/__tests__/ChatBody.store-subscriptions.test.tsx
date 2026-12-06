@@ -46,8 +46,6 @@ const mockUseChatHistoryPagination = jest.fn((_options: unknown) => ({
   historyLoadingRef: mockHistoryLoadingRef,
 }));
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 jest.mock('../ChatEventList', () => {
   const React = require('react');
   const { Pressable, View } = require('react-native');

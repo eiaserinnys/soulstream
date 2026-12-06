@@ -6,8 +6,6 @@ import { useTokens } from '../../../theme';
 import { ChatInputComposer } from '../ChatInputComposer';
 import { getChatRowHorizontalInset } from '../ChatBody.styles';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 const mockInterruptSession = jest.fn();
 const mockSetDraft = jest.fn();
 const mockClearDraft = jest.fn();

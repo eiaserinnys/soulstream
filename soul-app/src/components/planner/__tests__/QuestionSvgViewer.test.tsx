@@ -6,7 +6,6 @@ jest.mock('react-native-enriched-markdown', () => ({
     require('react').createElement(require('react-native').Text, { testID: 'markdown' }, props.markdown),
 }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 
 import { CardQuestionBody } from '../CardQuestionBlock';
 import { AttachmentSvg } from '../../AttachmentSvg';

@@ -1,5 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve()) }));
 jest.mock('../../hooks/useOpenContentLink', () => ({ useOpenContentLink: () => jest.fn(() => Promise.resolve()) }));
 jest.mock('../../hooks/useInputRequestTimer', () => ({ useInputRequestTimer: () => ({ remainingSec: 299, isExpired: false }) }));

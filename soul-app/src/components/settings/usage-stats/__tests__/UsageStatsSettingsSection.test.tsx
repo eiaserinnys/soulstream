@@ -16,7 +16,6 @@ import { UsageShareRow } from '../UsageShareRow';
 import { translateShared } from '../../../../i18n/appI18n';
 import { usePublishOriginsStore } from '../../../../store/publishOriginsStore';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 const originalFetch = global.fetch;
 let pendingResponses: Promise<unknown>[];
 beforeEach(() => {

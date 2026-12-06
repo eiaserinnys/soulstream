@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { cardFixture } from '../../../test-support/cards';

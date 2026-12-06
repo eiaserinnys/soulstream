@@ -1,5 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 let mockNativeGlass = true;
 jest.mock('expo-glass-effect', () => {
   const React = require('react');

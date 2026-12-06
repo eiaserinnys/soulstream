@@ -16,7 +16,6 @@ jest.mock('@react-navigation/bottom-tabs', () => ({
   createBottomTabNavigator: require('./navigationCaptureMock').createBottomTabNavigatorCapture,
 }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../hooks/useSessionsStream', () => ({ useSessionsStream: jest.fn() }));
 jest.mock('../../screens/StarredFoldersScreen', () => ({ StarredFoldersScreen: () => null }));
 jest.mock('../../screens/ProjectListScreen', () => ({

@@ -1,5 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 const mockOpenContentLink = jest.fn();
 const mockApi = {
   listCards: jest.fn().mockResolvedValue({ cards: [] }), listCompletedCards: jest.fn().mockResolvedValue({ cards: [], nextCursor: null }),

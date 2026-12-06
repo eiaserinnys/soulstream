@@ -12,8 +12,6 @@ import { useSettingsStore } from '../../../store/settingsStore';
 import { EventRenderer } from '../../events/EventRenderer';
 import { ChatInputRequest } from '../ChatInputRequest';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 const mockRespond = jest.fn();
 let mockTimerExpired = false;
 

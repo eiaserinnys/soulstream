@@ -6,7 +6,6 @@ import { useChatStore } from '../../../store/chatStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { ChatToolApprovalRequest } from '../ChatToolApprovalRequest';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../api/client', () => ({ createApiClient: jest.fn() }));
 
 const mockApproveTool = jest.fn();

@@ -6,7 +6,6 @@ import { PhonePersistentCardDetail } from '../PhoneContentScreens';
 import { TabNavigator } from '../TabNavigator';
 import { getBottomTabCaptures, getNativeStackCaptures, resetNavigationCapture } from './navigationCaptureMock';
 const mockList = jest.fn();
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../components/planner/FolderWorkspace', () => ({ FolderWorkspace: () => null }));
 jest.mock('../../screens/ChatScreen', () => ({ ChatScreen: () => null }));
 jest.mock('../../api/client', () => ({ createApiClient: () => ({ listPersistentSessions: mockList }) }));

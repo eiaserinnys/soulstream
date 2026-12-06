@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../menus/AppContextMenu', () => ({ showAppContextMenu: jest.fn() }));
 import { createRef } from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';

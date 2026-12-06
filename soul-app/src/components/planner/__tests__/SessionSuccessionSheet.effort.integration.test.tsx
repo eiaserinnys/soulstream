@@ -8,7 +8,6 @@ import { useSettingsStore } from '../../../store/settingsStore';
 import { SessionSuccessionSheet } from '../SessionSuccessionSheet';
 import { formatModelPresetLabel } from '../../sheets/newSessionSelection';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../hooks/useChatAttachments', () => ({
   useChatAttachments: () => ({
     attachments: [],

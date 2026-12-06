@@ -1,5 +1,4 @@
 import { act, fireEvent, render, waitFor, renderHook } from '@testing-library/react-native';
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import type { CardCheckItem } from '../../../api/cardTypes';
 import { summarizeCardItems } from '../../../lib/card-check-item-summary';
 import { CardCheckItems as CardCheckItemsComponent } from '../CardCheckItems';

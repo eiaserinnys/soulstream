@@ -7,8 +7,6 @@ import { describePersistentFailure } from '../persistentSessionFailure';
 import { PersistentSessionApiProvider } from '../persistentSessionApi';
 import { PersistentSessionInstructions } from '../PersistentSessionInstructions';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 afterEach(() => {
   jest.restoreAllMocks();
   useAuthStore.setState({ jwt: null, authRejected: false });
