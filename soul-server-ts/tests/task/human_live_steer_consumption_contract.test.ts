@@ -52,6 +52,8 @@ class HumanLiveSteerEvidenceLedger {
     this.row.targetReceiptId = receiptId;
   });
 
+  readonly recordRunnerHandoff = vi.fn(async () => undefined);
+
   readonly recordConsumed = vi.fn(async () => {
     if (process.env.SOULSTREAM_C_ORACLE_MUTATION === "drop_consumed_write") return;
     this.row.state = "consumed";

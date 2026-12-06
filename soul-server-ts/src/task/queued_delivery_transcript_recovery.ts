@@ -57,8 +57,10 @@ export interface QueuedDeliveryTranscriptRecoveryPass {
  *
  * An absent Claude input with no live runner is redelivered. Otherwise an
  * absent input or a backend with no Claude transcript such as Codex is judged by asking the runner for the delivery's
- * instruction number. A queued row that carries no dispatch stamp was never
- * handed to any runner, so it is simply redelivered without asking. For the
+ * instruction number. `dispatching_at` is stamped only when the content was
+ * actually handed to the engine, so a queued row without it (a line that only
+ * waited in the memory queue for the next turn, or arrived while the node was
+ * down) is simply redelivered without asking. For the
  * rest, "applied" closes the row as consumed, "not_applied" (a runner of the
  * same registration that never received it) re-enters durable intervention
  * after spending the ordinary retry budget (an exhausted row becomes
@@ -204,10 +206,10 @@ export class QueuedDeliveryTranscriptRecovery {
     row: SessionDeliveryRow,
     instructionReceipt: NonNullable<QueuedDeliveryTranscriptRecoveryDeps["instructionReceipt"]>,
   ): Promise<number> {
-    // Only `beginDispatch` stamps `dispatching_at`, right before the handoff to
-    // a runner, and a row only reaches `queued` through it. A queued row without
-    // the stamp (a message that arrived while the node was down) was never
-    // handed to any runner, so there is nothing to ask: it is simply not sent yet.
+    // `dispatching_at` is stamped only at the moment the content was handed to
+    // the engine (the turn that carries a queued line, or a running intervention
+    // the engine accepted). A queued row without the stamp never reached any
+    // engine, so there is nothing to ask: it is simply not sent yet.
     if (!row.dispatching_at) return await this.redeliverUnseen(row);
     let verdict: NodeInstructionVerdict;
     try {

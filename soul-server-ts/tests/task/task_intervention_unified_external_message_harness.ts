@@ -178,6 +178,7 @@ async function observeIdle(
     undefined,
     undefined,
     {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(undefined),
       recordConsumed: vi.fn(async (message: InterventionMessage) => {
         if (message.deliveryId === deliveryId) {

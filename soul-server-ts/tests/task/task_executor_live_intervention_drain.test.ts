@@ -217,6 +217,7 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
       undefined,
       {
         recordTurnStarted,
+        recordRunnerHandoff: vi.fn(async () => undefined),
         recordConsumed,
         discardIfConsumed: vi.fn(),
         recordRuntimeFollowupRelationConsumed: vi.fn(),

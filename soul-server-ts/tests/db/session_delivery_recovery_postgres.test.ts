@@ -13,6 +13,8 @@ import { ClaudeRuntimeStartupRecovery } from
   "../../src/runtime/claude_runtime_startup_recovery.js";
 import { QueuedDeliveryTranscriptRecovery } from
   "../../src/task/queued_delivery_transcript_recovery.js";
+import { UNSUPPORTED_BACKEND_REASON } from
+  "../../src/engine/claude_delivery_transcript_receipt.js";
 import { TaskDeliveryLedgerGate } from
   "../../src/task/task_delivery_ledger_gate.js";
 import { TaskExecutorFinalizer } from
@@ -1398,6 +1400,86 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
     expect(claimed.map((row) => row.delivery_id)).toEqual([
       "delivery-queued-future",
     ]);
+  });
+
+  it("redelivers a non-Claude queued line that was never handed to the engine after a node restart", async () => {
+    await registerUserDelivery("delivery-waited", "다음 턴 대기");
+    await repository.claimAttemptForTarget(
+      "delivery-waited",
+      "caller-session",
+      "worker-before-restart",
+    );
+    await repository.beginDispatch("delivery-waited", "worker-before-restart");
+    await repository.markQueued("delivery-waited", "worker-before-restart");
+    await expect(repository.get("delivery-waited")).resolves.toMatchObject({
+      state: "queued",
+      dispatching_at: null,
+    });
+
+    const lookup = vi.fn(async () => "unknown" as const);
+    const redeliverContent = vi.fn(async () => undefined);
+    const markUncertain = vi.spyOn(repository, "markUncertain");
+    const queuedRecovery = new QueuedDeliveryTranscriptRecovery({
+      deliveryRepository: repository,
+      recoveryRepository: repository.recovery,
+      transcriptReceipt: {
+        inspect: async (row) => ({
+          kind: "unavailable",
+          inputUuid: buildDeliveryInputUuid(row.delivery_id),
+          reason: UNSUPPORTED_BACKEND_REASON,
+        }),
+      },
+      instructionReceipt: { lookup },
+      redeliverContent,
+      logger: { warn() {} },
+    }, "queued-waited");
+
+    try {
+      await expect(
+        queuedRecovery.recoverAfterNodeRestart("node-test"),
+      ).resolves.toEqual({ claimed: 1, settled: 1 });
+      expect(redeliverContent).toHaveBeenCalledOnce();
+      expect(markUncertain).not.toHaveBeenCalled();
+      expect(lookup).not.toHaveBeenCalled();
+    } finally {
+      markUncertain.mockRestore();
+    }
+  });
+
+  it("keeps the first runner handoff time and leaves settled lines untouched", async () => {
+    for (const id of ["delivery-mark-queued", "delivery-mark-consumed", "delivery-mark-uncertain"]) {
+      await registerUserDelivery(id, id);
+      await repository.claimAttemptForTarget(id, "caller-session", `worker-${id}`);
+      await repository.beginDispatch(id, `worker-${id}`);
+    }
+    await repository.markQueued("delivery-mark-queued", "worker-delivery-mark-queued");
+    await repository.markQueued("delivery-mark-consumed", "worker-delivery-mark-consumed");
+    await repository.markConsumed("delivery-mark-consumed", "turn-consumed");
+    await repository.markUncertain(
+      "delivery-mark-uncertain",
+      "worker-delivery-mark-uncertain",
+      "runner_receipt_unknown",
+    );
+    const ids = ["delivery-mark-queued", "delivery-mark-consumed", "delivery-mark-uncertain"];
+
+    await expect(repository.markRunnerHandoff(ids)).resolves.toBe(1);
+    const first = await repository.get("delivery-mark-queued");
+    expect(first?.dispatching_at).toBeInstanceOf(Date);
+    await harness.sql`SELECT pg_sleep(0.02)`;
+    await expect(repository.markRunnerHandoff(ids)).resolves.toBe(1);
+
+    await expect(repository.get("delivery-mark-queued")).resolves.toMatchObject({
+      state: "queued",
+      dispatching_at: first!.dispatching_at,
+    });
+    await expect(repository.get("delivery-mark-consumed")).resolves.toMatchObject({
+      state: "consumed",
+      dispatching_at: null,
+    });
+    await expect(repository.get("delivery-mark-uncertain")).resolves.toMatchObject({
+      state: "uncertain",
+      dispatching_at: null,
+    });
   });
 
   it("returns an accepted SDK input to pending while its assistant transcript is unproven", async () => {

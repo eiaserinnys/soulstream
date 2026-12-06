@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { Logger } from "pino";
+
 import {
   isDeliveryIntent,
   type DeliveryIntent,
@@ -44,7 +46,7 @@ const RESERVATION_CONFLICT_RETRY_MAX_DELAY_MS = 10_000;
 type LedgerRepository = Pick<
   SessionDeliveryHostClient,
   "register" | "claimAttemptForTarget" | "beginDispatch" | "get"
-  | "markQueued" | "markDelivered"
+  | "markQueued" | "markRunnerHandoff" | "markDelivered"
   | "markUncertain" | "markConsumed" | "markConsumedByRelation"
   | "recordRelationConsumed"
   | "retryDeliveryAttempt" | "markPendingSuperseded"
@@ -64,6 +66,7 @@ export class TaskDeliveryLedgerGate {
       "resolveGeneration"
     >,
     private readonly sourceNode?: string,
+    private readonly logger?: Pick<Logger, "warn">,
   ) {}
 
   async admit(params: AddInterventionParams): Promise<DeliveryLedgerAdmission> {
@@ -257,6 +260,14 @@ export class TaskDeliveryLedgerGate {
         admission.deliveryId,
         attemptToken,
       );
+      try {
+        await repository.markRunnerHandoff([admission.deliveryId]);
+      } catch (err) {
+        this.logger?.warn(
+          { err, deliveryId: admission.deliveryId },
+          "delivery ledger runner-handoff mark failed",
+        );
+      }
       return;
     }
     const attemptToken = admission.row.attempt_token;
@@ -474,6 +485,16 @@ export class TaskDeliveryLedgerGate {
       reason,
     );
     return superseded?.state === "superseded";
+  }
+
+  async recordRunnerHandoff(
+    messages: readonly InterventionMessage[],
+  ): Promise<void> {
+    if (!this.enabled) return;
+    const deliveryIds = [...new Set(messages.flatMap((message) =>
+      isControlledMessage(message) && message.deliveryId ? [message.deliveryId] : []))];
+    if (deliveryIds.length === 0) return;
+    await this.requireRepository().markRunnerHandoff(deliveryIds);
   }
 
   async recordTurnStarted(

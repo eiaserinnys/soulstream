@@ -35,7 +35,7 @@ function row(overrides: Record<string, unknown>) {
     state: "queued",
     aggregate_state: "pending",
     attempt_token: "token-1",
-    // 서버가 노드에 넘기기 시작한 표시다. 메모리 큐에 있는 지시에는 거의 늘 값이 있다.
+    // 엔진에 넘긴 순간 찍히는 표시다. 넘기려다 큐로 되돌아온 지시에는 값이 있다.
     dispatching_at: new Date(),
     ...overrides,
   };

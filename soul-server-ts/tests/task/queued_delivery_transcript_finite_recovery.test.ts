@@ -168,6 +168,7 @@ describe("queued transcript finite restart recovery", () => {
     });
     const receipt = new TaskDeliveryTurnReceipt(
       new TaskDeliveryConsumption({
+        recordRunnerHandoff: vi.fn(async () => undefined),
         recordTurnStarted: vi.fn(async () => undefined),
         recordConsumed,
         discardIfConsumed: vi.fn(async () => false),
@@ -265,6 +266,7 @@ describe("queued transcript finite restart recovery", () => {
     });
     const receipt = new TaskDeliveryTurnReceipt(
       new TaskDeliveryConsumption({
+        recordRunnerHandoff: vi.fn(async () => undefined),
         recordTurnStarted: vi.fn(async () => undefined),
         recordConsumed,
         discardIfConsumed: vi.fn(async () => false),

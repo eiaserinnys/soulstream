@@ -141,6 +141,7 @@ function makeLedgerGate(terminalStates: Map<string, TerminalDeliveryState>) {
     recordRuntimeFollowupRelationConsumed,
     recordConsumed,
     recordTurnStarted,
+    recordRunnerHandoff: vi.fn(async () => undefined),
     discardIfConsumed,
   } satisfies Pick<
     TaskDeliveryLedgerGate,
@@ -148,7 +149,7 @@ function makeLedgerGate(terminalStates: Map<string, TerminalDeliveryState>) {
       | "recordNotificationPublished" | "recordNotificationFailure"
       | "recordConsumptionFailure" | "recordAdmissionFailure"
       | "recordRuntimeFollowupRelationConsumed"
-      | "recordConsumed" | "recordTurnStarted" | "discardIfConsumed"
+      | "recordConsumed" | "recordTurnStarted" | "recordRunnerHandoff" | "discardIfConsumed"
   >;
 }
 

@@ -395,6 +395,7 @@ describe("execution preparation failure", () => {
       markConsumedByRelation: vi.fn(),
       recordRelationConsumed: vi.fn(),
       markPendingSuperseded: vi.fn(),
+      markRunnerHandoff: vi.fn(),
     };
     const gate = new TaskDeliveryLedgerGate(true, repository as never);
     return { gate, repository };
@@ -690,6 +691,7 @@ describe("turn input preparation failure ownership", () => {
       markConsumedByRelation: vi.fn(),
       recordRelationConsumed: vi.fn(),
       markPendingSuperseded: vi.fn(),
+      markRunnerHandoff: vi.fn(),
     };
     const gate = new TaskDeliveryLedgerGate(true, repository as never);
     const claimQueuedAfterNodeRestart = vi.fn(async (

@@ -411,6 +411,9 @@ export class SessionDeliveryHostClient {
   markQueued(deliveryId: string, attemptToken?: string): Promise<SessionDeliveryRow | null> {
     return this.transport.request("session-deliveries", "mark_queued", [deliveryId, attemptToken]);
   }
+  markRunnerHandoff(deliveryIds: string[]): Promise<number> {
+    return this.transport.request("session-deliveries", "mark_runner_handoff", [deliveryIds]);
+  }
   markDelivered(deliveryId: string, callerTurnId: string): Promise<SessionDeliveryRow | null> {
     return this.transport.request("session-deliveries", "mark_delivered", [deliveryId, callerTurnId]);
   }

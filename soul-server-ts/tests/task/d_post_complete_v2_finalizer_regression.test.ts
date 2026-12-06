@@ -229,6 +229,7 @@ describe("D post-complete V2 finalizer regression", () => {
     });
     const consumption = new TaskDeliveryConsumption({
       recordTurnStarted,
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordConsumed,
       discardIfConsumed: vi.fn(),
       recordConsumptionFailure: vi.fn(),
