@@ -23,7 +23,6 @@ import type { RunnerRegistration } from "../../src/runner/runner_process_registr
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
 import { nodeExecutionPhaseOfTask } from "../../src/task/state/node_execution_decision.js";
 import type { NodeExecutionPhase } from "../../src/task/state/node_execution_machine.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type {
   AddInterventionParams,
   StartExecutionCallback,
@@ -37,6 +36,7 @@ import {
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 export const SESSION_ID = "sess-cell";
 export const REGISTRATION_ID = "registration-cell";
@@ -327,27 +327,21 @@ export function makeWorld(row: SessionRow | null = sessionRow(), options: WorldO
   const runnerFactory = runner
     ? Object.assign(() => runner.runner, { recover: () => runner.runner })
     : undefined;
-  const executor = new TaskExecutor(
-    () => fakeEngine(),
+  const executor = makeTaskExecutor({
+    engineFactory: () => fakeEngine(),
     db,
     persistence,
     broadcaster,
-    silentLogger,
-    options.contextBuilder as never,
-    completionNotifier as never,
-    undefined,
-    undefined,
-    undefined,
-    options.modelCatalog as never,
-    runnerFactory as never,
-    undefined,
+    contextBuilder: options.contextBuilder as never,
+    completionNotifier: completionNotifier as never,
+    modelCatalog: options.modelCatalog as never,
+    runnerProcessFactory: runnerFactory as never,
     // 운영 조립(task_runtime_composition.ts)과 같이 끝난 실행 뒤의 쌓인 지시를 다시 띄운다.
-    async (task: Task) => {
+    queuedTerminalResume: async (task: Task) => {
       await manager.resumeQueuedAfterTerminal(task, onResume);
     },
-    undefined,
     sessionMutations,
-  );
+  });
   const message = (text: string, overrides: Partial<AddInterventionParams> = {}) => ({
     agentSessionId: SESSION_ID,
     text,

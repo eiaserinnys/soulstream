@@ -34,13 +34,13 @@ import { ClosedRunnerTailDrainer } from "../../src/runner/closed_runner_tail_dra
 import { RunnerAdoptionRejectedError } from
   "../../src/task/runner_adoption_rejected_error.js";
 import { TaskHydrationFailedError } from "../../src/task/task_hydration_errors.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { RunnerProcessEngineProxy } from "../../src/runner/runner_process_engine_proxy.js";
 import { listActiveTaskWorkspaceDirs } from "../../src/runtime/task_active_workspace_dirs.js";
 import type { Task } from "../../src/task/task_models.js";
 import { makeEventPersistenceTestDouble } from
   "../task/event_persistence_test_double.js";
 import { makeDeliveryRepository } from "../task/delivery_repository_test_fake.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const RECOVERY_NOW_MS = Date.parse("2026-08-11T00:00:30.000Z");
 const recoveryStorage = new RunnerRecoveryStorage();
@@ -516,10 +516,13 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       eventPersistence: "runner",
     } as unknown as NonNullable<Task["runner"]>;
     recovered.runnerRetainedForDetachedWork = true;
-    const executor = new TaskExecutor(
-      () => { throw new Error("engine factory is unused"); },
-      {} as never, {} as never, {} as never, { warn: vi.fn() } as never,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => { throw new Error("engine factory is unused"); },
+      db: {} as never,
+      persistence: {} as never,
+      broadcaster: {} as never,
+      logger: { warn: vi.fn() } as never,
+    });
     const subject = makeSubject([terminalRegistration], RECOVERY_NOW_MS, [], {
       taskManager: { hydrateRunnerRecoveryTask: vi.fn(async () => recovered) } as never,
       taskExecutor: {
@@ -657,13 +660,13 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       } as never,
       eventPersistence: "runner",
     } as NonNullable<Task["runner"]>;
-    const executor = new TaskExecutor(
-      () => { throw new Error("engine factory is unused in this recovery test"); },
-      {} as never,
-      {} as never,
-      {} as never,
-      { warn: vi.fn() } as never,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => { throw new Error("engine factory is unused in this recovery test"); },
+      db: {} as never,
+      persistence: {} as never,
+      broadcaster: {} as never,
+      logger: { warn: vi.fn() } as never,
+    });
     const recoverRegisteredRunner = vi.fn(async () => {});
     const subject = makeSubject([terminalRegistration], RECOVERY_NOW_MS, [], {
       taskManager: {

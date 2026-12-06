@@ -17,7 +17,6 @@ import {
   createInProcessTaskRunnerRuntime,
   type TaskRunnerRuntime,
 } from "../../src/runner/task_runner_runtime.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { TaskEngineTurnRunner } from "../../src/task/task_engine_turn_runner.js";
 import { createAttachmentInputPreparer } from "../../src/task/prepare_attachment_input.js";
 import { RunningInterventionTransition } from "../../src/task/task_running_intervention_transition.js";
@@ -25,6 +24,7 @@ import { TaskTurnInputBuilder } from "../../src/task/task_turn_input_builder.js"
 import type { Task } from "../../src/task/task_models.js";
 import type { ExecutionContextBuilder } from "../../src/context/context_builder.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const CACHE_ROOT = join(tmpdir(), "soulstream-attachment-model-input-boundary-245");
 const SESSION_ID = "session-1";
@@ -316,30 +316,16 @@ describe("attachment model input boundary", () => {
       close: vi.fn(async () => {}),
     };
     const persistence = makeEventPersistenceTestDouble();
-    const executor = new TaskExecutor(
-      () => engine,
-      {} as SessionDB,
-      persistence.persistence,
-      {
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      db: {} as SessionDB,
+      persistence: persistence.persistence,
+      broadcaster: {
         emitEventEnvelope: vi.fn().mockResolvedValue(undefined),
         emitSessionUpdated: vi.fn().mockResolvedValue(undefined),
       } as unknown as SessionBroadcaster,
-      pino({ level: "silent" }),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      createAttachmentInputPreparer(materializer),
-    );
+      prepareAttachmentInput: createAttachmentInputPreparer(materializer),
+    });
     const task = makeTask({ attachmentIds, attachmentPaths, attachmentBindings });
 
     await executor.startExecutionWithRunner(

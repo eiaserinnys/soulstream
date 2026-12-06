@@ -34,7 +34,6 @@ import {
   type ClaudeSdkQueryFn,
 } from "../../src/engine/claude_sdk_client.js";
 import type { ClaudeClientEvent } from "../../src/engine/claude_client_event.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import { RunningInterventionTransition } from "../../src/task/task_running_intervention_transition.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
@@ -44,6 +43,7 @@ import {
   makeClaudeResumeTranscriptFixture,
   removeClaudeResumeTranscriptFixture,
 } from "./claude_resume_transcript_fixture.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const silentLogger: Logger = pino({ level: "silent" });
 const resumeTranscriptRoots: string[] = [];
@@ -191,13 +191,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       { workspaceDir: "/tmp/claude-agent-q", client, processEnv: {} },
       silentLogger,
     );
-    const executor = new TaskExecutor(
-      () => adapter,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-    );
+    const executor = makeTaskExecutor({ engineFactory: () => adapter, ...mocks });
     const task = makeTask();
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -271,13 +265,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       },
       silentLogger,
     );
-    const executor = new TaskExecutor(
-      () => adapter,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-    );
+    const executor = makeTaskExecutor({ engineFactory: () => adapter, ...mocks });
     const task = makeTask();
     executor.startNewExecution(task, claudeAgent);
     // 첫 turn 진행 중 intervention 주입 (firstTurnPromptResolve 시점)
@@ -340,13 +328,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       },
       silentLogger,
     );
-    const executor = new TaskExecutor(
-      () => adapter,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-    );
+    const executor = makeTaskExecutor({ engineFactory: () => adapter, ...mocks });
     const task = makeTask();
     executor.startNewExecution(task, claudeAgent);
 
@@ -449,13 +431,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       },
       silentLogger,
     );
-    const executor = new TaskExecutor(
-      () => adapter,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-    );
+    const executor = makeTaskExecutor({ engineFactory: () => adapter, ...mocks });
     const task = makeTask();
     executor.startNewExecution(task, claudeAgent);
 
@@ -524,13 +500,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       { workspaceDir: "/tmp/claude-agent-q", client, processEnv: {} },
       silentLogger,
     );
-    const executor = new TaskExecutor(
-      () => adapter,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-    );
+    const executor = makeTaskExecutor({ engineFactory: () => adapter, ...mocks });
     const task = makeTask();
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -560,13 +530,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       { workspaceDir: "/tmp/claude-agent-q", client, processEnv: {} },
       silentLogger,
     );
-    const executor = new TaskExecutor(
-      () => adapter,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-    );
+    const executor = makeTaskExecutor({ engineFactory: () => adapter, ...mocks });
     const task = makeTask();
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -608,13 +572,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       disallowed_tools: ["WebFetch", "Bash"],
       max_turns: 50,
     };
-    const executor = new TaskExecutor(
-      () => adapter,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-    );
+    const executor = makeTaskExecutor({ engineFactory: () => adapter, ...mocks });
     const task = makeTask({ profileId: claudeAgentWithOpts.id });
     executor.startNewExecution(task, claudeAgentWithOpts);
     await task.executionPromise;

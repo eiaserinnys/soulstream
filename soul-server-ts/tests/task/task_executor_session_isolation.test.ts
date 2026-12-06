@@ -28,6 +28,7 @@ import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -101,29 +102,13 @@ function makeExecutor(
   queuedTerminalResume?: (task: Task) => void | Promise<void>,
 ): TaskExecutor {
   const mocks = makeMocks();
-  return new TaskExecutor(
-    () => engine, // 1 engineFactory
-    mocks.db, // 2
-    mocks.persistence, // 3
-    mocks.broadcaster, // 4
-    silentLogger, // 5
-    undefined, // 6 contextBuilder
-    undefined, // 7 completionNotifier
-    undefined, // 8 scheduleToolHandler
-    undefined, // 9 claudeRuntimeTaskFollowup
-    undefined, // 10 deliveryConsumptionRecorder
-    undefined, // 11 modelCatalog
-    runnerProcessFactory, // 12 runnerProcessFactory
-    undefined, // 13 transientEventLogAggregator
-    queuedTerminalResume, // 14
-    undefined, // 15 worktreeResolver
-    undefined, // 16 sessionMutations
-    undefined, // 17 persistentDecisionRuntime
-    undefined, // 18 waitForAttachmentRefs
-    undefined, // 19 prepareAttachmentInput
-    false, // 20 claudeAccountPoolEnabled
-    gate, // 21 sessionIsolation
-  );
+  return makeTaskExecutor({
+    engineFactory: () => engine,
+    ...mocks,
+    runnerProcessFactory,
+    queuedTerminalResume,
+    sessionIsolation: gate,
+  });
 }
 
 function makeGate(

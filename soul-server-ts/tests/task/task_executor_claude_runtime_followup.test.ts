@@ -16,13 +16,13 @@ import {
   type ClaudeRuntimeTaskFollowupPort,
 } from "../../src/task/claude_runtime_task_followup.js";
 import { buildDeliveryInputUuid } from "@soulstream/wire-schema/delivery";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { TaskDeliveryLedgerGate } from "../../src/task/task_delivery_ledger_gate.js";
 import { TaskInterventionRoute } from "../../src/task/task_intervention_route.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -180,14 +180,18 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
         async intervene() { return { status: "not_delivered", mechanism: "interrupt_then_next_turn", reason: "next_turn_required" }; },
         async interrupt() { return true; }, async close() {},
       };
-      const executor = new TaskExecutor(() => engine, mocks.db, mocks.persistence, mocks.broadcaster, silentLogger,
-        undefined, undefined, undefined, controller, {
+      const executor = makeTaskExecutor({
+        engineFactory: () => engine,
+        ...mocks,
+        claudeRuntimeTaskFollowup: controller,
+        deliveryConsumptionRecorder: {
           recordRunnerHandoff: vi.fn(async () => undefined),
           recordTurnStarted: vi.fn(async () => {}), recordConsumed: vi.fn(async () => {}),
           discardIfConsumed: vi.fn(async () => false),
           recordConsumptionFailure: vi.fn(async () => {}), recordAdmissionFailure: vi.fn(async () => {}),
           recordRuntimeFollowupRelationConsumed: gate.recordRuntimeFollowupRelationConsumed.bind(gate),
-        });
+        },
+      });
       executor.startNewExecution(task, claudeAgent);
       await task.executionPromise;
       const consumed = scenario === "foreground" || scenario === "sdk-membership";
@@ -250,17 +254,11 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       async interrupt() { return true; },
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: followup,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -350,18 +348,12 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       interrupt,
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      controller,
-      deliveryRecorder,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: controller,
+      deliveryConsumptionRecorder: deliveryRecorder,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -439,18 +431,12 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       async interrupt() { return true; },
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: followup,
+      deliveryConsumptionRecorder: deliveryRecorder,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -509,18 +495,12 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       async interrupt() { return true; },
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: followup,
+      deliveryConsumptionRecorder: deliveryRecorder,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -574,18 +554,12 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       async interrupt() { return true; },
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: followup,
+      deliveryConsumptionRecorder: deliveryRecorder,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -650,18 +624,12 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       async interrupt() { return true; },
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: followup,
+      deliveryConsumptionRecorder: deliveryRecorder,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -727,18 +695,12 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       async interrupt() { return true; },
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: followup,
+      deliveryConsumptionRecorder: deliveryRecorder,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -782,17 +744,11 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       async interrupt() { return true; },
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      controller,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: controller,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -883,17 +839,11 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       async interrupt() { return true; },
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      controller,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: controller,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -984,17 +934,11 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
         async interrupt() { return true; },
         async close() {},
       };
-      const executor = new TaskExecutor(
-        () => engine,
-        mocks.db,
-        mocks.persistence,
-        mocks.broadcaster,
-        silentLogger,
-        undefined,
-        undefined,
-        undefined,
-        controller,
-      );
+      const executor = makeTaskExecutor({
+        engineFactory: () => engine,
+        ...mocks,
+        claudeRuntimeTaskFollowup: controller,
+      });
 
       executor.startNewExecution(task, claudeAgent);
       await task.executionPromise;
@@ -1056,18 +1000,12 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       async interrupt() { return true; },
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: followup,
+      deliveryConsumptionRecorder: deliveryRecorder,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -1152,17 +1090,11 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       async interrupt() { return true; },
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: followup,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -1198,17 +1130,11 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       async interrupt() { return true; },
       async close() {},
     };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      claudeRuntimeTaskFollowup: followup,
+    });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;

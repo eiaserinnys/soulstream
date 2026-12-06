@@ -18,13 +18,11 @@ import type { ScheduleCreateInput, SoulstreamSchedule } from "@soulstream/wire-s
 import { PersistentSessionControl } from "../../src/task/persistent_session_control.js";
 import { buildInterventionSentEvent } from "../../src/task/task_intervention_events.js";
 import { buildUserMessageEvent } from "../../src/task/task_user_message_events.js";
-import {
-  TaskExecutor,
-  type EngineFactory,
-} from "../../src/task/task_executor.js";
+import type { EngineFactory } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -222,29 +220,21 @@ function taskExecutor(
   contextBuilder?: ReturnType<typeof makeContextBuilder>,
   sessionMutations?: { setModelSelection: ReturnType<typeof vi.fn> },
 ) {
-  return new TaskExecutor(
+  return makeTaskExecutor({
     engineFactory,
-    runtime.db,
-    runtime.persistenceDouble.persistence,
-    runtime.broadcaster,
+    db: runtime.db,
+    persistence: runtime.persistenceDouble.persistence,
+    broadcaster: runtime.broadcaster,
     logger,
-    contextBuilder as never,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    runtime.modelCatalog,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
+    contextBuilder: contextBuilder as never,
+    modelCatalog: runtime.modelCatalog,
     sessionMutations,
-    {
+    persistentDecisionRuntime: {
       persistentSessions: runtime.persistentSessions,
       providerUsage: runtime.providerUsage,
       scheduleService: runtime.scheduleService,
     },
-  );
+  });
 }
 
 describe("TaskExecutor persistent decision wiring", () => {

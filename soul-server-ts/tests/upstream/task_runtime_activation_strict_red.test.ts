@@ -11,7 +11,6 @@ import type {
   EnginePort,
   SSEEventPayload,
 } from "../../src/engine/protocol.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { TaskManager } from "../../src/task/task_manager.js";
 import type { ExecutionActivation } from "../../src/task/task_models.js";
 import { TaskRuntimeCommands } from
@@ -21,6 +20,7 @@ import type { SessionBroadcaster } from
 
 import { makeEventPersistenceTestDouble } from
   "../task/event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const logger = pino({ level: "silent" });
 
@@ -102,13 +102,13 @@ function makeHarness() {
     async intervene() { return { status: "not_delivered", mechanism: "unsupported", reason: "not_supported" }; },
     async close() {},
   });
-  const taskExecutor = new TaskExecutor(
+  const taskExecutor = makeTaskExecutor({
     engineFactory,
     db,
-    persistenceDouble.persistence,
+    persistence: persistenceDouble.persistence,
     broadcaster,
     logger,
-  );
+  });
   const newExecutionObservations: NewExecutionObservation[] = [];
   const originalStartNewExecution =
     taskExecutor.startNewExecution.bind(taskExecutor);

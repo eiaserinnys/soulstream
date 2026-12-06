@@ -4,11 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 /**
  * 카드 #1266 U5a 바: 실행을 시작하는 모든 직접 길(새 위임, 도구 승인 재개, 도구 시작)은 슬롯을 잡기
@@ -47,23 +47,20 @@ function makeExecutor(options: {
     [],
     { capabilityProfile: options.capabilityProfile ?? "execution_registration" },
   );
-  const executor = new TaskExecutor(
-    () => { throw new Error("no engine in this test"); },
-    {
+  const executor = makeTaskExecutor({
+    engineFactory: () => { throw new Error("no engine in this test"); },
+    db: {
       updateSession: vi.fn().mockResolvedValue(undefined),
       setClaudeSessionId: vi.fn().mockResolvedValue(undefined),
     } as unknown as SessionDB,
-    double.persistence,
-    {
+    persistence: double.persistence,
+    broadcaster: {
       emitEventEnvelope: vi.fn().mockResolvedValue(undefined),
       emitSessionUpdated: vi.fn().mockResolvedValue(undefined),
     } as unknown as SessionBroadcaster,
     logger,
-    undefined, undefined, undefined, undefined, undefined, undefined, // 6~11
-    undefined, // 12 runnerProcessFactory
-    undefined, undefined, // 13~14
-    options.resolver as never, // 15 worktreeResolver
-  );
+    worktreeResolver: options.resolver as never,
+  });
   return { executor, double };
 }
 

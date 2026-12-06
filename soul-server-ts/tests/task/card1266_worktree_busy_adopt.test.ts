@@ -1,9 +1,7 @@
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { EnginePort } from "../../src/engine/protocol.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import { classifyRunnerAdoptRejection } from "../../src/task/state/node_adopt_rejection.js";
 import type { NodeAdoptionApplication } from "../../src/task/state/node_response_handling.js";
@@ -12,6 +10,7 @@ import { EventOutboxDeadLetterError } from "../../src/upstream/event_outbox_pump
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 /**
  * 카드 #1266 U5c 할 것 6. 다른 세션이 워크트리를 쥐어 잇기가 거절되면(worktree_busy) 합의 모형처럼
@@ -70,15 +69,13 @@ function setup(
   } as unknown as EnginePort;
   const getSession = vi.fn(async () => ({ session_id: "sess-1", node_id: "node-a", ...central }));
   const notify = vi.fn(async (_task: Task) => ({ kind: "registered" as const }));
-  const executor = new TaskExecutor(
-    () => engine,
-    { updateSession: vi.fn(), getSession } as unknown as SessionDB,
-    double.persistence,
-    { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
-    pino({ level: "silent" }),
-    undefined,
-    { notify } as unknown as CompletionNotifier,
-  );
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
+    db: { updateSession: vi.fn(), getSession } as unknown as SessionDB,
+    persistence: double.persistence,
+    broadcaster: { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
+    completionNotifier: { notify } as unknown as CompletionNotifier,
+  });
   const task: Task = {
     agentSessionId: "sess-1",
     prompt: "hi",

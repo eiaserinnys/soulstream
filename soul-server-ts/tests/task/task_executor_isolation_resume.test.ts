@@ -42,6 +42,7 @@ import { TransientEventLogAggregator } from
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const isolationModuleMocks = vi.hoisted(() => ({
   prepareIsolationPlan: vi.fn(async (input: Record<string, unknown>) => ({
@@ -439,30 +440,16 @@ describe("execution preparation failure", () => {
       eventPersistence: "host",
     })) as unknown as RunnerProcessRuntimeFactory;
     factory.isolationSupported = true;
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      options.ledger.gate,
-      undefined,
-      factory,
-      undefined,
-      options.queuedTerminalResume,
-      { resolveExecutionWorkspace: async () => ATTACHED_WORKTREE },
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      false,
-      gate,
-      { resolveProfileWorkspace: () => PROFILE_WORKSPACE },
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      deliveryConsumptionRecorder: options.ledger.gate,
+      runnerProcessFactory: factory,
+      queuedTerminalResume: options.queuedTerminalResume,
+      worktreeResolver: { resolveExecutionWorkspace: async () => ATTACHED_WORKTREE },
+      sessionIsolation: gate,
+      profileWorkspaceResolver: { resolveProfileWorkspace: () => PROFILE_WORKSPACE },
+    });
     return { executor, turns, mocks, gate, prepareExecutionIdentity };
   }
 
@@ -738,33 +725,19 @@ describe("turn input preparation failure ownership", () => {
       eventPersistence: "host",
     })) as unknown as RunnerProcessRuntimeFactory;
     factory.isolationSupported = true;
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      {
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      contextBuilder: {
         build: options.build ?? vi.fn().mockResolvedValue(undefined),
         buildFollowupContext: options.buildFollowupContext,
       } as never,
-      undefined,
-      undefined,
-      undefined,
-      options.ledger.gate,
-      undefined,
-      factory,
-      undefined,
-      options.queuedTerminalResume,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      false,
-      makeGate(),
-      { resolveProfileWorkspace: () => PROFILE_WORKSPACE },
-    );
+      deliveryConsumptionRecorder: options.ledger.gate,
+      runnerProcessFactory: factory,
+      queuedTerminalResume: options.queuedTerminalResume,
+      sessionIsolation: makeGate(),
+      profileWorkspaceResolver: { resolveProfileWorkspace: () => PROFILE_WORKSPACE },
+    });
     return { executor, mocks, turns: options.turns };
   }
 

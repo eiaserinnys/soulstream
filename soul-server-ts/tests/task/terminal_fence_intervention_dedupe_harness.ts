@@ -13,13 +13,13 @@ import type {
 import type { EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
 import { createInProcessTaskRunnerRuntime } from
   "../../src/runner/task_runner_runtime.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { AddInterventionParams } from
   "../../src/task/task_intervention_route.js";
 import { TaskManager } from "../../src/task/task_manager.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 export const SESSION_ID = "terminal-fence-product-session";
 export const CALLER_SESSION_ID = "canonical-caller-session";
@@ -129,18 +129,14 @@ export async function createStoppedProductHarness(): Promise<ProductHarness> {
         releaseTurn = resolve;
       });
       const engine = makeModelEngine(modelCall, turnBarrier);
-      const executor = new TaskExecutor(
-        () => engine,
+      const executor = makeTaskExecutor({
+        engineFactory: () => engine,
         db,
-        persistenceDouble.persistence,
+        persistence: persistenceDouble.persistence,
         broadcaster,
         logger,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        taskManager.getDeliveryConsumptionRecorder(),
-      );
+        deliveryConsumptionRecorder: taskManager.getDeliveryConsumptionRecorder(),
+      });
       const onResume = vi.fn((resumed: Task, activation) => {
         automaticStart();
         return executor.startNewExecution(resumed, AGENT, activation);

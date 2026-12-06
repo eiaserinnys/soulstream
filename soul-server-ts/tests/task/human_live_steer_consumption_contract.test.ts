@@ -1,4 +1,3 @@
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
@@ -7,18 +6,16 @@ import type {
   EnginePort,
   SSEEventPayload,
 } from "../../src/engine/protocol.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
 } as const);
-
-const silentLogger = pino({ level: "silent" });
 
 const agent: AgentProfile = {
   id: "claude-agent-q",
@@ -147,18 +144,13 @@ async function executeHumanLiveSteer(options: HarnessOptions): Promise<HumanLive
     emitSessionUpdated: vi.fn().mockResolvedValue(undefined),
   } as unknown as SessionBroadcaster;
   const engine = makeEngine(options.failure);
-  const executor = new TaskExecutor(
-    () => engine,
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
     db,
-    persistenceDouble.persistence,
+    persistence: persistenceDouble.persistence,
     broadcaster,
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    ledger,
-  );
+    deliveryConsumptionRecorder: ledger,
+  });
   const intervention: InterventionMessage = {
     text,
     user: "agent",

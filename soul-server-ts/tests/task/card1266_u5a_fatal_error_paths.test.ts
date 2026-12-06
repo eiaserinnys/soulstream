@@ -9,6 +9,7 @@ import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 /**
  * 카드 #1266 U5a 가·나: 읽기 장치가 없거나 이미 풀린 뒤에 온 엔진 치명 오류가 버려지지 않는다.
@@ -30,21 +31,20 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 
 function makeExecutor(runnerProcessFactory?: RunnerProcessRuntimeFactory) {
   const double = makeEventPersistenceTestDouble(async () => undefined);
-  const executor = new TaskExecutor(
-    () => { throw new Error("no engine in this test"); },
-    {
+  const executor = makeTaskExecutor({
+    engineFactory: () => { throw new Error("no engine in this test"); },
+    db: {
       updateSession: vi.fn().mockResolvedValue(undefined),
       setClaudeSessionId: vi.fn().mockResolvedValue(undefined),
     } as unknown as SessionDB,
-    double.persistence,
-    {
+    persistence: double.persistence,
+    broadcaster: {
       emitEventEnvelope: vi.fn().mockResolvedValue(undefined),
       emitSessionUpdated: vi.fn().mockResolvedValue(undefined),
     } as unknown as SessionBroadcaster,
     logger,
-    undefined, undefined, undefined, undefined, undefined, undefined, // 6~11
-    runnerProcessFactory, // 12
-  );
+    runnerProcessFactory,
+  });
   return { executor, double };
 }
 

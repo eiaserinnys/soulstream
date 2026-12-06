@@ -12,7 +12,6 @@ import type {
   TaskDeliveryLedgerGate,
 } from "../../src/task/task_delivery_ledger_gate.js";
 import { type AddInterventionParams, TaskInterventionRoute } from "../../src/task/task_intervention_route.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import { RunningInterventionTransition } from
   "../../src/task/task_running_intervention_transition.js";
@@ -28,6 +27,7 @@ import {
   type UnifiedBackend,
   type UnifiedExternalMessageObservation,
 } from "./task_intervention_unified_external_message_oracle.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -167,17 +167,12 @@ async function observeIdle(
     async interrupt() { return true; },
     async close() {},
   };
-  const executor = new TaskExecutor(
-    () => engine,
-    {} as never,
-    persistence.persistence,
-    broadcaster(),
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    {
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
+    db: {} as never,
+    persistence: persistence.persistence,
+    broadcaster: broadcaster(),
+    deliveryConsumptionRecorder: {
       recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(undefined),
       recordConsumed: vi.fn(async (message: InterventionMessage) => {
@@ -191,7 +186,7 @@ async function observeIdle(
       recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
       recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(false),
     },
-  );
+  });
   const autoResume = new AutoResumeTransition({
     logger: silentLogger,
     persistence: persistence.persistence,

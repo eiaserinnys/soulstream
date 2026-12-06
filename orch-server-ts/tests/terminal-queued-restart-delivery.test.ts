@@ -127,18 +127,20 @@ describe("terminal queued delivery across node restart", () => {
       setClaudeSessionId: vi.fn(async () => undefined),
     } as unknown as SessionDB;
     const gate = new TaskDeliveryLedgerGate(true, ledger as never);
-    const executor = new TaskExecutor(
-      () => engine,
+    const executor = new TaskExecutor({
+      engineFactory: () => engine,
       db,
-      persistence.persistence,
+      persistence: persistence.persistence,
       broadcaster,
       logger,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      gate,
-    );
+      contextBuilder: {
+        build: async () => undefined,
+        buildFollowupContext: async () => undefined,
+        buildSystemPrompt: async () => undefined,
+      } as never,
+      completionNotifier: { notify: async () => undefined },
+      deliveryConsumptionRecorder: gate,
+    });
     const autoResume = new AutoResumeTransition({
       logger,
       persistence: persistence.persistence,

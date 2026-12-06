@@ -11,7 +11,6 @@ import {
 import { ClaudeSessionClientRegistry } from
   "../../src/engine/claude_session_client_registry.js";
 import type { SSEEventPayload } from "../../src/engine/protocol.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
@@ -21,6 +20,7 @@ import {
   sdkResult,
 } from "../engine/claude_sdk_persistent_test_harness.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -100,18 +100,13 @@ function makeFullSlice(sessionId: string) {
     recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
     recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
   };
-  const executor = new TaskExecutor(
-    () => engine,
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
     db,
-    persistence.persistence,
+    persistence: persistence.persistence,
     broadcaster,
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    delivery,
-  );
+    deliveryConsumptionRecorder: delivery,
+  });
   const task = makeTask(sessionId);
   return {
     broadcaster,

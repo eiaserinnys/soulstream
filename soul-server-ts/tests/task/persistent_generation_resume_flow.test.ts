@@ -14,13 +14,14 @@ import type { ModelCatalog } from "../../src/model_catalog.js";
 import type { ModelCatalogConfig } from "@soulstream/model-catalog";
 import { engineEventFrame, RunnerExecuteParamsSchema } from "../../src/runner/frame_protocol.js";
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
-import { TaskExecutor, type RunnerProcessRuntimeFactory } from "../../src/task/task_executor.js";
+import type { RunnerProcessRuntimeFactory } from "../../src/task/task_executor.js";
 import { TaskManager } from "../../src/task/task_manager.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { MemoryDeliveryRepository } from "./terminal_fence_intervention_dedupe_harness.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -280,24 +281,18 @@ function makeFixture(
     modelCatalog,
     sessionMutations as never,
   );
-  const executor = new TaskExecutor(
-    () => engine,
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
     db,
-    persistenceDouble.persistence,
+    persistence: persistenceDouble.persistence,
     broadcaster,
     logger,
-    contextBuilder as never,
-    undefined,
-    undefined,
-    undefined,
-    taskManager.getDeliveryConsumptionRecorder(),
+    contextBuilder: contextBuilder as never,
+    deliveryConsumptionRecorder: taskManager.getDeliveryConsumptionRecorder(),
     modelCatalog,
     runnerProcessFactory,
-    undefined,
-    undefined,
-    undefined,
     sessionMutations,
-  );
+  });
   const onResume = (task: Task, activation?: Task["executionActivation"]) =>
     activation
       ? executor.startNewExecution(task, AGENT, activation)

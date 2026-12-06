@@ -1,15 +1,14 @@
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { EnginePort } from "../../src/engine/protocol.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import { EventOutboxDeadLetterError, EventOutboxQuarantinedError }
   from "../../src/upstream/event_outbox_pump_protocol.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 function makeSubject(
   respond: () => Promise<unknown>,
@@ -25,13 +24,12 @@ function makeSubject(
     async interrupt() { return true; },
     async close() {},
   } as unknown as EnginePort;
-  const executor = new TaskExecutor(
-    () => engine,
-    { updateSession: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
-    double.persistence,
-    { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
-    pino({ level: "silent" }),
-  );
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
+    db: { updateSession: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
+    persistence: double.persistence,
+    broadcaster: { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
+  });
   const task: Task = {
     agentSessionId: "sess-1",
     prompt: "hi",

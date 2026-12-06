@@ -17,6 +17,7 @@ import type { TaskTurnInputBuilder } from "../../src/task/task_turn_input_builde
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -129,18 +130,14 @@ function makeExecutor(engine: EnginePort) {
     recordConsumptionFailure: vi.fn(async () => undefined),
     recordAdmissionFailure: vi.fn(async () => undefined),
   };
-  return new TaskExecutor(
-    () => engine,
+  return makeTaskExecutor({
+    engineFactory: () => engine,
     db,
     persistence,
     broadcaster,
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    followup,
-    deliveryRecorder,
-  );
+    claudeRuntimeTaskFollowup: followup,
+    deliveryConsumptionRecorder: deliveryRecorder,
+  });
 }
 
 /** 첫 턴에 runtime follow-up과 보통 지시를 함께 넘긴다(위 설명 참조). */
@@ -399,18 +396,13 @@ function makeLedgerExecutor(
     emitEventEnvelope: vi.fn().mockResolvedValue(undefined),
     emitSessionUpdated: vi.fn().mockResolvedValue(undefined),
   } as unknown as SessionBroadcaster;
-  return new TaskExecutor(
-    () => engine,
+  return makeTaskExecutor({
+    engineFactory: () => engine,
     db,
     persistence,
     broadcaster,
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    recorder,
-  );
+    deliveryConsumptionRecorder: recorder,
+  });
 }
 
 function queuedIntervention(sessionId: string) {

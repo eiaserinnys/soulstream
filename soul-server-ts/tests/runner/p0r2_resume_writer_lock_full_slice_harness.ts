@@ -71,6 +71,7 @@ import { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import type { FullSchemaPostgresHarness } from
   "../db/full_schema_postgres_harness.js";
 import { configureTestSessionDataHost } from "../helpers/session_data_test_host.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const testDirectory = dirname(fileURLToPath(import.meta.url));
 const childFixturePath = join(testDirectory, "fixtures/runner_process_e2e_child.ts");
@@ -676,20 +677,15 @@ export class P0R2FullSliceHarness {
       useMcp: false,
     };
     const ledger = new TaskDeliveryLedgerGate(true, this.deliveryRepository as never);
-    const executor = new TaskExecutor(
-      () => { throw new Error("P0R2 must use the detached process runner"); },
-      this.db,
-      this.persistence,
-      this.broadcaster,
+    const executor = makeTaskExecutor({
+      engineFactory: () => { throw new Error("P0R2 must use the detached process runner"); },
+      db: this.db,
+      persistence: this.persistence,
+      broadcaster: this.broadcaster,
       logger,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      ledger,
-      undefined,
-      this.composition.runtimeFactory,
-    );
+      deliveryConsumptionRecorder: ledger,
+      runnerProcessFactory: this.composition.runtimeFactory,
+    });
     const running = new RunningInterventionTransition({
       broadcaster: this.broadcaster,
       logger,
