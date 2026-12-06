@@ -143,8 +143,8 @@ describe("with the switch off", () => {
 
   it("drops the hidden first choice's effort when catalogue defaults without an effort stand in", async () => {
     const source = catalog.snapshot();
-    const effortless = { snapshot: () => ({ ...source, persistent_defaults: { ...source.persistent_defaults, model_preset: "claude-sigma", reasoning_effort: null, fallback_models: [] } }) };
-    const stored = { value: { model_preset: agyPreset, reasoning_effort: "low", fallback_models: [] }, version: 2 };
+    const effortless = { snapshot: () => ({ ...source, persistent_defaults: { ...source.persistent_defaults, model_preset: "claude-sigma", reasoning_effort: undefined, fallback_models: [] } }) };
+    const stored = { value: { model_preset: "gemini-4-lima", reasoning_effort: "low", fallback_models: [] }, version: 2 };
     const settings = new PersistentDefaultsSettings(async () => (async () => [stored]) as never, effortless, vi.fn(), () => false);
     await settings.refresh();
     for (const shown of [settings.snapshot().persistent_defaults, (await settings.get()).value]) {

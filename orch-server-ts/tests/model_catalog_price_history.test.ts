@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { parseModelCatalogYaml, statisticsModelKey } from "@soulstream/model-catalog";
+import { determineCatalogPrice } from "../src/settings/model_catalog_pricing.js";
 import { sampleModelCatalog } from "./helpers/model_catalog.js";
 
 const catalog = sampleModelCatalog();
-const history = {
-  "price-older": [{
-    provider: "claude", model: "claude-model-a", aliases: ["claude-alias-a"],
-    rates: { input: 2, cache_read: 1, cache_write_5m: 3, cache_write_1h: 4, output: 5 },
-  }],
-};
 
 describe("catalog price history", () => {
   it("uses catalog and provider boundaries for statistics model date suffixes", () => {
@@ -23,12 +18,23 @@ describe("catalog price history", () => {
     expect(key(catalog, "claude", "claude-alias-a-20251001")).toBe("claude-alias-a");
   });
 
-  it("retains the compatible version's model rows", () => {
-    expect(catalog.price_snapshot.rate_compatible_price_versions).toEqual(["price-older"]);
-    for (const row of history["price-older"]) {
-      const current = catalog.models.find((model) => model.provider === row.provider && model.model === row.model);
-      expect(current).toMatchObject(row);
-    }
+  it("retains compatible versions when rates stay equal and clears them when rates change", () => {
+    const same = structuredClone(catalog);
+    const unchanged = determineCatalogPrice(catalog, same);
+    expect(unchanged.price_version).toBe("price-a");
+    expect(unchanged.rate_compatible_price_versions).toEqual(["price-older"]);
+
+    const added = structuredClone(catalog);
+    added.models.push({ provider: "claude", model: "claude-model-new", aliases: [], rates: null });
+    const extended = determineCatalogPrice(catalog, added);
+    expect(extended.price_version).not.toBe("price-a");
+    expect(extended.rate_compatible_price_versions).toEqual(["price-a", "price-older"]);
+
+    const changed = structuredClone(catalog);
+    changed.models[0]!.rates!.input = 7;
+    const repriced = determineCatalogPrice(catalog, changed);
+    expect(repriced.price_version).not.toBe("price-a");
+    expect(repriced.rate_compatible_price_versions).toEqual([]);
   });
 
   it("rejects a compatibility list containing the current version", () => {
