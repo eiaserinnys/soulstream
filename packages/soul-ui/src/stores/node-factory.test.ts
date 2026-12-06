@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { EXECUTE_INSTRUCTION_PROMPT, PERSISTENT_INITIAL_INSTRUCTION } from "@soulstream/wire-schema/conversation-visibility";
 import { createNodeFromEvent, applyFinalAssistantMessageToLiveText, applyUpdate } from "./node-factory";
+import { createFlattenTreeCache } from "../lib/flatten-tree";
 import { createProcessingContext, makeNode, registerNode, type ProcessingContext } from "./processing-context";
 import type {
   AssistantMessageEvent,
@@ -162,6 +163,34 @@ describe("createNodeFromEvent", () => {
       expect(assistant).toMatchObject({ truncation, attachmentIds: ["asset-full-content"] });
       expect(thinking).toMatchObject({ truncation });
       expect(tool).toMatchObject({ inputTruncation: truncation });
+    });
+
+    it("keeps projected rows referentially stable across two projections of factory nodes", () => {
+      const events = [
+        { type: "user_message", user: "dashboard", text: "질문", input_id: "input-1" },
+        { type: "assistant_message", content: "답", timestamp: 1, truncation: { original_bytes: 900_000, attachment: null } },
+        { type: "complete", result: "done", turn_cost_usd: 1.4, attachment_ids: ["asset-1"] },
+        {
+          type: "debug",
+          kind: "persistent_instruction_recorded",
+          instructions: [{ id: "instruction-1", text: "간결하게 답합니다.", source_turns: ["T1"], action: "added" }],
+          cap_reached: false,
+          input_id: "input-1",
+          timestamp: 1,
+        },
+      ] as unknown as SoulSSEEvent[];
+      const root = makeNode("root-session", "session", "");
+      root.children = events.map((event, index) => createNodeFromEvent(event, index + 1)!);
+      const cache = createFlattenTreeCache();
+
+      const first = cache.flattenTree(root);
+      const second = cache.flattenTree(root);
+
+      expect(first.map(message => message.treeNodeType)).toEqual([
+        "user_message", "assistant_message", "complete", "persistent_instruction_recorded",
+      ]);
+      expect(first[2]).not.toHaveProperty("turnCostUsd");
+      second.forEach((message, index) => expect(message).toBe(first[index]));
     });
 
     it("preserves assistant truncation and attachment signals when the final event promotes live text", () => {

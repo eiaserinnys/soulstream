@@ -429,6 +429,8 @@ describe("flattenTree", () => {
 
     expect(defaultMessages.map((message) => message.treeNodeType)).toEqual(["complete"]);
     expect(defaultMessages[0]).not.toHaveProperty("turnCostUsd");
+    expect(defaultMessages[0]).not.toHaveProperty("sessionCostUsd");
+    expect(defaultMessages[0]).not.toHaveProperty("sessionCostPartial");
     expect(manuscriptMessages.map((message) => message.treeNodeType)).toEqual([
       "context_usage",
       "complete",
@@ -1159,6 +1161,44 @@ describe("flattenTree identity 보존", () => {
 
     expect(changed[0]).not.toBe(same[0]);
     expect(changed[0]?.truncation?.original_bytes).toBe(900_000);
+  });
+
+  it("값이 같은 새 truncation과 persistentInstructionRecorded 객체는 이전 reference를 유지한다", () => {
+    const truncation: NonNullable<AssistantMessageNode["truncation"]> = {
+      original_bytes: 800_000,
+      attachment: {
+        attachment_id: "asset-1",
+        name: "full.txt",
+        mime_type: "text/plain",
+        byte_size: 800_000,
+        checksum_sha256: "checksum",
+        width: null,
+        height: null,
+        preview_kind: "text",
+        preview_mime_type: "text/plain",
+      },
+    };
+    const anchor = { ...makeUserMessage("user-message-10", "질문"), inputId: "input-10" };
+    const assistant = { ...makeAssistantMessage(20), truncation };
+    const thinking = { ...makeThinking("thinking-21", "reasoning"), truncation };
+    const tool = { ...makeTool("tool-22", "Read"), inputTruncation: truncation, resultTruncation: truncation };
+    const record = makeRawEventNode("persistent_instruction_recorded", 40, {
+      preparedInputId: "input-10",
+      instructions: [{ id: "instruction-1", text: "간결하게 답합니다.", source_turns: ["T195"], action: "added" }],
+      capReached: false,
+    });
+    const tree = makeSession([anchor, assistant, thinking, tool, record]);
+
+    const before = flattenTree(tree, { text: koText });
+    assistant.truncation = structuredClone(truncation);
+    thinking.truncation = structuredClone(truncation);
+    tool.inputTruncation = structuredClone(truncation);
+    tool.resultTruncation = structuredClone(truncation);
+    const after = flattenTree(tree, { text: koText });
+
+    expect(before.at(-1)?.persistentInstructionRecorded).toBeDefined();
+    expect(after).toHaveLength(before.length);
+    after.forEach((message, index) => expect(message).toBe(before[index]));
   });
 
   it("자식 push로 트리를 mutate한 후 — 변경되지 않은 노드는 동일 reference, 새 노드만 새 reference", () => {
