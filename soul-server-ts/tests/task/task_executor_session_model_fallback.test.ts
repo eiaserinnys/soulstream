@@ -26,10 +26,10 @@ import {
   SESSION_MODEL_FALLBACK_RESUME_PROMPT,
   chooseSessionModelFallbackTarget,
 } from "../../src/task/session_model_fallback.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const logger = pino({ level: "silent" });
 const agent: AgentProfile = {
@@ -264,35 +264,22 @@ function makeHarness(task: Task) {
   const contextBuilder = makeContextBuilder();
   const requestedBackends: Array<string | undefined> = [];
   // 첫 실행은 한도로 끝나고, 이어 받은 세대는 결과를 낸다.
-  const executor = new TaskExecutor(
-    (_profile, backend) => {
+  const executor = makeTaskExecutor({
+    engineFactory: (_profile, backend) => {
       requestedBackends.push(backend);
       return requestedBackends.length === 1
         ? limitEngine(backend ?? "antigravity")
         : completingEngine(backend ?? "claude", "native-next");
     },
     db,
-    persistenceDouble.persistence,
+    persistence: persistenceDouble.persistence,
     broadcaster,
     logger,
-    contextBuilder as never,
-    { notify } as unknown as CompletionNotifier,
-    undefined,
-    undefined,
-    undefined,
+    contextBuilder: contextBuilder as never,
+    completionNotifier: { notify } as unknown as CompletionNotifier,
     modelCatalog,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { setModelSelection: vi.fn(async () => undefined) },
-    undefined,
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    {
+    sessionMutations: { setModelSelection: vi.fn(async () => undefined) },
+    sessionModelFallbackRuntime: {
       chooseTarget: (current) => chooseSessionModelFallbackTarget(current, {
         nodeId: "node-m",
         orch,
@@ -302,7 +289,7 @@ function makeHarness(task: Task) {
       persistentSessions,
       scheduleService: { scheduleResumeAfterLimit },
     },
-  );
+  });
   return {
     executor,
     persistenceDouble,

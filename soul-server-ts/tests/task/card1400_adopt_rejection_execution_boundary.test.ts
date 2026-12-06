@@ -5,13 +5,14 @@ import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { RunnerRegistration } from "../../src/runner/runner_process_registry.js";
 import { AutoResumeTransition } from "../../src/task/task_auto_resume_transition.js";
-import { TaskExecutor, type RunnerProcessRuntimeFactory } from "../../src/task/task_executor.js";
+import type { RunnerProcessRuntimeFactory } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import { centralSessionFactsOf } from "../../src/task/state/node_response_handling.js";
 import type { NodeResponseFacts } from "../../src/task/state/node_response_machine.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 /**
  * 카드 #1400. 붙은 러너 잇기의 거절 처리는 보낼 때의 실행에만 반영된다.
@@ -186,23 +187,17 @@ function setup() {
     eventPersistence: "runner" as const,
   }));
 
-  const executor = new TaskExecutor(
-    () => { throw new Error("no engine in this test"); },
-    { updateSession: vi.fn(), getSession } as unknown as SessionDB,
-    double.persistence,
-    {
+  const executor = makeTaskExecutor({
+    engineFactory: () => { throw new Error("no engine in this test"); },
+    db: { updateSession: vi.fn(), getSession } as unknown as SessionDB,
+    persistence: double.persistence,
+    broadcaster: {
       emitEventEnvelope: vi.fn(),
       emitSessionUpdated: vi.fn(),
     } as unknown as SessionBroadcaster,
     logger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined, // 6~11
-    factory, // 12
-  );
+    runnerProcessFactory: factory,
+  });
   const task: Task = {
     agentSessionId: "sess-card1400",
     prompt: "hi",

@@ -1,14 +1,10 @@
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
-import {
-  TaskExecutor,
-  type RunnerProcessRuntimeFactory,
-} from "../../src/task/task_executor.js";
+import type { RunnerProcessRuntimeFactory } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import {
@@ -17,12 +13,11 @@ import {
 } from "../../src/upstream/event_outbox_pump_protocol.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
 } as const);
-
-const silentLogger = pino({ level: "silent" });
 
 const agent: AgentProfile = {
   id: "codex-default",
@@ -102,15 +97,13 @@ function makeSubject(
     dispatcher: dispatcher as never,
     eventPersistence: "runner",
   } as TaskRunnerRuntime;
-  const executor = new TaskExecutor(
-    () => fakeEngine(),
-    { updateSession: vi.fn(), setClaudeSessionId: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
-    double.persistence,
-    { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
-    silentLogger,
-    undefined, undefined, undefined, undefined, undefined, undefined,
-    vi.fn(() => runner) as unknown as RunnerProcessRuntimeFactory,
-  );
+  const executor = makeTaskExecutor({
+    engineFactory: () => fakeEngine(),
+    db: { updateSession: vi.fn(), setClaudeSessionId: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
+    persistence: double.persistence,
+    broadcaster: { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
+    runnerProcessFactory: vi.fn(() => runner) as unknown as RunnerProcessRuntimeFactory,
+  });
   return { executor, double, dispatcher };
 }
 

@@ -22,7 +22,6 @@ import type {
   DeliveryLedgerAdmission,
   TaskDeliveryLedgerGate,
 } from "../../src/task/task_delivery_ledger_gate.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { TaskInterventionRoute } from "../../src/task/task_intervention_route.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import { RunningInterventionTransition } from
@@ -30,6 +29,7 @@ import { RunningInterventionTransition } from
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 const agent: AgentProfile = {
@@ -277,20 +277,14 @@ function makeHarness(input: {
     emitEventEnvelope: vi.fn(async () => undefined),
     emitSessionUpdated: vi.fn(async () => undefined),
   } as unknown as SessionBroadcaster;
-  const executor = new TaskExecutor(
-    () => runner.engine,
+  const executor = makeTaskExecutor({
+    engineFactory: () => runner.engine,
     db,
-    persistenceDouble.persistence,
+    persistence: persistenceDouble.persistence,
     broadcaster,
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    ledgerGate,
-    undefined,
+    deliveryConsumptionRecorder: ledgerGate,
     runnerProcessFactory,
-  );
+  });
   const autoResumeTransition = new AutoResumeTransition({
     logger: silentLogger,
     persistence: persistenceDouble.persistence,

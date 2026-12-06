@@ -1,15 +1,14 @@
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { EventPersistence } from "../../src/db/event_persistence.js";
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { EnginePort } from "../../src/engine/protocol.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import { EventOutboxDeadLetterError } from "../../src/upstream/event_outbox_pump_protocol.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 /**
  * 카드 #1266 U2b 8-다. 시동 복구 잇기가 영구 거절되어 task를 오류 종료로 올릴 때, 수화된 실행 등록이
@@ -40,13 +39,12 @@ function setup(options: { executionRegistration?: Task["executionRegistration"];
     backendId: "codex", workspaceDir: "/tmp/a", async *execute() {},
     async interrupt() { return true; }, async close() {},
   } as unknown as EnginePort;
-  const executor = new TaskExecutor(
-    () => engine,
-    { updateSession: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
-    double.persistence,
-    { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
-    pino({ level: "silent" }),
-  );
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
+    db: { updateSession: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
+    persistence: double.persistence,
+    broadcaster: { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
+  });
   const runnerRegistrationId = options.runnerRegistrationId === undefined ? "registration-adopt" : options.runnerRegistrationId;
   const task: Task = {
     agentSessionId: "sess-1",

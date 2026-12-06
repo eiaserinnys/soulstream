@@ -1,4 +1,3 @@
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
@@ -7,14 +6,12 @@ import type { EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
 import { RunnerRecoveryCoordinator } from "../../src/runner/runner_recovery_coordinator.js";
 import type { RunnerRegistration } from "../../src/runner/runner_process_registry.js";
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
-import {
-  TaskExecutor,
-  type RunnerProcessRuntimeFactory,
-} from "../../src/task/task_executor.js";
+import type { RunnerProcessRuntimeFactory } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "../task/event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -173,15 +170,13 @@ function setup(registrationOwner = REGISTRATION_ID) {
   const factory = vi.fn(() => {
     throw new Error("a fresh runner must not be spawned; the retained runner is reused");
   }) as unknown as RunnerProcessRuntimeFactory;
-  const executor = new TaskExecutor(
-    () => fakeEngine(),
-    { updateSession: vi.fn(), setClaudeSessionId: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
-    double.persistence,
-    { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
-    pino({ level: "silent" }),
-    undefined, undefined, undefined, undefined, undefined, undefined,
-    factory,
-  );
+  const executor = makeTaskExecutor({
+    engineFactory: () => fakeEngine(),
+    db: { updateSession: vi.fn(), setClaudeSessionId: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
+    persistence: double.persistence,
+    broadcaster: { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
+    runnerProcessFactory: factory,
+  });
 
   // 앞 턴의 종료가 다시 될 까닭 없이 거절됐다. 러너는 백그라운드 작업으로 보유 중이라
   // 은퇴를 미루고 표시만 남았다(task_lifecycle_transition.settleRejection).

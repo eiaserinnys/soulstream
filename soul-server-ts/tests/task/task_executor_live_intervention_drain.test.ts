@@ -11,6 +11,7 @@ import { RunningInterventionTransition } from "../../src/task/task_running_inter
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -108,13 +109,7 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
       persistence: mocks.persistence,
     });
 
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-    );
+    const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -205,17 +200,10 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
     const recordTurnStarted = vi.fn();
     const recordConsumed = vi.fn();
     let executor!: TaskExecutor;
-    executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {
+    executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      deliveryConsumptionRecorder: {
         recordTurnStarted,
         recordRunnerHandoff: vi.fn(async () => undefined),
         recordConsumed,
@@ -224,17 +212,14 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
         recordConsumptionFailure: vi.fn(),
         recordAdmissionFailure: vi.fn(),
       },
-      undefined,
-      undefined,
-      undefined,
-      async (terminalTask) => {
+      queuedTerminalResume: async (terminalTask) => {
         await autoResume.resumeQueuedAfterTerminal(
           terminalTask,
           (resumedTask, activation) =>
             executor.startNewExecution(resumedTask, claudeAgent, activation),
         );
       },
-    );
+    });
 
     // The executor has already subscribed to this barrier when it resolves.
     // The earlier callback installs a new running-intervention barrier in the

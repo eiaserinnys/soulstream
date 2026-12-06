@@ -1,4 +1,3 @@
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
@@ -7,14 +6,12 @@ import type { EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
 import { RunnerRecoveryCoordinator } from "../../src/runner/runner_recovery_coordinator.js";
 import type { RunnerRegistration } from "../../src/runner/runner_process_registry.js";
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
-import {
-  TaskExecutor,
-  type RunnerProcessRuntimeFactory,
-} from "../../src/task/task_executor.js";
+import type { RunnerProcessRuntimeFactory } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "../task/event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -192,15 +189,13 @@ function setup() {
   const factory = vi.fn(() => {
     throw new Error("a fresh runner must not be spawned; the attached runner is reused");
   }) as unknown as RunnerProcessRuntimeFactory;
-  const executor = new TaskExecutor(
-    () => fakeEngine(),
-    { updateSession: vi.fn(), setClaudeSessionId: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
-    double.persistence,
-    { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
-    pino({ level: "silent" }),
-    undefined, undefined, undefined, undefined, undefined, undefined,
-    factory,
-  );
+  const executor = makeTaskExecutor({
+    engineFactory: () => fakeEngine(),
+    db: { updateSession: vi.fn(), setClaudeSessionId: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
+    persistence: double.persistence,
+    broadcaster: { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
+    runnerProcessFactory: factory,
+  });
 
   // 앞 턴이 종료됐고 그 종료가 기록됐다. 러너는 그 등록으로 붙어 있다.
   const task: Task = {

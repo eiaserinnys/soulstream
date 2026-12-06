@@ -11,6 +11,7 @@ import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "../task/event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -36,21 +37,19 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 
 function makeExecutor(runnerProcessFactory?: RunnerProcessRuntimeFactory) {
   const double = makeEventPersistenceTestDouble(async () => undefined);
-  const executor = new TaskExecutor(
-    () => { throw new Error("no engine in this test"); },
-    {
+  const executor = makeTaskExecutor({
+    engineFactory: () => { throw new Error("no engine in this test"); },
+    db: {
       updateSession: vi.fn().mockResolvedValue(undefined),
       setClaudeSessionId: vi.fn().mockResolvedValue(undefined),
     } as unknown as SessionDB,
-    double.persistence,
-    {
+    persistence: double.persistence,
+    broadcaster: {
       emitEventEnvelope: vi.fn().mockResolvedValue(undefined),
       emitSessionUpdated: vi.fn().mockResolvedValue(undefined),
     } as unknown as SessionBroadcaster,
-    silentLogger,
-    undefined, undefined, undefined, undefined, undefined, undefined, // 6~11
-    runnerProcessFactory, // 12
-  );
+    runnerProcessFactory,
+  });
   return { executor, double };
 }
 

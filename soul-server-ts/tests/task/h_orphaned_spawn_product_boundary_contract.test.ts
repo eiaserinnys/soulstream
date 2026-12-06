@@ -30,7 +30,6 @@ import { RunnerSqliteLifecycle } from "../../src/runner/sqlite_runner_lifecycle.
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
 import type { ExecutionRegistration, RunnerExecutionIdentity } from
   "../../src/task/execution_registration.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { createExecutionActivation, type Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { EventOutboxPump } from "../../src/upstream/event_outbox_pump.js";
@@ -48,6 +47,7 @@ import {
   type HProductBoundaryRepair,
   type HProductBoundaryViolation,
 } from "./h_orphaned_spawn_product_boundary_oracle.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -292,26 +292,19 @@ async function observeCurrentProductRollback(): Promise<HProductBoundaryFixtureR
     trace.push("spawn");
     return runner;
   });
-  const executor = new TaskExecutor(
-    () => inertEngine(),
-    {
+  const executor = makeTaskExecutor({
+    engineFactory: () => inertEngine(),
+    db: {
       updateSession: vi.fn(async () => undefined),
       setClaudeSessionId: vi.fn(async () => undefined),
     } as unknown as SessionDB,
-    persistenceDouble.persistence,
-    {
+    persistence: persistenceDouble.persistence,
+    broadcaster: {
       emitEventEnvelope: vi.fn(async () => undefined),
       emitSessionUpdated: vi.fn(async () => undefined),
     } as unknown as SessionBroadcaster,
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    processFactory,
-  );
+    runnerProcessFactory: processFactory,
+  });
   const task: Task = {
     agentSessionId: SESSION_ID,
     prompt: "message that must reach the model or produce a visible failure",

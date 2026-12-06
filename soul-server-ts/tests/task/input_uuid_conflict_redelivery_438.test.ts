@@ -13,7 +13,6 @@ import type { SSEEventPayload } from "../../src/engine/protocol.js";
 import { AutoResumeTransition } from "../../src/task/task_auto_resume_transition.js";
 import { deliveryRowToInterventionParams, redeliverStoredDeliveryContent } from "../../src/task/delivery_row_intervention.js";
 import { buildDeliveryInputUuid } from "@soulstream/wire-schema/delivery";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { TaskInterventionRoute } from "../../src/task/task_intervention_route.js";
 import type { Task } from "../../src/task/task_models.js";
 import { RunningInterventionTransition } from "../../src/task/task_running_intervention_transition.js";
@@ -23,6 +22,7 @@ import {
   removeClaudeResumeTranscriptFixture,
 } from "./claude_resume_transcript_fixture.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const logger = pino({ level: "silent" });
 
@@ -101,9 +101,14 @@ describe("#438 same durable delivery across resume and startup redelivery", () =
       return executeToFrameChannel(input, channel);
     });
     const inject = vi.spyOn(engine, "injectAtToolBoundary");
-    const executor = new TaskExecutor(
-      () => engine, db, persistence.persistence, broadcaster as never, logger, context,
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      db,
+      persistence: persistence.persistence,
+      broadcaster: broadcaster as never,
+      logger,
+      contextBuilder: context,
+    });
     const running = new RunningInterventionTransition({
       broadcaster: broadcaster as never, logger, persistence: persistence.persistence,
       assignedCardContext: (current, inputId) => context.buildAssignedCardContext(current, inputId),

@@ -31,19 +31,16 @@ const unsupportedEngineIntervention = async () => ({
  * admission failure even though E's turn completes: the false dead_letter this
  * test reproduces.
  */
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
-
-const silentLogger = pino({ level: "silent" });
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const agent: AgentProfile = {
   id: "codex-default",
@@ -96,18 +93,11 @@ function makeExecutor(
   recorder: ReturnType<typeof makeRecorder>,
 ) {
   const mocks = makeMocks();
-  const executor = new TaskExecutor(
+  const executor = makeTaskExecutor({
     engineFactory,
-    mocks.db,
-    mocks.persistence,
-    mocks.broadcaster,
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    recorder,
-  );
+    ...mocks,
+    deliveryConsumptionRecorder: recorder,
+  });
   return executor;
 }
 
