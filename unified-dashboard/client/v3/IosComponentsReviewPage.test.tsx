@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 import { type ReactNode, act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { IosComponentsReviewPage } from "./IosComponentsReviewPage";
+import { createDomView } from "../tests/dom_test_helpers";
 
 vi.mock("./ComponentsReviewLayout", () => ({
   ComponentsReviewLayout: ({ children, syncPreferences }: { children: ReactNode; syncPreferences: boolean }) => <main data-sync-preferences={String(syncPreferences)}>{children}</main>,
@@ -25,9 +26,7 @@ const fetchMock = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", fetchMock);
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 afterEach(async () => {
   await act(async () => root.unmount());

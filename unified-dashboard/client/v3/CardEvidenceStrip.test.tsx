@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CardCheckItem, CardItemEvidence } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardEvidenceStrip } from "./CardEvidenceStrip";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const viewer=vi.hoisted(()=>vi.fn());
 vi.mock("./CardImageViewer",()=>({CardImageViewer:(props:unknown)=>{viewer(props);return null;}}));
@@ -13,7 +14,7 @@ const image=(label:string):CardItemEvidence=>({type:"image",url:`/${label}.png`,
 const item=(id:number,display:CardCheckItem["display"],evidence:CardItemEvidence[]):CardCheckItem=>({id,title:`항목 ${id}`,state:"done",result:null,evidence,caveat:null,rev:1,confirmed:null,fixOpen:0,reopened:null,from:null,createdAt:"2026-01-01",reportedAt:null,display});
 const items=[item(1,"confirmed",[image("확인 그림")]),item(2,"reported",[image("미확인 그림"),video,{type:"link",url:"https://example.test",label:"링크",posterUrl:null,durationMs:null},attachment("파일","text/plain")])];
 let container:HTMLDivElement,root:Root,mobile=false;
-beforeEach(()=>{(globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;vi.stubGlobal("PointerEvent",MouseEvent);Object.defineProperty(window,"matchMedia",{configurable:true,value:()=>({matches:mobile,addEventListener(){},removeEventListener(){}})});container=document.createElement("div");document.body.append(container);root=createRoot(container);viewer.mockClear();});
+beforeEach(()=>{enableReactAct();vi.stubGlobal("PointerEvent",MouseEvent);Object.defineProperty(window,"matchMedia",{configurable:true,value:()=>({matches:mobile,addEventListener(){},removeEventListener(){}})});({ container, root } = createDomView());viewer.mockClear();});
 afterEach(async()=>{await act(()=>root.unmount());container.remove();mobile=false;vi.restoreAllMocks();});
 const render=async()=>act(()=>root.render(<CardEvidenceStrip items={items}/>));
 const click=async(text:string)=>act(()=>[...container.querySelectorAll("button")].find(node=>node.textContent?.includes(text))!.click());

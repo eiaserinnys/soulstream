@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useOrchestratorStore } from "../store/orchestrator-store";
+import { createDomView } from "../tests/dom_test_helpers";
 
 const createDashboardSession = vi.fn();
 vi.mock("../lib/session-create", () => ({
@@ -39,9 +40,7 @@ beforeEach(() => {
   });
   createDashboardSession.mockReset();
   createDashboardSession.mockResolvedValue({ agentSessionId: "s-new" });
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 
 afterEach(() => {

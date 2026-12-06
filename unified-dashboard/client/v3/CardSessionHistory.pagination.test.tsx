@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 import {act} from "react";
-import {createRoot,type Root} from "react-dom/client";
+import { type Root } from "react-dom/client";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {useDashboardStore,type SessionSummary} from "@seosoyoung/soul-ui";
 import type {CardLinkedSession} from "@seosoyoung/soul-ui/cards/card-types";
 import {orchestratorSessionProvider} from "../providers";
 import {CardSessionHistory} from "./CardSessionHistory";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui",async original=>({...await original<typeof import("@seosoyoung/soul-ui")>(),useSessionMenu:()=>vi.fn()}));
 vi.mock("@seosoyoung/soul-ui/cards/CardSessionVirtualList",()=>({CardSessionVirtualList:({data,itemContent,endReached}:any)=><div><button onClick={()=>endReached(data.length-1)}>다음 묶음</button>{data.map((row:any,index:number)=><div key={row.node.session.agentSessionId}>{itemContent(index,row)}</div>)}</div>}));
@@ -17,9 +18,9 @@ let sessions:SessionSummary[]=[];
 const summary=(id:string,index:number,parent?:string):SessionSummary=>({agentSessionId:id,displayName:id,callerSessionId:parent,status:"completed",eventCount:1,createdAt:new Date(Date.UTC(2026,0,1,0,index)).toISOString()});
 const linked=()=>sessions.map(s=>({sessionId:s.agentSessionId,createdAt:s.createdAt,callerSessionId:s.callerSessionId})) as CardLinkedSession[];
 beforeEach(()=>{
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
+ enableReactAct();
  useDashboardStore.setState({catalog:null});requests.length=0;
- container=document.createElement("div");document.body.append(container);root=createRoot(container);
+ ({ container, root } = createDomView());
  client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
  vi.spyOn(orchestratorSessionProvider,"fetchSessions").mockImplementation(async options=>{
   const ids=[...options?.sessionIds??[]];requests.push(ids);

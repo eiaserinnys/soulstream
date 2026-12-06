@@ -12,6 +12,7 @@ import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { FolderInlineBoard } from "./FolderInlineBoard";
 import { discardFolderBoardItems } from "./folder-inline-board-api";
 import type { FolderMoveTarget } from "./folder-move-targets";
+import { createDomView, jsonResponse } from "../tests/dom_test_helpers";
 
 const documentItem = {
   id: "markdown:doc-1",
@@ -69,9 +70,7 @@ describe("FolderInlineBoard document context menu", () => {
       headers: { "Content-Type": "application/json" },
     })) as typeof globalThis.fetch;
     useDashboardStore.getState().setCatalog({ folders: [], sessions: {}, sessionList: [], boardItems });
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
     const render = (folderId: string) => flushSync(() => {
       root!.render(createElement(FolderInlineBoard, {
         folderId,
@@ -152,9 +151,7 @@ describe("FolderInlineBoard document context menu", () => {
       folderId: "task-2",
       page: { id: "page-2", title: "옮길 폴더" },
     } as FolderMoveTarget;
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
     flushSync(() => {
       root!.render(createElement(FolderInlineBoard, {
         folderId: "task-1",
@@ -404,9 +401,7 @@ describe("FolderInlineBoard document context menu", () => {
   });
 
   function mountBoard(folderId = "task-1") {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
     flushSync(() => {
       root!.render(createElement(FolderInlineBoard, {
         folderId,
@@ -418,9 +413,3 @@ describe("FolderInlineBoard document context menu", () => {
   }
 });
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}

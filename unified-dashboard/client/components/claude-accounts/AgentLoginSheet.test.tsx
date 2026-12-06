@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentLoginSheet } from "./AgentLoginSheet";
 import type { AgentLoginProvider } from "../../lib/agent-login-api";
 import type { AgentLoginFlow } from "../../../../packages/wire-schema/generated/typescript/index";
+import { advance, createDomView, enableReactAct, typeInto } from "../../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 // 이 시험의 일회용 코드와 주소는 가짜 값이다. 화면 밖으로 새지 않는지도 같은 값으로 본다.
 const USER_CODE = "ABCD-1234";
@@ -62,9 +63,7 @@ let logged: unknown[][];
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
   logged = [];
   for (const method of ["log", "info", "warn", "error", "debug"] as const) {
     vi.spyOn(console, method).mockImplementation((...args: unknown[]) => { logged.push(args); });
@@ -79,18 +78,12 @@ afterEach(async () => {
 
 async function open(provider: AgentLoginProvider, request: typeof fetch, handlers: { onClose?: () => void; onDone?: () => void } = {}) {
   await act(async () => root.render(<AgentLoginSheet nodeId="node 1" provider={provider} request={request} onClose={handlers.onClose ?? vi.fn()} onDone={handlers.onDone ?? vi.fn()} />));
-  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  await advance(0);
 }
-const tick = async (ms = 1000) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+const tick = async (ms = 1000) => { await advance(ms); };
 const text = () => host.textContent ?? "";
 const buttons = () => [...host.querySelectorAll<HTMLButtonElement>("button")];
 const press = async (label: string) => { await act(async () => buttons().find((button) => button.textContent?.includes(label))!.click()); };
-const typeInto = async (input: HTMLInputElement, value: string) => {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-};
 
 describe("AgentLoginSheet", () => {
   it("starts a Codex login for the node and shows the address button, the code, and the remaining time", async () => {
@@ -235,7 +228,7 @@ describe("AgentLoginSheet", () => {
     const server = fakeServer({ post: [flow("url_ready", "codex", { auth_url: AUTH_URL, user_code: USER_CODE })], get: [flow("url_ready", "codex", { auth_url: AUTH_URL, user_code: USER_CODE })], del: [flow("cancelled", "codex")] });
     await open("codex", server.request);
     await act(async () => root.unmount());
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await advance(0);
     expect(server.calls.filter((call) => call.method === "DELETE")).toEqual([{ method: "DELETE", path: "/api/nodes/node%201/agent-logins/login-1", body: undefined }]);
     root = createRoot(host);
   });
@@ -244,7 +237,7 @@ describe("AgentLoginSheet", () => {
     const server = fakeServer({ post: [flow("done", "codex")], del: [flow("cancelled", "codex")] });
     await open("codex", server.request);
     await act(async () => root.unmount());
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await advance(0);
     expect(server.count("DELETE")).toBe(0);
     root = createRoot(host);
   });
@@ -257,7 +250,7 @@ describe("AgentLoginSheet", () => {
     expect(server.count("DELETE")).toBe(1);
     expect(onClose).toHaveBeenCalledTimes(1);
     await act(async () => root.unmount());
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await advance(0);
     expect(server.count("DELETE")).toBe(1);
     root = createRoot(host);
   });
@@ -300,7 +293,7 @@ describe("AgentLoginSheet", () => {
     const { StrictMode } = await import("react");
     const server = fakeServer({ post: [flow("url_ready", "codex", { auth_url: AUTH_URL, user_code: USER_CODE })], get: [flow("url_ready", "codex", { auth_url: AUTH_URL, user_code: USER_CODE })], del: [flow("cancelled", "codex")] });
     await act(async () => root.render(<StrictMode><AgentLoginSheet nodeId="n" provider="codex" request={server.request} onClose={vi.fn()} onDone={vi.fn()} /></StrictMode>));
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await advance(0);
     expect(server.count("POST")).toBe(1);
     expect(server.count("DELETE")).toBe(0);
   });

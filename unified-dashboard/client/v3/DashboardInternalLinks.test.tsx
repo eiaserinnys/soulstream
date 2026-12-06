@@ -6,6 +6,7 @@ import { DashboardInternalLinks, useDashboardInternalLinks, useRegisterDashboard
 import { type InternalLinkTarget, useInternalLinkClick } from "@seosoyoung/soul-ui";
 import { MarkdownContent } from "@seosoyoung/soul-ui/components/MarkdownContent";
 import { InternalLinkViewers } from "./InternalLinkViewers";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
 const mocks = vi.hoisted(() => ({
   notify: vi.fn(),
@@ -37,7 +38,7 @@ vi.mock("@seosoyoung/soul-ui/lib/markdown-document-operations", async (importOri
   };
 });
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 function Link({ href }: { href: string }) {
   const onClick = useInternalLinkClick();

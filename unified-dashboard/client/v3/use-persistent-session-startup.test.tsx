@@ -2,11 +2,12 @@
 import { act } from 'react';import { createRoot } from 'react-dom/client';import { expect,it,vi } from 'vitest';
 import { usePersistentSessionStartup } from './use-persistent-session-startup';
 import { setPersistentSessionOpenOnStart,setPersistentSessionLastSessionId } from '../lib/persistent-session-device-preferences';
+import { enableReactAct } from "../tests/dom_test_helpers";
 const mocks=vi.hoisted(()=>({list:vi.fn(),navigate:vi.fn()}));
 vi.mock('@seosoyoung/soul-ui',async importOriginal=>{const actual=await importOriginal<typeof import('@seosoyoung/soul-ui')>();return {...actual,useAuth:()=>({user:{email:'startup@example.com'},isLoading:false,isAuthenticated:true}),useToast:()=>({showToast:vi.fn()})};});
 vi.mock('../lib/persistent-sessions',()=>({createPersistentSessionsApi:()=>({list:mocks.list})}));
 vi.mock('../dashboard-navigation',()=>({navigateDashboard:(...args:any[])=>mocks.navigate(...args)}));
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT=true;
+enableReactAct();
 it('evaluates once, prefers the last valid PAS, and home does not bounce',async()=>{localStorage.clear();setPersistentSessionOpenOnStart('startup@example.com',true);setPersistentSessionLastSessionId('startup@example.com','b');mocks.list.mockResolvedValue({sessions:[{session_id:'a'},{session_id:'b'}]});
  const host=document.createElement('div');const root=createRoot(host);function Harness({path}:{path:string}){usePersistentSessionStartup(path);return null}
  await act(async()=>root.render(<Harness path="/"/>));expect(mocks.navigate).toHaveBeenCalledWith('/persistent/b',true);

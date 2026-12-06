@@ -3,12 +3,13 @@
  */
 
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 
 import { V3Navigation } from "./V3Navigation";
+import { createDomView } from "../tests/dom_test_helpers";
 
 vi.mock("./V3ContextMenu", () => ({
   V3ContextMenu: ({ target, actions }: {
@@ -32,9 +33,7 @@ describe("V3Navigation frame contract", () => {
         removeEventListener: vi.fn(),
       })),
     });
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
   });
 
   afterEach(() => {

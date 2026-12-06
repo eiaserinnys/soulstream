@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DialogueGallery } from "./DialogueGallery";
 import { DialoguesReviewPage } from "./DialoguesReviewPage";
 import { dialoguesInventory } from "./dialogues-inventory";
 import { webDialogueGroups } from "./dialogues-gallery-groups";
+import { createDomView, typeInto } from "../tests/dom_test_helpers";
 
 vi.mock("./ComponentsReviewLayout", () => ({ ComponentsReviewLayout: ({children}: {children: ReactNode}) => <main>{children}</main> }));
 vi.mock("./WorkspacePanelHeaders", () => ({ FolderPanelHeader: ({title}: {title: string}) => <header><h1>{title}</h1></header> }));
@@ -29,7 +30,7 @@ beforeEach(() => {
     observe(target: Element) { this.entry.target = target; }
     disconnect() {}
   });
-  container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
 
@@ -50,7 +51,7 @@ it("mounts actual iframe documents only at the visible boundary and searches nam
   await act(async () => observers[0].callback([{isIntersecting:false} as IntersectionObserverEntry], {} as IntersectionObserver));
   expect(container.querySelector("iframe")).toBeNull();
   const input = container.querySelector("input")!;
-  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "카드"); input.dispatchEvent(new Event("input", {bubbles:true})); });
+  await typeInto(input, "카드");
   expect(container.querySelectorAll("[data-dialogue]")).toHaveLength(1);
   expect(container.textContent).toContain("새 카드");
 });

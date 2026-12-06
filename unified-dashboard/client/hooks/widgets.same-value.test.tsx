@@ -6,11 +6,12 @@ import { useUsageSummary } from "./useUsageSummary";
 import { useSkillGuides } from "../lib/skill-guides";
 import { useSessionFiles } from "../v3/SessionFilesPanel";
 import { reviewSessionFiles } from "../v3/components-review-fixtures";
+import { advance, enableReactAct } from "../tests/dom_test_helpers";
 
 let root: Root;
 let commits: number;
 beforeEach(() => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   root = createRoot(document.createElement("div"));
   commits = 0;
 });
@@ -29,7 +30,7 @@ it("usage retains its result and avoids loading during same-scope refresh", asyn
   await mount(() => { state = useUsageSummary({ enabled: true, nodeId: null, scopeKey: "a", request }); return null; });
   const first = state.summary;
   const evaluatedAt = state.evaluatedAtMs;
-  await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60 * 1000); });
+  await advance(15 * 60 * 1000);
   expect(state.loading).toBe(false);
   await act(async () => resolve(Response.json(body)));
   expect(state.summary).toBe(first);
@@ -45,10 +46,10 @@ it("usage advances evaluation time on repeated errors while retaining the last d
   let state!: ReturnType<typeof useUsageSummary>;
   await mount(() => { state = useUsageSummary({ enabled: true, nodeId: null, scopeKey: "a", request }); return null; });
   const first = state.summary;
-  await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60 * 1000); });
+  await advance(15 * 60 * 1000);
   expect(state.loadState).toBe("connectionError");
   const evaluatedAt = state.evaluatedAtMs;
-  await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60 * 1000); });
+  await advance(15 * 60 * 1000);
   expect(state.loadState).toBe("connectionError");
   expect(state.summary).toBe(first);
   expect(state.evaluatedAtMs).toBeGreaterThan(evaluatedAt);

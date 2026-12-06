@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClaudeAccount, ClaudeAccountList } from "../../../packages/wire-schema/generated/typescript/index";
@@ -26,8 +26,9 @@ vi.mock("./NodeProvidersPanel", () => ({
 }));
 
 import { CENTRAL_ACCOUNTS_QUERY_KEY, NodePanelCentralCard } from "./NodePanelCentralCard";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const reset = "2030-01-01T00:00:00.000Z";
 
@@ -75,9 +76,7 @@ let root: Root;
 let client: QueryClient;
 
 beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 });
 

@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ConfigCategoryNav } from "./ConfigCategoryNav";
 import { visibleConfigTabs } from "./configTabs";
 import { createI18n } from "@soulstream/i18n";
+import { createDomView } from "../../tests/dom_test_helpers";
 
 const ROW_HEIGHT = 44;
 const NAV_HEIGHT = 100;
@@ -14,9 +15,7 @@ let container: HTMLDivElement;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return this.tagName === "NAV" ? NAV_HEIGHT : 0; });
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.tagName === "NAV") return { top: 0, bottom: NAV_HEIGHT, height: NAV_HEIGHT } as DOMRect;

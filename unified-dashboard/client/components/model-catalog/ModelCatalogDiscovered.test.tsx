@@ -7,6 +7,7 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, it, vi } from "vitest";
 import { ModelCatalogSettingsTab } from "./ModelCatalogSettingsTab";
 import { clearKeptDraft } from "./model-catalog-draft";
+import { typeIntoSync } from "../../tests/dom_test_helpers";
 
 const document_ = { schema_version: 1, groups: [], presets: [{ id: "preset-a", label: "Preset A", backend: "codex", model: "model-a" }], models: [], persistent_defaults: { model_preset: "preset-a", fallback_models: [] } };
 const model = { id: "auto-b", label: "Auto B", backend: "codex", model: "model-b", supported_efforts: ["low", "high"], default_effort: "high", nodes: ["node-a"] };
@@ -48,7 +49,7 @@ it("keeps preset editing and saving available when discovery fails", async () =>
   await mount(request);
   expect(document.querySelector('[data-catalog-section="discovered"]')?.textContent).toContain("모델을 불러오지 못했습니다");
   const label = document.querySelector<HTMLInputElement>('[id="model-catalog-presets.0.label"]')!;
-  flushSync(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(label, "Preset Z"); label.dispatchEvent(new Event("input", { bubbles: true })); });
+  typeIntoSync(label, "Preset Z");
   flushSync(() => button("저장").click()); await settle();
   const put = request.mock.calls.find(([, init]) => init?.method === "PUT")!;
   expect(JSON.parse(String(put[1]!.body)).value.presets[0].label).toBe("Preset Z");

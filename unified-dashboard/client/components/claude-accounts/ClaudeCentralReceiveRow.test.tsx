@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClaudeAccountList } from "../../../../packages/wire-schema/generated/typescript/index";
@@ -15,8 +15,9 @@ vi.mock("@seosoyoung/soul-ui", () => ({
 }));
 
 import { ClaudeCentralReceiveRow } from "./ClaudeCentralReceiveRow";
+import { createDomView, enableReactAct } from "../../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 function data(value: unknown): Response {
   return Response.json(value);
@@ -35,9 +36,7 @@ let root: Root;
 let client: QueryClient;
 
 beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 });
 

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -12,6 +12,7 @@ import { RichSessionRow } from "./RichSessionRow";
 import { CardCommentInput } from "./CardCommentInput";
 import { CardDetailPane } from "./CardDetailPane";
 import type { CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 vi.mock("./useCardSessionPages",async original=>({...await original<typeof import("./useCardSessionPages")>(),useCardSessionPages:()=>({sessions:[],loading:false})}));
 
 vi.mock("@seosoyoung/soul-ui", async original => ({
@@ -23,8 +24,8 @@ const detail:CardDetail = {card,sessions:[],questions:[],comments:[],reports:[{i
 let container:HTMLDivElement,root:Root;
 beforeEach(()=>{
   useDashboardStore.setState({drafts:{}});
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
-  container=document.createElement("div");document.body.append(container);root=createRoot(container);
+  enableReactAct();
+  ({ container, root } = createDomView());
   useCardStore.setState({byId:{inherit:card},details:{inherit:detail},loadCard:vi.fn().mockResolvedValue(detail)});
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStore.getState().reset();vi.restoreAllMocks();});

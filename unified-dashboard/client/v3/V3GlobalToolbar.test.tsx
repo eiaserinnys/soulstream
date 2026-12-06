@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { V3GlobalToolbar } from "./V3GlobalToolbar";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const atom = vi.hoisted(() => ({ url: null as string | null }));
 vi.mock("@seosoyoung/soul-ui", async () => {
@@ -19,16 +20,14 @@ vi.mock("@seosoyoung/soul-ui", async () => {
 vi.mock("../components/ConfigButton", () => ({ ConfigButton: () => <button aria-label="설정" /> }));
 vi.mock("./PersistentSessionEntry", () => ({ PersistentSessionEntry: () => null }));
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
   atom.url = null;
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
 });
 
 afterEach(() => {

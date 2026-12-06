@@ -6,11 +6,12 @@ import { createI18n } from "@soulstream/i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, it, vi } from "vitest";
 import { FileStorageTab } from "./FileStorageTab";
+import { typeIntoSync } from "../tests/dom_test_helpers";
 const metadata = { endpoint: "", bucket: "", accessKeyId: "", secretAccessKeyConfigured: true, version: 2 };
 let root: ReturnType<typeof createRoot>;
 afterEach(() => { if (root) flushSync(() => root.unmount()); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 async function settle() { for (let i = 0; i < 8; i++) await new Promise(resolve => setTimeout(resolve, 0)); }
-function change(input: HTMLInputElement, value: string) { flushSync(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); }); }
+function change(input: HTMLInputElement, value: string) { typeIntoSync(input, value); }
 function click(section: Element, text: string) { const button = Array.from(section.querySelectorAll("button")).find(b => b.textContent === text)!; flushSync(() => button.click()); }
 it("uses independent forms, retains blank secrets, clears saved secrets and explicitly deletes them", async () => {
   const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => new Response(JSON.stringify({ ...metadata, version: init?.method === "PUT" ? 3 : 2 })));

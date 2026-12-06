@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -8,13 +8,14 @@ import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardStatusChip } from "./CardActions";
 import { CardRow as CardRowView } from "./CardRow";
 import { useCardNavigation } from "./card-navigation";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const card=(status:CardRow["status"]):CardRow=>({id:"c",title:"카드 제목",folderId:"f",status,version:7,blockedKind:null,updatedAt:"2026-09-30"} as CardRow);
 describe("display-only card status and completion action",()=>{
- (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT=true;
+ enableReactAct();
  let container:HTMLDivElement,root:Root;
  const mutate=vi.fn(),loadCard=vi.fn();
- beforeEach(()=>{container=document.createElement("div");document.body.append(container);root=createRoot(container);mutate.mockReset().mockResolvedValue({});loadCard.mockReset().mockResolvedValue({});useCardStore.setState({mutate,loadCard});});
+ beforeEach(()=>{({ container, root } = createDomView());mutate.mockReset().mockResolvedValue({});loadCard.mockReset().mockResolvedValue({});useCardStore.setState({mutate,loadCard});});
  afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStore.getState().reset();vi.restoreAllMocks();});
  async function click(el:HTMLElement){await act(async()=>{el.click();});}
  it.each(["todo","queued","blocked","running","awaiting_verification","review","on_hold","done","cancelled"] as const)("shows %s as a word without a status control",async status=>{

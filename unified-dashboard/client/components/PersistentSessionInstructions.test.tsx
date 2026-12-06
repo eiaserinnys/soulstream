@@ -1,18 +1,17 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { PersistentSessionInstructions } from "./PersistentSessionInstructions";
+import { createDomView, settle, typeInto } from "../tests/dom_test_helpers";
 
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -202,17 +201,10 @@ function clickIn(element: HTMLElement, label: string) {
 }
 
 async function setInput(input: HTMLInputElement, value: string) {
-  await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    setter.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(input, value);
 }
 
 async function press(input: HTMLInputElement, key: string) {
   await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
 }
 
-async function settle() {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-}

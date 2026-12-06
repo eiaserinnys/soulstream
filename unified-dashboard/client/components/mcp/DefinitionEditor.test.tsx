@@ -1,16 +1,14 @@
 /** @vitest-environment jsdom */
 import { act, useState } from "react";
-import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { DefinitionEditor, McpValueUnit } from "./DefinitionEditor";
 import { newUnit, readDefinition } from "./definition";
+import { createDomView } from "../../tests/dom_test_helpers";
 
 it("앞 줄을 빼도 뒤 줄의 값 교체는 뒤 줄 비밀에 적용된다", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const updates = vi.fn();
-  const host = document.createElement("div");
-  document.body.appendChild(host);
-  const root = createRoot(host);
+  const { container: host, root } = createDomView();
   function Sample() {
     const [draft, setDraft] = useState(() =>
       readDefinition({
@@ -65,9 +63,7 @@ it("노드 덮어쓰기 값은 공유 비밀을 교체하지 않고 그 정의�
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const changes = vi.fn();
   const shared = vi.fn();
-  const host = document.createElement("div");
-  document.body.appendChild(host);
-  const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     await act(async () =>
       root.render(
@@ -114,9 +110,7 @@ it("노드 덮어쓰기 값은 공유 비밀을 교체하지 않고 그 정의�
 it("stdio 명령을 새로 입력하면 숨은 full_command를 제거한다", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const changes = vi.fn();
-  const host = document.createElement("div");
-  document.body.appendChild(host);
-  const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     const draft = readDefinition({
       type: "stdio",
@@ -158,9 +152,7 @@ it.each([
 ] as const)("%s에서 %s로 바꾼 뒤 줄을 더하면 %s다", async (initial, next, kind) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const changes = vi.fn();
-  const host = document.createElement("div");
-  document.body.appendChild(host);
-  const root = createRoot(host);
+  const { container: host, root } = createDomView();
   const editor = (type: "streamable_http" | "stdio") => (
     <DefinitionEditor
       value={readDefinition({ type, config: {} })}

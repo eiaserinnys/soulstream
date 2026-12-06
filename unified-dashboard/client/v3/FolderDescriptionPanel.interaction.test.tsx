@@ -3,10 +3,11 @@
  */
 
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FolderDescriptionPanel } from "./FolderDescriptionPanel";
+import { createDomView } from "../tests/dom_test_helpers";
 
 describe("FolderDescriptionPanel content-sized editor interactions", () => {
   let container: HTMLDivElement;
@@ -16,9 +17,7 @@ describe("FolderDescriptionPanel content-sized editor interactions", () => {
 
   beforeEach(() => {
     scrollHeight = 82;
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
     scrollHeightSpy = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get")
       .mockImplementation(() => scrollHeight);
   });

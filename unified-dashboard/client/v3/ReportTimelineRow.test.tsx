@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InternalLinkProvider } from "@seosoyoung/soul-ui/components/InternalLinkProvider";
 import { createI18n } from "@soulstream/i18n";
@@ -9,8 +9,9 @@ import { reportTimelineStatusLabel, type ReportTimelineRowLine } from "../../../
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { ReportTimelineRow } from "./ReportTimelineRow";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const line = (overrides: Partial<ReportTimelineRowLine> = {}): ReportTimelineRowLine => ({
   line_key: "card-812",
@@ -36,9 +37,7 @@ describe("ReportTimelineRow", () => {
 
   beforeEach(() => {
     useCardStore.setState({ byId: {}, details: {}, errors: {}, pendingItemConfirmations: {}, folderIds: {} });
-    host = document.createElement("div");
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ({ container: host, root } = createDomView());
   });
 
   afterEach(() => {

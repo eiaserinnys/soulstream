@@ -1,13 +1,13 @@
 /** @vitest-environment jsdom */
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentContextAssemblyView } from "./AgentContextAssemblyView";
 import { resetAtomPublicUrlForTests } from "../../../packages/soul-ui/src/hooks/useAtomPublicUrl";
 import { assemblyBundles, assemblyContexts, assemblyPreview } from "../v3/agent-profile-assembly-fixture";
 import { assemblyPreviewDocuments } from "../v3/guides-api";
 import { guideReport, guideSkills } from "../v3/guides-fixture";
+import { createDomView } from "../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui", async (load) => ({ ...await load<typeof import("@seosoyoung/soul-ui")>(), useSystemTimezone: () => "Asia/Tokyo" }));
 
@@ -31,8 +31,7 @@ it("keeps the newer assembly when an aborted response finishes reading later", a
   vi.spyOn(oldResponse, "json").mockImplementation(readOld);
   const request = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
     request.mock.calls.length === 1 ? oldResponse : Response.json(newer));
-  const host = document.createElement("div"); document.body.append(host);
-  const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     flushSync(() => root.render(createElement(AgentContextAssemblyView, {
       target: { kind: "central", agentId: "agent", specs: [{ context, source: "프로필" }] },
@@ -60,8 +59,7 @@ it("keeps the source detail and condition focus while reassembling", async () =>
     return await new Promise<Response>(resolve => { resolveReload = resolve; });
   });
   const context = assemblyContexts[0]!;
-  const host = document.createElement("div"); document.body.append(host);
-  const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     flushSync(() => root.render(createElement(AgentContextAssemblyView, {
       target: { kind: "central", agentId: "agent", specs: [{ context, source: "프로필" }] },
@@ -88,8 +86,7 @@ it("shows the server reason from an {error:{message}} failure", async () => {
     { error: { code: "NODE_AGENT_CONTEXT_PREVIEW_UNAVAILABLE", message: "노드가 연결되어 있지 않습니다" } },
     { status: 503 },
   ));
-  const container = document.createElement("div"); document.body.appendChild(container);
-  const root = createRoot(container);
+  const { container, root } = createDomView();
   const context = assemblyContexts[0]!;
   try {
     flushSync(() => root.render(createElement(AgentContextAssemblyView, {
@@ -108,8 +105,7 @@ it("retries a failed assembly and refreshes only on demand", async () => {
     if (++calls === 1) return Response.json({ detail: "연결 실패" }, { status: 503 });
     return Response.json(assemblyPreview(JSON.parse(String(init?.body))));
   });
-  const container = document.createElement("div"); document.body.appendChild(container);
-  const root = createRoot(container);
+  const { container, root } = createDomView();
   const context = assemblyContexts[0]!;
   const guided = routed(request);
   const render = (nodeId: string) => flushSync(() => root.render(createElement(AgentContextAssemblyView, {
@@ -143,9 +139,7 @@ it("assembles a node-only profile with its agent context and labels the origin",
     manifest: { sources: [{ node_id: "source-id", status: "ok", chars: 4, token_estimate: 1 }] },
     sections: [{ spec_index: 0, title: "지침", markdown: "본문" }], assembled: "본문", atom_base_url: null,
   }));
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
+  const { container, root } = createDomView();
   flushSync(() => root.render(createElement(AgentContextAssemblyView, {
     target: { kind: "node", agentId: "node-agent" }, nodeId: "node-a", initialBackend: "codex", presentOnNode: true, request: routed(request),
   })));
@@ -164,8 +158,7 @@ it("reassembles for conditions, shows source failures and copies the exact resul
   const request = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => Response.json(assemblyPreview(JSON.parse(String(init?.body)))));
   const writeText = vi.fn(async (_value: string) => {});
   vi.stubGlobal("navigator", { clipboard: { writeText } });
-  const container = document.createElement("div"); document.body.appendChild(container);
-  const root = createRoot(container);
+  const { container, root } = createDomView();
   flushSync(() => root.render(createElement(AgentContextAssemblyView, {
     target: { kind: "central", agentId: "agent", specs: specs.map(context => ({ context, source: "번들" })) },
     nodeId: "node-a", initialBackend: "claude", presentOnNode: true, request: routed(request),
@@ -191,8 +184,7 @@ it("omits token estimates in non-included source details", async () => {
   const base = assemblyBundles.flatMap(bundle => bundle.atom_contexts);
   const specs = [...base, { node_id: "30000000-0000-4000-8000-000000000001", depth: 1 }, base[0]!];
   const request = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => Response.json(assemblyPreview(JSON.parse(String(init?.body)))));
-  const container = document.createElement("div"); document.body.appendChild(container);
-  const root = createRoot(container);
+  const { container, root } = createDomView();
   flushSync(() => root.render(createElement(AgentContextAssemblyView, {
     target: { kind: "central", agentId: "agent", specs: specs.map(context => ({ context, source: "번들" })) },
     nodeId: "node-a", initialBackend: "claude", presentOnNode: true, request: routed(request),
@@ -219,8 +211,7 @@ async function renderAtomLinkCase(options: { publicUrl: string | null; baseUrl: 
   const context = assemblyContexts[0]!;
   const request = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
     Response.json({ ...assemblyPreview(JSON.parse(String(init?.body))), atom_base_url: options.baseUrl }));
-  const host = document.createElement("div"); document.body.append(host);
-  const root = createRoot(host);
+  const { container: host, root } = createDomView();
   flushSync(() => root.render(createElement(AgentContextAssemblyView, {
     target: { kind: "central", agentId: "agent", specs: [{ context, source: "프로필" }] },
     nodeId: "node-a", initialBackend: "claude", presentOnNode: true, request: routed(request),
@@ -262,8 +253,7 @@ describe("documents가 있는 새 응답과 없는 옛 응답", () => {
   async function mountView(preview: (body: Parameters<typeof assemblyPreview>[0]) => unknown) {
     const request = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => Response.json(preview(JSON.parse(String(init?.body)))));
     const guides = { skills: guideSkills, catalogs: [], report: guideReport };
-    const host = document.createElement("div"); document.body.append(host);
-    const root = createRoot(host);
+    const { container: host, root } = createDomView();
     flushSync(() => root.render(createElement(AgentContextAssemblyView, {
       target: { kind: "central", agentId: "agent", specs: specs.map(context => ({ context, source: "공통 규칙" })) },
       nodeId: "node-a", initialBackend: "claude", presentOnNode: true, request: routed(request, guides),
@@ -427,8 +417,7 @@ describe("documents가 있는 새 응답과 없는 옛 응답", () => {
     });
     const request = vi.fn(async () => Response.json(serverShape()));
     const guides = { skills: guideSkills, catalogs: [], report: guideReport };
-    const host = document.createElement("div"); document.body.append(host);
-    const root = createRoot(host);
+    const { container: host, root } = createDomView();
     flushSync(() => root.render(createElement(AgentContextAssemblyView, {
       target: { kind: "central", agentId: "agent", specs: specs.map(context => ({ context, source: "공통 규칙" })) },
       nodeId: "node-a", initialBackend: "claude", presentOnNode: true, request: routed(request, guides),
@@ -448,8 +437,7 @@ describe("documents가 있는 새 응답과 없는 옛 응답", () => {
 
   it("스킬 목록(/api/skill-guides)을 못 받아도 구성 화면은 그대로 서고 스킬 구역만 빠진다", async () => {
     const request = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => Response.json(assemblyPreviewDocuments(JSON.parse(String(init?.body)))));
-    const host = document.createElement("div"); document.body.append(host);
-    const root = createRoot(host);
+    const { container: host, root } = createDomView();
     flushSync(() => root.render(createElement(AgentContextAssemblyView, {
       target: { kind: "central", agentId: "agent", specs: specs.map(context => ({ context, source: "공통 규칙" })) },
       nodeId: "node-a", initialBackend: "claude", presentOnNode: true, request: routed(request),

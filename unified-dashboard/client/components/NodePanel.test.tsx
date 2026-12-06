@@ -31,8 +31,9 @@ vi.mock("./NodeProvidersPanel", () => ({
 }));
 
 import { NodePanel } from "./NodePanel";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 function data(body: unknown, status = 200) {
   return {

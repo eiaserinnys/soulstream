@@ -4,11 +4,12 @@
 
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useOrchestratorStore, type OrchestratorNode } from "../store/orchestrator-store";
 import { AgentNodeAssignmentFields } from "./AgentNodeAssignmentFields";
+import { createDomView } from "../tests/dom_test_helpers";
 
 function node(nodeId: string): OrchestratorNode {
   return {
@@ -55,9 +56,7 @@ describe("AgentNodeAssignmentFields", () => {
   let root: Root;
 
   beforeEach(() => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
     useOrchestratorStore.setState({
       nodes: new Map([
         ["node-a", node("node-a")],

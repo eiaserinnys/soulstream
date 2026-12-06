@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
 import { useV3SessionPanelController } from "./use-v3-session-panel-controller";
@@ -8,6 +8,7 @@ import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { reviewCard } from "./components-review-fixtures";
 import { acceptV3SessionStreamEvent, invalidateV3, resetV3InvalidationForTest } from "./v3-live-invalidation-plane";
 import { useCardMembership } from "./use-card-membership";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const cardRequest = vi.hoisted(() => vi.fn());
 vi.mock("@seosoyoung/soul-ui/cards/card-api", () => ({ cardRequest }));
@@ -27,12 +28,12 @@ function Harness({session}:{session:SessionSummary}){
 async function click(session:SessionSummary){await act(()=>root.render(<Harness session={session}/>));await act(()=>host.querySelector("button")!.click());}
 
 beforeEach(()=>{
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   cardRequest.mockReset();openCard.mockReset();clearCard.mockReset();selectFolder.mockClear();clearFolder.mockClear();setChatOpen.mockClear();notify.mockClear();
   useDashboardStore.setState({catalog:null,drafts:{}});
   useCardStore.getState().reset();
   resetV3InvalidationForTest();
-  host=document.createElement("div");document.body.append(host);root=createRoot(host);
+  ({ container: host, root } = createDomView());
 });
 afterEach(async()=>{await act(()=>root.unmount());host.remove();vi.restoreAllMocks();(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;});
 

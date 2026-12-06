@@ -6,13 +6,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildAgentPortraitDictionary, useAgentPortraitStore } from "@seosoyoung/soul-ui";
 
 import { useOrchestratorStore } from "../store/orchestrator-store";
 import { AgentProfileEditorTab } from "./AgentProfileEditorTab";
+import { createDomView, jsonResponse, typeIntoSync } from "../tests/dom_test_helpers";
 
 const profile = {
   agent_id: "agent-s",
@@ -566,7 +567,7 @@ describe("AgentProfileEditorTab", () => {
       if (url === "/api/context-bundles") return jsonResponse({ bundles: [] });
       return jsonResponse({ profiles: [profile] });
     });
-    container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+    ({ container, root } = createDomView());
     flushSync(() => root?.render(createElement(AgentProfileEditorTab, { request: request as typeof fetch, initialMcpTarget: { agentId: "yaml-agent", nodeId: "node-a" } })));
     await vi.waitFor(() => expect(document.body.textContent).toContain("로컬 설정 사용 중"));
     expect([...document.body.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(button => button.textContent === "편집")?.disabled).toBe(false);
@@ -600,7 +601,7 @@ describe("AgentProfileEditorTab", () => {
       return jsonResponse({ profiles: [profile] });
     };
     vi.stubGlobal("fetch", vi.fn(handle));
-    container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+    ({ container, root } = createDomView());
     flushSync(() => root?.render(createElement(AgentProfileEditorTab, { request: handle as typeof fetch })));
     await vi.waitFor(() => expect(profileButtons("YAML 에이전트")).toHaveLength(1));
     flushSync(() => profileButton("YAML 에이전트").click());
@@ -657,7 +658,7 @@ describe("AgentProfileEditorTab", () => {
       if (url.includes("/preview?")) { previews.push(url); return jsonResponse({ applied_mode: "local", applied_revision: 0, current_revision: 1, effective_backend: "sample", default_preset: null, isolation_enabled: false, normal: { runnable: true, servers: [] }, restricted: { runnable: true, servers: [] } }); }
       return jsonResponse({});
     });
-    container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+    ({ container, root } = createDomView());
     flushSync(() => root?.render(createElement(AgentProfileEditorTab, { request: request as typeof fetch, initialMcpTarget: { agentId: target, nodeId: "node-a" } })));
     await settle();
     expect(container.querySelector<HTMLSelectElement>('select[aria-label="프로필"]')?.selectedOptions[0]?.value).toBe(`node:${target}`);
@@ -683,7 +684,7 @@ describe("AgentProfileEditorTab", () => {
       if (url.includes("/preview?")) { previews.push(url); return jsonResponse({ applied_mode: "local", applied_revision: 0, current_revision: 1, effective_backend: "sample", default_preset: null, isolation_enabled: false, normal: { runnable: true, servers: [] }, restricted: { runnable: true, servers: [] } }); }
       return jsonResponse({});
     });
-    container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+    ({ container, root } = createDomView());
     flushSync(() => root?.render(createElement(AgentProfileEditorTab, { request: request as typeof fetch, initialMcpTarget: { agentId: "yaml-worker", nodeId: "node-a" } })));
     await vi.waitFor(() => expect(previews.some(url => url.includes("/yaml-worker/"))).toBe(true));
     flushSync(() => profileButton("새마음").click());
@@ -944,9 +945,7 @@ describe("AgentProfileEditorTab", () => {
   });
 
   async function renderEditor(edit = true) {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
     flushSync(() => root?.render(createElement(AgentProfileEditorTab)));
     await settle();
     if (edit && document.body.querySelector('[role="tab"]')) { clickButton("편집"); await settle(); }
@@ -957,21 +956,10 @@ function previewFor(specs: Array<{node_id: string}>) {
   return { manifest: { sources: specs.map(spec => ({ ...spec, status: "ok", chars: 345, token_estimate: 87 })) }, sections: specs.map((_, spec_index) => ({ spec_index, title: "운영 지침", markdown: "본문" })), assembled: "본문", atom_base_url: null };
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
 function setInput(label: string, value: string) {
   const input = document.body.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
   expect(input).not.toBeNull();
-  flushSync(() => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    setter?.call(input, value);
-    input?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  typeIntoSync(input!, value);
 }
 
 function clickButton(label: string) {

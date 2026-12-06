@@ -8,11 +8,12 @@
 
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useOrchestratorStore, type OrchestratorNode } from "../store/orchestrator-store";
+import { createDomView } from "../tests/dom_test_helpers";
 
 const createDashboardSession = vi.fn();
 vi.mock("../lib/session-create", () => ({
@@ -85,9 +86,7 @@ function stubFetch(presets: unknown[], agentDefaultPreset = "claude-sigma") {
 }
 
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
   useOrchestratorStore.setState({
     nodes: new Map([["node-a", node("node-a")]]),
     connectionStatus: "connected",
@@ -454,7 +453,6 @@ describe("preset with efforts but no advertised default", () => {
     expect(createDashboardSession.mock.calls[0]?.[0]).not.toHaveProperty("reasoningEffort");
   });
 });
-
 
 describe("SessionSuccessionModal attachments", () => {
   it("uploads pasted images to the changed node before creating the first execution", async () => {

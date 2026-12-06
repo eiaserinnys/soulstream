@@ -2,10 +2,11 @@
 
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SessionReviewPolicyTab } from "./SessionReviewPolicyTab";
+import { createDomView, jsonResponse } from "../tests/dom_test_helpers";
 
 describe("SessionReviewPolicyTab", () => {
   let root: Root | undefined;
@@ -27,9 +28,7 @@ describe("SessionReviewPolicyTab", () => {
       .mockResolvedValueOnce(jsonResponse(policyPayload(2, ["slack", "clipper"])));
     vi.stubGlobal("fetch", fetchMock);
 
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
     flushSync(() => root!.render(createElement(SessionReviewPolicyTab)));
     await settle();
 
@@ -68,9 +67,7 @@ describe("SessionReviewPolicyTab", () => {
       .mockReturnValueOnce(saveResponse);
     vi.stubGlobal("fetch", fetchMock);
 
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
     flushSync(() => root!.render(createElement(SessionReviewPolicyTab)));
     await settle();
 
@@ -118,9 +115,7 @@ describe("SessionReviewPolicyTab", () => {
     vi.stubGlobal("fetch", vi.fn()
       .mockResolvedValueOnce(jsonResponse(policyPayload(1, ["slack"]))));
 
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
     flushSync(() => root!.render(createElement(SessionReviewPolicyTab)));
     await settle();
 
@@ -158,13 +153,6 @@ async function settle() {
     await Promise.resolve();
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
-}
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
 }
 
 function policyPayload(version: number, sourceAllowlist: string[]) {
