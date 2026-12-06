@@ -80,6 +80,14 @@ def saved(page, ctx):
     expect(part(tab).get_by_role("status")).to_be_visible()
     return shot(page, ctx, "saved")
 
+def trimmed(page, ctx):
+    tab = open_tab(page, ctx)
+    field(tab).fill("  https://pages.example.test:8443  \n  \nhttps://other.example.test ")
+    button(tab, "저장").click()
+    expect(part(tab).get_by_role("status")).to_be_visible()
+    expect(field(tab)).to_have_value("https://pages.example.test:8443\nhttps://other.example.test")
+    return shot(page, ctx, "trimmed")
+
 def failure(page, ctx):
     tab = open_tab(page, ctx, "&installation=failure")
     expect(part(tab).get_by_role("alert")).to_be_visible()
@@ -149,5 +157,5 @@ def scenario(probe):
         {"rule": "contrast", "selector": f"{TAB} h3 + p.text-muted-foreground", "why": outside},
         {"rule": "contrast", "selector": '[data-testid="node-placement-tab"] h3 + p.text-muted-foreground', "why": "대상 밖 기존 노드 배치 탭의 보조 글 대비"},
     ]
-    for name, fn in [("reference", reference), ("loading", loading), ("set", set_value), ("empty", empty), ("saved", saved), ("failure-17", failure), ("conflict", conflict), ("invalid", invalid), ("long", long_values), ("focus-14", focus), ("keyboard-15", keyboard), ("overflow-16", overflow), ("resize-18", resize)]:
+    for name, fn in [("reference", reference), ("loading", loading), ("set", set_value), ("empty", empty), ("saved", saved), ("trimmed", trimmed), ("failure-17", failure), ("conflict", conflict), ("invalid", invalid), ("long", long_values), ("focus-14", focus), ("keyboard-15", keyboard), ("overflow-16", overflow), ("resize-18", resize)]:
         probe.state(name, fn, widths=[1440, 390], themes=["light"], allow=allow)

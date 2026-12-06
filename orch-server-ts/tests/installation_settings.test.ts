@@ -19,7 +19,7 @@ async function setup(install = { skillCatalogNodeId: null as string | null, doma
   services.push(service);
   await service.start();
   const app = Fastify();
-  registerInstallationSettingsRoutes(app, { service, currentEmail: () => "user@example.test", isAdminEmail: () => false });
+  registerInstallationSettingsRoutes(app, { service, currentEmail: () => "user@example.test", isAdminEmail: () => true });
   const get = async (key: string) => (await app.inject({ url: `/api/admin/settings/${key}` })).json();
   const put = (key: string, value: unknown, expectedVersion: number) =>
     app.inject({ method: "PUT", url: `/api/admin/settings/${key}`, payload: { value, expectedVersion } });
@@ -51,8 +51,9 @@ describe("installation settings", () => {
     expect(f.service.skillCatalogs()).toEqual({ skillCatalogNodeId: id, domainCatalogNodeId: id });
     expect((await f.put("publish-origins", { origins: [] }, 0)).statusCode).toBe(409);
     expect((await f.put("publish-origins", { origins: ["https://pages.example.test", "https://PAGES.example.test:443"] }, 1)).statusCode).toBe(422);
-    for (const origin of ["https://pages.example.test/path", "https://*.example.test", "https://pages.example.test;script-src"]) {
-      expect((await f.put("publish-origins", { origins: [origin] }, 1)).statusCode).toBe(422);
+    expect((await f.put("publish-origins", { origins: ["https://pages.example.test:8443"] }, 1)).statusCode).toBe(200);
+    for (const origin of ["https://pages.example.test/path", "https://*.example.test", "https://pages.example.test;script-src", "https://pages.example.test?a=1", "https://pages.example.test#x", "https://pages.example.test ", 'https://pages.example.test"']) {
+      expect((await f.put("publish-origins", { origins: [origin] }, 2)).statusCode).toBe(422);
     }
   });
 });
@@ -90,5 +91,19 @@ it("serves updated status and switches MCP catalog lookups without restart", asy
   await executeMcpTool(options, "load_skill", { name: "test" }, context);
   expect(http.get.mock.calls.length).toBeGreaterThan(0);
   expect(http.get.mock.calls[0]?.[0]).toMatchObject({ url: expect.stringContaining(`/tree/${id}/compile`) });
+  await app.close();
+});
+
+it("rejects non-administrator reads and writes", async () => {
+  const db = defaultExecutionNodeDb();
+  const service = new InstallationSettings(async () => db.sql, vi.fn());
+  services.push(service);
+  await service.start();
+  const app = Fastify();
+  registerInstallationSettingsRoutes(app, { service, currentEmail: () => "user@example.test", isAdminEmail: () => false });
+  for (const url of ["/api/admin/settings/publish-origins", "/api/admin/settings/skill-catalogs"]) {
+    expect((await app.inject({ method: "GET", url })).statusCode).toBe(403);
+    expect((await app.inject({ method: "PUT", url, payload: { value: {}, expectedVersion: 0 } })).statusCode).toBe(403);
+  }
   await app.close();
 });

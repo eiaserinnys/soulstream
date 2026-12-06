@@ -54,7 +54,7 @@ function InstallationSection({ kind, request }: { kind: Kind; request: typeof fe
   const changed = Boolean(payload && JSON.stringify(fields) !== JSON.stringify(toFields(kind, payload.value)));
   async function save() {
     if (!payload || !changed || pending || conflict) return;
-    const value: Value = kind === "publish-origins" ? { origins: fields[0].split("\n").filter(Boolean) }
+    const value: Value = kind === "publish-origins" ? { origins: fields[0].split("\n").map(line => line.trim()).filter(Boolean) }
       : { skillCatalogNodeId: fields[0].trim() || null, domainCatalogNodeId: fields[1].trim() || null };
     setPending(true); setError(null); setSaved(false);
     let focus: "field" | "reload" = "field";

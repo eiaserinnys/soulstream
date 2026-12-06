@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { InstallationSettingsError, type InstallationSettings } from "../settings/installation_settings.js";
-import type { AdminAccessProvider } from "./admin_access.js";
+import { requireAdmin, type AdminAccessProvider } from "./admin_access.js";
 
 export type InstallationSettingsRoutes = AdminAccessProvider & { service: Pick<InstallationSettings, "get" | "put"> };
 export const installationSettingsRouteAuthRequirements = {
@@ -12,8 +12,8 @@ export const installationSettingsRouteAuthRequirements = {
 export function registerInstallationSettingsRoutes(app: FastifyInstance, options: InstallationSettingsRoutes): void {
   for (const [path, key] of [["publish-origins", "publish_origins"], ["skill-catalogs", "skill_catalogs"]] as const) {
     for (const method of ["GET", "PUT"] as const) app.route({ method, url: `/api/admin/settings/${path}`, handler: async (request, reply) => {
-      const actor = await options.agentActor?.(request) || (await options.currentEmail(request))?.trim().toLowerCase();
-      if (!actor) return reply.code(401).send({ detail: "Authentication required" });
+      const actor = await requireAdmin(request, reply, options);
+      if (!actor) return reply;
       try {
         if (method === "GET") return await options.service.get(key);
         const body = request.body as Record<string, unknown> | null;

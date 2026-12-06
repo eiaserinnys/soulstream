@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const dirtyState = vi.hoisted(() => ({ value: false }));
+const dirtyState = vi.hoisted(() => ({ value: false, isAdmin: true }));
 
 const settingsPayload = vi.hoisted(() => ({
   categories: [
@@ -59,7 +59,7 @@ vi.mock("@seosoyoung/soul-ui", async (importOriginal) => {
       user: {
         email: "admin@example.com",
         name: "Admin",
-        isAdmin: true,
+        isAdmin: dirtyState.isAdmin,
       },
       refreshAuthStatus: vi.fn(),
       logout: vi.fn(),
@@ -132,6 +132,14 @@ describe("ConfigModal layout", () => {
     expect(names.indexOf('에이전트 프로필')).toBe(names.indexOf('MCP') - 1);
   });
 
+  it("hides installation settings from non-administrators", async () => {
+    dirtyState.isAdmin = false;
+    ({ container, root } = renderModal());
+    await settleConfigModal();
+    const names = [...document.querySelectorAll('[data-testid="config-category-nav"] button')].map(button => button.textContent);
+    expect(names).not.toContain("설치 환경");
+  });
+
   it("keeps the outer panel from scrolling the settings columns together", async () => {
     ({ container, root } = renderModal());
     await settleConfigModal();
@@ -142,6 +150,7 @@ describe("ConfigModal layout", () => {
 
   beforeEach(() => {
     dirtyState.value = false;
+    dirtyState.isAdmin = true;
     vi.stubGlobal("CSS", { supports: vi.fn(() => false) });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
