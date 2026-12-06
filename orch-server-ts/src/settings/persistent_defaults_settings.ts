@@ -9,6 +9,7 @@ import {
 import { PERSISTENT_FALLBACK_MODELS_MAX } from "@soulstream/wire-schema/persistent-session-settings";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { knownModelPresets, type ModelCatalogSource } from "../model/model_catalog_source.js";
+import { VersionedSettingStore, type SettingRow } from "./versioned_setting_store.js";
 
 export type PersistentDefaultsResult = {
   value: PersistentDefaults;
@@ -17,7 +18,8 @@ export type PersistentDefaultsResult = {
 };
 export type PersistentDefaultsUpdate = { value: unknown; expectedVersion: number; updatedBy: string };
 
-type Row = { value: unknown; version: number | string };
+type Row = SettingRow;
+const SETTING_KEY = "persistent_defaults";
 type Catalog = ReturnType<ModelCatalogSource["snapshot"]>;
 const SettingsValueSchema = PersistentDefaultsSchema.extend({
   // Values stored before the first-choice effort existed omit it; they read as the preset default.
@@ -55,39 +57,32 @@ export class PersistentDefaultsSettings implements ModelCatalogSource {
   private cached: Row | null = null;
   private memo?: { catalog: Catalog; row: Row; known: readonly ModelPreset[]; result: Catalog };
   private offMemo?: { base: Catalog; known: readonly ModelPreset[]; result: Catalog };
-  private revision = 0;
-  private timer?: ReturnType<typeof setInterval>;
+  private readonly store: VersionedSettingStore;
 
   constructor(
-    private readonly sql: () => Promise<SqlClient>,
+    sql: () => Promise<SqlClient>,
     private readonly catalog: ModelCatalogSource,
     private readonly warn: (message: string) => void,
     private readonly antigravityEnabled: () => boolean = () => true,
-  ) {}
+  ) {
+    this.store = new VersionedSettingStore(sql, warn);
+  }
 
   async start(): Promise<void> {
     await this.refresh();
-    this.timer = setInterval(() => { void this.refresh(); }, 30_000);
-    this.timer.unref();
+    this.store.schedule(() => this.refresh());
   }
-  close(): void { if (this.timer) clearInterval(this.timer); }
+  close(): void { this.store.close(); }
 
-  async refresh(): Promise<void> {
-    const revision = this.revision;
-    try {
-      const sql = await this.sql();
-      const rows = await sql<Row[]>`SELECT value, version FROM system_settings WHERE setting_key='persistent_defaults'`;
-      if (revision === this.revision) {
-        const row = rows[0] ?? null;
-        if (row && this.cached && Number(row.version) === Number(this.cached.version)) return;
-        if (row !== this.cached) {
-          this.cached = row;
-          this.memo = undefined;
-        }
+  refresh(): Promise<void> {
+    return this.store.refresh("Failed to refresh persistent defaults", read => read(SETTING_KEY), (row, current) => {
+      if (!current) return;
+      if (row && this.cached && Number(row.version) === Number(this.cached.version)) return;
+      if (row !== this.cached) {
+        this.cached = row;
+        this.memo = undefined;
       }
-    } catch (error) {
-      this.warn(`Failed to refresh persistent defaults: ${String(error)}`);
-    }
+    });
   }
 
   knownPresets() { return knownModelPresets(this.catalog); }
@@ -163,21 +158,13 @@ export class PersistentDefaultsSettings implements ModelCatalogSource {
     if (!parsed.success || messages.length) {
       throw new PersistentDefaultsError(422, "PERSISTENT_DEFAULTS_INVALID", messages.join("; "));
     }
-    const sql = await this.sql();
-    const value = sql.json(parsed.data);
-    const actor = input.updatedBy.trim().toLowerCase();
-    const rows = input.expectedVersion === 0
-      ? await sql<Row[]>`INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by)
-          VALUES ('persistent_defaults', ${value}, 1, NOW(), ${actor}) ON CONFLICT (setting_key) DO NOTHING RETURNING value, version`
-      : await sql<Row[]>`UPDATE system_settings SET value=${value}, version=version+1, updated_at=NOW(), updated_by=${actor}
-          WHERE setting_key='persistent_defaults' AND version=${input.expectedVersion} RETURNING value, version`;
-    if (!rows[0]) {
+    const row = await this.store.write(SETTING_KEY, parsed.data, input.expectedVersion, input.updatedBy);
+    if (!row) {
       await this.refresh();
       throw new PersistentDefaultsError(409, "PERSISTENT_DEFAULTS_CONFLICT", "Persistent defaults changed; reload before saving");
     }
-    this.revision++;
-    this.cached = rows[0];
+    this.cached = row;
     this.memo = undefined;
-    return { value: parsed.data, version: Number(rows[0].version), source: "settings" };
+    return { value: parsed.data, version: Number(row.version), source: "settings" };
   }
 }

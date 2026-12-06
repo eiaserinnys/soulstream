@@ -120,11 +120,11 @@ export function modelCatalogSqlHarness(initial?: unknown) {
     if (query.includes("SELECT")) return row ? [structuredClone(row)] : [];
     if (query.includes("INSERT")) {
       if (row) return [];
-      row = { value: structuredClone(args[0]), version: 1 };
+      row = { value: structuredClone(args[1]), version: 1 };
       return [structuredClone(row)];
     }
     if (query.includes("UPDATE")) {
-      if (!row || row.version !== args[2]) return [];
+      if (!row || row.version !== args[3]) return [];
       row = { value: structuredClone(args[0]), version: row.version + 1 };
       return [structuredClone(row)];
     }
