@@ -11,6 +11,7 @@ async function open(page: Page, width: number, theme: "dark" | "light" = "dark",
   const url = new URL(page.url());
   url.searchParams.set("toolLimits", sample);
   await page.goto(url.toString());
+  await expect(page.getByRole("heading", { name: "설정", exact: true })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "에이전트 프로필", exact: true }).click();
   await page.getByRole("tab", { name: "편집" }).click();
   const section = page.getByTestId("agent-profile-tool-limits");
@@ -36,6 +37,12 @@ const measureRows = (section: Locator, list: string) => toolInputs(section, list
   const box = input.getBoundingClientRect();
   const button = remove.getBoundingClientRect();
   return {
+    slot: remove.getAttribute("data-slot"),
+    text: remove.textContent,
+    icons: remove.querySelectorAll("svg").length,
+    capRight: button.right,
+    capWidth: button.width,
+    capHeight: button.height,
     rowHeight: row.height,
     inputHeight: box.height,
     centerDelta: Math.abs((button.top + button.bottom) / 2 - (box.top + box.bottom) / 2),
@@ -117,14 +124,33 @@ for (const width of WIDTHS) {
         expect(Math.abs(box!.x - triggers[0]!.x), "고르기 단추 왼쪽 끝선").toBeLessThanOrEqual(1);
         expect(Math.abs(box!.width - triggers[0]!.width), "고르기 단추 폭").toBeLessThanOrEqual(1);
       }
+      const triggerRight = triggers[0]!.x + triggers[0]!.width;
       const alwaysRows = await measureRows(section, "처음부터 싣는 도구");
       expect(alwaysRows.filter(row => Math.abs(row.rowHeight - row.inputHeight) > 0.1), "줄 높이 = 입력 높이").toHaveLength(0);
       expect(alwaysRows.filter(row => row.centerDelta > 1), "삭제 단추와 입력의 세로 가운데 차 1px 이하").toHaveLength(0);
+      expect(alwaysRows.filter(row => Math.abs(row.capRight - triggerRight) > 1), "삭제 원 오른쪽 끝 = 고르기 단추 오른쪽 끝").toHaveLength(0);
+      const deletes = section.locator('button[aria-label$=" 삭제"]');
+      await expect(deletes).toHaveCount(48);
+      const caps = await deletes.evaluateAll(buttons => buttons.map(button => ({
+        slot: button.getAttribute("data-slot"), text: button.textContent, icons: button.querySelectorAll("svg").length,
+        width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height,
+      })));
+      expect(caps.filter(cap => cap.slot !== "dashboard-icon-cap" || cap.text !== "" || cap.icons !== 1), "삭제는 글자 없는 아이콘 캡").toHaveLength(0);
+      expect(caps.filter(cap => cap.width !== 32 || cap.height !== 32), "작은 아이콘 캡 32x32").toHaveLength(0);
+      const gaps = await section.evaluate(root => {
+        const gap = (list: string, previous: string) => root.querySelector(`[aria-label="${list}"]`)!.getBoundingClientRect().top
+          - root.querySelector(`button[aria-label="${previous}: 도구 추가"]`)!.getBoundingClientRect().bottom;
+        return { deny: gap("금지 도구", "허용 도구"), always: gap("처음부터 싣는 도구", "금지 도구") };
+      });
+      expect(Math.abs(gaps.deny - gaps.always), "금지 도구 끝에서 새 칸 머리까지 = 허용 도구 끝에서 금지 도구 머리까지").toBeLessThanOrEqual(1);
       await expect(section.locator("p").first()).toHaveCSS("word-break", "keep-all");
       const listRows = await measureRows(section, "금지 도구");
       expect(listRows.filter(row => Math.abs(row.rowHeight - row.inputHeight) > 0.1), "줄 높이 = 입력 높이").toHaveLength(0);
       expect(listRows.filter(row => row.centerDelta > 1), "삭제 단추와 입력의 세로 가운데 차 1px 이하").toHaveLength(0);
+      expect(listRows.filter(row => Math.abs(row.capRight - triggerRight) > 1), "삭제 원 오른쪽 끝 = 고르기 단추 오른쪽 끝").toHaveLength(0);
       await capture(page, `tool-limits-top-${width}-${theme}`);
+      await exact(section, "처음부터 싣는 도구").evaluate(element => element.scrollIntoView({ block: "center" }));
+      await capture(page, `tool-limits-junction-${width}-${theme}`);
       await alignBottom(section);
       await capture(page, `tool-limits-bottom-${width}-${theme}`);
     });
@@ -142,14 +168,49 @@ for (const width of WIDTHS) {
 }
 
 for (const width of WIDTHS) {
+  test(`alias delete icon ${width}`, async ({ page }) => {
+    const section = await open(page, width);
+    const editor = page.getByTestId("agent-profile-editor");
+    await editor.getByRole("button", { name: "별칭 추가", exact: true }).click();
+    await editor.getByRole("button", { name: "별칭 추가", exact: true }).click();
+    await editor.getByLabel("별칭 프리셋", { exact: true }).first().fill("sample-preset-with-a-fairly-long-name");
+    const deletes = editor.locator('button[aria-label^="별칭 "][aria-label$=" 삭제"]');
+    await expect(deletes).toHaveCount(2);
+    await editor.getByRole("heading", { name: "별칭", exact: true }).evaluate(element => element.scrollIntoView({ block: "start" }));
+    const triggerRight = await exact(section, "권한 모드").evaluate(element => element.getBoundingClientRect().right);
+    const rows = await deletes.evaluateAll(buttons => buttons.map(button => {
+      const row = button.parentElement!.parentElement!;
+      const input = row.querySelectorAll("input")[1]!.getBoundingClientRect();
+      const cap = button.getBoundingClientRect();
+      return {
+        slot: button.getAttribute("data-slot"), text: button.textContent, icons: button.querySelectorAll("svg").length,
+        width: cap.width, height: cap.height, right: cap.right, rowRight: row.getBoundingClientRect().right,
+        centerDelta: Math.abs((cap.top + cap.bottom) / 2 - (input.top + input.bottom) / 2),
+      };
+    }));
+    for (const row of rows) {
+      expect(row.slot).toBe("dashboard-icon-cap");
+      expect(row.text).toBe("");
+      expect(row.icons).toBe(1);
+      expect([row.width, row.height]).toEqual([32, 32]);
+      expect(row.centerDelta, "원과 프리셋 입력의 세로 가운데 차").toBeLessThanOrEqual(1);
+      expect(Math.abs(row.right - row.rowRight), "원 오른쪽 끝 = 줄 오른쪽 끝").toBeLessThanOrEqual(1);
+      expect(Math.abs(row.right - triggerRight), "원 오른쪽 끝 = 도구 제한 고르기 단추 오른쪽 끝").toBeLessThanOrEqual(1);
+    }
+    await capture(page, `alias-delete-${width}-dark`);
+  });
+}
+
+for (const width of WIDTHS) {
   test(`tool limits follow node default ${width}`, async ({ page }) => {
     const section = await open(page, width, "dark", "follow-node");
-    for (const name of ["허용 도구", "금지 도구", "권한 모드"]) await expect(exact(section, name)).toHaveText("노드 설정 따름");
+    for (const name of ["허용 도구", "금지 도구", "처음부터 싣는 도구", "권한 모드"]) await expect(exact(section, name)).toHaveText("미설정");
     const aliases = section.locator("xpath=preceding-sibling::section[1]");
+    await expect(aliases.getByRole("heading", { name: "별칭", exact: true })).toBeAttached();
     const save = page.getByRole("button", { name: "프로필 저장" });
     await alignBottom(save);
-    await expect(aliases).toBeInViewport();
-    await expect(section.getByRole("heading", { name: "도구 제한", exact: true })).toBeInViewport();
+    await expect(exact(section, "처음부터 싣는 도구")).toBeInViewport();
+    await expect(exact(section, "권한 모드")).toBeInViewport();
     await expect(save).toBeInViewport();
     await capture(page, `tool-limits-follow-node-${width}-dark`);
   });
@@ -171,6 +232,13 @@ test("tool limits focus, keyboard, failure and resize", async ({ page }) => {
     await exact(section, "금지 도구 1 삭제").click();
     await expect(exact(section, "금지 도구 1")).toBeFocused();
     await expect(toolInputs(section, "금지 도구")).toHaveCount(39);
+    const aliasAdd = page.getByTestId("agent-profile-editor").getByRole("button", { name: "별칭 추가", exact: true });
+    await aliasAdd.click();
+    await aliasAdd.click();
+    await exact(page.getByTestId("agent-profile-editor"), "별칭 1 삭제").click();
+    await expect(page.getByTestId("agent-profile-editor").getByLabel("별칭 ID", { exact: true })).toBeFocused();
+    await exact(page.getByTestId("agent-profile-editor"), "별칭 1 삭제").click();
+    await expect(aliasAdd).toBeFocused();
     await addButton(section, "처음부터 싣는 도구").click();
     await expect(exact(section, "처음부터 싣는 도구 9")).toBeFocused();
     await exact(section, "처음부터 싣는 도구 9 삭제").click();
@@ -184,7 +252,7 @@ test("tool limits focus, keyboard, failure and resize", async ({ page }) => {
     await page.getByRole("option", { name: "plan", exact: true }).click();
     await expect(listbox).toBeHidden();
     await expect(exact(section, "권한 모드")).toBeFocused();
-    rows.push([`14 누른 뒤 초점 (${width})`, "통과", "추가 → 새 입력 「금지 도구 41」, 41 삭제 → 「금지 도구 40」, 1 삭제 → 「금지 도구 1」, 「처음부터 싣는 도구」 추가 → 새 입력 9, 9 삭제 → 8, 마지막 항목 삭제 → 「도구 추가」, 권한 모드 고름 → 고르기 단추"]);
+    rows.push([`14 누른 뒤 초점 (${width})`, "통과", "추가 → 새 입력 「금지 도구 41」, 41 삭제 → 「금지 도구 40」, 1 삭제 → 「금지 도구 1」, 별칭 2줄 추가 후 1 삭제 → 남은 별칭 ID 입력, 마지막 삭제 → 「별칭 추가」, 「처음부터 싣는 도구」 추가 → 새 입력 9, 9 삭제 → 8, 마지막 항목 삭제 → 「도구 추가」, 권한 모드 고름 → 고르기 단추"]);
 
     await exact(section, "허용 도구").focus();
     const order = ["허용 도구: 도구 추가", "금지 도구", "금지 도구 1", "금지 도구 1 삭제", "금지 도구 2"];
@@ -262,7 +330,7 @@ test("tool limits focus, keyboard, failure and resize", async ({ page }) => {
     `| ${header.join(" | ")} |`, `| ${header.map(() => "---").join(" | ")} |`, ...body.map(row => `| ${row.join(" | ")} |`),
   ].join("\n");
   mkdirSync(output, { recursive: true });
-  writeFileSync(path.join(output, "operations.md"), `# 에이전트 프로필 「도구 제한」 절 「처음부터 싣는 도구」 칸 조작 결과
+  writeFileSync(path.join(output, "operations.md"), `# 에이전트 프로필 편집 탭 「처음부터 싣는 도구」 칸과 목록, 별칭 줄 삭제 아이콘 단추 조작 결과
 
 시각 검수 스크립트 \`unified-dashboard/e2e/agent-profile-assembly-tool-limits.e2e.ts\`가 재서 쓴다. 최악 데이터: 긴 이름의 금지 도구 40개, 처음부터 싣는 도구 8개(\`mcp__soulstream__delete_worktree_branch\` 포함), 허용 도구 직접 정함 0개, 권한 모드 dontAsk.
 
@@ -279,6 +347,6 @@ ${table(["대상", "여는 법", "첫 초점", "Enter", "Esc", "닫은 뒤 초�
 ## 실행 명령과 산출물 경로
 
 - 실행: \`cd unified-dashboard && corepack pnpm exec playwright test --config playwright.agent-profile-assembly.config.ts e2e/agent-profile-assembly-tool-limits.e2e.ts\`
-- 산출물: 워크트리 \`.local/always-load-tools-shots/after/\`(tool-limits-top·bottom-{1440,360}-{dark,light}.png, always-load-unset-{1440,360}-dark.png, tool-limits-save-failure-{1440,360}-dark.png, tool-limits-follow-node-{1440,360}-dark.png, operations.md)
+- 산출물: 워크트리 \`.local/always-load-tools-shots/after/\`(tool-limits-top·bottom-{1440,360}-{dark,light}.png, always-load-unset-{1440,360}-dark.png, tool-limits-save-failure-{1440,360}-dark.png, tool-limits-follow-node-{1440,360}-dark.png, tool-limits-junction-{1440,360}-{dark,light}.png, alias-delete-{1440,360}-dark.png, operations.md)
 `);
 });

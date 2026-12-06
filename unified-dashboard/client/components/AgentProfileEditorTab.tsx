@@ -25,6 +25,7 @@ import { ContextBundleEditor, type ContextBundle } from "./ContextBundleEditor";
 import { ProfileOverviewMatrix } from "./guides/ProfileOverviewMatrix";
 import { useExecNode } from "../lib/skill-guides";
 import { AgentMcpConnectionPane } from "./mcp/AgentMcpConnectionPane";
+import { AgentProfileAliasFields, type AgentProfileAlias } from "./AgentProfileAliasFields";
 import { AgentProfileExecutionFields, executionFrom, type AgentProfileExecution } from "./AgentProfileExecutionFields";
 import { AgentProfileNodeBindingsFields, type AgentProfileNodeBinding } from "./AgentProfileNodeBindingsFields";
 import { AgentProfilePortraitField } from "./AgentProfilePortraitField";
@@ -47,13 +48,8 @@ interface AgentProfile extends AgentProfileToolLimits, AgentProfileExecution {
   updated_at: string;
 }
 
-interface AliasDraft {
-  id: string;
-  default_preset: string;
-}
-
 interface ProfileDraft extends Omit<AgentProfile, "aliases"> {
-  aliases: AliasDraft[];
+  aliases: AgentProfileAlias[];
 }
 
 interface NodeAgent {
@@ -600,22 +596,10 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
               </div>
             </section>
 
-            <section>
-              <SectionHeading
-                title={t("agents.profile.aliases")}
-                actionLabel={t("agents.profile.addAlias")}
-                onAction={() => setDraft({ ...draft, aliases: [...draft.aliases, { id: "", default_preset: "" }] })}
-              />
-              <div className="space-y-2">
-                {draft.aliases.map((alias, index) => (
-                  <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
-                    <LabeledInput label={t("agents.profile.aliasId")} value={alias.id} onChange={(value) => updateAlias(draft, setDraft, index, { ...alias, id: value })} />
-                    <LabeledInput label={t("agents.profile.aliasPreset")} value={alias.default_preset} placeholder={t("agents.profile.inheritPreset")} onChange={(value) => updateAlias(draft, setDraft, index, { ...alias, default_preset: value })} />
-                    <Button type="button" variant="ghost" className="self-end" onClick={() => setDraft({ ...draft, aliases: draft.aliases.filter((_, current) => current !== index) })}>{t("agents.delete")}</Button>
-                  </div>
-                ))}
-              </div>
-            </section>
+            <AgentProfileAliasFields
+              value={draft.aliases}
+              onChange={(aliases) => setDraft({ ...draft, aliases })}
+            />
 
             <section data-testid="agent-profile-tool-limits">
               <SectionHeading title={t("agents.profile.toolLimit.title")} />
@@ -659,10 +643,6 @@ function profileDraft(profile: AgentProfile): ProfileDraft {
 
 function updateContext(draft: ProfileDraft, setDraft: (draft: ProfileDraft) => void, index: number, context: AgentAtomContext) {
   setDraft({ ...draft, atom_contexts: draft.atom_contexts.map((current, currentIndex) => currentIndex === index ? context : current) });
-}
-
-function updateAlias(draft: ProfileDraft, setDraft: (draft: ProfileDraft) => void, index: number, alias: AliasDraft) {
-  setDraft({ ...draft, aliases: draft.aliases.map((current, currentIndex) => currentIndex === index ? alias : current) });
 }
 
 function moveBundleReference(draft: ProfileDraft, index: number, offset: -1 | 1): ProfileDraft {

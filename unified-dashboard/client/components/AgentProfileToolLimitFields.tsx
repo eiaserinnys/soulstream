@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, cn } from "@seosoyoung/soul-ui";
+import { Trash2 } from "lucide-react";
+import { Button, cn, DashboardIconCap } from "@seosoyoung/soul-ui";
 
 import { inputClassName } from "./AgentAtomContextFields";
 import { CatalogSelectionField } from "./CatalogSelectionField";
@@ -131,10 +132,12 @@ function ToolListField({ label, items, onChange }: {
                     value={item}
                     onChange={(event) => onChange(items.map((current, row) => row === index ? event.target.value : current))}
                   />
-                  <Button type="button" size="sm" variant="ghost" aria-label={t("agents.profile.toolLimit.deleteItem", { item: itemLabel })} onClick={() => {
+                  <DashboardIconCap size="small" label={t("agents.profile.toolLimit.deleteItem", { item: itemLabel })} onClick={() => {
                     rowToFocus.current = index;
                     onChange(items.filter((_, row) => row !== index));
-                  }}>{t("agents.delete")}</Button>
+                  }}>
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  </DashboardIconCap>
                 </div>
               );
             })}

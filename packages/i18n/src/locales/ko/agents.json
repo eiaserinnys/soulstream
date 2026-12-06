@@ -24,6 +24,7 @@
     "addAlias": "별칭 추가",
     "aliasId": "별칭 ID",
     "aliasPreset": "별칭 프리셋",
+    "removeAlias": "별칭 {{number}} 삭제",
     "inheritPreset": "기본값 상속",
     "save": "프로필 저장",
     "saveError": "프로필 저장에 실패했습니다.",

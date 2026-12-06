@@ -24,6 +24,7 @@
     "addAlias": "エイリアス追加",
     "aliasId": "エイリアスID",
     "aliasPreset": "エイリアスのプリセット",
+    "removeAlias": "エイリアス {{number}} を削除",
     "inheritPreset": "既定値を引き継ぐ",
     "save": "プロフィールを保存",
     "saveError": "プロフィールを保存できませんでした。",

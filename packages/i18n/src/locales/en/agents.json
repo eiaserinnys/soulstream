@@ -24,6 +24,7 @@
     "addAlias": "Add alias",
     "aliasId": "Alias ID",
     "aliasPreset": "Alias preset",
+    "removeAlias": "Delete alias {{number}}",
     "inheritPreset": "Inherit default",
     "save": "Save profile",
     "saveError": "Couldn't save the profile.",

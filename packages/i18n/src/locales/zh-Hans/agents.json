@@ -24,6 +24,7 @@
     "addAlias": "添加别名",
     "aliasId": "别名 ID",
     "aliasPreset": "别名预设",
+    "removeAlias": "删除别名 {{number}}",
     "inheritPreset": "继承默认值",
     "save": "保存配置",
     "saveError": "配置保存失败。",

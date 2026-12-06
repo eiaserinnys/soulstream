@@ -799,6 +799,28 @@ describe("AgentProfileEditorTab", () => {
     expect(writes[0]).toMatchObject({ always_load_tools: null });
   });
 
+  it("deletes list rows and alias rows with named icon buttons and keeps focus on the same row", async () => {
+    const writes = stubProfiles([{
+      ...toolLimitProfile,
+      aliases: [{ id: "first", default_preset: "" }, { id: "second", default_preset: "p" }],
+      disallowed_tools: ["Write", "Read"],
+    }]);
+    await renderEditor();
+    for (const label of ["별칭 1 삭제", "금지 도구 1 삭제"]) {
+      const button = document.body.querySelector(`button[aria-label="${label}"]`);
+      expect(button?.getAttribute("data-slot"), label).toBe("dashboard-icon-cap");
+      expect(button?.textContent, label).toBe("");
+    }
+
+    clickButtonByLabel("별칭 1 삭제");
+    expect((document.activeElement as HTMLInputElement).value).toBe("second");
+    clickButtonByLabel("금지 도구 1 삭제");
+    expect((document.activeElement as HTMLInputElement).value).toBe("Read");
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes[0]).toMatchObject({ aliases: [{ id: "second", default_preset: "p" }], disallowed_tools: ["Read"] });
+  });
+
   it("offers the same permission modes as the agent profile contract", async () => {
     const contract = readFileSync(path.resolve(__dirname, "../../../packages/agent-profile-contract/src/profile_schema.ts"), "utf8");
     const declared = contract.match(/CLAUDE_PERMISSION_MODES = \[([^\]]*)\]/)?.[1];
