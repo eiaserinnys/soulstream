@@ -11,9 +11,8 @@ import { McpConfigService } from "../../src/mcp_config_service.js";
 
 // The installer reads the U10 seed map and the issued atom API key before it renders configuration.
 const SEED_NAMES = ["skill_catalog", "domain_catalog", "common_rules", "common_rules_extra", "common_rules_templates", "codex_rules",
-  "claude_common_rules", "coding_common_rules", "coding_common_rules_extra", "seosoyoung_rules", "seosoyoung_general",
-  "seosoyoung_skills", "seosoyoung_rules_pas", "seosoyoung_skills_pas", "seosoyoung_rules_extra_pas", "card_work_skill_body",
-  "node_model_selection_body", "card_orchestrator_root", "projects_root", "mistakes_root"];
+  "claude_common_rules", "coding_common_rules", "coding_common_rules_extra", "card_work_skill_body",
+  "node_model_selection_body", "projects_root", "mistakes_root"];
 const SEED_MAP: Record<string, string> = Object.fromEntries(SEED_NAMES.map((name, index) =>
   [name, `${(index + 1).toString(16).padStart(8, "0")}-aaaa-4bbb-8ccc-${String(index + 1).padStart(12, "0")}`]));
 const API_KEY = "test-atom-key_0123456789abcdef";
