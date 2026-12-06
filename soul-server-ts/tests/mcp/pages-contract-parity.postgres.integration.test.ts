@@ -56,7 +56,7 @@ const cases: Case[] = [
   ["skill ranked", "search_skills", { query: "rank", limit: 2 }],
   ["skill default five", "search_skills", { query: "rank" }],
   ["skill disabled", "search_skills", { query: "disabled" }, internal, true],
-  ["skill API failure", "search_skills", { query: "api-failure" }, internal, true],
+  ["skill API failure", "search_skills", { query: "api-failure" }, internal, false],
   ["skill atom error", "search_skills", { query: "atom-error" }, internal, true],
   ["skill atom empty", "search_skills", { query: "atom-empty" }, internal, true],
   ["skill atom exception", "search_skills", { query: "atom-exception" }, internal, true],

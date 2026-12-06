@@ -60,8 +60,7 @@ export const skillHandlers = {
         });
       }
 
-      const apiKey = skills.typesafeApiKey;
-      if (!apiKey) return jsonResult({
+      const lexicalResult = () => jsonResult({
         mode: "lexical",
         query,
         matches: rankSkillsLexically(String(query), catalog, (limit as number | undefined) ?? 5).map(({ entry, score }) => ({
@@ -71,6 +70,8 @@ export const skillHandlers = {
           score,
         })),
       });
+      const apiKey = skills.typesafeApiKey;
+      if (!apiKey) return lexicalResult();
 
       try {
         const ranked = await rankByRelevance({
@@ -95,8 +96,12 @@ export const skillHandlers = {
             }] : [];
           }),
         });
-      } catch {
-        return errorResult("Skill search failed");
+      } catch (error) {
+        skills.logger.warn(
+          { err: error, query, candidates: catalog.length },
+          "[skills] search_skills ranking failed; falling back to lexical",
+        );
+        return lexicalResult();
       }
   },
   match_skill_catalogs: async (options, { intent, skill_name, limit }) => {
@@ -158,7 +163,11 @@ export const skillHandlers = {
         jevScores,
         limit: (limit as number | undefined) ?? 5,
       }));
-    } catch {
+    } catch (error) {
+      skills.logger.warn(
+        { err: error, intent, candidates: catalogs.length },
+        "[skills] match_skill_catalogs ranking failed",
+      );
       return errorResult("Skill catalog matching failed");
     }
   },
