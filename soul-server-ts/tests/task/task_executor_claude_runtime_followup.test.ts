@@ -83,6 +83,31 @@ function makeMocks() {
   };
 }
 
+function makeFollowupPort(): ClaudeRuntimeTaskFollowupPort {
+  return {
+    collect: vi.fn(),
+    collectDetached: vi.fn(),
+    flush: vi.fn(),
+    reconcileTranscriptAppend: vi.fn(async () => undefined),
+  };
+}
+
+async function runFollowupExecution(
+  mocks: ReturnType<typeof makeMocks>,
+  task: Task,
+  engine: EnginePort,
+  claudeRuntimeTaskFollowup: unknown,
+  deliveryConsumptionRecorder?: unknown,
+): Promise<void> {
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
+    ...mocks,
+    claudeRuntimeTaskFollowup,
+    deliveryConsumptionRecorder,
+  } as never);
+  await runExecution(executor, task, claudeAgent);
+}
+
 describe("TaskExecutor Claude runtime task follow-up", () => {
   it.each(["foreground", "result-before-terminal", "error", "sdk-membership"] as const)(
     "SendMessage %s reaches the ledger at turn end", async (scenario) => {
@@ -227,13 +252,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       } as SSEEventPayload;
       yield { type: "complete", result: "second", timestamp: 2 } as SSEEventPayload;
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: followup,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, followup);
 
     expect(turnCount).toBe(2);
     expect(capturedPrompts).toEqual(["hi", "runtime follow-up prompt"]);
@@ -305,14 +324,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       yield exactResult(params.inputUuid);
       yield { type: "complete", result: "", timestamp: 2 } as SSEEventPayload;
     }, { interrupt });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: controller,
-      deliveryConsumptionRecorder: deliveryRecorder,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, controller, deliveryRecorder);
 
     expect(prompts).toHaveLength(2);
     expect(prompts[1]).toContain("task_id=watcher");
@@ -372,14 +384,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       } as SSEEventPayload;
       yield { type: "complete", result: "answered", timestamp: 3 } as SSEEventPayload;
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: followup,
-      deliveryConsumptionRecorder: deliveryRecorder,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(prompts).toEqual(["hi", "runtime follow-up prompt", "?"]);
     expect(task.lastAssistantText).toBe("answered user turn");
@@ -404,12 +409,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryIntent: "runtime_followup" as const,
     };
     task.interventionQueue.push(parent);
-    const followup: ClaudeRuntimeTaskFollowupPort = {
-      collect: vi.fn(),
-      collectDetached: vi.fn(),
-      flush: vi.fn(),
-      reconcileTranscriptAppend: vi.fn(async () => undefined),
-    };
+    const followup = makeFollowupPort();
     const deliveryRecorder = makeDeliveryRecorder();
     const deliveredInputUuids: Array<string | undefined> = [];
     let turnCount = 0;
@@ -420,14 +420,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       yield exactResult(params.inputUuid);
       yield { type: "complete", result: "", timestamp: 2 } as SSEEventPayload;
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: followup,
-      deliveryConsumptionRecorder: deliveryRecorder,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(turnCount).toBe(2);
     expect(deliveredInputUuids[0]).toBe(
@@ -451,26 +444,14 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryIntent: "runtime_followup",
       followupKey: "sess-1:task-still-lost",
     });
-    const followup: ClaudeRuntimeTaskFollowupPort = {
-      collect: vi.fn(),
-      collectDetached: vi.fn(),
-      flush: vi.fn(),
-      reconcileTranscriptAppend: vi.fn(async () => undefined),
-    };
+    const followup = makeFollowupPort();
     const deliveryRecorder = makeDeliveryRecorder();
     let turnCount = 0;
     const engine: EnginePort = makeClaudeEngine(async function* () {
       turnCount += 1;
       return;
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: followup,
-      deliveryConsumptionRecorder: deliveryRecorder,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(turnCount).toBe(2);
     expect(deliveryRecorder.recordTurnStarted).not.toHaveBeenCalled();
@@ -490,12 +471,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryIntent: "runtime_followup",
       followupKey: "sess-1:task-lost-with-user",
     });
-    const followup: ClaudeRuntimeTaskFollowupPort = {
-      collect: vi.fn(),
-      collectDetached: vi.fn(),
-      flush: vi.fn(),
-      reconcileTranscriptAppend: vi.fn(async () => undefined),
-    };
+    const followup = makeFollowupPort();
     const deliveryRecorder = makeDeliveryRecorder();
     const prompts: string[] = [];
     const deliveredInputUuids: Array<string | undefined> = [];
@@ -517,14 +493,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       }
       yield { type: "complete", result: "", timestamp: turnCount } as SSEEventPayload;
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: followup,
-      deliveryConsumptionRecorder: deliveryRecorder,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(turnCount).toBe(3);
     expect(prompts).toEqual([
@@ -542,12 +511,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
   it("runtime exact proof가 없으면 user turn과 분리해 한 번만 replay한다", async () => {
     const mocks = makeMocks();
     const task = makeTask();
-    const followup: ClaudeRuntimeTaskFollowupPort = {
-      collect: vi.fn(),
-      collectDetached: vi.fn(),
-      flush: vi.fn(),
-      reconcileTranscriptAppend: vi.fn(async () => undefined),
-    };
+    const followup = makeFollowupPort();
     const deliveryRecorder = makeDeliveryRecorder();
     const prompts: string[] = [];
     let turnCount = 0;
@@ -572,14 +536,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       }
       yield { type: "complete", result: "", timestamp: turnCount } as SSEEventPayload;
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: followup,
-      deliveryConsumptionRecorder: deliveryRecorder,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(turnCount).toBe(4);
     expect(prompts).toEqual([
@@ -613,13 +570,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       } as SSEEventPayload;
       task.status = "interrupted";
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: controller,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, controller);
 
     expect(addIntervention).not.toHaveBeenCalled();
     expect(task.status).toBe("interrupted");
@@ -700,13 +651,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       yield { type: "assistant_message", content: "continued", timestamp: 2 } as SSEEventPayload;
       yield { type: "complete", result: "second", timestamp: 2 } as SSEEventPayload;
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: controller,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, controller);
 
     expect(addInterventionCalls).toBe(2);
     expect(turnCount).toBe(3);
@@ -787,13 +732,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
         } as SSEEventPayload;
         yield { type: "complete", result: "continued", timestamp: 2 } as SSEEventPayload;
       });
-      const executor = makeTaskExecutor({
-        engineFactory: () => engine,
-        ...mocks,
-        claudeRuntimeTaskFollowup: controller,
-      });
-
-      await runExecution(executor, task, claudeAgent);
+      await runFollowupExecution(mocks, task, engine, controller);
 
       expect(addInterventionCalls).toBe(0);
       expect(turnCount).toBe(1);
@@ -837,14 +776,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       yield { type: "assistant_message", content: "previous response", timestamp: 2 } as SSEEventPayload;
       yield { type: "complete", result: "repeated", timestamp: 2 } as SSEEventPayload;
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: followup,
-      deliveryConsumptionRecorder: deliveryRecorder,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(deliveryRecorder.recordTurnStarted).toHaveBeenCalledTimes(1);
     expect(deliveryRecorder.recordConsumed).toHaveBeenCalledTimes(1);
@@ -919,13 +851,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = makeClaudeEngine(async function* () {
       yield { type: "text_delta", text: "foreground done" } as SSEEventPayload;
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: followup,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, followup);
 
     expect(addIntervention).toHaveBeenCalledOnce();
     const falseError = mocks.enqueueEvent.mock.calls.find(
@@ -951,13 +877,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = makeClaudeEngine(async function* () {
       yield { type: "complete", result: "first", timestamp: 1 } as SSEEventPayload;
     });
-    const executor = makeTaskExecutor({
-      engineFactory: () => engine,
-      ...mocks,
-      claudeRuntimeTaskFollowup: followup,
-    });
-
-    await runExecution(executor, task, claudeAgent);
+    await runFollowupExecution(mocks, task, engine, followup);
 
     const errorPersist = mocks.enqueueEvent.mock.calls.find(
       (call) =>

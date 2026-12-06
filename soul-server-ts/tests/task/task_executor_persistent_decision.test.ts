@@ -19,7 +19,7 @@ import { PersistentSessionControl } from "../../src/task/persistent_session_cont
 import { buildInterventionSentEvent } from "../../src/task/task_intervention_events.js";
 import { buildUserMessageEvent } from "../../src/task/task_user_message_events.js";
 import type { EngineFactory } from "../../src/task/task_executor.js";
-import type { Task } from "../../src/task/task_models.js";
+import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
@@ -125,6 +125,46 @@ function makeEngine(events: SSEEventPayload[]): EnginePort {
   return makeCodexEngine(async function* () {
     for (const event of events) yield event;
   });
+}
+
+async function runTurn(executor: ReturnType<typeof taskExecutor>, task: Task): Promise<void> {
+  await executor.startNewExecution(task, agent);
+  await task.executionPromise;
+}
+
+function decisionEvents(runtime: ReturnType<typeof makeRuntime>) {
+  return runtime.persistenceDouble.enqueueEvent.mock.calls
+    .map((call) => call[1] as Record<string, unknown>)
+    .filter((event) => event.kind === "persistent_decision");
+}
+
+function firstCallComplete(inputTokens: number, cachedInputTokens: number): SSEEventPayload {
+  return {
+    type: "complete",
+    usage: {},
+    timestamp: Date.now() / 1_000,
+    first_call: { input_tokens: inputTokens, cached_input_tokens: cachedInputTokens },
+  } as unknown as SSEEventPayload;
+}
+
+function keepaliveMessage(): InterventionMessage {
+  return {
+    text: "cache keepalive",
+    user: "Soulstream Scheduler",
+    callerInfo: { source: "system", display_name: "Soulstream Scheduler" },
+    purpose: "cache_keepalive",
+  };
+}
+
+function completedRow(task: Task, createdAt: number) {
+  return {
+    id: 1,
+    session_id: task.agentSessionId,
+    event_type: "complete",
+    payload: {},
+    searchable_text: "",
+    created_at: new Date(createdAt),
+  };
 }
 
 function makeContextBuilder() {
@@ -237,12 +277,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       runtime,
       () => makeEngine([
         { type: "session", session_id: "native-current" } as SSEEventPayload,
-        {
-          type: "complete",
-          usage: {},
-          timestamp: Date.now() / 1_000,
-          first_call: { input_tokens: 1_000, cached_input_tokens: 0 },
-        } as unknown as SSEEventPayload,
+        firstCallComplete(1_000, 0),
       ]),
       makeContextBuilder(),
       { setModelSelection: vi.fn(async () => undefined) },
@@ -312,12 +347,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     let backendAtEngineStart: string | undefined;
     const engine = makeEngine([
       { type: "session", session_id: "native-new" } as SSEEventPayload,
-      {
-        type: "complete",
-        usage: {},
-        timestamp: Date.now() / 1_000,
-        first_call: { input_tokens: 40_000, cached_input_tokens: 0 },
-      } as unknown as SSEEventPayload,
+      firstCallComplete(40_000, 0),
     ]);
     const executor = taskExecutor(
       task,
@@ -330,9 +360,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       sessionMutations,
     );
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(persistentSessions).toHaveBeenCalledWith(task.agentSessionId, {
       modelPreset: "codex-6.1-quebec",
@@ -346,9 +374,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     expect(backendAtEngineStart).toBe("codex");
     expect(contextBuilder.buildGenerationContext).toHaveBeenCalledOnce();
     expect(sessionMutations.setModelSelection).toHaveBeenCalledOnce();
-    const decisions = runtime.persistenceDouble.enqueueEvent.mock.calls
-      .map((call) => call[1] as Record<string, unknown>)
-      .filter((event) => event.kind === "persistent_decision");
+    const decisions = decisionEvents(runtime);
     expect(decisions[0]).toMatchObject({
       type: "debug",
       trigger: "arrival",
@@ -429,22 +455,12 @@ describe("TaskExecutor persistent decision wiring", () => {
     const codexEngine = {
       ...makeEngine([
         { type: "session", session_id: "native-codex" } as SSEEventPayload,
-        {
-          type: "complete",
-          usage: {},
-          timestamp: Date.now() / 1_000,
-          first_call: { input_tokens: 40_000, cached_input_tokens: 0 },
-        } as unknown as SSEEventPayload,
+        firstCallComplete(40_000, 0),
       ]),
       backendId: "codex",
     } satisfies EnginePort;
     const claudeEngine = {
-      ...makeEngine([{
-        type: "complete",
-        usage: {},
-        timestamp: Date.now() / 1_000,
-        first_call: { input_tokens: 40_000, cached_input_tokens: 0 },
-      } as unknown as SSEEventPayload]),
+      ...makeEngine([firstCallComplete(40_000, 0)]),
       backendId: "claude",
     } satisfies EnginePort;
     const codexExecute = vi.spyOn(codexEngine, "execute");
@@ -464,9 +480,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       sessionMutations,
     );
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(persistentSessions).toHaveBeenCalledWith(task.agentSessionId, {
       modelPreset: "codex-6.1-quebec",
@@ -500,27 +514,13 @@ describe("TaskExecutor persistent decision wiring", () => {
     task.claudeContextUsage = { usedTokens: 1_000, maxTokens: 200_000 };
     task.interventionQueue.push({ text: "continue", user: "Alice" });
     const now = Date.now();
-    const runtime = makeRuntime(task, [{
-      id: 1,
-      session_id: task.agentSessionId,
-      event_type: "complete",
-      payload: {},
-      searchable_text: "",
-      created_at: new Date(now - 60_000),
-    }]);
+    const runtime = makeRuntime(task, [completedRow(task, now - 60_000)]);
     rememberProviderUsageObservation("claude", makeUsage());
     rememberProviderUsageObservation("codex", makeUsage("168h"));
     const requestRollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
-    const executor = taskExecutor(task, runtime, () => makeEngine([{
-      type: "complete",
-      usage: {},
-      timestamp: Date.now() / 1_000,
-      first_call: { input_tokens: 1_000, cached_input_tokens: 900 },
-    } as unknown as SSEEventPayload]));
+    const executor = taskExecutor(task, runtime, () => makeEngine([firstCallComplete(1_000, 900)]));
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).not.toHaveBeenCalled();
     expect(task.persistentGeneration?.pending).toBeUndefined();
@@ -533,34 +533,15 @@ describe("TaskExecutor persistent decision wiring", () => {
   it("skips the arrival decision when the first queued input is a cache keepalive", async () => {
     const task = makeTask();
     task.claudeContextUsage = { usedTokens: 130_001, maxTokens: 200_000 };
-    task.interventionQueue.push({
-      text: "cache keepalive",
-      user: "Soulstream Scheduler",
-      callerInfo: { source: "system", display_name: "Soulstream Scheduler" },
-      purpose: "cache_keepalive",
-    });
+    task.interventionQueue.push(keepaliveMessage());
     const now = Date.now();
-    const runtime = makeRuntime(task, [{
-      id: 1,
-      session_id: task.agentSessionId,
-      event_type: "complete",
-      payload: {},
-      searchable_text: "",
-      created_at: new Date(now - 60_000),
-    }]);
+    const runtime = makeRuntime(task, [completedRow(task, now - 60_000)]);
     rememberProviderUsageObservation("claude", makeUsage());
     rememberProviderUsageObservation("codex", makeUsage("168h"));
     const requestRollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
-    const executor = taskExecutor(task, runtime, () => makeEngine([{
-      type: "complete",
-      usage: {},
-      timestamp: Date.now() / 1_000,
-      first_call: { input_tokens: 1_000, cached_input_tokens: 900 },
-    } as unknown as SSEEventPayload]));
+    const executor = taskExecutor(task, runtime, () => makeEngine([firstCallComplete(1_000, 900)]));
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).not.toHaveBeenCalled();
     const arrival = runtime.persistenceDouble.enqueueEvent.mock.calls
@@ -573,14 +554,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     const task = makeTask();
     task.interventionQueue.push({ text: "continue", user: "Alice" });
     const now = Date.now();
-    const runtime = makeRuntime(task, [{
-      id: 1,
-      session_id: task.agentSessionId,
-      event_type: "complete",
-      payload: {},
-      searchable_text: "",
-      created_at: new Date(now - 60_000),
-    }]);
+    const runtime = makeRuntime(task, [completedRow(task, now - 60_000)]);
     let releaseRefresh!: () => void;
     const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
     const fetchUsage = vi.fn(async () => {
@@ -592,12 +566,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       return { success: true } as never;
     });
     (runtime.providerUsage as unknown as { fetchUsage: typeof fetchUsage }).fetchUsage = fetchUsage;
-    const executor = taskExecutor(task, runtime, () => makeEngine([{
-      type: "complete",
-      usage: {},
-      timestamp: Date.now() / 1_000,
-      first_call: { input_tokens: 1_000, cached_input_tokens: 900 },
-    } as unknown as SSEEventPayload]));
+    const executor = taskExecutor(task, runtime, () => makeEngine([firstCallComplete(1_000, 900)]));
 
     const firstExecution = executor.startNewExecution(task, agent);
     expect(() => executor.startNewExecution(task, agent)).toThrow(
@@ -641,38 +610,24 @@ describe("TaskExecutor persistent decision wiring", () => {
       runtime,
       () => makeEngine([
         { type: "session", session_id: "native-new" } as SSEEventPayload,
-        {
-          type: "complete",
-          usage: {},
-          timestamp: Date.now() / 1_000,
-          first_call: { input_tokens: 40_000, cached_input_tokens: 0 },
-        } as unknown as SSEEventPayload,
+        firstCallComplete(40_000, 0),
       ]),
       contextBuilder,
       sessionMutations,
     );
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).not.toHaveBeenCalled();
     expect(contextBuilder.buildGenerationContext).toHaveBeenCalledOnce();
-    const triggers = runtime.persistenceDouble.enqueueEvent.mock.calls
-      .map((call) => call[1] as Record<string, unknown>)
-      .filter((event) => event.kind === "persistent_decision")
+    const triggers = decisionEvents(runtime)
       .map((event) => event.trigger);
     expect(triggers).toEqual(["turn_end"]);
   });
 
   it("records keepalive usage and schedules one wake after a successful marked turn", async () => {
     const task = makeTask();
-    task.interventionQueue.push({
-      text: "cache keepalive",
-      user: "Soulstream Scheduler",
-      callerInfo: { source: "system", display_name: "Soulstream Scheduler" },
-      purpose: "cache_keepalive",
-    });
+    task.interventionQueue.push(keepaliveMessage());
     const completeTimestamp = Date.now() / 1_000;
     const events = [{
       id: 1,
@@ -696,9 +651,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     } as unknown as SSEEventPayload]);
     const executor = taskExecutor(task, runtime, () => engine);
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(runtime.scheduleService.deleteCacheKeepaliveSchedules).toHaveBeenCalledOnce();
     expect(runtime.scheduleService.scheduleCacheKeepalive).toHaveBeenCalledOnce();
@@ -710,9 +663,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       new Date((completeTimestamp + 3_000) * 1_000).toISOString(),
       expect.any(Date),
     );
-    const decisions = runtime.persistenceDouble.enqueueEvent.mock.calls
-      .map((call) => call[1] as Record<string, unknown>)
-      .filter((event) => event.kind === "persistent_decision");
+    const decisions = decisionEvents(runtime);
     expect(decisions).toHaveLength(1);
     expect(decisions[0]).toMatchObject({
       trigger: "turn_end",
@@ -727,26 +678,14 @@ describe("TaskExecutor persistent decision wiring", () => {
 
   it("keeps the existing keepalive reservation when the turn-end decision input read fails", async () => {
     const task = makeTask();
-    task.interventionQueue.push({
-      text: "cache keepalive",
-      user: "Soulstream Scheduler",
-      callerInfo: { source: "system", display_name: "Soulstream Scheduler" },
-      purpose: "cache_keepalive",
-    });
+    task.interventionQueue.push(keepaliveMessage());
     const runtime = makeRuntime(task, []);
     vi.mocked(runtime.db.readEvents).mockRejectedValueOnce(new Error("decision events unavailable"));
     const warn = vi.spyOn(logger, "warn");
-    const engine = makeEngine([{
-      type: "complete",
-      usage: {},
-      timestamp: Date.now() / 1_000,
-      first_call: { input_tokens: 1_000, cached_input_tokens: 900 },
-    } as unknown as SSEEventPayload]);
+    const engine = makeEngine([firstCallComplete(1_000, 900)]);
     const executor = taskExecutor(task, runtime, () => engine);
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: task.agentSessionId, trigger: "turn_end" }),
@@ -775,9 +714,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     };
     const executor = taskExecutor(task, runtime, () => engine);
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(task.status).toBe("error");
     expect(runtime.scheduleService.deleteCacheKeepaliveSchedules).not.toHaveBeenCalled();
@@ -794,9 +731,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     rememberProviderUsageObservation("codex", makeUsage("168h"));
     const executor = taskExecutor(task, runtime, () => antigravityQuotaEngine());
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(task.terminationReason).toBe("limit_hit");
   });
@@ -844,9 +779,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     }, { workspaceDir: "/tmp/claude-default" });
     const executor = taskExecutor(task, runtime, () => engine);
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(task.terminationReason).toBe("limit_hit");
     expect(requestRollover).toHaveBeenCalledWith(task.agentSessionId, {
@@ -907,20 +840,13 @@ describe("TaskExecutor persistent decision wiring", () => {
       runtime,
       () => makeEngine([
         { type: "session", session_id: "native-old" } as SSEEventPayload,
-        {
-          type: "complete",
-          usage: {},
-          timestamp: Date.now() / 1_000,
-          first_call: { input_tokens: 1_000, cached_input_tokens: 0 },
-        } as unknown as SSEEventPayload,
+        firstCallComplete(1_000, 0),
       ]),
       makeContextBuilder(),
       { setModelSelection: vi.fn(async () => undefined) },
     );
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).toHaveBeenCalledWith(task.agentSessionId, {
       modelPreset: "gemini-4-argon",
@@ -943,9 +869,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     const executor = taskExecutor(task, runtime, () => limitHitEngine(resetAt));
     const startedAt = Date.now();
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     const decision = runtime.persistenceDouble.enqueueEvent.mock.calls
       .map((call) => call[1] as Record<string, unknown>)
@@ -1040,9 +964,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     const requestRollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
     const executor = taskExecutor(task, runtime, () => limitHitEngine(resetAt));
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).not.toHaveBeenCalled();
     expect(runtime.scheduleService.scheduleResumeAfterLimit).toHaveBeenCalledWith(
@@ -1196,14 +1118,7 @@ describe("TaskExecutor ranked persistent fallback target", () => {
     }];
     task.interventionQueue.push({ text: "continue", user: "Alice" });
     const now = Date.now();
-    const runtime = makeRuntime(task, [{
-      id: 1,
-      session_id: task.agentSessionId,
-      event_type: "complete",
-      payload: {},
-      searchable_text: "",
-      created_at: new Date(now - 60_000),
-    }]);
+    const runtime = makeRuntime(task, [completedRow(task, now - 60_000)]);
     const claudeUsage = makeUsage();
     claudeUsage.shortUsedPercent = 95;
     const antigravityUsage = makeUsage();
@@ -1217,20 +1132,13 @@ describe("TaskExecutor ranked persistent fallback target", () => {
       runtime,
       () => makeEngine([
         { type: "session", session_id: "native-codex" } as SSEEventPayload,
-        {
-          type: "complete",
-          usage: {},
-          timestamp: Date.now() / 1_000,
-          first_call: { input_tokens: 1_000, cached_input_tokens: 0 },
-        } as unknown as SSEEventPayload,
+        firstCallComplete(1_000, 0),
       ]),
       makeContextBuilder(),
       { setModelSelection: vi.fn(async () => undefined) },
     );
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).toHaveBeenCalledWith(task.agentSessionId, {
       modelPreset: "codex-6.1-quebec",
