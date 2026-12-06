@@ -267,6 +267,8 @@ export const EnvSchema = z
     HANIEL_ORCH_TOKEN_FILE: z.string().optional(),
     /** 볼트 출처: VAULT_TOKEN·VAULT_ADDR이 든 dotenv 파일. HANIEL_ORCH_TOKEN_FILE과 택일. */
     HANIEL_ORCH_VAULT_ENV_FILE: z.string().optional(),
+    HANIEL_ORCH_VAULT_SECRET_PATH: z.string().optional(),
+    HANIEL_ORCH_VAULT_SECRET_KEY: z.string().optional(),
   })
   .superRefine((env, ctx) => {
     const internalMcpPort = env.MCP_INTERNAL_PORT ?? env.PORT + 1;

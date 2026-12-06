@@ -9,7 +9,7 @@
  *   orch:      /api/orch/pending, /api/orch/nodes
  * - redirect를 따라 다른 endpoint로 가지 않는다(redirect: "error").
  * - bearer는 각 endpoint의 tokenFile에서 읽거나, 볼트 출처면 vaultEnvFile의
- *   VAULT_TOKEN으로 Vault KV v2(secret/shared/haniel)의 bearer를 읽어
+ *   VAULT_TOKEN·VAULT_ADDR과 설정된 KV v2 위치·키로 Vault의 bearer를 읽어
  *   Authorization 헤더로만 쓰고, 반환값·로그·CLI env에 넣지 않는다.
  *   볼트 토큰·bearer·볼트 응답 본문도 오류 문구에 넣지 않는다.
  * - 한쪽 설정이 없으면 그쪽 결과만 NODE_SERVICES_OBSERVATION_NOT_CONFIGURED로
@@ -36,11 +36,6 @@ const MAX_LOG_LINES = 200;
 const DEFAULT_LOG_LINES = 200;
 const REQUEST_TIMEOUT_MS = 10_000;
 const ERROR_BODY_LIMIT = 500;
-/** 볼트 출처 상수. 공통 파일 haniel_endpoint.py와 같은 KV v2 위치를 쓴다. */
-const VAULT_DEFAULT_ADDR = "https://vault.eiaserinnys.me";
-const VAULT_KV_MOUNT = "secret";
-const VAULT_SECRET_PATH = "shared/haniel";
-const VAULT_BEARER_KEY = "bearer";
 
 /** 고정 GET 목록. 이 union 밖의 요청은 만들 수 없다. */
 type HanielReadRequest =
@@ -141,13 +136,18 @@ export async function observeNodeServices(
 
     if (orch && orchBase) {
       const client = createHanielReadClient(orch, orchBase, fetchImpl, readFileImpl);
-      const orchResult: Record<string, unknown> = {
-        nodes: projectNodeServices(await client.get({ kind: "nodes" }), service),
-      };
-      if (includePending) {
-        orchResult.pending = await client.get({ kind: "pending" });
+      try {
+        const orchResult: Record<string, unknown> = {
+          nodes: projectNodeServices(await client.get({ kind: "nodes" }), service),
+        };
+        if (includePending) {
+          orchResult.pending = await client.get({ kind: "pending" });
+        }
+        result.orch = orchResult;
+      } catch (error) {
+        if (!(error instanceof VaultLocationNotConfiguredError)) throw error;
+        result.orch = notConfigured();
       }
-      result.orch = orchResult;
     } else {
       result.orch = notConfigured();
     }
@@ -159,6 +159,8 @@ export async function observeNodeServices(
     });
   }
 }
+
+class VaultLocationNotConfiguredError extends Error {}
 
 interface HanielReadClient {
   get(request: HanielReadRequest): Promise<unknown>;
@@ -226,7 +228,7 @@ async function resolveBearer(
   fetchImpl: typeof fetch,
 ): Promise<string> {
   if (endpoint.vaultEnvFile) {
-    return readVaultBearer(endpoint.vaultEnvFile, readFileImpl, fetchImpl);
+    return readVaultBearer(endpoint, endpoint.vaultEnvFile, readFileImpl, fetchImpl);
   }
   if (!endpoint.tokenFile) {
     throw new Error("Haniel endpoint has no token source.");
@@ -245,22 +247,25 @@ async function readToken(
   return token;
 }
 
-/**
- * 볼트 출처: 요청마다 자격 파일을 다시 읽고 KV v2에서 허브 bearer를 가져온다.
- * 값은 캐시하지 않는다. 오류 문구에는 상태 코드와 까닭만 남긴다.
- */
 async function readVaultBearer(
+  endpoint: NodeServicesObservationEndpointConfig,
   vaultEnvFile: string,
   readFileImpl: (path: string) => Promise<string>,
   fetchImpl: typeof fetch,
 ): Promise<string> {
   const credentials = dotenv.parse(await readFileImpl(vaultEnvFile));
+  const vaultAddr = credentials.VAULT_ADDR?.trim().replace(/\/+$/, "");
+  const [mount, ...segments] = (endpoint.vaultSecretPath ?? "").split("/");
+  const secretName = segments.join("/");
+  const secretKey = endpoint.vaultSecretKey;
+  if (!vaultAddr || !mount || !secretName || !secretKey) {
+    throw new VaultLocationNotConfiguredError();
+  }
   const vaultToken = credentials.VAULT_TOKEN?.trim();
   if (!vaultToken) {
     throw new Error("Haniel vault env file has no VAULT_TOKEN.");
   }
-  const vaultAddr = (credentials.VAULT_ADDR?.trim() || VAULT_DEFAULT_ADDR).replace(/\/+$/, "");
-  const secretPath = `/v1/${VAULT_KV_MOUNT}/data/${VAULT_SECRET_PATH}`;
+  const secretPath = `/v1/${mount}/data/${secretName}`;
   const response = await fetchImpl(`${vaultAddr}${secretPath}`, {
     method: "GET",
     headers: { "X-Vault-Token": vaultToken },
@@ -277,20 +282,20 @@ async function readVaultBearer(
     // JSON.parse 오류 문구는 입력 조각을 담을 수 있으므로 본문을 그대로 싣지 않는다.
     throw new Error(`Vault GET ${secretPath} returned a non-JSON body.`);
   }
-  const bearer = vaultBearerValue(body);
+  const bearer = vaultSecretValue(body, secretKey);
   if (!bearer) {
-    throw new Error(`Vault secret ${VAULT_SECRET_PATH} has no ${VAULT_BEARER_KEY}.`);
+    throw new Error(`Vault secret ${secretName} has no ${secretKey}.`);
   }
   return bearer;
 }
 
-function vaultBearerValue(body: unknown): string | undefined {
+function vaultSecretValue(body: unknown, key: string): string | undefined {
   if (body === null || typeof body !== "object") return undefined;
   const data = (body as { data?: unknown }).data;
   if (data === null || typeof data !== "object") return undefined;
   const values = (data as { data?: unknown }).data;
   if (values === null || typeof values !== "object") return undefined;
-  const bearer = (values as Record<string, unknown>)[VAULT_BEARER_KEY];
+  const bearer = (values as Record<string, unknown>)[key];
   return typeof bearer === "string" && bearer.trim() ? bearer.trim() : undefined;
 }
 
