@@ -27,15 +27,26 @@ function catalog() {
 }
 function fixture(fetchRuntime: () => Promise<unknown>) {
   const dir = makeTempDirSync("model-catalog-central-");
-  const sourcePath = path.join(dir, "source.json");
   const effectivePath = path.join(dir, "cache", "effective.json");
-  fs.writeFileSync(sourcePath, JSON.stringify(catalog()));
-  const source = new ModelCatalogCentralSource({ sourcePath, effectivePath, runtimeUrl: "http://localhost/runtime",
+  const source = new ModelCatalogCentralSource({ effectivePath, runtimeUrl: "http://localhost/runtime",
     logger, enabledGroups: "group-a", effortCapabilities: {}, fetchRuntime });
-  return { dir, sourcePath, effectivePath, source, cleanup: () => { source.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
+  return { dir, effectivePath, source, cleanup: () => { source.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
 describe("central model catalog delivery", () => {
+  it("keeps the cached document when the central row is absent", async () => {
+    const f = fixture(async () => ({ value: null, version: 0 }));
+    const cached = catalog();
+    cached.presets.push({ id: "preset-b", label: "Preset B", backend: "claude", model: "model-a" });
+    fs.mkdirSync(path.dirname(f.effectivePath), { recursive: true });
+    fs.writeFileSync(f.effectivePath, JSON.stringify(cached));
+    try {
+      await f.source.initialize();
+      expect(openModelCatalogFile({ path: f.effectivePath }).snapshot().presets.map(p => p.id)).toEqual(["preset-a", "preset-b"]);
+      expect(JSON.parse(fs.readFileSync(f.effectivePath, "utf8")).presets).toEqual(cached.presets);
+    } finally { f.cleanup(); }
+  });
+
   it("reannounces an added preset and uses the changed rates for host and runner turns", async () => {
     const original = catalog();
     let payload: unknown = { value: original, version: 1 };
@@ -63,25 +74,9 @@ describe("central model catalog delivery", () => {
     } finally { f.cleanup(); }
   });
 
-  it("advertises and follows the node file when the central row is absent", async () => {
-    const f = fixture(async () => ({ value: null, version: 0 }));
-    try {
-      await f.source.initialize();
-      const store = openModelCatalogFile({ path: f.effectivePath });
-      const view = new ModelCatalog(store, { enabledGroups: ["group-a"] });
-      expect(view.advertise({}).map(p => p.id)).toEqual(["preset-a"]);
-      const changed = catalog();
-      changed.presets.push({ id: "preset-b", label: "Preset B", backend: "claude", model: "model-a" });
-      fs.writeFileSync(f.sourcePath, JSON.stringify(changed));
-      await f.source.refresh();
-      expect(view.advertise({}).map(p => p.id)).toEqual(["preset-a", "preset-b"]);
-    } finally { f.cleanup(); }
-  });
-
-  it("starts empty without a central row or source file and follows a later central document", async () => {
+  it("starts empty without a central row or cache and follows a later central document", async () => {
     let payload: unknown = { value: null, version: 0 };
     const f = fixture(async () => payload);
-    fs.rmSync(f.sourcePath);
     try {
       await f.source.initialize();
       const store = openModelCatalogFile({ path: f.effectivePath });
@@ -112,7 +107,7 @@ describe("central model catalog delivery", () => {
       await f.source.initialize();
       f.source.close();
       payload = new Error("offline");
-      const restarted = new ModelCatalogCentralSource({ sourcePath: f.sourcePath, effectivePath: f.effectivePath,
+      const restarted = new ModelCatalogCentralSource({ effectivePath: f.effectivePath,
         runtimeUrl: "http://localhost/runtime", logger, enabledGroups: "group-a", effortCapabilities: {}, fetchRuntime: async () => { throw payload; } });
       await restarted.initialize();
       expect(openModelCatalogFile({ path: f.effectivePath }).snapshot().presets.map(p => p.id)).toEqual(["preset-a", "preset-b"]);

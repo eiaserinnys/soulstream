@@ -9,7 +9,6 @@ import { assertCatalogDefaultsDeliverable, type EffortCapabilities } from "./mod
 const RuntimeResponseSchema = z.object({ value: ModelCatalogSchema.nullable(), version: z.number().int().nonnegative() });
 
 type Options = {
-  sourcePath: string;
   effectivePath: string;
   runtimeUrl: string;
   headers?: Readonly<Record<string, string>>;
@@ -31,9 +30,10 @@ export class ModelCatalogCentralSource {
   async initialize(): Promise<void> {
     await this.refresh();
     try {
-      await this.readCatalog(this.options.effectivePath);
+      const cached = await this.readCatalog(this.options.effectivePath);
+      this.document ??= cached;
     } catch {
-      await this.writeCatalog(await this.readSource());
+      await this.writeCatalog(EMPTY_MODEL_CATALOG);
     }
     this.timer = setInterval(() => { void this.refresh(); }, 30_000);
     this.timer.unref();
@@ -53,8 +53,7 @@ export class ModelCatalogCentralSource {
     try {
       const payload = this.options.fetchRuntime ? await this.options.fetchRuntime() : await this.fetchRuntime();
       const response = RuntimeResponseSchema.parse(payload);
-      const catalog = response.value === null ? await this.readSource() : this.validate(response.value);
-      await this.writeCatalog(catalog);
+      if (response.value !== null) await this.writeCatalog(this.validate(response.value));
     } catch (error) {
       this.options.logger.warn({ err: error }, "Central model catalog unavailable or invalid; keeping the last successful catalog");
     }
@@ -74,15 +73,6 @@ export class ModelCatalogCentralSource {
 
   private async readCatalog(path: string): Promise<ModelCatalogConfig> {
     return this.validate(parseModelCatalogYaml(await readFile(path, "utf8")));
-  }
-
-  private async readSource(): Promise<ModelCatalogConfig> {
-    try {
-      return await this.readCatalog(this.options.sourcePath);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      return EMPTY_MODEL_CATALOG;
-    }
   }
 
   applyDiscovered(): Promise<void> {

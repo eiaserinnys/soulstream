@@ -15,6 +15,19 @@ const document = () => ({
   provider_model_prefixes: [],
 });
 
+test("ignores legacy installation defaults in stored documents", () => {
+  const parsed = ModelCatalogSchema.parse({ ...document(),
+    presets: [
+      { id: "preset-a", label: "A", backend: "claude", model: "model-a" },
+      { id: "preset-b", label: "B", backend: "codex", model: "model-b" },
+      { id: "preset-c", label: "C", backend: "antigravity", model: "model-c" },
+    ],
+    install_defaults: { backends: { claude: "preset-a", codex: "preset-b", antigravity: "preset-c" },
+      profiles: { "card-orchestrator": "preset-a" } },
+  });
+  assert.equal("install_defaults" in parsed, false);
+});
+
 test("accepts no presets without default models and reports a default naming a missing preset", () => {
   assert.equal(ModelCatalogSchema.safeParse(document()).success, true);
   const persistent = { ...document(), persistent_defaults: { model_preset: "preset-a", fallback_models: [] } };

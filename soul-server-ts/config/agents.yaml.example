@@ -11,7 +11,7 @@
 #            claude_auto_memory_enabled
 #   context_scope: focused면 실행 목록만 제외하고, minimal이면 페이지 문맥과 폴더 atom도 제외.
 #   dedicated_purpose: card_orchestration_decision이면 서버의 판단 목적 표식이 있는 실행만 허용.
-#   default_preset: 모델 카탈로그(packages/model-catalog/data/model-catalog.yaml)의 프리셋 id. 비우면 프리셋 없이 백엔드(claude, codex)의 자체 기본 모델로 돌고, 시작 때 default_preset 설정을 권하는 경고가 나온다.
+#   default_preset: 중앙 설정의 모델 카탈로그에 있는 프리셋 id. 비우면 프리셋 없이 백엔드(claude, codex)의 자체 기본 모델로 돌고, 시작 때 default_preset 설정을 권하는 경고가 나온다.
 #   claude_auto_memory_enabled: Claude 전용. false면 자동 기억(MEMORY.md)을 읽지도 쓰지도 않음. 없으면 SDK 기본.
 #   model은 폐기 예정이다. 넣으면 아직 적용되지만 시작 때 경고가 나오니 default_preset을 쓴다.
 

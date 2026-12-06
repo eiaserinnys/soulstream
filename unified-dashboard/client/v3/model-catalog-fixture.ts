@@ -36,10 +36,9 @@ export function createModelCatalogFixture(search: string): typeof fetch {
   const state = query.get("modelCatalog") ?? "file";
   const save = query.get("modelCatalogSave") ?? "success";
   let discoveryFailed = false;
-  let current: { value: unknown; version: number; source: "file" | "settings" } = {
+  let current: { value: unknown; version: number } = {
     value: state === "empty" ? null : sampleDocument(),
     version: state === "settings" ? 3 : 0,
-    source: state === "settings" ? "settings" : "file",
   };
   return async (input, init) => {
     if (String(input).endsWith("/discovered")) {
@@ -68,7 +67,7 @@ export function createModelCatalogFixture(search: string): typeof fetch {
       { path: ["price_snapshot", "currency"], message: "currency is not supported" },
       { path: ["price_snapshot", "sources", "sample"], message: `Unknown source ${longToken}` },
     ]);
-    current = { value: JSON.parse(String(init.body)).value, version: current.version + 1, source: "settings" };
+    current = { value: JSON.parse(String(init.body)).value, version: current.version + 1 };
     return Response.json(current);
   };
 }

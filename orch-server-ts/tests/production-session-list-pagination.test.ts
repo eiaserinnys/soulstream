@@ -283,6 +283,7 @@ async function createProductionHarness() {
   }));
   const query = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join("?").replace(/\s+/g, " ").trim();
+    if (text.includes("FROM system_settings") && text.includes("model_catalog")) return [{ value: catalog.snapshot(), version: 1 }];
     calls.push({ text, values });
     if (text.includes("s.review_state")) {
       if (text.includes("COUNT(*)")) return [{ count: displayRows.length }];
@@ -325,7 +326,7 @@ async function createProductionHarness() {
   const application = await createLiveProductionApplication(
     loadOrchServerEnvironment(minimalEnvironment()),
     { warn: vi.fn() },
-    { modelCatalog: catalog,
+    {
     sqlResolver },
   );
   await application.app.ready();

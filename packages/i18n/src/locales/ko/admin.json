@@ -253,7 +253,6 @@
     "discoveredEmpty": "새로 찾은 모델이 없습니다.",
     "discoveredError": "모델을 불러오지 못했습니다.",
     "addDiscovered": "프리셋으로 추가",
-    "fileSource": "리포 파일 값입니다. 저장하면 중앙 설정으로 옮겨져 모든 노드가 이 값을 씁니다.",
     "empty": "저장된 문서가 없습니다.",
     "create": "새 문서 만들기",
     "editor": "모델 카탈로그 문서(JSON)",

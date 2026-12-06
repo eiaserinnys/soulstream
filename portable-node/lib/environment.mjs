@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { formatEnvFile } from "./config.mjs";
 import { run } from "./git.mjs";
 import { PORTABLE_RUNNER_DIRECTORY, runBind } from "./release.mjs";
@@ -113,11 +113,6 @@ export async function ensureCodexLogin({ stateRoot, codexExecutable }) {
   if (recheck.code !== 0) throw new Error("Codex 로그인이 완료되지 않았습니다.");
 }
 
-/** clone의 리포 정본 모델 카탈로그 경로. bind가 release manifest에 기록한다. */
-export function modelCatalogPathForRepoRoot(repoRoot) {
-  return resolve(repoRoot, "packages", "model-catalog", "data", "model-catalog.yaml");
-}
-
 /**
  * 부모 환경을 통째로 물려주지 않는다. OS 실행에 필요한 최소 키만 가져오고,
  * 나머지는 launcher가 소유한 명시 값만 쓴다.
@@ -204,7 +199,6 @@ export async function prepareRelease({
   releaseDir,
   runtimes,
   ports,
-  repoRoot,
 }) {
   const env = buildChildEnv({
     stateRoot,
@@ -225,7 +219,6 @@ export async function prepareRelease({
     nodePath: process.execPath,
     envFile,
     env,
-    catalogPath: modelCatalogPathForRepoRoot(repoRoot),
   });
   return { env, envFile };
 }

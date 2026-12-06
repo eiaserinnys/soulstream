@@ -13,7 +13,6 @@ from settings_toolbar_fakes import Fake
 
 TAB = '[data-testid="model-catalog-tab"]'
 DIALOG = '[data-slot="dialog-popup"]'
-FILE_NOTE = "리포 파일 값입니다"
 
 
 def stop(process):

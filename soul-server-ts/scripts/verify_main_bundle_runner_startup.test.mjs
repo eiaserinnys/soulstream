@@ -11,8 +11,6 @@ import test from "node:test";
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sourceDist = join(packageRoot, "dist");
-/** Repo canonical catalogue the copied bundle is bound to. */
-const catalogPath = join(packageRoot, "..", "packages", "model-catalog", "data", "model-catalog.yaml");
 const execFileAsync = promisify(execFile);
 
 test("every Haniel build hook uses the cross-platform release env entrypoint", async () => {
@@ -97,8 +95,6 @@ test(
         distRoot,
         "--env-file",
         serviceEnvPath,
-        "--catalog-path",
-        catalogPath,
       ], { cwd: packageRoot, env: buildEnv });
 
       child = spawn(process.execPath, [distMain], {
@@ -123,6 +119,7 @@ test(
       assert.equal(health.ready, false);
       assert.equal(typeof health.manifest_id, "string");
       assert.equal(health.activation_generation, null);
+      assert.deepEqual(JSON.parse(await readFile(join(temporaryRoot, "model-catalog.json"), "utf8")).presets, []);
       assert.doesNotMatch(output, /Cannot find package ['"]sqlite['"]/);
     } finally {
       if (child && child.exitCode === null) {

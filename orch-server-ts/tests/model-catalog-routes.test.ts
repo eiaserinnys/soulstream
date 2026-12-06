@@ -11,7 +11,7 @@ import { modelCatalogSqlHarness, syntheticModelCatalog } from "./helpers/model_c
 describe("model catalog routes", () => {
   it("does not report an absent row when the initial settings query fails", async () => {
     const app = Fastify();
-    const service = new ModelCatalogSettings(async () => { throw new Error("database unavailable"); }, { snapshot: syntheticModelCatalog }, () => {});
+    const service = new ModelCatalogSettings(async () => { throw new Error("database unavailable"); }, () => {});
     await service.start();
     registerModelCatalogRoutes(app, { service, currentEmail: () => null, isAdminEmail: () => false });
     expect((await app.inject({ method: "GET", url: "/api/model-catalog/runtime" })).statusCode).toBe(500);
@@ -21,7 +21,7 @@ describe("model catalog routes", () => {
   it("serves only the stored catalog to a node credential", async () => {
     const app = Fastify();
     const sql = modelCatalogSqlHarness();
-    const service = new ModelCatalogSettings(async () => sql as never, { snapshot: syntheticModelCatalog }, () => {});
+    const service = new ModelCatalogSettings(async () => sql as never, () => {});
     await service.start();
     registerProductionAuthGuard(app, {
       resolveTokenAccess: async () => ({ ok: true as const }),
@@ -45,7 +45,7 @@ describe("model catalog routes", () => {
   it("round-trips a complete catalog from an empty service", async () => {
     const app = Fastify();
     const sql = modelCatalogSqlHarness();
-    const service = new ModelCatalogSettings(async () => sql as never, undefined, () => {});
+    const service = new ModelCatalogSettings(async () => sql as never, () => {});
     await service.start();
     registerModelCatalogRoutes(app, { service, currentEmail: () => "tester@example.test", isAdminEmail: () => true });
     const path = "/api/admin/settings/model-catalog";
@@ -59,9 +59,9 @@ describe("model catalog routes", () => {
   });
   it("preserves stored statistics through a label edit and rejects competing writes", async () => {
     const app = Fastify();
-    const sql = modelCatalogSqlHarness();
     const catalog = syntheticModelCatalog();
-    const service = new ModelCatalogSettings(async () => sql as never, { snapshot: () => catalog }, () => {});
+    const sql = modelCatalogSqlHarness(catalog);
+    const service = new ModelCatalogSettings(async () => sql as never, () => {});
     await service.start();
     registerModelCatalogRoutes(app, { service, currentEmail: () => "tester@example.test", isAdminEmail: () => true });
     const stored = usageRow({ fact: fact({ provider: "claude", model: "model-a", input_total: 1_000_000,
@@ -71,7 +71,7 @@ describe("model catalog routes", () => {
     const edited = structuredClone(catalog);
     edited.presets[0]!.label = "Renamed";
     edited.models[0]!.display_name = "Renamed model";
-    const request = (value: unknown) => app.inject({ method: "PUT", url: "/api/admin/settings/model-catalog", payload: { value, expectedVersion: 0 } });
+    const request = (value: unknown) => app.inject({ method: "PUT", url: "/api/admin/settings/model-catalog", payload: { value, expectedVersion: 1 } });
     const first = await request(edited);
     expect(first.statusCode).toBe(200);
     const after = buildOverview(source, service.snapshot()).totals.metrics;
@@ -80,7 +80,7 @@ describe("model catalog routes", () => {
     expect(after.reference_cost_breakdown.cache_read.known_cost_usd).not.toBeNull();
     expect((await request(catalog)).statusCode).toBe(409);
     expect((await app.inject({ method: "GET", url: "/api/admin/settings/model-catalog" })).json()).toEqual(first.json());
-    expect((await app.inject({ method: "PUT", url: "/api/admin/settings/model-catalog", payload: { value: {}, expectedVersion: 1 } })).statusCode).toBe(422);
+    expect((await app.inject({ method: "PUT", url: "/api/admin/settings/model-catalog", payload: { value: {}, expectedVersion: 2 } })).statusCode).toBe(422);
     service.close();
     await app.close();
   });

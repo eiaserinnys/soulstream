@@ -36,7 +36,7 @@ async function node(query: ModelSource, dir = makeTempDirSync("model-discovery-"
   const discovery = new ModelDiscovery({ store, sources: { claude: query }, logger });
   const effectivePath = path.join(dir, "model-catalog.json");
   const source = new ModelCatalogCentralSource({
-    sourcePath: path.join(dir, "missing.yaml"), effectivePath, runtimeUrl: "http://localhost/runtime", logger,
+    effectivePath, runtimeUrl: "http://localhost/runtime", logger,
     enabledGroups: "group-a", effortCapabilities: {}, fetchRuntime: async () => ({ value: document, version: 1 }),
     discovered: () => store.models(),
   });

@@ -4,7 +4,7 @@ Soulstream equips running agent sessions with structured profiles, on-demand ski
 
 ## Agent profiles and model presets
 
-Each worker node loads its agent profiles from `agents.yaml` (`AGENTS_CONFIG_PATH`) and model presets from the repository file `packages/model-catalog/data/model-catalog.yaml`. Presets in the `china` group are advertised only on nodes that set `MODEL_CATALOG_GROUPS=china`.
+Each worker node loads its agent profiles from `agents.yaml` (`AGENTS_CONFIG_PATH`) and model presets from central settings, cached in the node data directory. Presets in the `china` group are advertised only on nodes that set `MODEL_CATALOG_GROUPS=china`.
 
 - **Which value wins**: the identity fields (`name`, `aliases`, `default_preset`, `context_bundles`, `atom_contexts`) come from the orchestrator's central profile row (`agent_profiles`) when that row exists, and from the node's `agents.yaml` otherwise. `list_node_agents` reports `source: "db"` or `"yaml"` for each agent.
 - **Profile management**: operators can inspect and update the central row from the web dashboard (`AgentProfileEditorTab`) or with the orchestrator MCP tools `get_central_agent_profile`, `update_central_agent_profile`, and `delete_central_agent_profile`. Agents can also reach the same central HTTP API through `call_settings_api` with paths at or under `/api/agent-profiles` (including `/api/agent-profiles/:agent_id` and its `/portrait`). No MCP tool or orchestrator route writes a node's `agents.yaml`; edit that file on the node.

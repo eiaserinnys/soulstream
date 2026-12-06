@@ -33,7 +33,6 @@ import { buildOrchProxyConfig } from "./mcp/orch_proxy.js";
 import { ReleaseActivationState } from "./release/release_activation_state.js";
 import {
   loadAndVerifyReleaseManifest,
-  modelCatalogPathForStartup,
 } from "./release/release_runtime.js";
 
 // Haniel cwd는 ./services/soulstream — install.configs.soul-server-ts-env path와 정합.
@@ -87,16 +86,13 @@ async function main(): Promise<void> {
   const releaseActivationState = new ReleaseActivationState(releaseManifest);
   const isPortableNode = isPortableMcpNode(process.env, releaseManifest);
 
-  // Portable bind records the catalogue absolute path it was bound with; a
-  // repository checkout derives it from the entry module location.
-  const modelCatalogSourcePath = modelCatalogPathForStartup(releaseManifest, import.meta.url);
   const nodeDataDirectory = dirname(resolve(env.AGENT_PROFILE_CACHE_PATH));
   const modelCatalogPath = join(nodeDataDirectory, "model-catalog.json");
   const discoveredModels = new DiscoveredModelStore(join(nodeDataDirectory, "discovered-models.json"), logger);
   const orchProxyConfig = buildOrchProxyConfig(env);
   const effortCapabilities = nodeEffortCapabilities(env.CODEX_ADAPTER_MODE);
   const modelCatalogSource = new ModelCatalogCentralSource({
-    sourcePath: modelCatalogSourcePath, effectivePath: modelCatalogPath,
+    effectivePath: modelCatalogPath,
     runtimeUrl: `${orchProxyConfig.baseUrl}/api/model-catalog/runtime`, headers: orchProxyConfig.headers,
     enabledGroups: env.MODEL_CATALOG_GROUPS, effortCapabilities, logger,
     discovered: () => discoveredModels.models(),
@@ -151,7 +147,7 @@ async function main(): Promise<void> {
     if (profile.model) {
       logger.warn(
         { agentId: profile.id },
-        "agent.model is deprecated; move the model to model-catalog.yaml and use default_preset",
+        "agent.model is deprecated; configure the model in central settings and use default_preset",
       );
     }
     if (!profile.default_preset) {

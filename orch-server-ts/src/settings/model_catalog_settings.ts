@@ -6,7 +6,7 @@ import { determineCatalogPrice } from "./model_catalog_pricing.js";
 
 type Row = { value: unknown; version: number | string };
 type Issue = { path: (string | number)[]; message: string };
-export type ModelCatalogResult = { value: ModelCatalogConfig | null; version: number; source: "file" | "settings" };
+export type ModelCatalogResult = { value: ModelCatalogConfig | null; version: number };
 export class ModelCatalogSettingsError extends Error {
   constructor(readonly statusCode: number, readonly code: string, message: string, readonly issues: Issue[] = []) { super(message); }
 }
@@ -18,7 +18,7 @@ export class ModelCatalogSettings implements ModelCatalogSource {
   private timer?: ReturnType<typeof setInterval>;
   private known?: { document: readonly ModelPreset[]; advertised: AdvertisedModelPresetLists; result: readonly ModelPreset[] };
 
-  constructor(private readonly sql: () => Promise<SqlClient>, private readonly file: ModelCatalogSource | undefined,
+  constructor(private readonly sql: () => Promise<SqlClient>,
     private readonly warn: (message: string) => void,
     private readonly advertised: () => AdvertisedModelPresetLists = () => []) {}
 
@@ -42,15 +42,14 @@ export class ModelCatalogSettings implements ModelCatalogSource {
     } catch (error) { this.warn(`Failed to refresh model catalog: ${String(error)}`); }
   }
   async get(): Promise<ModelCatalogResult> {
-    return this.cached ? { ...this.cached, source: "settings" }
-      : { value: this.file?.snapshot() ?? null, version: 0, source: "file" };
+    return this.cached ?? { value: null, version: 0 };
   }
   runtime(): { value: ModelCatalogConfig | null; version: number } {
     if (!this.loaded) throw new Error("Model catalog settings have not been loaded");
     return this.cached ?? { value: null, version: 0 };
   }
   snapshot(): ModelCatalogConfig {
-    return this.cached?.value ?? this.file?.snapshot() ?? EMPTY_MODEL_CATALOG;
+    return this.cached?.value ?? EMPTY_MODEL_CATALOG;
   }
   knownPresets(): readonly ModelPreset[] {
     const document = this.snapshot().presets;
@@ -96,6 +95,6 @@ export class ModelCatalogSettings implements ModelCatalogSource {
     this.revision++;
     this.loaded = true;
     this.cached = { value, version: Number(rows[0].version) };
-    return { ...this.cached, source: "settings" };
+    return this.cached;
   }
 }

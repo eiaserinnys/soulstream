@@ -126,7 +126,7 @@ WindowsでDockerを使わず一式を実行するには、管理者権限のPowe
 - [基本概念](docs/guide/concepts.md)はフォルダー、カード、セッション、アシスタント用の常駐セッション、エージェント、モデルプリセット、ノードを説明します。まず[機能の概要](docs/guide/concepts.md#feature-overview)をお読みください。
 - [アーキテクチャ](docs/guide/architecture.md)にはシステム構成図、制御プレーンとワーカーの役割、複数ノード間のルーティング、バックエンド、リポジトリの構成があります。
 - [インストールガイド](docs/guide/installation.ja.md)にはLinuxの1行インストーラー、更新、Tailscale Serve、アンインストール、Windowsのフルインストーラーとワーカーインストーラー、ソースビルド、データベースの初期化、ローカル開発サーバーの手順があります。
-- [設定](docs/guide/configuration.md)はオーケストレーターとワーカーの環境変数、`agents.yaml`、インストーラーが管理するファイル、atomの設定、モデルカタログのデータファイル、シークレットの扱いを説明します。
+- [設定](docs/guide/configuration.md)はオーケストレーターとワーカーの環境変数、`agents.yaml`、インストーラーが管理するファイル、atomの設定、中央のモデルカタログ設定、シークレットの扱いを説明します。
 - [エージェントとツール](docs/guide/agents-and-tools.md)はスキルカタログ（`load_skill`）、MCPツールグループ、作業ツリー、ページ、定期ジョブ、カスタムビュー、添付ファイル、利用統計を説明します。
 - [開発](docs/guide/development.md)にはパッケージの型チェックとテストのスクリプト、Playwrightのテストスイート、スクリーンショットの再生成手順、内部アーキテクチャの資料があります。
 - [デプロイ](docs/guide/deployment.md)はHanielのリリースマニフェスト、データベース移行の一元管理、ワーカーのロールアウトを説明します。

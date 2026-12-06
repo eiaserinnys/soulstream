@@ -74,7 +74,7 @@ describe("production session serialization parity", () => {
     const application = await createLiveProductionApplication(
       loadOrchServerEnvironment(minimalEnvironment()),
       { warn: vi.fn() },
-      { modelCatalog: catalog,
+      {
       sqlResolver },
     );
     await application.app.listen({ host: "127.0.0.1", port: 0 });
@@ -191,6 +191,7 @@ function sessionRow(): Record<string, unknown> {
 function createFakeSql(row: Record<string, unknown>): { sql: LivePostgresSql } {
   const query = vi.fn(async (strings: TemplateStringsArray) => {
     const text = strings.join("?");
+    if (text.includes("FROM system_settings") && text.includes("model_catalog")) return [{ value: catalog.snapshot(), version: 1 }];
     if (text.includes("FROM agent_portraits")) {
       return [{
         agent_id: "agent-s",

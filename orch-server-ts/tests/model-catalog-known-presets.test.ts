@@ -10,10 +10,10 @@ import { modelCatalogSqlHarness, syntheticModelCatalog } from "./helpers/model_c
 
 const actor = "tester@example.test";
 
-function setup() {
+function setup(initial = syntheticModelCatalog()) {
   const registry = new InMemoryNodeRegistry();
-  const catalogSql = modelCatalogSqlHarness();
-  const catalog = new ModelCatalogSettings(async () => catalogSql as never, { snapshot: syntheticModelCatalog },
+  const catalogSql = modelCatalogSqlHarness(initial);
+  const catalog = new ModelCatalogSettings(async () => catalogSql as never,
     () => {}, () => registry.listAdvertisedModelPresets());
   const defaultsSql = modelCatalogSqlHarness();
   const defaults = new PersistentDefaultsSettings(async () => defaultsSql as never, catalog, () => {});
@@ -37,6 +37,7 @@ function saveAgentPreset(source: PersistentDefaultsSettings) {
 describe("node-advertised model presets", () => {
   it("accepts persistent defaults and an agent default preset only once a node has advertised the id", async () => {
     const f = setup();
+    await f.catalog.start();
     const value = { model_preset: "preset-b", reasoning_effort: null, fallback_models: [] };
     const put = () => f.defaults.put({ value, expectedVersion: 0, updatedBy: actor });
 
@@ -68,9 +69,8 @@ describe("node-advertised model presets", () => {
   });
 
   it("uses a stored document that references an id missing from its presets", async () => {
-    const f = setup();
     const document = { ...syntheticModelCatalog(), persistent_defaults: { model_preset: "preset-b", fallback_models: [] } };
-    await f.catalogSql`INSERT ${document}`;
+    const f = setup(document);
     await f.catalog.start();
 
     expect(f.catalog.snapshot().persistent_defaults.model_preset).toBe("preset-b");

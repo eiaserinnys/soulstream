@@ -253,7 +253,6 @@
     "discoveredEmpty": "No new models found.",
     "discoveredError": "Could not load discovered models.",
     "addDiscovered": "Add as preset",
-    "fileSource": "These values come from the repository file. Saving moves them to central settings, and every node will use them.",
     "empty": "No saved document.",
     "create": "Create document",
     "editor": "Model catalog document (JSON)",

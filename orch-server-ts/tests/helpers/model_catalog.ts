@@ -3,22 +3,10 @@ import os from "node:os";
 import path from "node:path";
 
 import {
-  modelCatalogPathForRepository,
   openModelCatalogFile,
-  repositoryRootFromEntryUrl,
   type ModelCatalogFileStore,
 } from "@soulstream/model-catalog/file-loader";
 import { ModelCatalogSchema } from "@soulstream/model-catalog";
-
-/** The repository's canonical catalogue, resolved the same way production_main resolves it. */
-export const REPOSITORY_MODEL_CATALOG_PATH = modelCatalogPathForRepository(
-  repositoryRootFromEntryUrl(new URL("../../src/index.ts", import.meta.url).href),
-);
-
-/** A store over the repository's canonical catalogue; no polling timer is started. */
-export function repositoryModelCatalog(): ModelCatalogFileStore {
-  return openModelCatalogFile({ path: REPOSITORY_MODEL_CATALOG_PATH });
-}
 
 export type TempModelCatalog = {
   readonly path: string;
@@ -125,8 +113,8 @@ export function sampleModelCatalogStore(): ModelCatalogFileStore {
   return { snapshot: () => catalog, subscribe: () => () => {}, start: () => {}, close: () => {} };
 }
 
-export function modelCatalogSqlHarness() {
-  let row: { value: unknown; version: number } | undefined;
+export function modelCatalogSqlHarness(initial?: unknown) {
+  let row: { value: unknown; version: number } | undefined = initial === undefined ? undefined : { value: initial, version: 1 };
   const sql = Object.assign(async (strings: TemplateStringsArray, ...args: unknown[]) => {
     const query = strings.join("?");
     if (query.includes("SELECT")) return row ? [structuredClone(row)] : [];

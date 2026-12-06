@@ -12,7 +12,7 @@ it("returns connected nodes' discovered models absent from the stored document a
   registry.registerNode({ type: "node_register", node_id: "node-a", model_presets: [preset("preset-a", "model-a"), b, preset("auto-x")] });
   registry.registerNode({ type: "node_register", node_id: "node-b", model_presets: [b, preset("auto-c", "model-c")] });
   const sql = modelCatalogSqlHarness();
-  const service = new ModelCatalogSettings(async () => sql as never, { snapshot: syntheticModelCatalog }, () => {}, () => registry.listAdvertisedModelPresets());
+  const service = new ModelCatalogSettings(async () => sql as never, () => {}, () => registry.listAdvertisedModelPresets());
   await service.start();
   await service.put({ value: syntheticModelCatalog(), expectedVersion: 0, updatedBy: "tester@example.test" });
   const app = Fastify();

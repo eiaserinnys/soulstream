@@ -4,7 +4,7 @@ from __future__ import annotations
 from playwright.sync_api import expect
 
 from model_catalog_editor_common import (
-    DIALOG, FILE_NOTE, open_tab, settled, section, rows, field, button, advanced, draft, relabel, save, choose, capture, shot,
+    DIALOG, open_tab, settled, section, rows, field, button, advanced, draft, relabel, save, choose, capture, shot,
     right_of, middle_of, columns,
 )
 
@@ -31,7 +31,6 @@ def switch_row(presets):
 def preset_detail(page, ctx):
     tab = open_tab(page, ctx, "&modelCatalog=settings")
     presets = section(tab, "presets")
-    expect(tab.get_by_text(FILE_NOTE)).to_have_count(0)
     expect(field(presets, "ID")).to_have_value("preset-a")
     expect(field(presets, "ID")).to_have_attribute("readonly", "")
     expect(field(presets, "컨텍스트 창(토큰)")).to_have_value("200000")
