@@ -3,6 +3,10 @@ import {
   flushQueuedSseEvents,
   CATCHUP_REPLAY_CHUNK_SIZE,
 } from '../sseGate';
+import {
+  chatStoreCommits, emitHistorySync, emitTextChunks, ingestedBatchSize,
+  makeSseGateActions, makeSseGateRefs, seedCommittedToolStart,
+} from '../../../test-support/sse-gate';
 import type { Session, SessionEvent } from '../../../api/types';
 import { classifySessionFeed } from '../../../lib/session-feed-groups';
 import { useChatStore } from '../../../store/chatStore';
@@ -10,46 +14,26 @@ import { useChatStore } from '../../../store/chatStore';
 const SID = 'sse-gate-session';
 
 function makeRefs(catchingUp: boolean, loading: boolean) {
-  return {
-    framePhaseRef: {
-      current: catchingUp ? 'replay' as const : 'live' as const,
-    },
-    isCatchingUpRef: { current: catchingUp },
-    historyLoadingRef: { current: loading },
-    pendingLiveQueueRef: {
-      current: [] as Array<{ event: SessionEvent; eid: string }>,
-    },
-    pendingCatchupQueueRef: {
-      current: [] as Array<{ event: SessionEvent; eid: string }>,
-    },
-    generationRef: { current: 1 },
-  };
+  return { ...makeSseGateRefs(catchingUp, loading), generationRef: { current: 1 } };
 }
 
 function makeActions() {
-  return {
-    triggerAnimation: jest.fn(),
-    ingestEvent: jest.fn(),
-    ingestEventsBatch: jest.fn(),
-    setLastEventId: jest.fn(),
-    resetToSnapshot: jest.fn(),
-    updateSessionStatus: jest.fn(),
-  };
+  return { ...makeSseGateActions(), resetToSnapshot: jest.fn(), updateSessionStatus: jest.fn() };
+}
+
+function makeStoreActions() {
+  return { ...makeActions(), ...chatStoreCommits(SID) };
 }
 
 describe('handleSessionSseEvent', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   test('queued single durable event commits event and cursor in one notification', () => {
     const refs = makeRefs(false, true);
-    const store = useChatStore.getState();
-    store.clearSession(SID);
-    store.mergeEvents(SID, [{ id: '1', type: 'tool_start', data: {} }]);
-    store.setLastEventId(SID, '1');
-    const actions = {
-      ...makeActions(),
-      ingestEvent: (event: SessionEvent, cursor?: string) => store.mergeEvents(SID, [event], cursor),
-      ingestEventsBatch: (events: SessionEvent[]) => store.mergeEvents(SID, events),
-      setLastEventId: (cursor: string) => store.setLastEventId(SID, cursor),
-    };
+    seedCommittedToolStart(SID, '1');
+    const actions = makeStoreActions();
     handleSessionSseEvent('tool_start', {}, '2', refs, actions);
     let notifications = 0;
     const unsubscribe = useChatStore.subscribe(() => { notifications += 1; });
@@ -64,16 +48,8 @@ describe('handleSessionSseEvent', () => {
 
   test('queued duplicate durable event does not advance its cursor', () => {
     const refs = makeRefs(false, true);
-    const store = useChatStore.getState();
-    store.clearSession(SID);
-    store.mergeEvents(SID, [{ id: '5', type: 'tool_start', data: {} }]);
-    store.setLastEventId(SID, '5');
-    const actions = {
-      ...makeActions(),
-      ingestEvent: (event: SessionEvent, cursor?: string) => store.mergeEvents(SID, [event], cursor),
-      ingestEventsBatch: (events: SessionEvent[]) => store.mergeEvents(SID, events),
-      setLastEventId: (cursor: string) => store.setLastEventId(SID, cursor),
-    };
+    seedCommittedToolStart(SID, '5');
+    const actions = makeStoreActions();
     handleSessionSseEvent('tool_start', { _event_id: 5 }, '6', refs, actions);
     refs.historyLoadingRef.current = false;
     flushQueuedSseEvents(refs, actions);
@@ -114,18 +90,11 @@ describe('handleSessionSseEvent', () => {
 
   test('live durable event commits event and cursor in one notification', () => {
     const refs = makeRefs(false, false);
-    const store = useChatStore.getState();
-    store.clearSession(SID);
-    store.mergeEvents(SID, [{ id: '1', type: 'tool_start', data: {} }]);
-    store.setLastEventId(SID, '1');
+    seedCommittedToolStart(SID, '1');
     let notifications = 0;
     const unsubscribe = useChatStore.subscribe(() => { notifications += 1; });
-    const actions = {
-      ...makeActions(),
-      ingestEvent: (event: SessionEvent, cursor?: string) =>
-        store.mergeEvents(SID, [event], cursor),
-      setLastEventId: (id: string) => store.setLastEventId(SID, id),
-    };
+    const { ingestEvent, setLastEventId } = chatStoreCommits(SID);
+    const actions = { ...makeActions(), ingestEvent, setLastEventId };
 
     handleSessionSseEvent('tool_start', {}, '2', refs, actions);
     unsubscribe();
@@ -137,16 +106,9 @@ describe('handleSessionSseEvent', () => {
 
   test('a duplicate event and a failed event do not advance the durable cursor', () => {
     const refs = makeRefs(false, false);
-    const store = useChatStore.getState();
-    store.clearSession(SID);
-    store.mergeEvents(SID, [{ id: '5', type: 'tool_start', data: {} }]);
-    store.setLastEventId(SID, '5');
-    const actions = {
-      ...makeActions(),
-      ingestEvent: (event: SessionEvent, cursor?: string) =>
-        store.mergeEvents(SID, [event], cursor),
-      setLastEventId: (id: string) => store.setLastEventId(SID, id),
-    };
+    seedCommittedToolStart(SID, '5');
+    const { ingestEvent, setLastEventId } = chatStoreCommits(SID);
+    const actions = { ...makeActions(), ingestEvent, setLastEventId };
     handleSessionSseEvent('tool_start', { _event_id: 5 }, '6', refs, actions);
     expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('5');
 
@@ -160,10 +122,8 @@ describe('handleSessionSseEvent', () => {
   });
 
   test('applied older events do not move the cursor backwards', () => {
+    seedCommittedToolStart(SID, '10');
     const store = useChatStore.getState();
-    store.clearSession(SID);
-    store.mergeEvents(SID, [{ id: '10', type: 'tool_start', data: {} }]);
-    store.setLastEventId(SID, '10');
     store.mergeEvents(SID, [{ id: '9', type: 'tool_start', data: {} }], '9');
     expect(useChatStore.getState().eventsBySession[SID].map((event) => event.id)).toEqual(['9', '10']);
     expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('10');
@@ -200,13 +160,7 @@ describe('handleSessionSseEvent', () => {
     const refs = makeRefs(true, false);
     const actions = makeActions();
 
-    handleSessionSseEvent(
-      'history_sync',
-      { is_live: true, last_event_id: 42 },
-      '',
-      refs,
-      actions,
-    );
+    emitHistorySync(refs, actions, 42);
 
     expect(refs.isCatchingUpRef.current).toBe(false);
     expect(refs.framePhaseRef.current).toBe('live');
@@ -512,11 +466,7 @@ describe('handleSessionSseEvent', () => {
   test('같은 live-only payload의 replay는 payload 안정 id로 dedup한다', () => {
     const refs = makeRefs(false, false);
     useChatStore.getState().clearSession(SID);
-    const actions = {
-      ...makeActions(),
-      ingestEvent: (event: SessionEvent, cursor?: string) =>
-        useChatStore.getState().mergeEvents(SID, [event], cursor),
-    };
+    const actions = { ...makeActions(), ingestEvent: chatStoreCommits(SID).ingestEvent };
     const payload = {
       text: 'repeat',
       raw_event_type: 'item/agentMessage/delta',
@@ -535,11 +485,7 @@ describe('handleSessionSseEvent', () => {
   test('같은 carried SSE cursor와 본문이어도 서로 다른 liveSeq는 보존한다', () => {
     const refs = makeRefs(false, false);
     useChatStore.getState().clearSession(SID);
-    const actions = {
-      ...makeActions(),
-      ingestEvent: (event: SessionEvent, cursor?: string) =>
-        useChatStore.getState().mergeEvents(SID, [event], cursor),
-    };
+    const actions = { ...makeActions(), ingestEvent: chatStoreCommits(SID).ingestEvent };
     const payload = {
       text: 'repeat',
       raw_event_type: 'item/agentMessage/delta',
@@ -549,27 +495,9 @@ describe('handleSessionSseEvent', () => {
       _live_only: true,
     };
 
-    handleSessionSseEvent(
-      'text_delta',
-      { ...payload, liveSeq: 41 },
-      '500',
-      refs,
-      actions,
-    );
-    handleSessionSseEvent(
-      'text_delta',
-      { ...payload, liveSeq: 42 },
-      '500',
-      refs,
-      actions,
-    );
-    handleSessionSseEvent(
-      'text_delta',
-      { ...payload, liveSeq: 42 },
-      '500',
-      refs,
-      actions,
-    );
+    for (const liveSeq of [41, 42, 42]) {
+      handleSessionSseEvent('text_delta', { ...payload, liveSeq }, '500', refs, actions);
+    }
 
     const stored = useChatStore.getState().eventsBySession[SID] ?? [];
     expect(stored).toHaveLength(2);
@@ -582,11 +510,7 @@ describe('handleSessionSseEvent', () => {
   test('legacy 동일 본문은 timestamp로 실제 chunk를 구분하고 동일 payload 재수신은 dedupe한다', () => {
     const refs = makeRefs(false, false);
     useChatStore.getState().clearSession(SID);
-    const actions = {
-      ...makeActions(),
-      ingestEvent: (event: SessionEvent, cursor?: string) =>
-        useChatStore.getState().mergeEvents(SID, [event], cursor),
-    };
+    const actions = { ...makeActions(), ingestEvent: chatStoreCommits(SID).ingestEvent };
     const payload = {
       text: 'x',
       raw_event_type: 'item/agentMessage/delta',
@@ -594,27 +518,9 @@ describe('handleSessionSseEvent', () => {
       _live_only: true,
     };
 
-    handleSessionSseEvent(
-      'text_delta',
-      { ...payload, timestamp: 100.001 },
-      '500',
-      refs,
-      actions,
-    );
-    handleSessionSseEvent(
-      'text_delta',
-      { ...payload, timestamp: 100.002 },
-      '500',
-      refs,
-      actions,
-    );
-    handleSessionSseEvent(
-      'text_delta',
-      { ...payload, timestamp: 100.002 },
-      '500',
-      refs,
-      actions,
-    );
+    for (const timestamp of [100.001, 100.002, 100.002]) {
+      handleSessionSseEvent('text_delta', { ...payload, timestamp }, '500', refs, actions);
+    }
 
     const stored = useChatStore.getState().eventsBySession[SID] ?? [];
     expect(stored).toHaveLength(2);
@@ -627,11 +533,7 @@ describe('handleSessionSseEvent', () => {
   test('durable replay의 명시 SSE id는 동일 payload에서도 각각 보존한다', () => {
     const refs = makeRefs(true, false);
     useChatStore.getState().clearSession(SID);
-    const actions = {
-      ...makeActions(),
-      ingestEvent: (event: SessionEvent, cursor?: string) =>
-        useChatStore.getState().mergeEvents(SID, [event], cursor),
-    };
+    const actions = { ...makeActions(), ingestEvent: chatStoreCommits(SID).ingestEvent };
     const payload = {
       text: 'x',
       raw_event_type: 'item/agentMessage/delta',
@@ -704,13 +606,7 @@ describe('handleSessionSseEvent', () => {
     const refs = makeRefs(true, false);
     const actions = makeActions();
 
-    handleSessionSseEvent(
-      'history_sync',
-      { is_live: true, last_event_id: 0 },
-      '',
-      refs,
-      actions,
-    );
+    emitHistorySync(refs, actions, 0);
 
     expect(refs.isCatchingUpRef.current).toBe(false);
     expect(actions.setLastEventId).not.toHaveBeenCalled();
@@ -721,21 +617,13 @@ describe('handleSessionSseEvent', () => {
     const refs = makeRefs(true, false);
     const actions = makeActions();
 
-    for (let i = 1; i <= 60; i += 1) {
-      handleSessionSseEvent('text_delta', { text: `chunk-${i}` }, String(i), refs, actions);
-    }
+    emitTextChunks(refs, actions, 60);
 
     expect(actions.ingestEvent).not.toHaveBeenCalled();
     expect(actions.ingestEventsBatch).not.toHaveBeenCalled();
     expect(refs.pendingCatchupQueueRef.current).toHaveLength(60);
 
-    handleSessionSseEvent(
-      'history_sync',
-      { is_live: true, last_event_id: 100 },
-      '',
-      refs,
-      actions,
-    );
+    emitHistorySync(refs, actions, 100);
 
     expect(refs.pendingCatchupQueueRef.current).toHaveLength(10);
     expect(actions.ingestEventsBatch).toHaveBeenCalledTimes(1);
@@ -745,15 +633,10 @@ describe('handleSessionSseEvent', () => {
 
     jest.runOnlyPendingTimers();
 
-    const totalIngested = actions.ingestEventsBatch.mock.calls.reduce(
-      (sum, call) => sum + (call[0] as SessionEvent[]).length,
-      0,
-    );
-    expect(totalIngested).toBe(60);
+    expect(ingestedBatchSize(actions)).toBe(60);
     expect(actions.setLastEventId).toHaveBeenCalledWith('100');
     expect(actions.setLastEventId).toHaveBeenLastCalledWith('100');
     expect(actions.triggerAnimation).not.toHaveBeenCalled();
-    jest.useRealTimers();
   });
 
   test('history_sync 뒤 wire live는 catchup drain 중이어도 carried replay cursor를 id로 쓰지 않는다', () => {
@@ -764,13 +647,7 @@ describe('handleSessionSseEvent', () => {
     for (let i = 1; i <= 51; i += 1) {
       handleSessionSseEvent('system', { message: `replay-${i}` }, String(i), refs, actions);
     }
-    handleSessionSseEvent(
-      'history_sync',
-      { is_live: true, last_event_id: 1003 },
-      '',
-      refs,
-      actions,
-    );
+    emitHistorySync(refs, actions, 1003);
 
     expect(refs.isCatchingUpRef.current).toBe(true);
     expect(refs.framePhaseRef.current).toBe('live');
@@ -797,36 +674,21 @@ describe('handleSessionSseEvent', () => {
 
     jest.runOnlyPendingTimers();
     expect(actions.setLastEventId).toHaveBeenLastCalledWith('1003');
-    jest.useRealTimers();
   });
 
   test('history_sync baseline cursor는 catchup chunk cursor보다 뒤로 밀리지 않는다', () => {
     jest.useFakeTimers();
     useChatStore.getState().clearSession(SID);
     const refs = makeRefs(true, false);
-    const actions = {
-      ...makeActions(),
-      ingestEventsBatch: (events: SessionEvent[]) =>
-        useChatStore.getState().mergeEvents(SID, events),
-      setLastEventId: (id: string) =>
-        useChatStore.getState().setLastEventId(SID, id),
-    };
+    const { ingestEventsBatch, setLastEventId } = chatStoreCommits(SID);
+    const actions = { ...makeActions(), ingestEventsBatch, setLastEventId };
 
-    for (let i = 1; i <= 60; i += 1) {
-      handleSessionSseEvent('text_delta', { text: `chunk-${i}` }, String(i), refs, actions);
-    }
-    handleSessionSseEvent(
-      'history_sync',
-      { is_live: true, last_event_id: 100 },
-      '',
-      refs,
-      actions,
-    );
+    emitTextChunks(refs, actions, 60);
+    emitHistorySync(refs, actions, 100);
     jest.runOnlyPendingTimers();
 
     expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('100');
     expect(useChatStore.getState().eventsBySession[SID]).toHaveLength(60);
-    jest.useRealTimers();
   });
 
   test('catchup chunk timer는 generation이 바뀌면 남은 chunk를 버린다', () => {
@@ -834,32 +696,19 @@ describe('handleSessionSseEvent', () => {
     const refs = makeRefs(true, false);
     const actions = makeActions();
 
-    for (let i = 1; i <= 60; i += 1) {
-      handleSessionSseEvent('text_delta', { text: `chunk-${i}` }, String(i), refs, actions);
-    }
+    emitTextChunks(refs, actions, 60);
 
-    handleSessionSseEvent(
-      'history_sync',
-      { is_live: true, last_event_id: 100 },
-      '',
-      refs,
-      actions,
-    );
+    emitHistorySync(refs, actions, 100);
     expect(actions.ingestEventsBatch).toHaveBeenCalledTimes(1);
     refs.generationRef.current += 1;
 
     jest.runOnlyPendingTimers();
 
-    const totalIngested = actions.ingestEventsBatch.mock.calls.reduce(
-      (sum, call) => sum + (call[0] as SessionEvent[]).length,
-      0,
-    );
-    expect(totalIngested).toBe(CATCHUP_REPLAY_CHUNK_SIZE);
+    expect(ingestedBatchSize(actions)).toBe(CATCHUP_REPLAY_CHUNK_SIZE);
     expect(actions.setLastEventId).toHaveBeenLastCalledWith(
       String(CATCHUP_REPLAY_CHUNK_SIZE),
     );
     expect(actions.setLastEventId).not.toHaveBeenCalledWith('100');
-    jest.useRealTimers();
   });
 
   test('history_sync 직후 비활성 전환은 미커밋 chunk를 넘는 baseline cursor로 점프하지 않는다', () => {
@@ -867,16 +716,8 @@ describe('handleSessionSseEvent', () => {
     const refs = makeRefs(true, false);
     const actions = makeActions();
 
-    for (let i = 1; i <= 60; i += 1) {
-      handleSessionSseEvent('text_delta', { text: `chunk-${i}` }, String(i), refs, actions);
-    }
-    handleSessionSseEvent(
-      'history_sync',
-      { is_live: true, last_event_id: 100 },
-      '',
-      refs,
-      actions,
-    );
+    emitTextChunks(refs, actions, 60);
+    emitHistorySync(refs, actions, 100);
     expect(actions.ingestEventsBatch).toHaveBeenCalledTimes(1);
 
     // background/hidden cleanup과 같은 generation 전환. 남은 51..60은 reconnect replay 대상이다.
@@ -886,6 +727,5 @@ describe('handleSessionSseEvent', () => {
 
     expect(actions.setLastEventId).toHaveBeenLastCalledWith('50');
     expect(actions.setLastEventId).not.toHaveBeenCalledWith('100');
-    jest.useRealTimers();
   });
 });
