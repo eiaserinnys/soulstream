@@ -21,7 +21,6 @@ export interface BoardQuestion extends Record<string,unknown> {
   revision?:number|null;revised_at?:Date|string|null;
 }
 export interface DismissedCard {card_id:string;status:string;blocked_kind:string|null;status_changed_at:string}
-export const isServerBoardKey=(key:string)=>key.startsWith("card_")||key.startsWith("cq_");
 export function clip(text:string,max:number){const chars=[...text];return chars.length>max?`${chars.slice(0,max-1).join("").trimEnd()}…`:text;}
 export function cardSituationText(card:Pick<BoardCard,"now"|"blocked_detail">){
   return (card.now?.turn==="user"&&card.now.ask?card.now.ask:card.now?.text)||card.blocked_detail||"";

@@ -1,7 +1,6 @@
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import type { FastifyRequest } from "fastify";
-import postgres from "postgres";
 
 import {
   AUTH_COOKIE_NAME,
@@ -22,7 +21,6 @@ import type { MarkdownDocumentAccessProvider } from "../board/markdown_document_
 import type { FolderAccessProvider } from "../folders/folder_routes.js";
 import type { OAuthResourceAccess } from "../oauth/oauth_access.js";
 import type { LiveConfigProviderBoundary } from "./live_provider_dependencies.js";
-import { requireLiveDatabaseUrl } from "./live_db_sql.js";
 import {
   extractDashboardBearerToken,
   extractDashboardJwtCookieToken,
@@ -45,28 +43,6 @@ export type DashboardUserRepository = {
     email: string,
   ) => DashboardUserRecord | null | Promise<DashboardUserRecord | null>;
   readonly close?: () => Promise<void>;
-};
-
-export type DashboardPostgresSql = {
-  (
-    strings: TemplateStringsArray,
-    ...values: unknown[]
-  ): readonly Record<string, unknown>[] | Promise<readonly Record<string, unknown>[]>;
-  readonly end?: (options?: { readonly timeout?: number }) => Promise<void>;
-};
-
-export type DashboardPostgresFactory = (
-  databaseUrl: string,
-  options: { readonly max: number },
-) => DashboardPostgresSql;
-
-export type CreatePostgresDashboardUserRepositoryOptions = {
-  readonly sql?: DashboardPostgresSql;
-  readonly postgresFactory?: DashboardPostgresFactory;
-  readonly databaseUrl?: string;
-  readonly configProvider?: LiveConfigProviderBoundary;
-  readonly maxConnections?: number;
-  readonly closeTimeoutSeconds?: number;
 };
 
 export type CreateLiveDashboardAccessProviderOptions = {
@@ -101,9 +77,6 @@ export type LiveDashboardAccessProvider =
 type AccessIdentity =
   | { readonly mode: "service_token"; readonly accessEmail: string | null }
   | { readonly mode: "dashboard"; readonly email: string };
-
-const DEFAULT_POSTGRES_MAX_CONNECTIONS = 5;
-const DEFAULT_POSTGRES_CLOSE_TIMEOUT_SECONDS = 5;
 
 export class DashboardAccessError extends Error {
   readonly code: string;
@@ -163,47 +136,6 @@ export function createLiveDashboardAccessProvider(
     },
     async close() {
       await repository.close?.();
-    },
-  };
-}
-
-export function createPostgresDashboardUserRepository(
-  options: CreatePostgresDashboardUserRepositoryOptions,
-): DashboardUserRepository & { readonly close: () => Promise<void> } {
-  let sql = options.sql;
-  let ownsSql = false;
-  const maxConnections = options.maxConnections ?? DEFAULT_POSTGRES_MAX_CONNECTIONS;
-  const closeTimeoutSeconds = options.closeTimeoutSeconds ??
-    DEFAULT_POSTGRES_CLOSE_TIMEOUT_SECONDS;
-
-  async function resolveSql(): Promise<DashboardPostgresSql> {
-    if (sql !== undefined) return sql;
-    const databaseUrl = options.databaseUrl ?? await requireLiveDatabaseUrl(options.configProvider);
-    const factory = options.postgresFactory ?? defaultPostgresFactory;
-    sql = factory(databaseUrl, { max: maxConnections });
-    ownsSql = true;
-    return sql;
-  }
-
-  return {
-    async findUserByEmail(email) {
-      const normalized = normalizeDashboardEmail(email);
-      if (!normalized) return null;
-      const rows = await (await resolveSql())`
-        SELECT email, is_admin, allowed_folder_ids
-        FROM users
-        WHERE email = ${normalized}
-        LIMIT 1
-      `;
-      const row = rows[0];
-      return row === undefined ? null : dashboardUserFromRow(row);
-    },
-    async close() {
-      if (ownsSql) {
-        await sql?.end?.({ timeout: closeTimeoutSeconds });
-        sql = undefined;
-        ownsSql = false;
-      }
     },
   };
 }
@@ -321,24 +253,6 @@ function restrictedAccess(allowedFolderIds: readonly string[]): DashboardAccess 
   return { restricted: true, allowedFolderIds: [...allowedFolderIds] };
 }
 
-function dashboardUserFromRow(row: Record<string, unknown>): DashboardUserRecord {
-  return {
-    email: normalizeDashboardEmail(stringValue(row.email)),
-    isAdmin: row.is_admin === true || row.isAdmin === true,
-    allowedFolderIds: normalizeFolderIds(
-      row.allowed_folder_ids ?? row.allowedFolderIds,
-    ),
-  };
-}
-
-function normalizeFolderIds(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((folderId): folderId is string => typeof folderId === "string")
-    .map((folderId) => folderId.trim())
-    .filter((folderId) => folderId.length > 0);
-}
-
 function extractAccessEmail(request: FastifyRequest): string | null {
   for (const value of [
     asRecord(request.query)?.access_email,
@@ -376,10 +290,6 @@ function verifyServiceBearer(
   return verification.ok ? { ok: true } : serviceBearerFailure(verification);
 }
 
-function stringValue(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
 function requiredSnapshotString(
   snapshot: Readonly<Record<string, unknown>>,
   key: string,
@@ -397,11 +307,4 @@ function optionalConfigString(
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "string") throw new Error(`${key} must be a string`);
   return value;
-}
-
-function defaultPostgresFactory(
-  databaseUrl: string,
-  options: { readonly max: number },
-): DashboardPostgresSql {
-  return postgres(databaseUrl, options) as unknown as DashboardPostgresSql;
 }

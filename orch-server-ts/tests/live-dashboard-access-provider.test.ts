@@ -6,7 +6,6 @@ import {
   AUTH_COOKIE_NAME,
   DashboardAccessError,
   createLiveDashboardAccessProvider,
-  createPostgresDashboardUserRepository,
   type AuthJwtHelper,
   type DashboardUserRecord,
   type DashboardUserRepository,
@@ -212,47 +211,6 @@ describe("live dashboard DB access provider", () => {
     });
   });
 
-  it("queries the Postgres users table through an injectable sql boundary", async () => {
-    const calls: Array<{ text: string; values: unknown[] }> = [];
-    const sql = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-      calls.push({ text: strings.join("?"), values });
-      return [{
-        email: "restricted@example.com",
-        is_admin: false,
-        allowed_folder_ids: ["folder-a"],
-      }];
-    });
-    const repository = createPostgresDashboardUserRepository({ sql });
-
-    await expect(repository.findUserByEmail(" Restricted@Example.COM ")).resolves.toEqual({
-      email: "restricted@example.com",
-      isAdmin: false,
-      allowedFolderIds: ["folder-a"],
-    });
-    expect(calls[0]?.text).toContain("FROM users");
-    expect(calls[0]?.values).toEqual(["restricted@example.com"]);
-  });
-
-  it("owns and closes a postgres client created from databaseUrl", async () => {
-    const end = vi.fn(async () => undefined);
-    const sql = Object.assign(
-      vi.fn(async () => []),
-      { end },
-    );
-    const postgresFactory = vi.fn(() => sql);
-    const repository = createPostgresDashboardUserRepository({
-      databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-      postgresFactory,
-    });
-
-    await expect(repository.findUserByEmail("missing@example.com")).resolves.toBeNull();
-    await repository.close();
-    expect(postgresFactory).toHaveBeenCalledWith(
-      "postgres://soulstream_test@localhost/soulstream_test",
-      { max: 5 },
-    );
-    expect(end).toHaveBeenCalledWith({ timeout: 5 });
-  });
 });
 
 function createProviderHarness() {

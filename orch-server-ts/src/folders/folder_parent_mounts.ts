@@ -69,26 +69,3 @@ export async function reconcileFolderParentMounts(sql: FolderContentQuerySql, in
   }
   return { updates, added };
 }
-
-export async function backfillFolderParentMounts(sql: FolderContentQuerySql): Promise<number> {
-  const missing = await sql<readonly { id: string; name: string; page_id: string; parent_folder_id: string }[]>`
-    SELECT f.id, f.name, f.project_page_id AS page_id, f.parent_folder_id
-    FROM folders f JOIN folders p ON p.id = f.parent_folder_id
-    WHERE f.project_page_id IS NOT NULL AND p.project_page_id IS NOT NULL
-      AND NOT EXISTS (
-        SELECT 1 FROM block_links l JOIN blocks b ON b.id = l.source_block_id
-        WHERE b.page_id = p.project_page_id AND l.link_kind = 'mount' AND l.target_page_id = f.project_page_id
-      )
-    ORDER BY f.id
-  `;
-  let added = 0;
-  for (const folder of missing) {
-    const result = await reconcileFolderParentMounts(sql, {
-      pageId: folder.page_id, title: folder.name, previousParentFolderId: null,
-      parentFolderId: folder.parent_folder_id, actor: { actorKind: "system" },
-      idempotencyKey: `migration108:${folder.id}`,
-    });
-    added += result.added;
-  }
-  return added;
-}
