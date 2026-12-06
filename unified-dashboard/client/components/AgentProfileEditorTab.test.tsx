@@ -842,6 +842,24 @@ describe("AgentProfileEditorTab", () => {
     expect(focused().textContent).toBe("소스 추가");
   });
 
+  it("moves focus the same way when atom sources are added or deleted in the bundle editor", async () => {
+    stubProfiles([profile]);
+    await renderEditor();
+    clickButton("컨텍스트 번들 편집");
+    clickButton("새 번들");
+    const focused = () => document.activeElement as HTMLElement;
+    const sources = () => document.body.querySelectorAll('input[aria-label="Atom node UUID"]');
+
+    clickButton("소스 추가");
+    expect(focused()).toBe(sources()[0]);
+    clickButton("소스 추가");
+    expect(focused()).toBe(sources()[1]);
+    clickButtonByLabel("Atom 컨텍스트 1 삭제");
+    expect(focused()).toBe(sources()[0]);
+    clickButtonByLabel("Atom 컨텍스트 1 삭제");
+    expect(focused().textContent).toBe("소스 추가");
+  });
+
   it("offers the same permission modes as the agent profile contract", async () => {
     const contract = readFileSync(path.resolve(__dirname, "../../../packages/agent-profile-contract/src/profile_schema.ts"), "utf8");
     const declared = contract.match(/CLAUDE_PERMISSION_MODES = \[([^\]]*)\]/)?.[1];

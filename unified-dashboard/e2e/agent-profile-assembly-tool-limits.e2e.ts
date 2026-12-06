@@ -380,6 +380,22 @@ test("tool limits focus, keyboard, failure and resize", async ({ page }) => {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     dialogs.push([`목록 줄 입력 (${width})`, "「도구 추가」 또는 줄 누름", "새 줄 입력", "아무 일 없음(저장은 「프로필 저장」)", "설정 창이 닫힘(같은 탭 별칭 줄 입력과 같은 기존 동작)", "재지 않음(설정 창 자체의 기존 동작)"]);
+
+    await open(page, width);
+    await page.getByRole("button", { name: "컨텍스트 번들 편집" }).click();
+    await page.getByRole("button", { name: "공통 지침과 긴 이름을 가진 검수용 번들" }).click();
+    const bundle = page.getByTestId("context-bundle-editor");
+    const bundleSources = atomFields(bundle);
+    await expect(bundleSources.first()).toBeVisible();
+    const bundleCount = await bundleSources.count();
+    const bundleAdd = bundle.getByRole("button", { name: "소스 추가", exact: true });
+    await bundleAdd.click();
+    await expect(bundleSources.nth(bundleCount)).toBeFocused();
+    await exact(bundle, `Atom 컨텍스트 ${bundleCount + 1} 삭제`).click();
+    await expect(bundleSources.nth(bundleCount - 1)).toBeFocused();
+    for (let number = bundleCount; number > 0; number -= 1) await exact(bundle, `Atom 컨텍스트 ${number} 삭제`).click();
+    await expect(bundleAdd).toBeFocused();
+    rows.push([`14 번들 편집 화면 누른 뒤 초점 (${width})`, "통과", "「소스 추가」 → 새 줄 Atom node UUID, 그 줄 삭제 → 앞 줄 Atom node UUID, 줄을 모두 삭제 → 「소스 추가」"]);
   }
 
   const table = (header: string[], body: string[][]) => [

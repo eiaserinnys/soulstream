@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Button } from "@seosoyoung/soul-ui";
 
-import { AgentAtomContextFields, LabeledInput, type AgentAtomContext } from "./AgentAtomContextFields";
+import { AgentAtomContextFields, LabeledInput, useRowFocus, type AgentAtomContext } from "./AgentAtomContextFields";
 
 export interface ContextBundle {
   bundle_id: string;
@@ -24,6 +24,7 @@ export function ContextBundleEditor({ bundles, onBundlesChanged, request = fetch
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | VersionConflictError | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const atomRows = useRowFocus(draft?.atom_contexts.length ?? 0);
 
   const selectBundle = (bundle: ContextBundle) => {
     setDraft(structuredClone(bundle));
@@ -165,14 +166,14 @@ export function ContextBundleEditor({ bundles, onBundlesChanged, request = fetch
               />
             </section>
             <section>
-              <div className="mb-2 flex items-center justify-between">
+              <div ref={atomRows.add} className="mb-2 flex items-center justify-between">
                 <h3 className="text-sm font-semibold">{t("agents.context.atom")}</h3>
-                <Button type="button" size="sm" variant="outline" onClick={() => setDraft({
-                  ...draft,
-                  atom_contexts: [...draft.atom_contexts, { node_id: "", mode: "full" }],
-                })}>{t("agents.context.addSource")}</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => {
+                  atomRows.focusRow(draft.atom_contexts.length);
+                  setDraft({ ...draft, atom_contexts: [...draft.atom_contexts, { node_id: "", mode: "full" }] });
+                }}>{t("agents.context.addSource")}</Button>
               </div>
-              <div className="space-y-3">
+              <div ref={atomRows.rows} className="space-y-3">
                 {draft.atom_contexts.map((context, index) => (
                   <AgentAtomContextFields
                     key={index}
@@ -182,10 +183,10 @@ export function ContextBundleEditor({ bundles, onBundlesChanged, request = fetch
                       ...draft,
                       atom_contexts: draft.atom_contexts.map((current, currentIndex) => currentIndex === index ? next : current),
                     })}
-                    onRemove={() => setDraft({
-                      ...draft,
-                      atom_contexts: draft.atom_contexts.filter((_, currentIndex) => currentIndex !== index),
-                    })}
+                    onRemove={() => {
+                      atomRows.focusRow(index);
+                      setDraft({ ...draft, atom_contexts: draft.atom_contexts.filter((_, currentIndex) => currentIndex !== index) });
+                    }}
                   />
                 ))}
                 {draft.atom_contexts.length === 0 && <p className="text-xs text-muted-foreground">{t("agents.context.noSources")}</p>}
