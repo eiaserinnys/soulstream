@@ -1,15 +1,10 @@
-import Fastify from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { registerContextPreviewRoute } from "../../src/context/context_preview_route.js";
+import pino from "pino";
+import { CommandDispatcher } from "../../src/upstream/dispatcher.js";
+import { previewCommandApp } from "./preview_command_app.js";
 import { AgentRegistry } from "../../src/agent_registry.js";
 import { AgentProfileSchema } from "@soulstream/agent-profile-contract";
-
-const auth = {
-  authBearerToken: "",
-  environment: "development" as const,
-  dashboardAuthEnabled: false,
-};
 
 describe("context preview route", () => {
   const originalFetch = globalThis.fetch;
@@ -32,17 +27,13 @@ describe("context preview route", () => {
   });
 
   it("returns assembled and per-source markdown alongside instrumentation", async () => {
-    const app = Fastify();
-    registerContextPreviewRoute(app, {
+    const app = previewCommandApp({
       nodeId: "node-m",
       atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" },
-      auth,
       logger,
     });
 
     const response = await app.inject({
-      method: "POST",
-      url: "/api/context/preview",
       payload: {
         atom_contexts: [
           {
@@ -81,20 +72,15 @@ describe("context preview route", () => {
     });
     // 제목 조회 둘, 부모 노드 조회 둘, 컴파일 하나.
     expect(globalThis.fetch).toHaveBeenCalledTimes(5);
-    await app.close();
   });
 
   it("applies the card_role session field to applies_when", async () => {
-    const app = Fastify();
-    registerContextPreviewRoute(app, {
+    const app = previewCommandApp({
       nodeId: "node-m",
       atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" },
-      auth,
       logger,
     });
     const preview = async (session: Record<string, unknown>) => (await app.inject({
-      method: "POST",
-      url: "/api/context/preview",
       payload: {
         atom_contexts: [{ node_id: "11111111-2222-3333-4444-555555555555", depth: 1, applies_when: { card_role: ["assignee"] } }],
         session,
@@ -104,27 +90,21 @@ describe("context preview route", () => {
     expect(await preview({ card_role: "assignee" })).toBe("ok");
     expect(await preview({ card_role: "member" })).toBe("filtered");
     expect(await preview({})).toBe("filtered");
-    await app.close();
   });
 
   it("rejects malformed atom_contexts before issuing atom requests", async () => {
-    const app = Fastify();
-    registerContextPreviewRoute(app, {
+    const app = previewCommandApp({
       nodeId: "node-m",
       atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" },
-      auth,
       logger,
     });
 
     const response = await app.inject({
-      method: "POST",
-      url: "/api/context/preview",
       payload: { atom_contexts: [{ node_id: "not-a-uuid" }] },
     });
 
     expect(response.statusCode).toBe(422);
     expect(globalThis.fetch).not.toHaveBeenCalled();
-    await app.close();
   });
 
   it("resolves profile aliases through the source or the registry and filters by canonical agent", async () => {
@@ -138,13 +118,12 @@ describe("context preview route", () => {
       ? { profile, source: "db" as const, stale: false, hasPortrait: false, portraitSource: "none" as const }
       : undefined);
     for (const useSource of [false, true]) {
-      const app = Fastify();
-      registerContextPreviewRoute(app, {
+      const app = previewCommandApp({
         nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test/", apiKey: "key" },
-        auth, logger, agentRegistry: useSource ? new AgentRegistry([]) : registry,
+        logger, agentRegistry: useSource ? new AgentRegistry([]) : registry,
         ...(useSource ? { agentProfileSource: { resolve } } : {}),
       });
-      const response = await app.inject({ method: "POST", url: "/api/context/preview", payload: {
+      const response = await app.inject({ payload: {
         agent_id: "alias", session: { agent: "wrong" },
       } });
       expect(response.statusCode).toBe(200);
@@ -153,34 +132,30 @@ describe("context preview route", () => {
         sections: [{ spec_index: 0, title: "제목", markdown: "# preview body" }],
         atom_base_url: "https://atom.test",
       });
-      await app.close();
-    }
+      }
     expect(resolve).toHaveBeenCalledWith("alias");
   });
 
   it("rejects conflicting, missing, and unknown inputs without contacting atom", async () => {
-    const app = Fastify();
-    registerContextPreviewRoute(app, {
+    const app = previewCommandApp({
       nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" },
-      auth, logger, agentRegistry: new AgentRegistry([]),
+      logger, agentRegistry: new AgentRegistry([]),
     });
     for (const [payload, status] of [
       [{ atom_contexts: [], agent_id: "agent" }, 422], [{}, 422],
       [{ agent_id: "" }, 422], [{ agent_id: "missing" }, 404],
     ] as const) {
-      expect((await app.inject({ method: "POST", url: "/api/context/preview", payload })).statusCode).toBe(status);
+      expect((await app.inject({ payload })).statusCode).toBe(status);
     }
     expect(globalThis.fetch).not.toHaveBeenCalled();
-    await app.close();
   });
 
   it("deduplicates identical specs, preserves distinct conditions and filters by backend", async () => {
-    const app = Fastify();
-    registerContextPreviewRoute(app, {
-      nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
+    const app = previewCommandApp({
+      nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, logger,
     });
     const spec = { node_id: "11111111-2222-3333-4444-555555555555", applies_when: { backend: ["codex"] } };
-    const preview = async (session: object) => (await app.inject({ method: "POST", url: "/api/context/preview", payload: {
+    const preview = async (session: object) => (await app.inject({ payload: {
       atom_contexts: [spec, spec, { ...spec, applies_when: { backend: ["codex"], source: ["agent"] } }], session,
     } })).json();
     const included = await preview({ backend: "codex", source: "agent" });
@@ -188,14 +163,13 @@ describe("context preview route", () => {
     expect(included.manifest.sources.map((source: { status: string }) => source.status)).toEqual(["ok", "ok"]);
     expect(included.sections.map((section: { spec_index: number }) => section.spec_index)).toEqual([0, 2]);
     expect(vi.mocked(globalThis.fetch).mock.calls.filter(([url]) => new URL(String(url)).searchParams.has("titles_only"))).toHaveLength(1);
-    const duplicates = (await app.inject({ method: "POST", url: "/api/context/preview", payload: {
+    const duplicates = (await app.inject({ payload: {
       atom_contexts: [spec, spec], session: { backend: "codex" },
     } })).json();
     expect(duplicates.manifest.source_count).toBe(1);
     expect(duplicates.sections).toHaveLength(1);
     expect(duplicates.sections[0].spec_index).toBe(0);
     expect((await preview({})).manifest.sources.map((source: { status: string }) => source.status)).toEqual(["filtered", "filtered"]);
-    await app.close();
   });
 
   it("isolates source and title failures and returns null atom URL when disabled", async () => {
@@ -210,30 +184,26 @@ describe("context preview route", () => {
       const nodeId = url.pathname.split("/")[3];
       return new Response(JSON.stringify({ markdown: isTitle ? `제목 <!-- node:${nodeId} depth:0 -->` : "# 본문" }));
     }) as typeof fetch;
-    const app = Fastify();
-    registerContextPreviewRoute(app, {
-      nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
+    const app = previewCommandApp({
+      nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, logger,
     });
     const payload = { atom_contexts: [{ node_id: first }, { node_id: second }] };
-    const result = (await app.inject({ method: "POST", url: "/api/context/preview", payload })).json();
+    const result = (await app.inject({ payload })).json();
     expect(result.manifest.sources.map((source: { status: string }) => source.status)).toEqual(["ok", "error"]);
     expect(result.sections).toEqual([
       { spec_index: 0, title: null, markdown: "# 본문" },
       { spec_index: 1, title: "제목", markdown: null },
     ]);
     expect(result.assembled).toContain("# 본문");
-    await app.close();
-    const disabled = Fastify();
-    registerContextPreviewRoute(disabled, {
-      nodeId: "node-m", atom: { enabled: false, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
+    const disabled = previewCommandApp({
+      nodeId: "node-m", atom: { enabled: false, serverUrl: "https://atom.test", apiKey: "key" }, logger,
     });
     vi.mocked(globalThis.fetch).mockClear();
-    const resultDisabled = (await disabled.inject({ method: "POST", url: "/api/context/preview", payload })).json();
+    const resultDisabled = (await disabled.inject({ payload })).json();
     expect(resultDisabled).toMatchObject({ atom_base_url: null, assembled: null, sections: [
       { title: null, markdown: null }, { title: null, markdown: null },
     ] });
     expect(globalThis.fetch).not.toHaveBeenCalled();
-    await disabled.close();
   });
 
   it("formats source metadata exactly as it appears in the assembly", async () => {
@@ -245,17 +215,15 @@ describe("context preview route", () => {
         ? `제목 <!-- node:${nodeId} card:${cardId} depth:0 -->`
         : `# 내용 <!-- node:${nodeId} card:${cardId} depth:0 -->` }));
     }) as typeof fetch;
-    const app = Fastify();
-    registerContextPreviewRoute(app, {
-      nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
+    const app = previewCommandApp({
+      nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, logger,
     });
-    const result = (await app.inject({ method: "POST", url: "/api/context/preview", payload: {
+    const result = (await app.inject({ payload: {
       atom_contexts: [{ node_id: nodeId }],
     } })).json();
     const markdown = `# 내용 [node:${nodeId} card:${cardId}]`;
     expect(result.sections).toEqual([{ spec_index: 0, title: "제목", markdown }]);
     expect(result.assembled).toContain(markdown);
-    await app.close();
   });
 
   describe("documents, parent_title, ignore_conditions, summary_only", () => {
@@ -285,13 +253,11 @@ describe("context preview route", () => {
     }
 
     async function post(payload: Record<string, unknown>) {
-      const app = Fastify();
-      registerContextPreviewRoute(app, {
-        nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
+      const app = previewCommandApp({
+        nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, logger,
       });
-      const response = await app.inject({ method: "POST", url: "/api/context/preview", payload });
-      await app.close();
-      return response;
+      const response = await app.inject({ payload });
+        return response;
     }
 
     it("manifest.sources에 title, parent_title, documents를 더하고 부모는 뿌리마다 한 번만 읽는다", async () => {
@@ -353,6 +319,44 @@ describe("context preview route", () => {
         expect(response.statusCode).toBe(422);
       }
       expect(globalThis.fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("preview_agent_context command", () => {
+    const profile = AgentProfileSchema.parse({
+      id: "agent-a", name: "Agent", backend: "claude", workspace_dir: "/tmp",
+      atom_contexts: [{ node_id: "11111111-2222-3333-4444-555555555555" }],
+    });
+    function dispatcherWith(send: (value: unknown) => Promise<void>) {
+      return new CommandDispatcher({
+        send, logger: pino({ enabled: false }), nodeId: "node-m",
+        agentRegistry: new AgentRegistry([profile]),
+        taskManager: {} as never, taskExecutor: {} as never,
+        contextPreviewAtom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" },
+      });
+    }
+
+    it("answers with manifest, assembled, sections and atom_base_url without any credential", async () => {
+      const send = vi.fn(async (_value: unknown) => {});
+      await dispatcherWith(send).dispatch({ type: "preview_agent_context", requestId: "r1", agent_id: "agent-a" });
+      expect(send).toHaveBeenCalledWith({
+        type: "preview_agent_context", requestId: "r1", success: true,
+        data: {
+          manifest: expect.objectContaining({ source_count: 1 }),
+          assembled: expect.stringContaining("# preview body"),
+          sections: [expect.objectContaining({ spec_index: 0, markdown: "# preview body" })],
+          atom_base_url: "https://atom.test",
+        },
+      });
+    });
+
+    it("fails with the reason when the agent does not exist", async () => {
+      const send = vi.fn(async (_value: unknown) => {});
+      await dispatcherWith(send).dispatch({ type: "preview_agent_context", requestId: "r2", agent_id: "missing" });
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({
+        type: "error", requestId: "r2", command_type: "preview_agent_context",
+        code: "CONTEXT_PREVIEW_AGENT_NOT_FOUND", message: "Unknown agent profile: missing",
+      }));
     });
   });
 });

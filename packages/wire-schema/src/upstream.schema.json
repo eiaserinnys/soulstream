@@ -60,6 +60,7 @@
     "mcp_central_sync",
     "test_mcp_server",
     "preview_agent_mcp",
+    "preview_agent_context",
     "provider_usage_get",
     "reflect_brief",
     "node_git_status",
@@ -3132,6 +3133,21 @@
         "success": { "type": "boolean" }, "data": { "$ref": "#/$defs/McpPreviewResult" }, "error": { "$ref": "#/$defs/ClaudeAuthError" }
       }
     },
+    "ContextPreviewAgent": {
+      "type": "object", "required": ["type", "requestId"], "additionalProperties": false,
+      "properties": {
+        "type": { "const": "preview_agent_context" }, "requestId": { "type": "string" },
+        "agent_id": { "type": "string" }, "atom_contexts": { "type": "array", "items": {} },
+        "session": { "type": "object" },
+        "ignore_conditions": { "type": "boolean" }, "summary_only": { "type": "boolean" },
+        "success": { "type": "boolean" }, "data": { "$ref": "#/$defs/ContextPreviewResult" }, "error": { "$ref": "#/$defs/ClaudeAuthError" }
+      }
+    },
+    "ContextPreviewResult": {
+      "type": "object", "required": ["manifest", "assembled", "sections", "atom_base_url"], "additionalProperties": false,
+      "properties": { "manifest": { "type": "object" }, "assembled": { "type": ["string", "null"] },
+        "sections": { "type": "array", "items": { "type": "object" } }, "atom_base_url": { "type": ["string", "null"] } }
+    },
     "McpTestResult": {
       "type": "object", "required": ["ok", "latency_ms"], "additionalProperties": false,
       "properties": { "ok": { "type": "boolean" }, "latency_ms": { "type": "number", "minimum": 0 },
@@ -5111,6 +5127,7 @@
     { "$ref": "#/$defs/McpCentralSync" },
     { "$ref": "#/$defs/McpTestServer" },
     { "$ref": "#/$defs/McpPreviewAgent" },
+    { "$ref": "#/$defs/ContextPreviewAgent" },
     { "$ref": "#/$defs/ClaudeRuntimeListTasks" },
     { "$ref": "#/$defs/ClaudeRuntimeTaskOutput" },
     { "$ref": "#/$defs/ClaudeRuntimeStopTask" },

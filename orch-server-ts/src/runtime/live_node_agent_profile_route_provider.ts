@@ -17,6 +17,9 @@ import type {
 } from "./live_provider_dependencies.js";
 import { LiveNodeHttpClientError } from "./live_node_http_client.js";
 import type { AgentProfileRepository } from "../node/agent_profile_routes.js";
+import type { SessionCommandTransportBridge } from "../session/session_command_transport.js";
+import { mapNodeCommandError } from "../http/api_errors.js";
+import { isRecord } from "@soulstream/wire-schema/json-record";
 import {
   buildNodeForwardAuthHeaders,
   headerValue,
@@ -37,8 +40,11 @@ type LiveNodeAgentProfileHttpClient = Pick<
   "requestNode"
 >;
 
+const PREVIEW_COMMAND_TIMEOUT_MS = 10_000;
+
 export type CreateLiveNodeAgentProfileRouteProviderOptions = {
   readonly registry: NodeCommandRegistryPort;
+  readonly bridge: Pick<SessionCommandTransportBridge, "sendPendingCommand">;
   readonly nodeHttpClient: LiveNodeAgentProfileHttpClient;
   readonly agentProfileRepository: Pick<AgentProfileRepository, "list">;
   /** Mints the node cookie for Tailscale callers; absent means cookie/authorization only. */
@@ -93,8 +99,8 @@ function createLiveNodeAgentProfileProvider(
         "/api/dashboard/portrait/user",
         requestOptions,
       ),
-    previewAgentContext: async (nodeId, input, requestOptions) =>
-      previewAgentContext(options, nodeId, input, requestOptions),
+    previewAgentContext: async (nodeId, input) =>
+      previewAgentContext(options, nodeId, input),
   };
 }
 
@@ -102,47 +108,49 @@ async function previewAgentContext(
   options: CreateLiveNodeAgentProfileRouteProviderOptions,
   nodeId: string,
   input: AgentContextPreviewInput,
-  requestOptions?: NodePortraitRequestOptions,
 ): Promise<unknown> {
-  const headers = await buildNodeForwardAuthHeaders(
-    requestOptions?.headers,
-    options.forwardAuth,
-  );
-  let response: LiveNodeHttpResponse;
-  try {
-    response = await options.nodeHttpClient.requestNode({
-      nodeId,
-      method: "POST",
-      path: "/api/context/preview",
-      ...(headers ? { headers } : {}),
-      body: input,
-    });
-  } catch (error) {
-    if (error instanceof LiveNodeHttpClientError) {
-      throw new NodeAgentProfileRouteError(
-        "NODE_AGENT_CONTEXT_PREVIEW_UNAVAILABLE",
-        error.message,
-        503,
-      );
-    }
-    throw error;
-  }
-  if (response.statusCode < 200 || response.statusCode >= 300) {
+  const node = options.registry.getConnectedNode(nodeId);
+  if (node === undefined) {
     throw new NodeAgentProfileRouteError(
-      "NODE_AGENT_CONTEXT_PREVIEW_FAILED",
-      responseDetail(response.body) ?? `Context preview returned HTTP ${response.statusCode}`,
-      response.statusCode,
+      "NODE_AGENT_CONTEXT_PREVIEW_UNAVAILABLE",
+      `Node ${nodeId} is not connected`,
+      503,
     );
   }
-  return response.body;
+  let ack: { success?: unknown; data?: unknown };
+  try {
+    const command = options.registry.createCommand(
+      nodeId,
+      { type: "preview_agent_context", ...input },
+      { timeoutMs: PREVIEW_COMMAND_TIMEOUT_MS },
+    );
+    ack = await options.bridge.sendPendingCommand({ node, command }) as { success?: unknown; data?: unknown };
+  } catch (error) {
+    throw previewCommandFailure(error);
+  }
+  if (ack.success !== true || !isRecord(ack.data)) {
+    throw new NodeAgentProfileRouteError(
+      "NODE_AGENT_CONTEXT_PREVIEW_FAILED",
+      "Node returned an unusable context preview",
+      502,
+    );
+  }
+  return ack.data;
 }
 
-function responseDetail(body: unknown): string | undefined {
-  if (typeof body === "object" && body !== null) {
-    const detail = (body as { detail?: unknown }).detail;
-    if (typeof detail === "string") return detail;
+function previewCommandFailure(error: unknown): unknown {
+  const mapped = mapNodeCommandError(error);
+  if (mapped === undefined) return error;
+  if (mapped.kind !== "rejected") {
+    return new NodeAgentProfileRouteError(
+      "NODE_AGENT_CONTEXT_PREVIEW_UNAVAILABLE",
+      mapped.apiError.message,
+      503,
+    );
   }
-  return typeof body === "string" && body.length > 0 ? body : undefined;
+  const code = (mapped.response as { code?: unknown } | undefined)?.code;
+  const status = code === "CONTEXT_PREVIEW_AGENT_NOT_FOUND" ? 404 : code === "CONTEXT_PREVIEW_INVALID_INPUT" ? 422 : 400;
+  return new NodeAgentProfileRouteError("NODE_AGENT_CONTEXT_PREVIEW_FAILED", mapped.apiError.message, status);
 }
 
 function agentSnapshots(node: NodeConnectionSnapshot): AgentSnapshot[] {

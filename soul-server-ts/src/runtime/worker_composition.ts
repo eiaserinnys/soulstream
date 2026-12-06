@@ -372,17 +372,6 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     llm,
     boardItem: { service: catalogService, auth: boardYjsAuth },
     markdownDocument: { service: catalogService, auth: boardYjsAuth },
-    contextPreview: {
-      nodeId: env.SOULSTREAM_NODE_ID,
-      agentRegistry, agentProfileSource,
-      atom: {
-        enabled: Boolean(env.ATOM_ENABLED),
-        serverUrl: env.ATOM_SERVER_URL ?? "",
-        apiKey: env.ATOM_API_KEY ?? "",
-      },
-      auth: boardYjsAuth,
-      logger,
-    },
   });
   const createUpstreamAdapter = (): UpstreamAdapter => {
     if (upstreamAdapter) throw new Error("UpstreamAdapter already composed");

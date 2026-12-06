@@ -3,6 +3,9 @@ import { NodeGitCommands, type NodeGitCommandHandler } from "./node_git_commands
 import { createNodeGitCommandFamily } from "./node_git_command_family.js";
 import { McpConfigCommands, type PreviewContext } from "./mcp_config_commands.js";
 import { createMcpConfigCommandFamily } from "./mcp_config_command_family.js";
+import { ContextPreviewCommands } from "./context_preview_commands.js";
+import { createContextPreviewCommandFamily } from "./context_preview_command_family.js";
+import type { AtomFetchConfig } from "../context/atom_context.js";
 import { CentralMcpNotSyncedError } from "../mcp_central/state.js";
 import { type AuthorizeOrchestrationWorker, TaskRuntimeCommands } from "./task_runtime_commands.js";
 import type { Logger } from "pino";
@@ -72,6 +75,7 @@ export type { SendFn } from "./command_family.js";
 
 export interface CommandDispatcherOptions {
   mcpPreviewContext?: PreviewContext;
+  contextPreviewAtom?: AtomFetchConfig;
   send: SendFn;
   logger: Logger;
   nodeId: string;
@@ -140,6 +144,7 @@ export class CommandDispatcher {
       modelCatalog,
       agentProfileSource,
       mcpPreviewContext,
+      contextPreviewAtom,
       listRunningSessionIds,
       decisionRunner,
       authorizeOrchestrationWorker,
@@ -221,6 +226,11 @@ export class CommandDispatcher {
         agentProfileSource?.rebuild?.bind(agentProfileSource),
         reflectionRuntime?.mcpConfigService?.isPortableNode(),
         mcpPreviewContext ? { tasks: taskRuntimeCommands, catalog: modelCatalog, context: mcpPreviewContext } : undefined,
+      ) }),
+      ...createContextPreviewCommandFamily({ send, commands: new ContextPreviewCommands(
+        contextPreviewAtom
+          ? { nodeId, atom: contextPreviewAtom, logger, agentRegistry, ...(agentProfileSource ? { agentProfileSource } : {}) }
+          : undefined,
       ) }),
       ...createReflectionCommandFamily({ send, reflectionCommands }),
     };

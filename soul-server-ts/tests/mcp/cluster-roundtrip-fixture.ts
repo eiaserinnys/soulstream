@@ -98,7 +98,7 @@ export async function createClusterRoundtripFixture() {
   const bridge = new SessionCommandTransportBridge({ registry, transports });
   // The legacy node fixture omits later availability metadata; preserve its wire payload.
   const agentProfileRepository = { list: async () => [], getPortrait: async () => null };
-  const nodeAgentProfiles = { ...createLiveNodeAgentProfileRouteProviders({ registry,
+  const nodeAgentProfiles = { ...createLiveNodeAgentProfileRouteProviders({ registry, bridge,
     nodeHttpClient: { requestNode: async () => { throw new Error("unused HTTP"); } }, agentProfileRepository,
   }).nodeAgentProfileRoutes, modelPresetProvider: { listForNode: (id: string) => id === "node-a" ? registration.model_presets as unknown as import("../../../orch-server-ts/src/model/model_preset_availability.js").ModelPresetAvailability[] : undefined } };
   const cogito = createLiveCogitoRouteProviders({ registry, bridge, searchProvider: {} as never }).cogitoRoutes;
