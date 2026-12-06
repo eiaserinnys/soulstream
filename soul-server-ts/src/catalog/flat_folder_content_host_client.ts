@@ -11,7 +11,8 @@ import {
   type CustomViewRecordMutationResult,
 } from "@soulstream/wire-schema/catalog";
 
-import { PersistenceHostTransport, readOrchErrorEnvelope } from "../control_plane/persistence_host_transport.js";
+import { PersistenceHostTransport } from "../control_plane/persistence_host_transport.js";
+import { postOrchHostOperation } from "../control_plane/persistence_host_clients.js";
 import type { OrchProxyConfig } from "../mcp/runtime.js";
 import type {
   CustomViewProjectionHost,
@@ -40,12 +41,7 @@ export class FlatFolderContentHostClient implements CustomViewProjectionHost {
     return await this.request("create-markdown-document", input);
   }
 
-  async moveSessionToFolder(
-    sessionId: string,
-    folderId: string | null,
-  ): Promise<void> {
-    await this.request("move-session-to-folder", { sessionId, folderId });
-  }
+  async moveSessionToFolder(sessionId: string, folderId: string | null): Promise<void> { await this.request("move-session-to-folder", { sessionId, folderId }); }
 
   async moveBoardItemToFolder(input: { boardItemId: string; folderId: string; idempotencyKey: string }): Promise<CatalogBoardItemRow> {
     return await this.request("move-board-item-to-folder", input);
@@ -65,9 +61,7 @@ export class FlatFolderContentHostClient implements CustomViewProjectionHost {
     return await this.request("upsert-custom-view-board-item", input);
   }
 
-  async removeBoardItem(folderId: string, boardItemId: string): Promise<void> {
-    await this.request("remove-board-item", { folderId, boardItemId });
-  }
+  async removeBoardItem(folderId: string, boardItemId: string): Promise<void> { await this.request("remove-board-item", { folderId, boardItemId }); }
 
   async updateMarkdownDocument(
     folderId: string,
@@ -85,32 +79,11 @@ export class FlatFolderContentHostClient implements CustomViewProjectionHost {
     }
   }
 
-  async deleteMarkdownDocument(
-    folderId: string,
-    documentId: string,
-  ): Promise<void> {
-    await this.request("delete-markdown-document", {
-      documentId,
-    });
-  }
-
-  async getBoardItems(): Promise<CatalogBoardItemRow[]> {
-    return await this.request("get-board-items", {});
-  }
-
-  async getBoardItemsByFolder(folderId: string): Promise<CatalogBoardItemRow[]> {
-    return await this.request("get-board-items-by-folder", { folderId });
-  }
-
-  async getBoardItemById(boardItemId: string): Promise<CatalogBoardItemRow | null> {
-    return await this.request("get-board-item", { boardItemId });
-  }
-
-  async getPrimarySessionBoardItem(
-    sessionId: string,
-  ): Promise<CatalogBoardItemRow | null> {
-    return await this.request("get-primary-session-board-item", { sessionId });
-  }
+  async deleteMarkdownDocument(folderId: string, documentId: string): Promise<void> { await this.request("delete-markdown-document", { documentId }); }
+  async getBoardItems(): Promise<CatalogBoardItemRow[]> { return await this.request("get-board-items", {}); }
+  async getBoardItemsByFolder(folderId: string): Promise<CatalogBoardItemRow[]> { return await this.request("get-board-items-by-folder", { folderId }); }
+  async getBoardItemById(boardItemId: string): Promise<CatalogBoardItemRow | null> { return await this.request("get-board-item", { boardItemId }); }
+  async getPrimarySessionBoardItem(sessionId: string): Promise<CatalogBoardItemRow | null> { return await this.request("get-primary-session-board-item", { sessionId }); }
 
   async getMarkdownDocumentBoardItem(
     documentId: string,
@@ -118,23 +91,10 @@ export class FlatFolderContentHostClient implements CustomViewProjectionHost {
     return await this.request("get-markdown-document-board-item", { documentId });
   }
 
-  async getBoardItemIdsForSession(sessionId: string): Promise<string[]> {
-    return await this.request("get-board-item-ids-for-session", { sessionId });
-  }
-
-  async listFolderItems(
-    params: ListFolderItemsParams,
-  ): Promise<ListFolderItemsResult> {
-    return await this.request("list-folder-items", params);
-  }
-
-  async getMarkdownDocument(documentId: string): Promise<MarkdownDocumentRow | null> {
-    return await this.request("get-markdown-document", { documentId });
-  }
-
-  async getCustomView(customViewId: string): Promise<CustomViewWithBoardItem | null> {
-    return await this.request("get-custom-view", { customViewId });
-  }
+  async getBoardItemIdsForSession(sessionId: string): Promise<string[]> { return await this.request("get-board-item-ids-for-session", { sessionId }); }
+  async listFolderItems(params: ListFolderItemsParams): Promise<ListFolderItemsResult> { return await this.request("list-folder-items", params); }
+  async getMarkdownDocument(documentId: string): Promise<MarkdownDocumentRow | null> { return await this.request("get-markdown-document", { documentId }); }
+  async getCustomView(customViewId: string): Promise<CustomViewWithBoardItem | null> { return await this.request("get-custom-view", { customViewId }); }
 
   async listCustomViews(params: {
     folderId: string;
@@ -182,26 +142,13 @@ export class FlatFolderContentHostClient implements CustomViewProjectionHost {
     }
   }
 
-  private async request<T>(operation: string, body: unknown): Promise<T> {
-    const response = await this.transport.send(
-      "POST",
-      `/internal/folder-content/${encodeURIComponent(operation)}`,
-      body,
+  private request<T>(operation: string, body: unknown): Promise<T> {
+    return postOrchHostOperation(
+      this.transport,
+      this.config.logger,
+      { path: `/internal/folder-content/${encodeURIComponent(operation)}`, label: "folder content", operation, body },
+      (detail, status, message) => new FlatFolderContentHostClientError(detail.code, status, message, detail.details),
     );
-    if (!response.ok) {
-      const detail = await readOrchErrorEnvelope(response);
-      this.config.logger.warn(
-        { operation, status: response.status, message: detail.message, code: detail.code },
-        "folder content host request failed",
-      );
-      throw new FlatFolderContentHostClientError(
-        detail.code,
-        response.status,
-        `folder content host ${operation} failed: ${detail.message}`,
-        detail.details,
-      );
-    }
-    return await response.json() as T;
   }
 }
 

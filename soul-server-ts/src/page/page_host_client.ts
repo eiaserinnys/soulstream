@@ -8,7 +8,8 @@ import type {
 } from "@soulstream/page-model";
 import type { Logger } from "pino";
 
-import { PersistenceHostTransport, readOrchErrorEnvelope } from "../control_plane/persistence_host_transport.js";
+import { PersistenceHostTransport } from "../control_plane/persistence_host_transport.js";
+import { postOrchHostOperation } from "../control_plane/persistence_host_clients.js";
 import type { OrchProxyConfig } from "../mcp/runtime.js";
 
 export interface PageYjsHostClientConfig {
@@ -74,25 +75,12 @@ export class PageYjsHostClient {
     });
   }
 
-  private async request<T>(operation: string, body: unknown): Promise<T> {
-    const response = await this.transport.send(
-      "POST",
-      `/api/page-yjs/host/${encodeURIComponent(operation)}`,
-      body,
+  private request<T>(operation: string, body: unknown): Promise<T> {
+    return postOrchHostOperation(
+      this.transport,
+      this.config.logger,
+      { path: `/api/page-yjs/host/${encodeURIComponent(operation)}`, label: "page Yjs", operation, body },
+      (detail, status, message) => new PageYjsHostClientError(detail.code, status, message, detail.details),
     );
-    if (!response.ok) {
-      const detail = await readOrchErrorEnvelope(response);
-      this.config.logger.warn(
-        { operation, status: response.status, message: detail.message, code: detail.code },
-        "page Yjs host request failed",
-      );
-      throw new PageYjsHostClientError(
-        detail.code,
-        response.status,
-        `page Yjs host ${operation} failed: ${detail.message}`,
-        detail.details,
-      );
-    }
-    return await response.json() as T;
   }
 }
