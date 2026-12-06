@@ -49,7 +49,7 @@ async function resetFixture(harness: FullSchemaPostgresHarness) {
 
 async function runLifecycle(harness: FullSchemaPostgresHarness) {
   const sql = harness.sql;
-  const results: unknown[] = [];
+  const results: Awaited<ReturnType<typeof snapshot>>[] = [];
   const record = async () => { results.push(await snapshot(harness)); };
   const longRandom = Array.from({ length: 30 }, (_, i) => createHash("sha256").update(String(i)).digest("hex")).join("");
   await sql`INSERT INTO sessions (session_id, status) VALUES ('write-a', 'idle'), ('write-b', 'idle')`;
