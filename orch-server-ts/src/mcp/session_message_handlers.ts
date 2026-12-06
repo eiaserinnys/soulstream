@@ -49,6 +49,7 @@ export const sessionMessageHandlers = {
           consume_when: stringOrNull(ack.consumeWhen ?? ack.consume_when),
           queue_position: typeof ack.queuePosition === "number" ? ack.queuePosition
             : typeof ack.queue_position === "number" ? ack.queue_position : null,
+          delivery_id: deliveryId,
         } });
       } catch (error) {
         fallbackError = error instanceof Error ? error.message : String(error);

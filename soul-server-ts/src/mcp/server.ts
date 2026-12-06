@@ -33,6 +33,7 @@ import { registerAttachmentTools } from "./tools/attachments.js";
 import { registerNodePairingTools } from "./tools/node_pairing.js";
 import { registerSettingsApiTools } from "./tools/settings_api.js";
 import { registerWebhookTools } from "./tools/webhooks.js";
+import { registerDeliveryTools } from "./tools/deliveries.js";
 import { registerToolSequenceTool } from "./tools/tool_sequence.js";
 
 export function buildMcpServer(runtime: McpRuntime, access?: McpToolAccess): McpServer {
@@ -45,6 +46,7 @@ export function buildMcpServer(runtime: McpRuntime, access?: McpToolAccess): Mcp
   registerReflectTools(inventoryServer, runtime);
   registerSessionQueryTools(inventoryServer, runtime);
   registerSessionMgmtTools(inventoryServer, runtime);
+  registerDeliveryTools(inventoryServer, runtime);
   registerPersistentSessionTools(inventoryServer, runtime);
   registerPersistentSessionSettingsTools(inventoryServer, runtime);
   registerClaudeRuntimeTools(inventoryServer, runtime);

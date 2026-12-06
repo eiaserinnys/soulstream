@@ -288,7 +288,7 @@ describe("sendMessageToSession relay verdict", () => {
       message: "steer",
     });
 
-    expect(result).toEqual({ ok: true, detail: { delivered: true } });
+    expect(result).toEqual({ ok: true, detail: { delivered: true, delivery_id: expect.any(String) } });
   });
 
   it("reports an execution admission race as an accepted queue entry", async () => {
@@ -349,8 +349,34 @@ describe("sendMessageToSession relay verdict", () => {
         queuePosition: 1,
         consumeWhen: "next_turn",
         reason: "execution_admission_in_flight",
+        delivery_id: task.interventionQueue[0]?.deliveryId,
       },
     });
     expect(task.interventionQueue).toHaveLength(1);
+  });
+
+  it("returns the delivery number of the message from the local and relay paths", async () => {
+    const { logger } = silentLogger();
+    const addIntervention = vi.fn(async () => ({ delivered: true as const, reason: "live" }));
+    const local = await sendMessageToSession({
+      logger,
+      onResume: () => {},
+      nodeId: "self",
+      ownerLookup: { getSessionOwnerNode: async () => ({ node_id: "self" }) },
+      taskManager: { addIntervention },
+    }, { targetSessionId: "session-1", message: "steer" });
+    const localDeliveryId = (addIntervention.mock.calls[0] as unknown[])[0] as { deliveryId?: string };
+    expect(localDeliveryId.deliveryId).toEqual(expect.any(String));
+    expect(local).toMatchObject({ ok: true, detail: { delivery_id: localDeliveryId.deliveryId } });
+
+    let relayedBody: Record<string, unknown> | undefined;
+    const deps = relayingDeps(() => jsonResponse({ delivered: true }));
+    deps.fetchImpl = async (_url, init) => {
+      relayedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return jsonResponse({ type: "intervene_ack", status: "ok", outcome: "delivered", delivered: true });
+    };
+    const relayed = await sendMessageToSession(deps, { targetSessionId: "session-1", message: "steer" });
+    expect(relayedBody?.delivery_id).toEqual(expect.any(String));
+    expect(relayed).toMatchObject({ ok: true, detail: { relayed: true, delivery_id: relayedBody?.delivery_id } });
   });
 });
