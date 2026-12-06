@@ -611,7 +611,7 @@ def test_context_manifest_event_contract() -> None:
     source = manifest["properties"]["sources"]["items"]
     assert source["properties"]["token_estimate"]["type"] == ["integer", "null"]
     assert source["properties"]["mode"]["enum"] == ["full", "index", "titles"]
-    assert source["properties"]["instance"]["enum"] == ["atom", "atom-nl"]
+    assert source["properties"]["instance"]["enum"] == ["atom"]
     assert source["properties"]["status"]["enum"] == [
         "ok",
         "empty",

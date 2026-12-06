@@ -1,7 +1,7 @@
 import { isRecord } from "@soulstream/wire-schema/json-record";
 
 export interface InitialFolderAtomReference {
-  instance: "atom" | "atom-nl";
+  instance: "atom";
   nodeId: string;
   nodeTitle: string;
   depth: number;
@@ -25,7 +25,7 @@ export interface InitialFolderContext {
 export interface InitialFolderContextWire {
   guidance?: string;
   atom_references?: Array<{
-    instance: "atom" | "atom-nl";
+    instance: "atom";
     node_id: string;
     node_title: string;
     depth: number;
@@ -85,7 +85,7 @@ export function parseInitialFolderContextWire(value: unknown): InitialFolderCont
     if (!isRecord(candidate)) {
       return { ok: false, error: `initial_context.atom_references[${index}] must be an object` };
     }
-    if (candidate.instance !== "atom" && candidate.instance !== "atom-nl") {
+    if (candidate.instance !== "atom") {
       return { ok: false, error: `initial_context.atom_references[${index}].instance invalid` };
     }
     const nodeId = trimmedString(candidate.node_id);

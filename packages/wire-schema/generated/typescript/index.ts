@@ -1483,7 +1483,7 @@ export interface SSEEventContextManifest {
   sources: {
     id: string;
     label: string;
-    instance: "atom" | "atom-nl";
+    instance: "atom";
     node_id: string;
     mode: "full" | "index" | "titles";
     depth: number;

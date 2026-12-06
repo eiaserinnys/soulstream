@@ -28,7 +28,7 @@ export function validatePageBlockProperties(
   if (type === "atom_ref") {
     const requiredError = required("nodeId", "string");
     if (requiredError) return requiredError;
-    if (!["atom", "atom-nl"].includes(String(value.instance))) {
+    if (value.instance !== "atom") {
       return "atom_ref.instance invalid";
     }
     if (value.limit !== undefined && (!Number.isInteger(value.limit) || Number(value.limit) < 1)) {

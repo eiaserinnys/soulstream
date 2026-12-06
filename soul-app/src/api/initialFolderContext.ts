@@ -1,7 +1,7 @@
 import { translate } from '../i18n/appI18n';
 
 export interface InitialFolderAtomReference {
-  instance: 'atom' | 'atom-nl';
+  instance: 'atom';
   nodeId: string;
   nodeTitle: string;
   depth: number;
@@ -23,7 +23,7 @@ export interface InitialFolderContext {
 interface InitialFolderContextWire {
   guidance?: string;
   atom_references?: Array<{
-    instance: 'atom' | 'atom-nl';
+    instance: 'atom';
     node_id: string;
     node_title: string;
     depth: number;

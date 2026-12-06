@@ -352,7 +352,7 @@ function toCandidate(
   const instance = block.properties.instance;
   const rawNodeId = block.properties.nodeId;
   const nodeId = typeof rawNodeId === "string" ? rawNodeId.trim() : "";
-  if ((instance !== "atom" && instance !== "atom-nl") || !nodeId) {
+  if (instance !== "atom" || !nodeId) {
     return null;
   }
   return {

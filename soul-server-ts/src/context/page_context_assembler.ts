@@ -27,7 +27,7 @@ export interface GuidancePageContextCandidate extends CandidateBase {
 
 export interface AtomRefPageContextCandidate extends CandidateBase {
   category: "atom_ref";
-  instance: "atom" | "atom-nl";
+  instance: "atom";
   nodeId: string;
   depth: number;
   titlesOnly: boolean;
