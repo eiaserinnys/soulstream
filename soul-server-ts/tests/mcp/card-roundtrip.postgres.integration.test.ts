@@ -67,7 +67,7 @@ describe("card orchestrator MCP roundtrip", () => {
     h = await createPagePostgresHarness();
     await prepareCardWorkSchema(h);
     await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/113_card_orchestration.sql", import.meta.url), "utf8"));
+    await installCardOrchestrationSchema(h);
     const cards = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: appendCardEventTx }, {
       emitFolderUpdated: async () => {}, emitCardUpdated: async () => {},
     });
@@ -310,3 +310,10 @@ describe("card result masking", () => {
     expect(mask("get_card", { id: "seed", completed_at: null })).toEqual({ id: "seed", completed_at: null });
   });
 });
+
+async function installCardOrchestrationSchema(h: PagePostgresHarness) {
+  const schema = await readFile(new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url), "utf8");
+  const ddl = schema.match(/INSERT INTO system_settings\(setting_key,value,updated_by\)\nVALUES\('card_orchestration'[\s\S]*?card_orchestration_one_pending_worker[^;]*;/)?.[0];
+  if (!ddl) throw new Error("Actual schema is missing the card orchestration objects");
+  await h.sql.unsafe(ddl);
+}

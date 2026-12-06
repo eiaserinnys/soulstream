@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
@@ -27,12 +25,10 @@ describePostgres("session search reliability PostgreSQL integration", () => {
   let sql: ReturnType<typeof postgres>;
   let databaseUrl: string;
   let cleanup: () => Promise<void>;
-  let schemaInstalledEventSearchDefinition: Array<{ definition: string }> = [];
 
   beforeAll(async () => {
     ({ sql, databaseUrl, cleanup } = await createHarness());
     await seedSearchFixtures(sql);
-    schemaInstalledEventSearchDefinition = await readFunctionDefinition(sql, "event_search");
   }, 60_000);
 
   afterAll(async () => {
@@ -351,44 +347,8 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       .toEqual(["budget-common-old/1"]);
   }, 60_000);
 
-  it("reads integer postings with the same search contract and supports migration replay", async () => {
-    const canonicalDefinition = schemaInstalledEventSearchDefinition;
+  it("reads integer postings with the same search contract", async () => {
     const canonicalIndex = await readPrefixIndexDefinition(sql);
-    const previousSearchMigration = readFileSync(fileURLToPath(new URL(
-      "../../packages/db-schema/sql/migrations/103_event_search_aggregate_postings.sql",
-      import.meta.url,
-    )), "utf8");
-    const readV2Migration = readFileSync(fileURLToPath(new URL(
-      "../../packages/db-schema/sql/migrations/134_event_search_read_v2.sql",
-      import.meta.url,
-    )), "utf8");
-    const scopedReadMigration = readFileSync(fileURLToPath(new URL(
-      "../../packages/db-schema/sql/migrations/144_event_search_scoped_term_first.sql",
-      import.meta.url,
-    )), "utf8");
-    const prefixGuardMigration = readFileSync(fileURLToPath(new URL(
-      "../../packages/db-schema/sql/migrations/145_event_search_scoped_prefix_guard.sql",
-      import.meta.url,
-    )), "utf8");
-    const postingBudgetMigration = readFileSync(fileURLToPath(new URL(
-      "../../packages/db-schema/sql/migrations/147_event_search_global_posting_budget.sql",
-      import.meta.url,
-    )), "utf8");
-
-    // Historical 103 reader uses this read-only projection of the same v2 fixture.
-    await sql.unsafe(`CREATE VIEW event_search_terms AS
-      SELECT k.session_id, p.event_id, d.term, p.term_freq, m.doc_len
-      FROM event_search_postings p JOIN event_search_session_keys k USING (session_key)
-      JOIN event_search_dictionary d USING (term_id)
-      JOIN event_search_documents m USING (session_key, event_id)`);
-    await sql.unsafe(previousSearchMigration);
-    await sql.unsafe(`
-      ALTER FUNCTION event_search(
-        text, text[], integer, text[], text[], integer, integer, text,
-        text[], timestamptz, text[], jsonb
-      ) RENAME TO event_search_before_read_v2
-    `);
-
     await sql`INSERT INTO sessions (
       session_id, folder_id, display_name, status, session_type,
       node_id, agent_id, model_preset, updated_at
@@ -415,29 +375,6 @@ describePostgres("session search reliability PostgreSQL integration", () => {
         ('actual-work-session', 51, 'assistant_message', '디스크위생 기록', NOW())
     `;
 
-    // Recreate the 133 index to exercise the upgrade as well as fresh schema.
-    await sql`DROP INDEX IF EXISTS event_search_dictionary_korean_prefix`;
-    await sql`CREATE INDEX IF NOT EXISTS event_search_dictionary_prefix_cover
-      ON event_search_dictionary ((term COLLATE "C")) INCLUDE (term_id, term)`;
-    await sql.begin((tx) => tx.unsafe(readV2Migration));
-    await sql.begin((tx) => tx.unsafe(scopedReadMigration));
-    await sql.unsafe(`ALTER FUNCTION event_search(
-      text, text[], integer, text[], text[], integer, integer, text,
-      text[], timestamptz, text[], jsonb
-    ) RENAME TO event_search_before_prefix_guard`);
-    await sql.begin((tx) => tx.unsafe(prefixGuardMigration));
-    const afterFirstMigration = await readFunctionDefinition(sql, "event_search");
-    expect(await readPrefixIndexDefinition(sql)).toEqual(canonicalIndex);
-    await sql.begin((tx) => tx.unsafe(prefixGuardMigration));
-    const afterReplay = await readFunctionDefinition(sql, "event_search");
-    expect(afterReplay[0]?.definition).toBe(afterFirstMigration[0]?.definition);
-    await sql.begin((tx) => tx.unsafe(postingBudgetMigration));
-    const afterBudgetMigration = await readFunctionDefinition(sql, "event_search");
-    expect(afterBudgetMigration[0]?.definition).toBe(canonicalDefinition[0]?.definition);
-    await sql.begin((tx) => tx.unsafe(postingBudgetMigration));
-    const afterBudgetReplay = await readFunctionDefinition(sql, "event_search");
-    expect(afterBudgetReplay[0]?.definition).toBe(canonicalDefinition[0]?.definition);
-    expect(await readPrefixIndexDefinition(sql)).toEqual(canonicalIndex);
     expect(canonicalIndex.map((row) => row.name)).toEqual(["event_search_dictionary_korean_prefix"]);
     const prefixPlan = await sql.begin(async (tx) => {
       await tx`SET LOCAL enable_seqscan = off`;
@@ -485,26 +422,15 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       ...commonArgs, query: "heavy_verify", sessionIds: ["actual-work-session"],
       eventTypes: ["tool_start", "tool_result"], limit: 23,
     };
-    const oldOverfetch = await runSearchFunction(sql, "event_search_before_prefix_guard", overfetchArgs);
-    const newOverfetch = await runSearchFunction(sql, "event_search", overfetchArgs);
-    expect(oldOverfetch).toHaveLength(6);
-    expectEquivalentRows(oldOverfetch, newOverfetch);
+    const overfetched = await runSearchFunction(sql, overfetchArgs);
+    expect(overfetched).toHaveLength(6);
 
     const koreanArgs = { ...commonArgs, query: "디스크작업", sessionIds: ["actual-work-session"] };
-    const oldKorean = await runSearchFunction(sql, "event_search_before_prefix_guard", koreanArgs);
-    const newKorean = await runSearchFunction(sql, "event_search", koreanArgs);
-    expect(oldKorean.map((row) => row.id)).toContain(51);
-    expectEquivalentRows(oldKorean, newKorean);
-    await expectSearchesEquivalent(sql, commonArgs);
-    expect((await runSearchFunction(sql, "event_search", commonArgs)).length).toBeGreaterThan(0);
+    const korean = await runSearchFunction(sql, koreanArgs);
+    expect(korean.map((row) => row.id)).toContain(51);
+    expect((await runSearchFunction(sql, commonArgs)).length).toBeGreaterThan(0);
 
-    await expectSearchesEquivalent(sql, {
-      ...commonArgs,
-      query: "unique execution phrase",
-      sessionIds: ["actual-work-session"],
-      limit: null,
-    });
-    expect((await runSearchFunction(sql, "event_search", {
+    expect((await runSearchFunction(sql, {
       ...commonArgs, query: "unique execution phrase", sessionIds: ["actual-work-session"], limit: null,
     })).length).toBeGreaterThan(0);
 
@@ -516,13 +442,11 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       perSessionLimit: 1,
       prefixLimit: 2,
     };
-    await expectSearchesEquivalent(sql, folderPrefixArgs);
-    const independentlySlotted = await runSearchFunction(sql, "event_search", folderPrefixArgs);
+    const independentlySlotted = await runSearchFunction(sql, folderPrefixArgs);
     expect(independentlySlotted.length).toBeGreaterThan(folderPrefixArgs.limit ?? 0);
     expect(independentlySlotted.map((row) => row.session_id)).toContain("prefix-target");
     const scopedPrefixArgs = { ...folderPrefixArgs, sessionIds: ["prefix-target"] };
-    await expectSearchesEquivalent(sql, scopedPrefixArgs);
-    expect((await runSearchFunction(sql, "event_search", scopedPrefixArgs)).length).toBeGreaterThan(0);
+    expect((await runSearchFunction(sql, scopedPrefixArgs)).length).toBeGreaterThan(0);
 
     const prefixArgs = {
       ...commonArgs,
@@ -530,7 +454,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       limit: 20,
       prefixLimit: 0,
     };
-    const globalPrefix = await runSearchFunction(sql, "event_search", prefixArgs);
+    const globalPrefix = await runSearchFunction(sql, prefixArgs);
     expect(new Set(globalPrefix.map((row) => row.session_id))).toEqual(new Set([
       "prefix-read-v2-exact",
       "prefix-read-v2-wide",
@@ -540,7 +464,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     expect(globalPrefix.map((row) => row.session_id)).not.toContain("prefix-read-v2-false-n");
     expect(globalPrefix.map((row) => row.session_id)).not.toContain("prefix-read-v2-false-a");
 
-    const scopedPrefix = await runSearchFunction(sql, "event_search", {
+    const scopedPrefix = await runSearchFunction(sql, {
       ...prefixArgs,
       sessionIds: ["actual-work-session"],
       limit: 5,
@@ -550,7 +474,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     await sql`INSERT INTO events (session_id, id, event_type, searchable_text)
       VALUES ('actual-work-session', 52, 'assistant_message', '가_나머지'),
              ('actual-work-session', 53, 'assistant_message', '가X나머지')`;
-    const underscore = await runSearchFunction(sql, "event_search", {
+    const underscore = await runSearchFunction(sql, {
       ...prefixArgs, query: "가_나검색", sessionIds: ["actual-work-session"],
     });
     expect(underscore.map((row) => row.id)).toEqual([52]);
@@ -560,8 +484,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       query: "검색어아주없는요청",
       limit: 2,
     };
-    await expectSearchesEquivalent(sql, refillArgs);
-    const emptyExactRefill = await runSearchFunction(sql, "event_search", refillArgs);
+    const emptyExactRefill = await runSearchFunction(sql, refillArgs);
     expect(emptyExactRefill.map((row) => row.session_id)).toContain("prefix-target");
 
     const after = new Date(Date.now() - 60_000);
@@ -581,11 +504,10 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       backends: ["codex"],
       backendCatalog,
     };
-    await expectSearchesEquivalent(sql, filteredArgs);
-    const filteredPreset = await runSearchFunction(sql, "event_search", filteredArgs);
+    const filteredPreset = await runSearchFunction(sql, filteredArgs);
     expect(filteredPreset).toHaveLength(1);
     expect(filteredPreset[0]?.session_id).toBe("search-filter-preset");
-    const deniedScoped = await runSearchFunction(sql, "event_search", {
+    const deniedScoped = await runSearchFunction(sql, {
       ...commonArgs, query: "secretphrase", sessionIds: ["denied-session"],
       folderIds: ["folder-allowed"],
     });
@@ -597,29 +519,25 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       eventTypes: ["tool_result"],
       backends: ["claude"],
     };
-    await expectSearchesEquivalent(sql, fallbackArgs);
-    const filteredFallback = await runSearchFunction(sql, "event_search", fallbackArgs);
+    const filteredFallback = await runSearchFunction(sql, fallbackArgs);
     expect(filteredFallback.map((row) => row.session_id)).toContain("search-filter-fallback");
 
-    const unlimited = await runSearchFunction(sql, "event_search", {
+    const unlimited = await runSearchFunction(sql, {
       ...commonArgs,
       limit: null,
     });
-    await expectSearchesEquivalent(sql, { ...commonArgs, limit: null });
     expect(unlimited.length).toBeGreaterThan(5);
-    const zero = await runSearchFunction(sql, "event_search", {
+    const zero = await runSearchFunction(sql, {
       ...commonArgs,
       limit: 0,
     });
-    await expectSearchesEquivalent(sql, { ...commonArgs, limit: 0 });
     expect(zero).toHaveLength(0);
-    const perSession = await runSearchFunction(sql, "event_search", {
+    const perSession = await runSearchFunction(sql, {
       ...filteredArgs,
       sessionIds: ["search-filter-preset"],
       limit: null,
     });
     expect(perSession).toHaveLength(1);
-    await sql`DROP VIEW event_search_terms`;
   }, 60_000);
 
   it("drops overlong tokens and preserves the 1024-byte search boundary", async () => {
@@ -740,11 +658,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     })).rejects.toMatchObject({ statusCode: 504 });
   });
 
-  it("rebuilds compact session indexes for long existing keys and keeps long searches writable", async () => {
-    const migration = readFileSync(fileURLToPath(new URL(
-      "../../packages/db-schema/sql/migrations/097_session_search_reliability.sql",
-      import.meta.url,
-    )), "utf8");
+  it("keeps compact session indexes usable for long keys and keeps long searches writable", async () => {
     const existingPrompt = longMixedText("기존요청문검색표적", 5_000, 17);
     const existingTitle = longMixedText("기존제목검색표적", 5_000, 29);
     const insertedTitle = longMixedText("신규제목검색표적", 5_000, 43);
@@ -752,27 +666,13 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     const updatedTitle = longMixedText("수정제목검색표적", 5_000, 71);
     const updatedPrompt = longMixedText("수정요청검색표적", 5_000, 83);
 
-    await sql.begin(async (tx) => {
-      await tx`DROP INDEX idx_sessions_display_name_search_key`;
-      await tx`DROP INDEX idx_sessions_prompt_search_key`;
-      await tx`
-        INSERT INTO sessions (session_id, folder_id, display_name, prompt, node_id, status)
-        VALUES (
-          'long-prompt-before-migration', 'folder-allowed', 'short prompt fixture',
-          ${existingPrompt}, 'fixture-node', 'completed'
-        )
-      `;
-      await tx.unsafe(migration.slice(0, migration.indexOf("-- 21. event_search")));
-      // Preserve the current folder filter definitions while exercising the compact indexes.
-      const currentSchema = readFileSync(fileURLToPath(new URL(
-        "../../packages/db-schema/sql/schema.sql", import.meta.url,
-      )), "utf8");
-      for (const name of ["session_get_all", "session_count"]) {
-        const start = currentSchema.indexOf("CREATE OR REPLACE FUNCTION " + name + "(");
-        const end = currentSchema.indexOf("$$;", start) + 3;
-        await tx.unsafe(currentSchema.slice(start, end));
-      }
-    });
+    await sql`
+      INSERT INTO sessions (session_id, folder_id, display_name, prompt, node_id, status)
+      VALUES (
+        'long-prompt-existing', 'folder-allowed', 'short prompt fixture',
+        ${existingPrompt}, 'fixture-node', 'completed'
+      )
+    `;
 
     const existingPromptChars = Array.from(existingPrompt);
     const prefixCollisionPrompt = [
@@ -806,17 +706,17 @@ describePostgres("session search reliability PostgreSQL integration", () => {
 
     const promptHit = await searchSessions("기존요청문검색표적");
     expect(promptHit.session_results?.map((row) => row.session_id))
-      .toContain("long-prompt-before-migration");
+      .toContain("long-prompt-existing");
     for (const queryLength of [511, 512]) {
       const boundaryHits = await searchSessions(existingPromptChars.slice(0, queryLength).join(""));
       expect(boundaryHits.session_results?.map((row) => row.session_id)).toEqual(
-        expect.arrayContaining(["long-prompt-before-migration", "long-prompt-prefix-collision"]),
+        expect.arrayContaining(["long-prompt-existing", "long-prompt-prefix-collision"]),
       );
     }
     for (const queryLength of [513, 700]) {
       const longQueryHits = await searchSessions(existingPromptChars.slice(0, queryLength).join(""));
       expect(longQueryHits.session_results?.map((row) => row.session_id)).toContain(
-        "long-prompt-before-migration",
+        "long-prompt-existing",
       );
       expect(longQueryHits.session_results?.map((row) => row.session_id)).not.toContain(
         "long-prompt-prefix-collision",
@@ -834,61 +734,48 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       .toContain("idx_sessions_prompt_search_key");
     const prefixSize = await sql`
       SELECT octet_length(session_search_index_prefix(prompt_search_key)) AS size
-      FROM sessions WHERE session_id = 'long-prompt-before-migration'
+      FROM sessions WHERE session_id = 'long-prompt-existing'
     `;
     expect(Number(prefixSize[0]?.size)).toBeLessThanOrEqual(2_048);
     expect((await sql`
-      SELECT prompt FROM sessions WHERE session_id = 'long-prompt-before-migration'
+      SELECT prompt FROM sessions WHERE session_id = 'long-prompt-existing'
     `)[0]?.prompt).toBe(existingPrompt);
 
-    await sql.begin(async (tx) => {
-      await tx`DROP INDEX idx_sessions_display_name_search_key`;
-      await tx`
-        INSERT INTO sessions (session_id, folder_id, display_name, prompt, node_id, status)
-        VALUES (
-          'long-title-before-migration', 'folder-allowed', ${existingTitle},
-          'short title fixture', 'fixture-node', 'completed'
-        )
-      `;
-      await tx.unsafe(migration.slice(0, migration.indexOf("-- 21. event_search")));
-      // Preserve the current folder filter definitions while exercising the compact indexes.
-      const currentSchema = readFileSync(fileURLToPath(new URL(
-        "../../packages/db-schema/sql/schema.sql", import.meta.url,
-      )), "utf8");
-      for (const name of ["session_get_all", "session_count"]) {
-        const start = currentSchema.indexOf("CREATE OR REPLACE FUNCTION " + name + "(");
-        const end = currentSchema.indexOf("$$;", start) + 3;
-        await tx.unsafe(currentSchema.slice(start, end));
-      }
-    });
+    await sql`
+      INSERT INTO sessions (session_id, folder_id, display_name, prompt, node_id, status)
+      VALUES (
+        'long-title-existing', 'folder-allowed', ${existingTitle},
+        'short title fixture', 'fixture-node', 'completed'
+      )
+    `;
 
     const titleHit = await searchSessions("기존제목검색표적");
     expect(titleHit.session_results?.map((row) => row.session_id))
-      .toContain("long-title-before-migration");
+      .toContain("long-title-existing");
     expect((await sql`
-      SELECT display_name FROM sessions WHERE session_id = 'long-title-before-migration'
+      SELECT display_name FROM sessions WHERE session_id = 'long-title-existing'
     `)[0]?.display_name).toBe(existingTitle);
 
     await sql`
       INSERT INTO sessions (session_id, folder_id, display_name, prompt, node_id, status)
       VALUES (
-        'long-session-after-migration', 'folder-allowed', ${insertedTitle},
+        'long-session-inserted', 'folder-allowed', ${insertedTitle},
         ${insertedPrompt}, 'fixture-node', 'completed'
       )
     `;
     await sql`
       UPDATE sessions SET display_name = ${updatedTitle}, prompt = ${updatedPrompt}
-      WHERE session_id = 'long-session-after-migration'
+      WHERE session_id = 'long-session-inserted'
     `;
 
     const updatedTitleHit = await searchSessions("수정제목검색표적");
     expect(updatedTitleHit.session_results?.map((row) => row.session_id))
-      .toContain("long-session-after-migration");
+      .toContain("long-session-inserted");
     const updatedPromptHit = await searchSessions("수정요청검색표적");
     expect(updatedPromptHit.session_results?.map((row) => row.session_id))
-      .toContain("long-session-after-migration");
+      .toContain("long-session-inserted");
     expect((await sql`
-      SELECT display_name, prompt FROM sessions WHERE session_id = 'long-session-after-migration'
+      SELECT display_name, prompt FROM sessions WHERE session_id = 'long-session-inserted'
     `)[0]).toMatchObject({ display_name: updatedTitle, prompt: updatedPrompt });
   }, 30_000);
 
@@ -921,16 +808,6 @@ describePostgres("session search reliability PostgreSQL integration", () => {
   });
 
   it("finds metadata through indexed tokens when words are omitted or reordered", async () => {
-    const migration = readFileSync(fileURLToPath(new URL(
-      "../../packages/db-schema/sql/migrations/100_session_search_metadata_terms.sql",
-      import.meta.url,
-    )), "utf8");
-    await sql.begin(async (tx) => {
-      await tx`DROP INDEX IF EXISTS idx_sessions_display_name_search_terms`;
-      await tx`DROP INDEX IF EXISTS idx_sessions_prompt_search_terms`;
-      await tx`DROP FUNCTION IF EXISTS session_search_tokens(TEXT)`;
-      await tx.unsafe(migration);
-    });
     await sql`
       INSERT INTO sessions (session_id, folder_id, display_name, prompt, node_id, status)
       VALUES
@@ -1678,8 +1555,7 @@ async function createHarness(): Promise<{
   databaseUrl: string;
   cleanup: () => Promise<void>;
 }> {
-  // Runtime queries use the final canonical schema. Historical migration tests
-  // below apply their own migrations explicitly.
+  // Every test runs against the final canonical schema.
   const db = await openIsolatedPostgres({ max: 1 });
   return { sql: db.sql, databaseUrl: db.url, cleanup: db.cleanup };
 }
@@ -1713,8 +1589,6 @@ type EventSearchBackendMapping =
   | { kind: "preset"; node_id: string; model_preset: string; backend: string }
   | { kind: "agent"; node_id: string; agent_id: string; backend: string };
 
-type EventSearchFunctionName = "event_search" | "event_search_before_read_v2" | "event_search_before_prefix_guard";
-
 async function readPrefixIndexDefinition(sql: ReturnType<typeof postgres>) {
   return await sql<Array<{ name: string; definition: string }>>`
     SELECT c.relname AS name, pg_get_indexdef(c.oid) AS definition
@@ -1727,7 +1601,7 @@ async function readPrefixIndexDefinition(sql: ReturnType<typeof postgres>) {
 
 async function readFunctionDefinition(
   sql: ReturnType<typeof postgres>,
-  functionName: "event_search" | "event_search_document_frequency",
+  functionName: "event_search_document_frequency",
 ): Promise<Array<{ definition: string }>> {
   return await sql`
     SELECT replace(
@@ -1744,12 +1618,11 @@ async function readFunctionDefinition(
 
 async function runSearchFunction(
   sql: ReturnType<typeof postgres>,
-  functionName: EventSearchFunctionName,
   args: EventSearchArguments,
 ): Promise<EventSearchRow[]> {
   return await sql.unsafe(
     `SELECT id, session_id, event_type, payload, searchable_text, created_at::text AS created_at, score
-     FROM ${functionName}(
+     FROM event_search(
        $1::text, $2::text[], $3::integer, $4::text[], $5::text[],
        $6::integer, $7::integer, $8::text, $9::text[], $10::timestamptz,
        $11::text[], $12::text::jsonb
@@ -1770,52 +1643,6 @@ async function runSearchFunction(
     ],
   );
 }
-
-async function expectSearchesEquivalent(
-  sql: ReturnType<typeof postgres>,
-  args: EventSearchArguments,
-): Promise<void> {
-  const legacyRows = await runSearchFunction(sql, "event_search_before_read_v2", args);
-  const currentRows = await runSearchFunction(sql, "event_search", args);
-  expectEquivalentRows(legacyRows, currentRows);
-}
-
-function expectEquivalentRows(legacyRows: EventSearchRow[], currentRows: EventSearchRow[]): void {
-  const key = (row: EventSearchRow) => `${row.session_id}/${row.id}`;
-  const timestamp = (row: EventSearchRow) => row.created_at;
-  expect(currentRows).toHaveLength(legacyRows.length);
-  for (let start = 0; start < legacyRows.length;) {
-    const first = legacyRows[start]!;
-    let end = start + 1;
-    while (end < legacyRows.length && Number(legacyRows[end]!.score) === Number(first.score)
-      && timestamp(legacyRows[end]!) === timestamp(first)) end++;
-    const legacyGroup = legacyRows.slice(start, end);
-    const currentGroup = currentRows.slice(start, end);
-    expect(new Set(currentGroup.map(key))).toEqual(new Set(legacyGroup.map(key)));
-    for (const current of currentGroup) {
-      const legacy = legacyGroup.find((row) => key(row) === key(current))!;
-      expect(current.event_type).toBe(legacy.event_type);
-      expect(current.payload).toEqual(legacy.payload);
-      expect(current.searchable_text).toBe(legacy.searchable_text);
-      expect(timestamp(current)).toBe(timestamp(legacy));
-      expect(Math.abs(Number(current.score) - Number(legacy.score))).toBeLessThanOrEqual(1e-12);
-    }
-    start = end;
-  }
-}
-
-it("compares returned order while allowing only true ties to swap", () => {
-  const row = (id: number, score: number, created_at: string): EventSearchRow => ({
-    id, session_id: "ordering", event_type: "assistant_message", payload: null,
-    searchable_text: "test", created_at, score,
-  });
-  const newer = "2026-10-29 00:00:00.000002+00";
-  const older = "2026-10-29 00:00:00.000001+00";
-  const expected = [row(1, 3, newer), row(2, 3, newer), row(3, 3, older), row(4, 2, newer)];
-  expectEquivalentRows(expected, [expected[1]!, expected[0]!, expected[2]!, expected[3]!]);
-  expect(() => expectEquivalentRows(expected, [expected[2]!, expected[1]!, expected[0]!, expected[3]!])).toThrow();
-  expect(() => expectEquivalentRows(expected, [expected[3]!, expected[1]!, expected[2]!, expected[0]!])).toThrow();
-});
 
 async function expectTermDocumentFrequenciesMatchPostings(sql: ReturnType<typeof postgres>) {
   const mismatches = await sql`
