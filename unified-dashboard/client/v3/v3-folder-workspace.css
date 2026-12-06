@@ -637,7 +637,7 @@
   display: none;
 }
 
-@media (max-width: 760px) {
+@container v3-folder-head (width < 640px) {
   .v3-folder-start-chat-full {
     display: none;
   }
@@ -647,11 +647,22 @@
   }
 }
 
+@container v3-folder-head (400px <= width < 640px) {
+  .v3-folder-panel-header:has(.v3-folder-start-chat) .v3-task-title-button {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    word-break: var(--locale-word-break, keep-all);
+    overflow-wrap: anywhere;
+  }
+}
+
 .v3-folder-panel-header > .v3-status-chip {
   flex: none;
 }
 
-@container v3-folder-head (width < 480px) {
+@container v3-folder-head (width < 400px) {
   .v3-folder-panel-header > .v3-status-chip > span {
     position: absolute;
     inline-size: 1px;

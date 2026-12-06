@@ -113,7 +113,6 @@ test.describe("folder chat", () => {
       const actions = header.locator(".v3-folder-header-actions > button");
       const button = header.getByRole("button", { name: folderButtonLabel });
       await expect(button).toBeVisible();
-      await expect(button).toHaveText(width === 1440 ? folderButtonLabel : "Start a chat", { useInnerText: true });
       await expect(actions).toHaveCount(3);
       await expect(actions.first()).toHaveAccessibleName(folderButtonLabel);
       await expect(page.locator('[data-task-section="sessions"] .v3-detail-section-head button')).toHaveCount(0);
@@ -126,7 +125,11 @@ test.describe("folder chat", () => {
         const bounds = element.getBoundingClientRect();
         return {
           viewport: document.documentElement.scrollWidth,
-          title: { width: title.clientWidth, textWidth: title.scrollWidth, overflow: getComputedStyle(title).textOverflow },
+          title: {
+            width: title.clientWidth, textWidth: title.scrollWidth,
+            height: title.clientHeight, textHeight: title.scrollHeight,
+            overflow: getComputedStyle(title).textOverflow,
+          },
           label: { lines: range.getClientRects().length, right: range.getBoundingClientRect().right },
           header: { left: bounds.left, right: bounds.right },
           buttons: buttons.map(button => {
@@ -141,19 +144,37 @@ test.describe("folder chat", () => {
       expect(layout.label.right).toBeLessThan(layout.buttons[0].right);
       expect(layout.buttons[0].left).toBeGreaterThan(layout.header.left);
       expect(layout.buttons.at(-1)!.right).toBeLessThanOrEqual(layout.header.right);
-      expect(layout.title.width).toBeGreaterThan(24);
       for (const buttonBox of layout.buttons) {
         expect(buttonBox.height).toBe(layout.buttons[0].height);
         expect(buttonBox.radius).toBe(layout.buttons[0].radius);
         expect(Math.abs(buttonBox.y - layout.buttons[0].y)).toBeLessThanOrEqual(1);
       }
-      if (width !== 1440) {
+      if (width === 1440) {
+        expect.soft(layout.title.textWidth, "desktop folder title fits horizontally").toBeLessThanOrEqual(layout.title.width);
+        expect.soft(layout.title.textHeight, "desktop folder title fits vertically").toBeLessThanOrEqual(layout.title.height);
+        const status = header.locator(".v3-status-chip").getByText("Open", { exact: true });
+        await expect.soft(status).toHaveCSS("clip-path", "none", { timeout: 1000 });
+      } else {
+        expect(layout.title.width).toBeGreaterThan(24);
         expect(layout.title.textWidth).toBeGreaterThan(layout.title.width);
         expect(layout.title.overflow).toBe("ellipsis");
       }
+      await expect(button).toHaveText("Start a chat", { useInnerText: true, timeout: 1000 });
       if (width === 1440) {
-        await page.locator('[data-task-section="sessions"] .v3-detail-section-head').scrollIntoViewIfNeeded();
+        const sessions = page.locator('[data-task-section="sessions"] .v3-detail-section-head');
+        await sessions.scrollIntoViewIfNeeded();
         await capture(page, "sessions-1440");
+        await header.scrollIntoViewIfNeeded();
+        const divider = page.getByTestId("v3-session-panel-resize-handle").locator(":scope > div");
+        const box = (await divider.boundingBox())!;
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 220, y, { steps: 8 });
+        await page.mouse.up();
+        await expect(button).toHaveText(folderButtonLabel, { useInnerText: true });
+        await capture(page, "folder-1440-wide-column");
       }
     });
   }
