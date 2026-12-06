@@ -235,6 +235,18 @@ test('pool mode starts collapsed, shows the summary gauge, and expands into the 
   expect(screen.getByTestId('provider-quota-claude-0')).toBeTruthy();
 });
 
+test('collapsed pool row counts received central accounts with the local ones', async () => {
+  const api = createApi();
+  const [one, two] = poolList.accounts;
+  api.getClaudeAuthAccounts.mockResolvedValue({
+    ...poolList,
+    accounts: [one, two, { ...poolList.accounts[2], id: 'received-one', email: 'received@example.invalid', source: 'central' }],
+  });
+  const screen = renderProvider(api);
+
+  expect(await screen.findByText('계정 3')).toBeTruthy();
+});
+
 test('a node level refresh reloads the Claude account list', async () => {
   const api = createApi();
   api.getClaudeAuthAccounts.mockResolvedValue(poolList);

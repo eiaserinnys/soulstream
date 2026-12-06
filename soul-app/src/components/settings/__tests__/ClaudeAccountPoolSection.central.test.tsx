@@ -1,7 +1,7 @@
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import type { ClaudeAccount, ClaudeAccountList, ClaudeAuthLoginFlow } from '../../../../../packages/wire-schema/generated/typescript/index';
 import type { ClaudeCentralSettings } from '../../../../../packages/soul-ui/src/lib/usage-summary';
 import {
@@ -230,7 +230,15 @@ describe('ClaudeAccountPoolSection central target', () => {
     expect(view.queryByText('이 계정을 중앙 풀에서 삭제할까요?')).toBeNull();
   });
 
-  test('draws only local accounts from a node list and keeps the node pool summary as served', () => {
+  const controlIds = (id: string) => [
+    `claude-account-toggle-${id}`,
+    `claude-account-relogin-${id}`,
+    `claude-account-delete-${id}`,
+    `claude-priority-up-${id}`,
+    `claude-priority-down-${id}`,
+  ];
+
+  test('draws received central accounts read-only below the local rows of a node list', () => {
     const nodeList = list([
       account('local-a', 1),
       account('local-b', 2),
@@ -240,10 +248,53 @@ describe('ClaudeAccountPoolSection central target', () => {
     const view = renderNode(harness);
 
     expect(view.getByText('2/3 가용 (주간 최대 잔여 87%)')).toBeTruthy();
+    for (const id of ['local-a', 'local-b']) {
+      expect(view.getByTestId(`claude-account-row-${id}`)).toBeTruthy();
+      expect(view.getByTestId(`claude-account-toggle-${id}`)).toBeTruthy();
+    }
+
+    const received = view.getByTestId('claude-account-row-central-a');
+    const order = JSON.stringify(view.toJSON());
+    expect(order.indexOf('claude-account-row-local-b')).toBeLessThan(order.indexOf('중앙 풀'));
+    expect(order.indexOf('중앙 풀')).toBeLessThan(order.indexOf('claude-account-row-central-a'));
+    expect(within(received).getByText('central-a@example.invalid')).toBeTruthy();
+    expect(within(received).getByTestId('claude-quota-central-a-grid')).toBeTruthy();
+    for (const id of controlIds('central-a')) expect(view.queryByTestId(id)).toBeNull();
+  });
+
+  test('marks only the disabled received row as 사용 안 함 and leaves local rows alone', () => {
+    const harness = createApi(list([
+      account('local-on', 1),
+      account('local-off', 2, { enabled: false }),
+      account('central-on', 1, { source: 'central' }),
+      account('central-off', 2, { source: 'central', enabled: false }),
+    ]));
+    const view = renderNode(harness);
+
+    expect(view.getAllByText('사용 안 함')).toHaveLength(1);
+    expect(within(view.getByTestId('claude-account-row-central-off')).getByText('사용 안 함')).toBeTruthy();
+    for (const id of ['central-on', 'local-on', 'local-off']) {
+      expect(within(view.getByTestId(`claude-account-row-${id}`)).queryByText('사용 안 함')).toBeNull();
+    }
+  });
+
+  test('draws only the received section when a node has no local accounts', () => {
+    const harness = createApi(list([account('central-a', 1, { source: 'central' })], 1));
+    const view = renderNode(harness);
+
+    expect(view.getByText('중앙 풀')).toBeTruthy();
+    const received = view.getByTestId('claude-account-row-central-a');
+    expect(within(received).getByTestId('claude-quota-central-a-grid')).toBeTruthy();
+    for (const id of controlIds('central-a')) expect(view.queryByTestId(id)).toBeNull();
+    expect(view.queryByTestId('claude-account-row-local-a')).toBeNull();
+  });
+
+  test('has no received section heading when a node list has no central accounts', () => {
+    const harness = createApi(list([account('local-a', 1), account('local-b', 2)]));
+    const view = renderNode(harness);
+
     expect(view.getByTestId('claude-account-row-local-a')).toBeTruthy();
-    expect(view.getByTestId('claude-account-row-local-b')).toBeTruthy();
-    expect(view.queryByTestId('claude-account-row-central-a')).toBeNull();
-    expect(view.queryByText('central-a@example.invalid')).toBeNull();
+    expect(view.queryByText('중앙 풀')).toBeNull();
   });
 });
 

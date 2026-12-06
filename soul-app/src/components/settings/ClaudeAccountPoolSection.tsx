@@ -194,9 +194,13 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
   const previousScopeRef = useRef(scopeKey);
   const mountedRef = useRef(false);
   const cancelRequestRef = useRef<{ scope: string; loginId: string } | null>(null);
-  // 노드 목록에는 그 노드의 로컬 계정만 그린다. 중앙 계정은 중앙 풀에서만 다룬다.
+  // 노드 목록은 로컬 계정(순위와 조작 대상)과 중앙에서 받은 계정(읽기 전용)을 나눠 그린다.
   const ordered = useMemo(
     () => sortedAccounts(central ? accounts : accounts.filter(account => account.source !== 'central')),
+    [accounts, central],
+  );
+  const received = useMemo(
+    () => central ? [] : sortedAccounts(accounts.filter(account => account.source === 'central')),
     [accounts, central],
   );
   const prioritized = useMemo(() => ordered.filter(account => account.enabled), [ordered]);
@@ -556,15 +560,25 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
         ? <ClaudeCentralReceiveRow nodeId={nodeId} api={centralSettingsApi} onSaved={() => void refreshAccounts()} />
         : null}
       {ordered.map((account, index) => <React.Fragment key={account.id}>
-        <AccountRow account={account} index={account.enabled ? prioritized.findIndex(item => item.id === account.id) : index} totalCount={prioritized.length}
-          confirmingDelete={confirmingDelete === account.id} busy={busyAccountId !== null} central={central}
-          onToggle={() => void patchAccount(account, { enabled: !account.enabled })}
-          onMoveUp={() => movePriority(account, prioritized.findIndex(item => item.id === account.id), -1)}
-          onMoveDown={() => movePriority(account, prioritized.findIndex(item => item.id === account.id), 1)}
-          onRelogin={() => void startLogin(account.id)} onAskDelete={() => setConfirmingDelete(account.id)}
-          onCancelDelete={() => setConfirmingDelete(null)} onConfirmDelete={() => void deleteAccount(account.id)} />
+        <AccountRow account={account} controls={{
+          index: account.enabled ? prioritized.findIndex(item => item.id === account.id) : index, totalCount: prioritized.length,
+          confirmingDelete: confirmingDelete === account.id, busy: busyAccountId !== null, central,
+          onToggle: () => void patchAccount(account, { enabled: !account.enabled }),
+          onMoveUp: () => movePriority(account, prioritized.findIndex(item => item.id === account.id), -1),
+          onMoveDown: () => movePriority(account, prioritized.findIndex(item => item.id === account.id), 1),
+          onRelogin: () => void startLogin(account.id), onAskDelete: () => setConfirmingDelete(account.id),
+          onCancelDelete: () => setConfirmingDelete(null), onConfirmDelete: () => void deleteAccount(account.id),
+        }} />
         {index < ordered.length - 1 ? <SettingsDivider /> : null}
       </React.Fragment>)}
+      {received.length > 0 ? <>
+        {ordered.length > 0 ? <SettingsDivider /> : null}
+        <Text accessibilityRole="header" style={styles.groupLabel}>{translate('accounts:claude.centralPool')}</Text>
+        {received.map((account, index) => <React.Fragment key={account.id}>
+          <AccountRow account={account} readOnly />
+          {index < received.length - 1 ? <SettingsDivider /> : null}
+        </React.Fragment>)}
+      </> : null}
       {loginFlow ? <>
         <SettingsDivider />
         <View style={styles.loginPanel}>
@@ -583,11 +597,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
   </View>;
 });
 
-function AccountRow({
-  account, index, totalCount, confirmingDelete, busy, central, onToggle, onMoveUp, onMoveDown,
-  onRelogin, onAskDelete, onCancelDelete, onConfirmDelete,
-}: {
-  account: ClaudeAccount;
+type AccountRowControls = {
   index: number;
   totalCount: number;
   confirmingDelete: boolean;
@@ -600,11 +610,25 @@ function AccountRow({
   onAskDelete(): void;
   onCancelDelete(): void;
   onConfirmDelete(): void;
-}) {
+};
+
+type AccountRowProps = { account: ClaudeAccount } & (
+  | { readOnly: true; controls?: never }
+  | { readOnly?: false; controls: AccountRowControls }
+);
+
+function AccountRow({ account, controls }: AccountRowProps) {
   const { t: translate } = useTranslation();
   const t = useTokens();
-  const compact = useDeviceType() === 'phone';
+  const phone = useDeviceType() === 'phone';
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
+  const [blockWidth, setBlockWidth] = useState<number | null>(null);
+  const [controlsWidth, setControlsWidth] = useState<number | null>(null);
+  const showPriority = controls !== undefined && controls.totalCount > 1 && account.enabled;
+  const fiveControlsWidth = controlsWidth === null ? null
+    : controlsWidth + (showPriority ? 0 : 2 * (t.hitTarget.min + t.spacing.xs));
+  const compact = phone || (controls !== undefined && blockWidth !== null && fiveControlsWidth !== null
+    && blockWidth < fiveControlsWidth * 2 + t.cardLayout.padding * 2);
   const statusLabel = authStateLabel(account);
   const quotaCells = accountQuotaCells(account);
   const dotColor = !account.enabled ? t.colors.textMuted
@@ -612,46 +636,50 @@ function AccountRow({
       : account.blocked ? t.colors.warning
         : account.auth_state === 'idle' ? t.colors.textMuted : t.colors.success;
 
-  return <View testID={`claude-account-row-${account.id}`} style={[styles.accountBlock, !account.enabled && styles.disabledAccount]}>
+  return <View testID={`claude-account-row-${account.id}`} style={[styles.accountBlock, !account.enabled && styles.disabledAccount]}
+    onLayout={event => setBlockWidth(event.nativeEvent.layout.width)}>
     <View style={compact ? styles.accountHeaderCompactRow : styles.accountHeaderRow}>
       <View style={[styles.accountIdentity, compact && styles.accountIdentityCompact]}>
-        <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
-        <Text numberOfLines={1} style={styles.accountEmail}>{account.email}</Text>
+        <View style={styles.accountEmailGroup}>
+          <View testID={`claude-account-status-dot-${account.id}`} style={[styles.statusDot, { backgroundColor: dotColor }]} />
+          <Text numberOfLines={1} style={styles.accountEmail}>{account.email}</Text>
+        </View>
         {account.plan ? <Text numberOfLines={1} style={styles.planBadge}>{account.plan}</Text> : null}
-        {totalCount > 1 && account.enabled ? <Text numberOfLines={1} style={styles.rankBadge}>{index + 1}{translate('app-settings:claudeAccountPoolSection.priority')}</Text> : null}
+        {!controls && !account.enabled ? <Text testID={`claude-account-disabled-badge-${account.id}`} numberOfLines={1} style={styles.statusBadge}>{translate('accounts:claude.disabled')}</Text> : null}
+        {controls && controls.totalCount > 1 && account.enabled ? <Text testID={`claude-account-rank-${account.id}`} numberOfLines={1} style={styles.rankBadge}>{controls.index + 1}{translate('app-settings:claudeAccountPoolSection.priority')}</Text> : null}
         {account.active_sessions > 0 ? <Text numberOfLines={1} style={styles.sessionText}>{translate('folders:common.session')} {account.active_sessions}</Text> : null}
         {account.blocked ? <Text numberOfLines={1} style={styles.blockedBadge}>{account.blocked.scope === 'all' ? translate('app-settings:claudeAccountPoolSection.resetsValue1', { value1: localClock(account.blocked.until) ?? '' }) : translate('app-settings:claudeAccountPoolSection.scopedResetsValue1', { label: scopedWindowLabel(account.usage, account.blocked.scope), value1: localClock(account.blocked.until) ?? '' })}</Text> : null}
-        {statusLabel ? <Text numberOfLines={1} style={[styles.statusBadge, account.auth_state === 'needs_relogin' && styles.dangerBadge]}>{statusLabel}</Text> : null}
+        {statusLabel ? <Text testID={`claude-account-status-badge-${account.id}`} numberOfLines={1} style={[styles.statusBadge, account.auth_state === 'needs_relogin' && styles.dangerBadge]}>{statusLabel}</Text> : null}
       </View>
-      <View style={[styles.controls, compact && styles.compactControls]}>
+      {controls ? <View style={[styles.controls, compact && styles.compactControls]} onLayout={event => setControlsWidth(event.nativeEvent.layout.width)}>
         <Switch testID={`claude-account-toggle-${account.id}`} accessibilityLabel={translate('app-settings:claudeAccountPoolSection.value1Usage', { value1: account.email })}
-          value={account.enabled} onValueChange={onToggle} disabled={busy}
+          value={account.enabled} onValueChange={controls.onToggle} disabled={controls.busy}
           trackColor={{ false: t.colors.border, true: t.colors.accent }} />
-        {totalCount > 1 && account.enabled ? <>
-          <GlassButton testID={`claude-priority-up-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} disabled={index === 0} busy={busy}
-            accessibilityLabel={translate('accounts:claude.moveUp')} onPress={onMoveUp}>
+        {showPriority ? <>
+          <GlassButton testID={`claude-priority-up-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} disabled={controls.index === 0} busy={controls.busy}
+            accessibilityLabel={translate('accounts:claude.moveUp')} onPress={controls.onMoveUp}>
             <Ionicons name="arrow-up" size={t.iconSize.compact} color={t.colors.textSecondary} />
           </GlassButton>
-          <GlassButton testID={`claude-priority-down-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} disabled={index === totalCount - 1} busy={busy}
-            accessibilityLabel={translate('accounts:claude.moveDown')} onPress={onMoveDown}>
+          <GlassButton testID={`claude-priority-down-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} disabled={controls.index === controls.totalCount - 1} busy={controls.busy}
+            accessibilityLabel={translate('accounts:claude.moveDown')} onPress={controls.onMoveDown}>
             <Ionicons name="arrow-down" size={t.iconSize.compact} color={t.colors.textSecondary} />
           </GlassButton>
         </> : null}
-        <GlassButton testID={`claude-account-relogin-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} busy={busy}
-          accessibilityLabel={translate('accounts:common.relogin')} onPress={onRelogin}>
+        <GlassButton testID={`claude-account-relogin-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} busy={controls.busy}
+          accessibilityLabel={translate('accounts:common.relogin')} onPress={controls.onRelogin}>
           <Ionicons name="refresh" size={t.iconSize.compact} color={t.colors.textSecondary} />
         </GlassButton>
-        <GlassButton testID={`claude-account-delete-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} busy={busy}
-          accessibilityLabel={translate('accounts:claude.deleteAccount')} onPress={onAskDelete}>
+        <GlassButton testID={`claude-account-delete-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} busy={controls.busy}
+          accessibilityLabel={translate('accounts:claude.deleteAccount')} onPress={controls.onAskDelete}>
           <Ionicons name="trash-outline" size={t.iconSize.compact} color={t.colors.textSecondary} />
         </GlassButton>
-      </View>
+      </View> : null}
     </View>
     {quotaCells.some(Boolean) ? <ProviderQuotaGrid prefix={`claude-quota-${account.id}`} cells={quotaCells} /> : <View style={styles.idleRow}>
       <Text style={styles.metaText}>{account.auth_state === 'needs_relogin' ? translate('accounts:claude.usageAuthExpired') : translate('accounts:claude.notMeasured')}</Text>
       <Text style={styles.metaText}>{observedAtLabel(account.observed_at)}</Text>
     </View>}
-    {confirmingDelete ? <DeleteConfirmation accountId={account.id} central={central} busy={busy} onCancel={onCancelDelete} onConfirm={onConfirmDelete} /> : null}
+    {controls?.confirmingDelete ? <DeleteConfirmation accountId={account.id} central={controls.central} busy={controls.busy} onCancel={controls.onCancelDelete} onConfirm={controls.onConfirmDelete} /> : null}
   </View>;
 }
 

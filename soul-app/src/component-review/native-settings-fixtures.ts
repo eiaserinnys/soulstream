@@ -4,6 +4,7 @@ import type { ProviderUsageSnapshot, ProviderQuota } from '../api/claudeAuthType
 import { ApiHttpError } from '../api/clientCore';
 import { dialogueApi } from './dialogue-fixtures';
 import { reviewUsageSummary } from './usage-summary-fixtures';
+import { nodeAccountList } from './claude-account-pool-fixtures';
 
 // Public in-memory DTO fixtures only. No production configuration or credentials.
 const quota = (id: string, usedPercent: number | null): ProviderQuota => ({ id, label: `공개 예시 ${id}`, usedPercent, remainingPercent: usedPercent === null ? null : 100 - usedPercent, window: null, unit: null, model: null, source: 'public-fixture', used: null, remaining: null, limit: null, resetAt: 1800000000 });
@@ -276,7 +277,8 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
   },
   // The backends screen mounts the legacy Claude provider section, which asks
   // for the account list and auth state before it can render any provider.
-  getClaudeAuthAccounts: async () => ({ mode: 'legacy', accounts: [], pool: null, scoped_pools: {} }),
+  getClaudeAuthAccounts: async () => nodeAccountList(state() === 'claude-received' ? 'received-mixed' : state()?.replace(/^claude-/, ''), true)
+    ?? { mode: 'legacy', accounts: [], pool: null, scoped_pools: {} },
   getClaudeAuthStatus: async () => ({ has_token: false }),
   getClaudeProfile: async () => null,
   startClaudeAuth: async () => { throw new Error('공개 예시에서는 실제 계정 로그인을 시작하지 않습니다.'); },

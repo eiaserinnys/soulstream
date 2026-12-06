@@ -113,9 +113,41 @@ function reviewCentralSettings(receive: boolean): ClaudeCentralSettings {
 }
 
 function receiveSettingsState(state: string | null | undefined): boolean | null {
-  if (state === 'receive-on' || state === 'receive-pending' || state === 'receive-failure') return true;
+  if (state === 'receive-on' || state === 'receive-pending' || state === 'receive-failure'
+    || state === 'received-mixed' || state === 'received-long' || state === 'received-refresh-error') return true;
   if (state === 'receive-off') return false;
   return null;
+}
+
+function localReviewAccounts(state: string): ClaudeAccount[] {
+  const [first, second, third] = providerPanelClaudeReviewList.accounts.map(account => ({ ...account, source: 'local' as const }));
+  if (state === 'local-single') return [first!];
+  if (state === 'local-one-off') return [first!, { ...second!, enabled: false }];
+  if (state === 'local-three-off') return [first!, second!, { ...third!, enabled: false }];
+  return [first!, second!];
+}
+
+// 노드 목록에는 그 노드의 로컬 계정과 받기를 켠 동안 받은 중앙 계정이 함께 온다.
+// 받기를 끄면 받은 계정은 목록에서 빠진다.
+export function nodeAccountList(state: string | null | undefined, receive: boolean): ClaudeAccountList | null {
+  if (state === 'receive-on') return centralReviewList(receive ? centralReviewAccounts : []);
+  const everyReceivedStates = ['received-mixed', 'received-long', 'received-refresh-error', 'local-single', 'local-one-off', 'local-three-off'];
+  const mixedStates = [...everyReceivedStates, 'receive-off', 'receive-pending', 'receive-failure', 'receive-settings-error'];
+  if (!state || !mixedStates.includes(state)) return null;
+  const everyReceived = everyReceivedStates.includes(state);
+  const worstCase = state === 'received-long'
+    ? { email: 'worst-case.received-central-account.with-a-very-long-address+pool@long-subdomain.example.invalid', plan: 'Max 20x with a very long plan name' }
+    : {};
+  const received = receive
+    ? (everyReceived ? centralReviewAccounts : centralReviewAccounts.slice(0, 1)).map(account => ({ ...account, ...worstCase }))
+    : [];
+  const local = localReviewAccounts(state);
+  const accounts = [...local, ...received];
+  return {
+    ...providerPanelClaudeReviewList,
+    accounts,
+    pool: { ...providerPanelClaudeReviewList.pool!, available_count: local.filter(account => account.enabled).length + received.filter(account => account.enabled && account.auth_state === 'ok').length, total_count: accounts.length },
+  };
 }
 
 export function createClaudePoolReviewApi(state?: string | null): NodeProviderSectionsApi {
@@ -124,12 +156,13 @@ export function createClaudePoolReviewApi(state?: string | null): NodeProviderSe
     ? { mode: 'legacy', accounts: [], pool: null, scoped_pools: {} }
     : providerPanelClaudeReviewList;
   let flow: ClaudeAuthLoginFlow | null = null;
+  let receive = receiveSettingsState(state) ?? true;
   return {
     getUsageSummary: async () => state === 'loading'
       ? new Promise<never>(() => {})
       : reviewUsageSummary('node-a', state ?? null),
     refreshUsageSummary: async () => {
-      if (state === 'refresh-error') throw new Error('공개 예시 새로고침 실패');
+      if (state === 'refresh-error' || state === 'received-refresh-error') throw new Error('공개 예시 새로고침 실패');
       return reviewUsageSummary('node-a', state ?? null);
     },
     getClaudeAuthStatus: async () => ({ has_token: legacy }),
@@ -140,19 +173,8 @@ export function createClaudePoolReviewApi(state?: string | null): NodeProviderSe
     submitClaudeCode: async () => ({ ok: true } as unknown as Response),
     deleteClaudeToken: async () => ({ ok: true } as unknown as Response),
     getClaudeAuthAccounts: async () => {
-      // 받기 장면에서는 노드가 중앙 계정까지 함께 준 상태를 그린다. 화면은 로컬만 그려야 한다.
-      if (state === 'receive-on') return centralReviewList(centralReviewAccounts);
-      if (state === 'receive-off' || state === 'receive-pending' || state === 'receive-failure') {
-        return {
-          ...providerPanelClaudeReviewList,
-          accounts: [
-            { ...providerPanelClaudeReviewList.accounts[0]!, source: 'local' as const },
-            { ...providerPanelClaudeReviewList.accounts[1]!, source: 'local' as const },
-            { ...centralReviewAccounts[0]!, source: 'central' as const },
-          ],
-          pool: { ...providerPanelClaudeReviewList.pool!, available_count: 2, total_count: 3 },
-        };
-      }
+      const nodeList = nodeAccountList(state, receive);
+      if (nodeList) return nodeList;
       return current;
     },
     patchClaudeAuthAccount: async (_nodeId, accountId, patch) => {
@@ -183,19 +205,6 @@ export function createClaudePoolReviewApi(state?: string | null): NodeProviderSe
       if (state === 'central-error') throw new Error('공개 예시 중앙 목록 실패');
       if (state === 'central-empty') return centralReviewList([]);
       if (state?.startsWith('central')) return centralReviewList(centralReviewAccounts);
-      if (state === 'receive-on') return centralReviewList(centralReviewAccounts.map(account => ({ ...account, source: 'central' as const })));
-      if (state === 'receive-off' || state === 'receive-pending' || state === 'receive-failure') {
-        // 노드가 받은 목록에는 로컬 계정과 중앙 계정이 함께 온다. 화면은 로컬만 그린다.
-        return {
-          ...providerPanelClaudeReviewList,
-          accounts: [
-            { ...providerPanelClaudeReviewList.accounts[0]!, source: 'local' as const },
-            { ...providerPanelClaudeReviewList.accounts[1]!, source: 'local' as const },
-            { ...centralReviewAccounts[0]!, source: 'central' as const },
-          ],
-          pool: { ...providerPanelClaudeReviewList.pool!, available_count: 2, total_count: 3 },
-        };
-      }
       return current;
     },
     patchCentralClaudeAuthAccount: async (accountId, patch) => {
@@ -228,11 +237,12 @@ export function createClaudePoolReviewApi(state?: string | null): NodeProviderSe
     },
     getClaudeCentralSettings: async () => {
       if (state === 'receive-settings-error') throw new Error('공개 예시 설정 실패');
-      return reviewCentralSettings(receiveSettingsState(state) ?? true);
+      return reviewCentralSettings(receive);
     },
-    putClaudeCentralReceive: async (_nodeId, receive) => {
+    putClaudeCentralReceive: async (_nodeId, nextReceive) => {
       if (state === 'receive-pending') return new Promise<never>(() => {});
       if (state === 'receive-failure') throw new Error('공개 예시 저장 실패');
+      receive = nextReceive;
       return reviewCentralSettings(receive);
     },
   };
