@@ -1,4 +1,4 @@
-import { createI18n } from "@soulstream/i18n";
+import { createI18n, dictionaries } from "@soulstream/i18n";
 import { SessionFilesFolderReviewSample } from "./SessionFilesFolderReviewSample";
 import { SessionFilesPanel } from "./SessionFilesPanel";
 import { SessionFilesDiffReviewSample } from "./SessionFilesDiffReviewSample";
@@ -15,7 +15,8 @@ import { InterventionMessage } from "@seosoyoung/soul-ui/components/chat/Interve
 import type { ChatMessage } from "@seosoyoung/soul-ui/lib/flatten-tree";
 import { FolderPanelHeader, SessionPanelHeader } from "./WorkspacePanelHeaders";
 import { Button, DashboardIconCap, Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle, formatAssignedCardContextSnapshot } from "@seosoyoung/soul-ui";
-import { Folder, Layers, LayoutDashboard, MessageSquare, MoreHorizontal, Plus, RotateCcw, SendHorizontal, SquarePen, Star } from "lucide-react";
+import { Folder, Layers, LayoutDashboard, List, MessageSquare, MoreHorizontal, Plus, RotateCcw, SendHorizontal, SquarePen, Star } from "lucide-react";
+import { CardDetailPane } from "./CardDetailPane";
 import { CardRowView } from "./CardRow";
 import { RichSessionRow } from "./RichSessionRow";
 import { PlannerFolderCardView } from "./PlannerFolderCard";
@@ -35,6 +36,7 @@ import { PersistentDefaultsSettingsReviewSample } from "./PersistentDefaultsSett
 import { SummarySettingsReviewSample } from "./SummarySettingsReviewSample";
 import { CardBoardSamples } from "./CardBoardSamples";
 import { MobilePlannerTabsReviewSample } from "./MobilePlannerTabsReviewSample";
+import { useMobilePlannerMode } from "./MobilePlannerTabs";
 import { CardEvidenceSamples } from "./CardEvidenceSamples";
 import { CardDecideSamples } from "./CardDecideSamples";
 import { CardRailSamples } from "./CardRailSamples";
@@ -140,6 +142,7 @@ function DeliveryFailureSamples() {
 }
 
 export function ComponentsReviewPage() {
+  const mobileMode = useMobilePlannerMode();
   const [title, setTitle] = useState("컴포넌트 검수");
   const [notice, setNotice] = useState("샘플을 눌러 비교합니다. 입력과 버튼은 이 페이지 안에서만 동작합니다.");
   const [starred, setStarred] = useState(false);
@@ -310,13 +313,13 @@ export function ComponentsReviewPage() {
                 return <section key={scene} className="v3-detail-pane v3-session-files-pane border border-glass-border glass-strong glass-chrome lg-rim" data-session-files-scene={scene}><SessionFilesPanel sessionId="components-session" data={data} loading={scene === "loading"} error={scene === "error"} onRefresh={() => {}} onClose={() => {}}/></section>;
               })}<SessionFilesDiffReviewSample/></div>
             </Sample>
-            <Sample name="FolderPanelHeader / SessionPanelHeader" state="운영 머리와 첫 본문 · 긴 제목 · 모델 · 상태 · 스토리">
+            <Sample name="FolderPanelHeader / SessionPanelHeader / CardDetailPane" state="운영 머리와 첫 본문 · 긴 제목 · 모델 · 상태 · 스토리">
               <div className="v3-components-panel-pair" data-testid="components-panel-headers">
                 <article className="v3-detail-pane">
                   <FolderPanelHeader title={reviewTitle} onRename={async () => open("폴더 이름")}
                     backLabel="샘플 뒤로" onBack={() => open("뒤로")}
                     onStartChat={() => open("새 세션")}
-                    status={{value:"in_progress",icon:"○",label:"Open"}} actions={<>
+                    status={{value:"in_progress",icon:"○",label:dictionaries.en.folders.planner.inProgress}} actions={<>
                       <DashboardIconCap label="샘플 폴더 별표" onClick={() => setStarred(value => !value)}><Star className="h-4 w-4"/></DashboardIconCap>
                       <DashboardIconCap label="샘플 폴더 메뉴" onClick={() => open("메뉴")}><MoreHorizontal className="h-4 w-4"/></DashboardIconCap>
                     </>}/>
@@ -331,6 +334,10 @@ export function ComponentsReviewPage() {
                   <div className="v3-chat-content"><AssistantMessage portraitUrl="/system-portrait.png"
                     msg={{id:"header-first-message",role:"assistant",treeNodeId:"header-first-message",treeNodeType:"text",content:"머리 아래 첫 채팅입니다. 구분선 양쪽 여백을 함께 확인합니다."}}/></div>
                 </section>
+                <CardDetailPane cardId={reviewCard.id} folders={reviewFolders} onClose={() => open("닫기")}
+                  onOpenSession={() => open("세션")} sampleDetail={{...reviewDetail,card:{...reviewCard,title:reviewTitle}}}
+                  leadingAction={<DashboardIconCap data-card-list-toggle label="카드 목록" onClick={() => open("카드 목록")}><List className="h-4 w-4"/></DashboardIconCap>}
+                  trailingAction={!mobileMode ? <DashboardIconCap data-card-chat-toggle label="세션 채팅" onClick={() => open("세션 채팅")}><MessageSquare className="h-4 w-4"/></DashboardIconCap> : undefined}/>
               </div>
             </Sample>
             <Sample name="섹션 머리" state="실제 다음 항목 · small 캡">

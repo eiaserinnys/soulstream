@@ -329,13 +329,13 @@ def normal_header(page, ctx):
     header = session.locator(".v3-chat-header")
     page.screenshot(path=str(ctx["out"] / f"{ctx['name']}-before-check-{ctx['width']}-{ctx['theme']}.png"))
     geometry = header.evaluate("""el => {
-      const row=el.querySelector('.v3-chat-title-row'), title=el.querySelector('.v3-chat-session-title strong');
+      const row=el.querySelector('.v3-panel-header-controls'), title=el.querySelector('.v3-chat-session-title strong');
       const pill=el.querySelector('.v3-chat-status'), h=el.getBoundingClientRect(), r=row.getBoundingClientRect(), p=pill.getBoundingClientRect();
       return {header:[h.x,h.y,h.width,h.height],row:[r.x,r.y,r.width,r.height],pill:[p.x,p.y,p.width,p.height],title:[title.clientWidth,title.scrollWidth],text:title.textContent};
     }""")
     note(ctx, **geometry)
     assert geometry["row"][2] >= geometry["header"][2] - 50, geometry
-    assert geometry["pill"][1] >= geometry["row"][1] + geometry["row"][3] - 1, geometry
+    assert geometry["pill"][1] >= geometry["row"][1] and geometry["pill"][1] < geometry["row"][1] + geometry["row"][3], geometry
     if ctx["width"] >= 1200:
         assert geometry["title"][1] <= geometry["title"][0] + 1, geometry
 

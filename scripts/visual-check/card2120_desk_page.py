@@ -52,7 +52,7 @@ DESK_COLUMNS = """() => {
   const lines = elements => new Set([...elements].map(element => Math.round(box(element).top + box(element).height / 2))).size;
   const detail = document.querySelector('[data-testid="card-detail"]');
   const title = detail.querySelector('h1');
-  const chip = title.querySelector('[data-slot="status-chip"]');
+  const chip = detail.querySelector('header [data-slot="status-chip"]');
   const owner = chip.closest('button') || chip;
   const c = box(chip);
   const covering = [...detail.querySelectorAll('button')].filter(button => button !== owner).filter(button => {

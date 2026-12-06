@@ -124,9 +124,15 @@ test.describe("folder chat", () => {
         const icon = buttons[0].querySelector("svg")!;
         const iconBounds = icon.getBoundingClientRect();
         const bounds = element.getBoundingClientRect();
+        const row = element.querySelector<HTMLElement>(".v3-panel-header-controls");
+        const titleRow = element.querySelector<HTMLElement>(".v3-panel-header-title");
+        const style = getComputedStyle(element);
         const titleStyle = getComputedStyle(title);
         return {
           viewport: document.documentElement.scrollWidth,
+          innerLeft: bounds.left + parseFloat(style.paddingLeft), innerRight: bounds.right - parseFloat(style.paddingRight),
+          controlsBottom: row?.getBoundingClientRect().bottom,
+          titleRow: titleRow && { left: titleRow.getBoundingClientRect().left, right: titleRow.getBoundingClientRect().right, top: titleRow.getBoundingClientRect().top },
           title: {
             width: title.clientWidth, textWidth: title.scrollWidth,
             height: title.clientHeight, textHeight: title.scrollHeight,
@@ -146,7 +152,10 @@ test.describe("folder chat", () => {
       expect(layout.icon.classes).toContain("lucide-message-square-plus");
       expect(layout.icon.left).toBeGreaterThan(layout.buttons[0].left);
       expect(layout.icon.right).toBeLessThan(layout.buttons[0].right);
-      expect(layout.header.gap).toBe("12px");
+      expect(layout.titleRow).not.toBeNull();
+      expect(Math.abs(layout.titleRow!.left - layout.innerLeft)).toBeLessThanOrEqual(1);
+      expect(Math.abs(layout.titleRow!.right - layout.innerRight)).toBeLessThanOrEqual(1);
+      expect(layout.titleRow!.top).toBeGreaterThan(layout.controlsBottom!);
       expect(layout.buttons[0].left).toBeGreaterThan(layout.header.left);
       expect(layout.buttons.at(-1)!.right).toBeLessThanOrEqual(layout.header.right);
       for (const buttonBox of layout.buttons) {
@@ -160,18 +169,11 @@ test.describe("folder chat", () => {
       for (let index = 1; index < layout.buttons.length; index++) {
         expect(layout.buttons[index].left).toBeGreaterThanOrEqual(layout.buttons[index - 1].right);
       }
-      if (layout.header.width >= 640) {
-        expect.soft(layout.title.textWidth, "desktop folder title fits horizontally").toBeLessThanOrEqual(layout.title.width);
-        expect.soft(layout.title.textHeight, "desktop folder title fits vertically").toBeLessThanOrEqual(layout.title.height);
-        const status = header.locator(".v3-status-chip").getByText("Open", { exact: true });
-        await expect.soft(status).toHaveCSS("clip-path", "none", { timeout: 1000 });
-      } else {
-        expect(layout.title.width).toBeGreaterThan(24);
-        expect(layout.title.height).toBeLessThanOrEqual(layout.title.lineHeight * 2 + 1);
-        expect(layout.title.clamp).toBe("2");
-        expect(layout.title.whiteSpace).toBe("normal");
-        expect(layout.title.overflow).toBe("ellipsis");
-      }
+      expect(layout.title.width).toBeGreaterThan(24);
+      expect(layout.title.height).toBeLessThanOrEqual(layout.title.lineHeight * 3 + 1);
+      expect(layout.title.clamp).toBe("3");
+      expect(layout.title.whiteSpace).toBe("normal");
+      expect(layout.title.overflow).toBe("ellipsis");
       await expect(button.locator("svg.lucide-message-square-plus")).toBeVisible();
       if (width === 1440) {
         const sessions = page.locator('[data-task-section="sessions"] .v3-detail-section-head');

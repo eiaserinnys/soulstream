@@ -166,7 +166,7 @@ def dashboard(browser, base, out, notes, operations, language, width):
         select_tab(detail, copy["commentTab"])
         record(page, out, notes, language, "detail", width, detail)
         if language == "ko":
-            keep = detail.locator(".v3-card-title-editor h1")
+            keep = detail.locator(".v3-card-title-button")
             expect(keep).to_have_css("word-break", "keep-all")
             operations.append(f"- ko 1440px 카드 제목 글꼴 {keep.evaluate('e => getComputedStyle(e).fontFamily')}.")
             return
@@ -476,57 +476,27 @@ FOLDER_HEADER_SHOTS = {
 
 def check_folder_header(header, *, sample=False, status="open", expected_label=None):
     metrics = header.evaluate("""header => {
-      const chip = header.querySelector(':scope > .v3-status-chip');
-      const label = chip.querySelector(':scope > span');
-      const icon = document.createRange();
-      icon.selectNode(chip.firstChild);
-      const [chipBox, labelBox, iconBox] = [chip, label, icon].map(element => element.getBoundingClientRect());
-      const title = header.querySelector('.v3-task-title-button');
-      const actions = header.querySelector('.v3-folder-header-actions');
+      const chip = header.querySelector('.v3-status-chip');
+      const label = chip.querySelector('.v3-folder-status-label');
+      const title = header.querySelector('.v3-panel-header-title');
+      const row = header.querySelector('.v3-panel-header-controls');
       const controls = [...header.querySelectorAll('.v3-folder-header-actions button')];
-      const controlBoxes = controls.map(button => button.getBoundingClientRect());
-      const headerBox = header.getBoundingClientRect();
-      const headerStyle = getComputedStyle(header);
-      const chipStyle = getComputedStyle(chip);
-      const labelStyle = getComputedStyle(label);
-      const hidden = chipStyle.clipPath !== 'none';
-      const inside = (outer, inner) => inner.left >= outer.left - .5 && inner.right <= outer.right + .5
-        && inner.top >= outer.top - .5 && inner.bottom <= outer.bottom + .5;
-      const full = inside(chipBox, labelBox) && label.scrollWidth <= label.clientWidth;
-      const labelClipped = labelStyle.clipPath !== 'none' && labelBox.width <= 1 && labelBox.height <= 1;
-      const iconOnly = labelClipped ||
-        (['hidden', 'clip'].includes(chipStyle.overflowY) && labelBox.top >= chipBox.bottom - .5);
-      const contentRight = headerBox.right - parseFloat(headerStyle.paddingRight) - parseFloat(headerStyle.borderRightWidth);
-      const contentLeft = headerBox.left + parseFloat(headerStyle.paddingLeft) + parseFloat(headerStyle.borderLeftWidth);
-      const titleGap = actions.getBoundingClientRect().left - title.getBoundingClientRect().right;
-      return {title: title.clientWidth, titleText: title.scrollWidth,
-        statusTitle: chip.title, statusText: label.textContent, statusClass: chip.className,
-        chip: hidden ? 'hidden' : iconOnly ? 'icon' : full ? 'full' : 'fragment',
-        chipWidth: chipBox.width, iconWidth: iconBox.width, labelWidth: label.clientWidth, labelTextWidth: label.scrollWidth,
-        iconInside: inside(chipBox, iconBox), padding: [chipStyle.paddingLeft, chipStyle.paddingRight], gap: chipStyle.columnGap,
-        headerWidth: header.clientWidth, headerScrollWidth: header.scrollWidth, contentWidth: Math.round(contentRight - contentLeft),
-        titleFills: Math.abs(titleGap - parseFloat(headerStyle.columnGap)) <= .5,
-        controls: controlBoxes.map(box => box.width), menuRight: Math.round(controlBoxes.at(-1).right),
-        contentRight: Math.round(contentRight), menuInside: controlBoxes.at(-1).right <= contentRight + .5};
+      const h=header.getBoundingClientRect(), t=title.getBoundingClientRect(), r=row.getBoundingClientRect();
+      const style=getComputedStyle(header), left=h.left+parseFloat(style.paddingLeft), right=h.right-parseFloat(style.paddingRight);
+      return {statusTitle:chip.title,statusText:label.textContent,statusClass:chip.className,
+        title:[t.left,t.right,t.top],inner:[left,right],rowBottom:r.bottom,
+        headerWidth:header.clientWidth,headerScrollWidth:header.scrollWidth,
+        controls:controls.map(button=>{const box=button.getBoundingClientRect();return [box.left,box.right,box.width,box.height];})};
     }""")
-    failures = []
-    if metrics["chip"] == "fragment":
-        failures.append("fragment")
-    if metrics["chip"] != "hidden" and (not metrics["iconInside"] or metrics["padding"] != ["8px", "8px"] or metrics["gap"] != "5px"):
-        failures.append("icon or chip spacing")
-    if metrics["headerScrollWidth"] > metrics["headerWidth"] or not metrics["menuInside"]:
-        failures.append("header or menu overflow")
-    if metrics["chip"] == "icon" and abs(metrics["chipWidth"] - metrics["iconWidth"] - 16) > .5:
-        failures.append("icon chip width")
-    if metrics["chip"] in ("icon", "hidden") and metrics["title"] < metrics["titleText"] and not metrics["titleFills"]:
-        failures.append("unused title space")
-    assert not failures, (failures, metrics)
-    assert sample or metrics["title"] >= min(120, metrics["titleText"]), metrics
-    assert len(metrics["controls"]) == (3 if sample else 2) and all(metrics["controls"]), metrics
+    assert metrics["headerScrollWidth"] <= metrics["headerWidth"], metrics
+    assert abs(metrics["title"][0] - metrics["inner"][0]) <= 1 and abs(metrics["title"][1] - metrics["inner"][1]) <= 1, metrics
+    assert metrics["title"][2] > metrics["rowBottom"], metrics
+    assert len(metrics["controls"]) == (3 if sample else 2), metrics
+    assert all(abs(box[2] - 44) <= 1 and abs(box[3] - 44) <= 1 and box[0] >= metrics["inner"][0] - 1 and box[1] <= metrics["inner"][1] + 1 for box in metrics["controls"]), metrics
     assert metrics["statusTitle"] == metrics["statusText"], metrics
     if expected_label is not None:
         assert metrics["statusTitle"] == expected_label and f"v3-status-chip--{status}" in metrics["statusClass"].split(), metrics
-    assert metrics["statusText"] in header.locator(":scope > .v3-status-chip").aria_snapshot(), metrics
+    assert metrics["statusText"] in header.locator(".v3-status-chip").aria_snapshot(), metrics
     return metrics
 
 
@@ -539,17 +509,8 @@ def sweep_folder_header(page, header, out, notes, operations, language, *, sampl
     for width in (360, 390) if sample else FOLDER_HEADER_WIDTHS:
         page.set_viewport_size({"width": width, "height": 900 if width > 760 else 800})
         page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-        if not sample and width in FOLDER_HEADER_BOUNDARIES:
-            header.evaluate("""async (header, target) => {
-              for (let frame = 0; frame < 60; frame++) {
-                if (Math.round(parseFloat(getComputedStyle(header).width)) === target) return;
-                await new Promise(requestAnimationFrame);
-              }
-            }""", FOLDER_HEADER_BOUNDARIES[width])
         header.scroll_into_view_if_needed()
         head = check_folder_header(header, sample=sample, status=status, expected_label=label)
-        if not sample and width in FOLDER_HEADER_BOUNDARIES:
-            assert head["contentWidth"] == FOLDER_HEADER_BOUNDARIES[width], (width, head)
         screen = "components-folder-head" if sample else f"{status}-folder-head"
         operations.append(f"- {language} {screen} {width}px · {head}.")
         if (sample and width == 360) or (not sample and (status, language, width) in FOLDER_HEADER_SHOTS):
