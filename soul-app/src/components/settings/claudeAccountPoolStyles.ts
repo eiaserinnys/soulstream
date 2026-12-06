@@ -29,7 +29,7 @@ export function makeClaudePoolStyles(t: DesignTokens) {
     planBadge: { ...t.foundation.typography.label, flexShrink: 0, color: t.colors.textSecondary, backgroundColor: t.colors.surfaceMuted, borderRadius: t.foundation.radius.capsule, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xxs, overflow: 'hidden' },
     rankBadge: { ...t.foundation.typography.label, flexShrink: 0, color: t.colors.accent, backgroundColor: t.colors.accentTint, borderRadius: t.foundation.radius.capsule, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xxs },
     sessionText: { ...t.foundation.typography.meta, flexShrink: 0, color: t.colors.textSecondary },
-    blockedBadge: { ...t.foundation.typography.label, flexShrink: 0, color: t.colors.warning, backgroundColor: t.colors.warningBg, borderRadius: t.foundation.radius.capsule, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xxs },
+    blockedBadge: { ...t.foundation.typography.label, flexShrink: 0, color: t.colors.warningText, backgroundColor: t.colors.warningBg, borderRadius: t.foundation.radius.capsule, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xxs },
     statusBadge: { ...t.foundation.typography.label, flexShrink: 0, color: t.colors.textSecondary, backgroundColor: t.colors.surfaceMuted, borderRadius: t.foundation.radius.capsule, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xxs },
     dangerBadge: { color: t.colors.error, backgroundColor: t.colors.errorBg },
     controls: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs, marginRight: -(t.hitTarget.min - t.foundation.iconFrame.compact) / 2 },

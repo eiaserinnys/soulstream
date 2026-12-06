@@ -7,7 +7,7 @@ struct WeeklySegmentBar: View {
     private static let segmentGap: CGFloat = 1
     private static let barHeight: CGFloat = 4
     private static let cursorWidth: CGFloat = 2
-    private static let cursorHeight: CGFloat = 10
+    private static let cursorHeight: CGFloat = 8
 
     let usedPercent: Double
     let elapsed: Double?

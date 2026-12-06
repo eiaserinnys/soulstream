@@ -220,3 +220,20 @@ test('starts warning at 80 percent used and error at 95 percent used', () => {
   view.rerender(<PersistentSessionWeeklyUsage {...base} gauges={[{ ...gauges[0], remainingPercent: 6 }]} />);
   expect([LIGHT_COLORS.error, DARK_COLORS.error]).not.toContain(fillColor(view, 'claude'));
 });
+
+test.each([
+  [4, '96%', 'errorText'],
+  [15, '85%', 'warningText'],
+  [28, '72%', 'textPrimary'],
+] as const)('colors the percent text of %s remaining with the %s role', (remaining, text, role) => {
+  const view = render(<PersistentSessionWeeklyUsage {...base} gauges={[{ ...gauges[0], remainingPercent: remaining }]} />);
+  expect([LIGHT_COLORS[role], DARK_COLORS[role]]).toContain(StyleSheet.flatten(view.getByText(text).props.style).color);
+});
+
+test('the cursor overhangs the track by the gap between the label row and the track', () => {
+  const view = render(<PersistentSessionWeeklyUsage {...base} />);
+  const cursor = view.getByTestId('persistent-session-weekly-usage-cursor-claude', { includeHiddenElements: true });
+  const style = StyleSheet.flatten(cursor.props.style);
+  expect(style.height).toBe(DESIGN_SPACING.xs + 2 * DESIGN_SPACING.xxs);
+  expect(style.marginTop).toBe(-style.height / 2);
+});

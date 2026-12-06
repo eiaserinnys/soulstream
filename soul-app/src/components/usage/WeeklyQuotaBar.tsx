@@ -13,15 +13,22 @@ export function weeklySegmentPercents(usedPercent: number): number[] {
   });
 }
 
-function makeStyles(t: DesignTokens, trackHeight: number) {
+export type UsedLevel = 'error' | 'warning' | 'normal';
+
+/** 쓴 비율 단계. 막대 채움색과 숫자 글자색이 같은 기준을 쓴다. */
+export function usedLevel(usedPercent: number): UsedLevel {
+  return usedPercent >= 95 ? 'error' : usedPercent >= 80 ? 'warning' : 'normal';
+}
+
+function makeStyles(t: DesignTokens, trackHeight: number, cursorHeight: number) {
   return {
     wrap: { position: 'relative' },
     track: { height: trackHeight, flexDirection: 'row', gap: t.spacing.xxs / 2 },
     segment: { flex: 1, borderRadius: t.foundation.radius.capsule, backgroundColor: t.colors.border, overflow: 'hidden' },
     fill: { height: '100%', borderRadius: t.foundation.radius.capsule },
     cursor: {
-      position: 'absolute', top: '50%', width: t.spacing.xxs, height: t.spacing.md,
-      marginTop: -t.spacing.md / 2, marginLeft: -t.spacing.xxs / 2,
+      position: 'absolute', top: '50%', width: t.spacing.xxs, height: cursorHeight,
+      marginTop: -cursorHeight / 2, marginLeft: -t.spacing.xxs / 2,
       borderRadius: t.foundation.radius.capsule, backgroundColor: t.colors.textPrimary,
     },
   } as const;
@@ -33,6 +40,7 @@ export function WeeklyQuotaBar({
   testID,
   cursorTestID,
   trackHeight,
+  cursorHeight,
   segmentColor,
   cursorColor,
 }: {
@@ -44,13 +52,16 @@ export function WeeklyQuotaBar({
   cursorTestID?: string;
   /** 바깥 자리가 정한 높이. 없으면 설정 격자의 트랙 높이 토큰을 쓴다. */
   trackHeight?: number;
+  /** 커서 높이. 없으면 설정 격자의 커서 높이 토큰을 쓴다. */
+  cursorHeight?: number;
   segmentColor?: string;
   cursorColor?: string;
 }) {
   const t = useTokens();
-  const styles = useMemo(() => makeStyles(t, trackHeight ?? t.spacing.xs), [t, trackHeight]);
+  const styles = useMemo(() => makeStyles(t, trackHeight ?? t.spacing.xs, cursorHeight ?? t.spacing.md), [t, trackHeight, cursorHeight]);
   const clamped = Math.max(0, Math.min(100, used));
-  const fillColor = clamped >= 95 ? t.colors.error : clamped >= 80 ? t.colors.warning : t.colors.accent;
+  const level = usedLevel(clamped);
+  const fillColor = level === 'error' ? t.colors.error : level === 'warning' ? t.colors.warning : t.colors.accent;
   return (
     <View style={styles.wrap}>
       <View testID={testID} style={styles.track}>

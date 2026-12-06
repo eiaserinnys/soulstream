@@ -10,7 +10,7 @@ import {
   sevenDayElapsedFraction,
   weeklyUsedPercent,
 } from '../../../../packages/soul-ui/src/lib/usage-summary';
-import { WeeklyQuotaBar } from '../usage/WeeklyQuotaBar';
+import { usedLevel, WeeklyQuotaBar } from '../usage/WeeklyQuotaBar';
 import { CompactTouchTarget } from '../CompactTouchTarget';
 import { LiquidGlassButton } from '../LiquidGlassButton';
 import { useTokens } from '../../theme';
@@ -71,7 +71,8 @@ export function PersistentSessionWeeklyUsage({
   const renderGauge = (gauge: Props['gauges'][number], index: number) => {
     const used = weeklyUsedPercent(gauge.remainingPercent);
     const percent = used === null ? '—' : formatWeeklyUsedPercent(used);
-    const warning = used !== null && used >= 80;
+    const level = used === null ? 'normal' : usedLevel(used);
+    const percentColor = level === 'error' ? t.colors.errorText : level === 'warning' ? t.colors.warningText : t.colors.textPrimary;
     const compactCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, true, translateCompactDuration);
     const fullCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, false, translateShared);
     const poolFractionColor = gauge.poolState === 'partial' ? t.colors.warningText
@@ -87,7 +88,7 @@ export function PersistentSessionWeeklyUsage({
         </View> : <Text numberOfLines={1} style={{ flex: 1, ...meta, color: t.colors.textPrimary }}>{gauge.label}</Text>}
         {compactCountdown ? <Text numberOfLines={1} accessibilityLabel={fullCountdown ? translate('persistent:usage.resetIn', { time: fullCountdown }) : undefined}
           style={{ ...meta, color: t.colors.textMuted }}>{compactCountdown}</Text> : null}
-        <Text style={{ ...meta, color: warning ? t.colors.warningText : t.colors.textPrimary,
+        <Text style={{ ...meta, color: percentColor,
           fontWeight: '600', fontVariant: ['tabular-nums'] }}>{percent}</Text>
       </View>
       <View testID={`persistent-session-weekly-usage-track-${gauge.id}`} accessibilityRole="progressbar"
@@ -97,7 +98,8 @@ export function PersistentSessionWeeklyUsage({
         <WeeklyQuotaBar used={used ?? 0} elapsed={sevenDayElapsedFraction(gauge.resetAt, evaluatedAtMs)}
           testID={`persistent-session-weekly-usage-bar-${gauge.id}`}
           cursorTestID={`persistent-session-weekly-usage-cursor-${gauge.id}`}
-          trackHeight={trackHeight} segmentColor={t.persistentSession.line} />
+          trackHeight={trackHeight} cursorHeight={trackHeight + 2 * t.spacing.xxs}
+          segmentColor={t.persistentSession.line} />
       </View>
     </View>;
   };

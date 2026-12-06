@@ -12,6 +12,10 @@ FILL = {
     'dark': {'error': 'rgb(255, 82, 82)', 'warning': 'rgb(255, 179, 64)', 'accent': 'rgb(74, 158, 255)'},
 }
 SLOT_INDEX = {'claude': 0, 'scoped': 1, 'codex': 2, 'antigravity': 3}
+TEXT = {
+    'light': {'error': 'rgb(192, 30, 30)', 'warning': 'rgb(138, 79, 0)', 'accent': 'rgb(0, 0, 0)'},
+    'dark': {'error': 'rgb(255, 107, 107)', 'warning': 'rgb(255, 202, 102)', 'accent': 'rgb(255, 255, 255)'},
+}
 NEXT = 'weekly-usage-review-next-state'
 SAMPLE = 'weekly-usage-review-sample'
 SCOPES = ('weekly-usage-review-landscape', 'weekly-usage-review-portrait')
@@ -70,6 +74,9 @@ def assert_bar(page, scope, gauge_id, theme, color, filled, cursor_range):
     assert painted and all(c == FILL[theme][color] for c in painted), f'{scope} {gauge_id} 색 {painted}'
     widths = fill_widths(bar)
     assert all(abs(w - e) <= 1.5 for w, e in zip(widths, filled)), f'{scope} {gauge_id} 채움 {widths}'
+    percent = parts['row'].evaluate("""el => { const leaves = [...el.querySelectorAll('div')].filter(n => n.children.length === 0 && n.textContent.trim());
+        return getComputedStyle(leaves[leaves.length - 1]).color; }""")
+    assert percent == TEXT[theme][color], f'{scope} {gauge_id} 퍼센트 글자색 {percent}'
     box = bar.bounding_box()
     cursor = parts['cursor']
     if cursor_range is None:
@@ -81,7 +88,15 @@ def assert_bar(page, scope, gauge_id, theme, color, filled, cursor_range):
     share = (center - box['x']) / box['width']
     low, high = cursor_range
     assert low <= share <= high, f'{scope} {gauge_id} 커서 위치 {share}'
-    assert cbox['height'] > box['height'] + 4, f'커서가 트랙을 걸치지 않음 {cbox} {box}'
+    assert cbox['height'] > box['height'], f'커서가 트랙을 걸치지 않음 {cbox} {box}'
+    row_box = parts['row'].bounding_box()
+    assert cbox['y'] >= row_box['y'] + row_box['height'] - 0.01, f'커서가 이름표 줄에 닿음 {cbox} {row_box}'
+    following = page.get_by_test_id(scope).get_by_test_id(
+        f'persistent-session-weekly-usage-slot-{SLOT_INDEX[gauge_id] + 1}' if SLOT_INDEX[gauge_id] < 3
+        else 'persistent-session-weekly-usage-node-row')
+    following = following.first
+    next_top = following.bounding_box()['y']
+    assert cbox['y'] + cbox['height'] <= next_top + 0.01, f'커서가 다음 줄에 닿음 {cbox} {next_top}'
     assert cbox['y'] < box['y'] and cbox['y'] + cbox['height'] > box['y'] + box['height'], (cbox, box)
     assert abs((cbox['y'] + cbox['height'] / 2) - (box['y'] + box['height'] / 2)) <= 1, (cbox, box)
     assert box['x'] - 1 <= cbox['x'] and cbox['x'] + cbox['width'] <= box['x'] + box['width'] + 1, (cbox, box)
@@ -229,10 +244,7 @@ def scenario(probe):
         '**/api/auth/status', lambda route: route.fulfill(json={'authenticated': True})))
     probe.state('pas-default', pas_default, widths=WIDTHS, themes=THEMES)
     probe.state('pas-worst', pas_worst, widths=WIDTHS, themes=THEMES)
-    probe.state('settings-grid-unchanged', settings_grid, widths=WIDTHS, themes=THEMES, allow=(
-        {'rule': 'contrast', 'selector': 'button > div > div > div:nth-child(4)',
-         'why': '대상 밖 기존 결함: 설정 계정 줄 단추 안의 해제 시각 글자 대비가 밝은 테마에서 낮다. 7일 막대와 무관하다.'},
-    ))
+    probe.state('settings-grid-unchanged', settings_grid, widths=WIDTHS, themes=THEMES)
     probe.state('op14-focus', focus_after_press, widths=[390, 834], themes=THEMES)
     probe.state('op15-tab-escape', tab_and_escape, widths=[390, 834], themes=THEMES)
     probe.state('op16-narrow-overflow', narrow_overflow, widths=[360], themes=THEMES)
