@@ -5,9 +5,9 @@
 | 卡片 | 改写及理由 |
 | :--- | :--- |
 | `skill.atom_tree_cleanup.body` | 受保护章节译为“工作记录”和“失误案例”。使用同一译名描述位置规则及拟议目录。 |
-| `skill.worktree_manager.body` | 设置导航使用中文界面字典。隔离示例保留 DeepSeek、Terra、Luna 和原始错误，附中文释义。 |
+| `skill.worktree_manager.body` | 设置导航使用中文界面字典。隔离示例保留原始错误，附中文释义。 |
 | `skill.review_code.body` | 将韩文输入组字时的 Enter 检查推广至输入法组字 (`event.isComposing`)。 |
-| `skill.card_work.body` | 保留 `claude-opus`、`claude-haiku` 和“可用”条件。 |
+| `skill.card_work.body` | 沙箱外预设按界面字典写作“可信执行”，并保留“可用”条件。 |
 | `skill.card_work.body` | “[另案]”“未能发给 PAS 的另案”和用户发言摘要的开场白属于行文约定，译成中文。归属由 `mode: "spoken"` 决定。 |
 | `skill.ui_design.body`、`skill.ui_css_recipes.body` | 韩文保留 `word-break: keep-all`。中文和日文用默认换行，日文在支持时用 `auto-phrase`。所有语言保留 `overflow-wrap: anywhere`。CSS 的注释译为中文，声明和选择器保持原样。将等宽字体限制应用到可能含有中文或韩文的正文字体。 |
 | `skill.statechart.body` | 翻译图中的状态和动作标签，保留别名与语法。渲染器识别的 `(어긋남 N)` 标记保留，正文补中文释义。 |
