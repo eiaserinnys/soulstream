@@ -30,7 +30,7 @@ export function registerAgentContextOverviewRoutes(app: FastifyInstance, options
   app.get<{ Params: { node_id: string } }>("/api/nodes/:node_id/agents/context-overview", async (request, reply) => {
     const nodeId = request.params.node_id;
     try {
-      return reply.send(await collectContextOverview(options, nodeId, { headers: request.headers }));
+      return reply.send(await collectContextOverview(options, nodeId));
     } catch (error) {
       if (error instanceof NodeAgentProfileRouteError) {
         return reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } });
@@ -47,7 +47,6 @@ export function registerAgentContextOverviewRoutes(app: FastifyInstance, options
 export async function collectContextOverview(
   options: AgentContextOverviewRouteOptions,
   nodeId: string,
-  requestOptions: { headers?: Readonly<Record<string, string | string[] | undefined>> },
 ) {
   const profiles = await options.provider.listAgentProfiles(nodeId);
   if (profiles === undefined) {
@@ -65,7 +64,7 @@ export async function collectContextOverview(
     while (next < entries.length) {
       const index = next++;
       const [agentId, raw] = entries[index]!;
-      collected[index] = await collectProfile(options, nodeId, agentId, raw, requestOptions, () => {
+      collected[index] = await collectProfile(options, nodeId, agentId, raw, () => {
         const record = raw.source === "db" ? recordsById.get(agentId) : undefined;
         return record ? expandAtomContextsWithOrigin(record, bundlesById) : null;
       });
@@ -80,7 +79,6 @@ async function collectProfile(
   nodeId: string,
   agentId: string,
   raw: RawNodeAgentProfile,
-  requestOptions: { headers?: Readonly<Record<string, string | string[] | undefined>> },
   expansion: () => ReturnType<typeof expandAtomContextsWithOrigin> | null,
 ): Promise<Json> {
   const base = {
@@ -95,7 +93,7 @@ async function collectProfile(
       ignore_conditions: true,
       summary_only: true,
       session: { source: "browser", backend: typeof raw.backend === "string" ? raw.backend : "claude", agent: agentId },
-    }, requestOptions);
+    });
     const sources = ((preview as { manifest?: { sources?: unknown } } | null)?.manifest?.sources);
     if (!Array.isArray(sources)) throw new Error("preview response has no manifest.sources");
     const used = new Set<number>();

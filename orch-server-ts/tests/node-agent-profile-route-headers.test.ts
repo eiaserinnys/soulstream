@@ -14,8 +14,9 @@ const config = parseOrchServerConfig({
 });
 
 describe("node agent profile route proxy headers", () => {
-  it("passes request auth headers to portrait provider fallback paths", async () => {
+  it("passes request auth headers to the portrait provider but not to context previews", async () => {
     const calls: NodePortraitRequestOptions[] = [];
+    const previewExtraArgs: unknown[][] = [];
     const provider: NodeAgentProfileProvider = {
       async listAgentProfiles() {
         return {};
@@ -24,8 +25,8 @@ describe("node agent profile route proxy headers", () => {
         calls.push(options ?? {});
         return { status: "missing" };
       },
-      async previewAgentContext(_nodeId, _input, options) {
-        calls.push(options ?? {});
+      async previewAgentContext(_nodeId, _input, ...extra) {
+        previewExtraArgs.push(extra);
         return { manifest: { sources: [] } };
       },
     };
@@ -54,15 +55,14 @@ describe("node agent profile route proxy headers", () => {
       },
     });
 
-    expect(calls).toHaveLength(2);
-    for (const call of calls) {
-      expect(call.headers).toEqual(
-        expect.objectContaining({
-          authorization: "Bearer caller-token",
-          cookie: "session=abc",
-        }),
-      );
-    }
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.headers).toEqual(
+      expect.objectContaining({
+        authorization: "Bearer caller-token",
+        cookie: "session=abc",
+      }),
+    );
+    expect(previewExtraArgs).toEqual([[]]);
     await app.close();
   });
 });

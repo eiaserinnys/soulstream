@@ -13,7 +13,8 @@ export type ControlCommandFamily =
   | "auth/provider-usage"
   | "reflection"
   | "node-git"
-  | "mcp-config";
+  | "mcp-config"
+  | "context-preview";
 
 export type ControlCommandPolicy =
   | "health"
@@ -87,6 +88,7 @@ export const CONTROL_COMMAND_INVENTORY = [
   entry("mcp_central_sync", "mcp-config", "bounded_result"),
   entry("test_mcp_server", "mcp-config", "bounded_result"),
   entry("preview_agent_mcp", "mcp-config", "bounded_result"),
+  entry("preview_agent_context", "context-preview", "bounded_result"),
   entry("provider_usage_get", "auth/provider-usage", "bounded_result"),
   entry("reflect_brief", "reflection", "bounded_result"),
   entry("node_git_status", "node-git", "bounded_result"),
@@ -118,6 +120,7 @@ export function boundedResultTimeoutMs(commandType: string, fallbackMs: number):
     case "mcp_central_sync": return 10_000;
     case "test_mcp_server": return 14_500;
     case "preview_agent_mcp": return 5_000;
+    case "preview_agent_context": return 9_000;
     case "workspace_snapshot": return 5_000;
     case "node_git_status": return 10_000;
     case "node_git_identity_set": return 5_000;

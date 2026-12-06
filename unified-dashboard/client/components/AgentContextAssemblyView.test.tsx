@@ -83,6 +83,25 @@ it("keeps the source detail and condition focus while reassembling", async () =>
   }
 });
 
+it("shows the server reason from an {error:{message}} failure", async () => {
+  const request = vi.fn(async () => Response.json(
+    { error: { code: "NODE_AGENT_CONTEXT_PREVIEW_UNAVAILABLE", message: "노드가 연결되어 있지 않습니다" } },
+    { status: 503 },
+  ));
+  const container = document.createElement("div"); document.body.appendChild(container);
+  const root = createRoot(container);
+  const context = assemblyContexts[0]!;
+  try {
+    flushSync(() => root.render(createElement(AgentContextAssemblyView, {
+      target: { kind: "central", agentId: "agent", specs: [{ context, source: "프로필" }] },
+      nodeId: "node-a", initialBackend: "claude", presentOnNode: true, request: routed(request),
+    })));
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("노드가 연결되어 있지 않습니다"));
+  } finally {
+    flushSync(() => root.unmount()); container.remove();
+  }
+});
+
 it("retries a failed assembly and refreshes only on demand", async () => {
   let calls = 0;
   const request = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {

@@ -101,6 +101,7 @@ export type SoulstreamUpstreamProtocol =
   | McpCentralSync
   | McpTestServer
   | McpPreviewAgent
+  | ContextPreviewAgent
   | ClaudeRuntimeListTasks
   | ClaudeRuntimeTaskOutput
   | ClaudeRuntimeStopTask
@@ -3512,6 +3513,24 @@ export interface McpPreviewVariant {
     excluded_reason?: string;
   }[];
 }
+export interface ContextPreviewAgent {
+  type: "preview_agent_context";
+  requestId: string;
+  agent_id?: string;
+  atom_contexts?: unknown[];
+  session?: {};
+  ignore_conditions?: boolean;
+  summary_only?: boolean;
+  success?: boolean;
+  data?: ContextPreviewResult;
+  error?: ClaudeAuthError;
+}
+export interface ContextPreviewResult {
+  manifest: {};
+  assembled: string | null;
+  sections: {}[];
+  atom_base_url: string | null;
+}
 /**
  * orch→노드: Claude runtime task 목록 조회.
  */
@@ -3950,6 +3969,7 @@ export const CONTROL_COMMAND_TYPES = [
   "mcp_central_sync",
   "test_mcp_server",
   "preview_agent_mcp",
+  "preview_agent_context",
   "provider_usage_get",
   "reflect_brief",
   "node_git_status",

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 // 상시 목록의 스킬은 아래에 따로 모아 연결과 진단을 함께 보인다. 본문은 같은 자리에서 연다.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Copy, ExternalLink, RotateCw } from "lucide-react";
+import { readServerError } from "@seosoyoung/soul-ui/lib/server-http-error";
 import { Button, ContextContentRenderer, DashboardIconCap, FrameLoading, FrameNotice, useAtomPublicUrl, useSystemTimezone } from "@seosoyoung/soul-ui";
 
 import { conditionSummary, inputClassName, type AgentAtomContext } from "./AgentAtomContextFields";
@@ -71,7 +72,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
         });
         const json = await response.json().catch(() => ({}));
         if (controller.signal.aborted) return;
-        if (!response.ok) throw new Error(typeof json.detail === "string" ? json.detail : undefined);
+        if (!response.ok) throw new Error(readServerError(json).message);
         // 미리보기가 아닌 응답(소스 목록이 없는 꼴)은 화면을 깨뜨리지 않고 실패로 다룬다.
         if (!json.manifest || !Array.isArray(json.sections)) throw new Error();
         lastData.current = json as PreviewResponse;
@@ -335,7 +336,7 @@ function SkillOriginal({ nodeId, request, atomBaseUrl, skillNodeId, name, parent
   nodeId: string; request: typeof fetch; atomBaseUrl: string | null; skillNodeId: string; name: string; parentTitle: string; parentRow: Row; parentState: { status: "loading" } | { status: "ready" } | { status: "error"; message: string | null }; onRetryParent(): void; onBack(): void;
 }) {
   const { t, i18n } = useTranslation();
-  const [state, setState] = useState<{ status: "loading" } | { status: "ready"; markdown: string | null } | { status: "error" }>({ status: "loading" });
+  const [state, setState] = useState<{ status: "loading" } | { status: "ready"; markdown: string | null } | { status: "error"; message: string | null }>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -346,11 +347,11 @@ function SkillOriginal({ nodeId, request, atomBaseUrl, skillNodeId, name, parent
           method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, signal: controller.signal,
           body: JSON.stringify({ atom_contexts: [{ node_id: skillNodeId, depth: 0 }], session: { source: "browser" } }),
         });
-        if (!response.ok) throw new Error();
+        if (!response.ok) throw new Error(readServerError(await response.json().catch(() => null)).message);
         const json = await response.json() as PreviewResponse;
         setState({ status: "ready", markdown: json.sections[0]?.markdown ?? null });
-      } catch {
-        if (!controller.signal.aborted) setState({ status: "error" });
+      } catch (caught) {
+        if (!controller.signal.aborted) setState({ status: "error", message: caught instanceof Error && caught.message ? caught.message : null });
       }
     })();
     return () => controller.abort();
@@ -365,7 +366,7 @@ function SkillOriginal({ nodeId, request, atomBaseUrl, skillNodeId, name, parent
         : state.status === "error" ? (
           <FrameNotice>
             <div className="flex flex-col items-center gap-3">
-              <p role="alert" className="text-sm text-destructive-foreground">{t("agents.assembly.originalError")}</p>
+              <p role="alert" className="text-sm text-destructive-foreground">{state.message ?? t("agents.assembly.originalError")}</p>
               <Button type="button" size="sm" variant="outline" onClick={() => setAttempt((value) => value + 1)}>{t("agents.retry")}</Button>
             </div>
           </FrameNotice>
