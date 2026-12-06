@@ -70,7 +70,7 @@ describe("FolderSessionHistory", () => {
     expect(html).not.toContain(">재개<");
     expect(html).not.toContain("aria-label=\"라이브 코디네이터 세션 요약\"");
     expect(html).not.toContain("v3-run-summary");
-    expect(html).not.toContain('aria-label="이 폴더에서 채팅 시작"');
+    expect(html).not.toContain("v3-folder-start-chat");
     expect(html).not.toContain('aria-label="새 세션"');
     expect(html).not.toContain('aria-label="이전 세션 더 보기"');
     expect(html).toContain('class="v3-run-load-more"');

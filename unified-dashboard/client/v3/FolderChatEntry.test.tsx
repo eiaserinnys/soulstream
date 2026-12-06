@@ -74,7 +74,7 @@ describe("folder chat entry points", () => {
   const previousSwitch = () => document.body.querySelector('[role="switch"][aria-label="이전 세션 이어받기"]');
 
   it("opens a fresh chat from the folder button and restores focus on cancellation", async () => {
-    const button = host.querySelector<HTMLButtonElement>('header button[aria-label="이 폴더에서 채팅 시작"]')!;
+    const button = host.querySelector<HTMLButtonElement>('header button[aria-label="새 세션"]')!;
     button.focus();
     flushSync(() => button.click());
     expect(previousSwitch()?.getAttribute("aria-checked")).toBe("false");

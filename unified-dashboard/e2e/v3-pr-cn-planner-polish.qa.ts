@@ -64,8 +64,8 @@ async function verifyDesktop(browser: Browser, theme: Theme) {
     await description.waitFor({ state: "visible" });
     const descriptionBackground = await computedBackground(description);
 
-    await page.getByRole("button", { name: "이 폴더에서 채팅 시작", exact: true }).click();
-    const sessionDialog = page.getByRole("dialog", { name: "이 폴더에서 채팅 시작", exact: true });
+    await page.getByRole("button", { name: "새 세션", exact: true }).click();
+    const sessionDialog = page.getByRole("dialog", { name: "새 세션", exact: true });
     await sessionDialog.waitFor({ state: "visible" });
     const sessionText = await sessionDialog.innerText();
     assert(!sessionText.includes("추가 지침"), "새 세션 창에 추가 지침이 남았습니다.");

@@ -46,7 +46,7 @@ describe("v3 icon action cap contract", () => {
     ["./FolderDetailPane.tsx", ["folders.workspace.backToCards", "folders.common.addStar", "folders.common.removeStar"]],
     ["./FolderDescriptionPanel.tsx", ["folders.description.edit"]],
     ["./FolderInlineBoard.tsx", ["folders.board.addMarkdown", "folders.board.saveRename", "folders.board.cancelRename"]],
-    ["./WorkspacePanelHeaders.tsx", ["folders.session.startChat"]],
+    ["./WorkspacePanelHeaders.tsx", ["folders.session.new"]],
     ["./FolderWorkspace.tsx", ["folders.workspace.close"]],
     ["./FolderWorkspaceSections.tsx", ["folders.workspace.moreSubfolders"]],
     ["./V3Navigation.tsx", ['label={t("sessions.moreStarredFolders")}', 'label={t("sessions.newFolder")}']],

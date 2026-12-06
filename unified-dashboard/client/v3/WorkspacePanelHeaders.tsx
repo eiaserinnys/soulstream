@@ -4,7 +4,7 @@ import {
   useSessionMenu, DashboardIconCap, SessionModelPresetBadge, SessionStoryDisclosure, SessionHeaderPill, getSessionStatusLabel,
   type SessionProviderConnectionStatus, type SessionSummary,
 } from "@seosoyoung/soul-ui";
-import { ArrowLeft, FolderOpen, LoaderCircle, Maximize2, X } from "lucide-react";
+import { ArrowLeft, FolderOpen, LoaderCircle, Maximize2, MessageSquarePlus, X } from "lucide-react";
 import { FolderTitleEditor } from "./FolderTitleEditor";
 import { SessionStreamStatus } from "./SessionStreamStatus";
 import { sessionPanelTitle } from "./v3-session-panel-model";
@@ -17,7 +17,7 @@ export function FolderPanelHeader({ title, onRename, backLabel, onBack, inline, 
   onStartChat?(): void; startChatRef?: Ref<HTMLButtonElement>; startChatPending?: boolean;
 }) {
   const { t } = useTranslation();
-  const startChatLabel = t("folders.session.startChat");
+  const startChatLabel = t("folders.session.new");
   return <header className={`v3-panel-header v3-folder-header v3-folder-panel-header${inline ? " v3-inline-folder-header" : " v3-workspace-toolbar"}`}>
     <DashboardIconCap label={backLabel} onClick={onBack}><ArrowLeft className="h-4 w-4" aria-hidden="true"/></DashboardIconCap>
     {status ? <span className={`v3-status-chip v3-status-chip--${status.value}`} title={status.label}>{status.icon}<span>{status.label}</span></span> : null}
@@ -25,11 +25,8 @@ export function FolderPanelHeader({ title, onRename, backLabel, onBack, inline, 
     <div className="v3-folder-header-actions">
       {onStartChat ? <DashboardIconCap ref={startChatRef} className="v3-folder-start-chat relative" label={startChatLabel} onClick={onStartChat}
         aria-busy={startChatPending || undefined} aria-disabled={startChatPending || undefined}>
-        <span className={startChatPending ? "invisible" : undefined}>
-          <span className="v3-folder-start-chat-full">{startChatLabel}</span>
-          <span className="v3-folder-start-chat-short">{t("folders.session.startChatShort")}</span>
-        </span>
-        {startChatPending ? <LoaderCircle className="absolute size-4 motion-safe:animate-spin" aria-hidden="true" /> : null}
+        {startChatPending ? <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          : <MessageSquarePlus className="size-4" aria-hidden="true" />}
       </DashboardIconCap> : null}
       {actions}
     </div>

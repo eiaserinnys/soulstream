@@ -174,8 +174,8 @@ for (const theme of ["dark", "light"] as const) {
         await page.getByTestId("v3-mobile-tab-task").click();
         folderPane = page.getByTestId("v3-planner-scroll");
       }
-      await folderPane.getByRole("button", { name: "이 폴더에서 채팅 시작", exact: true }).dispatchEvent("click");
-      await expect(page.getByRole("dialog", { name: "이 폴더에서 채팅 시작", exact: true })).toBeVisible();
+      await folderPane.getByRole("button", { name: "새 세션", exact: true }).dispatchEvent("click");
+      await expect(page.getByRole("dialog", { name: "새 세션", exact: true })).toBeVisible();
       await capture(page, outputDir, "07-session-succession", diagnostics);
       await page.getByRole("button", { name: "승계 닫기" }).click();
 

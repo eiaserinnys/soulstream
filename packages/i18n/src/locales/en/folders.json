@@ -118,8 +118,7 @@
     "history": "Session history",
     "partialRuns": "{{shown}} of {{total}} runs",
     "runs_other": "{{count, number}} runs",
-    "startChat": "Start a chat for this folder",
-    "startChatShort": "Start a chat",
+    "new": "New session",
     "noRuns": "No sessions have run yet.",
     "runs_one": "{{count, number}} run"
   },

@@ -292,8 +292,8 @@ for (const theme of ["dark", "light"] as const) {
       const checks: Check[] = [];
       await prep(page, width, height, theme);
       await page.goto("/?folder=folder-amber");
-      await page.getByRole("button", { name: "이 폴더에서 채팅 시작", exact: true }).first().click({ timeout: 30_000 });
-      await expect(popup(page).getByRole("heading", { name: "이 폴더에서 채팅 시작" })).toBeVisible();
+      await page.getByRole("button", { name: "새 세션", exact: true }).first().click({ timeout: 30_000 });
+      await expect(popup(page).getByRole("heading", { name: "새 세션" })).toBeVisible();
       await expect(popup(page).locator("summary").first()).toContainText("라온빈");
       await shot(page, `new-session-${suffix}`);
       await expandDisclosures(page);
@@ -309,7 +309,7 @@ for (const theme of ["dark", "light"] as const) {
       await shot(page, `new-session-picker-${suffix}`);
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
-      await expect(popup(page).getByRole("heading", { name: "이 폴더에서 채팅 시작" })).toBeVisible();
+      await expect(popup(page).getByRole("heading", { name: "새 세션" })).toBeVisible();
       const summaryText = await popup(page).locator("summary").first().textContent();
       checks.push({ name: "environment line uses display names", ok: summaryText!.includes("라온빈 · node-m · QA 표준 모델"), detail: summaryText });
       checks.push({ name: "no nested assignment grid", ok: await popup(page).locator(".v3-succession-assignment .v3-succession-assignment").count() === 0 });

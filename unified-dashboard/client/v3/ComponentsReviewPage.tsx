@@ -315,7 +315,7 @@ export function ComponentsReviewPage() {
                 <article className="v3-detail-pane">
                   <FolderPanelHeader title={reviewTitle} onRename={async () => open("폴더 이름")}
                     backLabel="샘플 뒤로" onBack={() => open("뒤로")}
-                    onStartChat={() => open("이 폴더에서 채팅 시작")}
+                    onStartChat={() => open("새 세션")}
                     status={{value:"in_progress",icon:"○",label:"Open"}} actions={<>
                       <DashboardIconCap label="샘플 폴더 별표" onClick={() => setStarred(value => !value)}><Star className="h-4 w-4"/></DashboardIconCap>
                       <DashboardIconCap label="샘플 폴더 메뉴" onClick={() => open("메뉴")}><MoreHorizontal className="h-4 w-4"/></DashboardIconCap>

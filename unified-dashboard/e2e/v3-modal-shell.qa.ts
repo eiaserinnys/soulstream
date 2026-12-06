@@ -54,8 +54,8 @@ async function verifyTheme(browser: Browser, theme: Theme) {
 
     await page.getByTestId("v3-task-task-alpha").click();
     await page.locator(".v3-task-title-button").filter({ hasText: fixtureTitles.primaryTask }).waitFor({ state: "visible" });
-    await page.getByRole("button", { name: "이 폴더에서 채팅 시작", exact: true }).click();
-    const newSessionDialog = page.getByRole("dialog", { name: "이 폴더에서 채팅 시작", exact: true });
+    await page.getByRole("button", { name: "새 세션", exact: true }).click();
+    const newSessionDialog = page.getByRole("dialog", { name: "새 세션", exact: true });
     await newSessionDialog.waitFor({ state: "visible" });
     const newSession = await readModalMetrics(page, newSessionDialog);
     const succession = await readSuccessionMetrics(page, newSessionDialog);

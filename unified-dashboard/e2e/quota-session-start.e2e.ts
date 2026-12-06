@@ -48,7 +48,7 @@ for (const width of [1440, 390]) for (const explicit of [true, false]) {
       await expect(project).toBeVisible();
       await project.click();
     }
-    await page.getByRole("button", { name: "이 폴더에서 채팅 시작", exact: true }).press("Enter");
+    await page.getByRole("button", { name: "새 세션", exact: true }).press("Enter");
     const modal = page.locator(".v3-succession-modal");
     await expect(modal).toBeVisible();
     const environment = modal.locator("details").filter({ has: page.locator("summary strong").filter({ hasText: "실행 환경" }) });

@@ -339,7 +339,7 @@ export function SessionSuccessionModal({
       >
         <DialogHeader className="v3-succession-head">
           <span aria-hidden="true">{atomDraft ? atomDraft.index === null ? <Plus /> : <Pencil /> : <ArrowUpRight />}</span>
-          <DialogTitle>{atomDraft ? atomDraft.index === null ? t("folders.settings.addReference") : t("folders.settings.editReference") : t(startFresh ? "folders.session.startChat" : "sessions.newSession")}</DialogTitle>
+          <DialogTitle>{atomDraft ? atomDraft.index === null ? t("folders.settings.addReference") : t("folders.settings.editReference") : t("sessions.newSession")}</DialogTitle>
         </DialogHeader>
         <DialogPanel className="v3-succession-body" scrollFade={false}>
           {(error || files.find(file => file.status === "error")?.errorMessage) ? (
