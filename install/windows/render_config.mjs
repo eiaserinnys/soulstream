@@ -205,8 +205,6 @@ function linkClaudeMd({ platform, workspace, path, previousAgentsMd }) {
   return [`Kept your ${claude}.`];
 }
 
-// Copies the bundled skill scripts into the shared folder. Files the user added there are kept; files with the same
-// path as a bundled file are replaced on every run.
 function copyTree(source, target, path) {
   mkdirSync(target, { recursive: true });
   for (const entry of readdirSync(source, { withFileTypes: true })) {
@@ -220,7 +218,9 @@ function copyTree(source, target, path) {
 function syncCommonFiles(root, path) {
   const source = path.join(root, 'install', 'common-files');
   if (!existsSync(source)) throw new Error(`Missing bundled skill scripts: ${source}`);
-  copyTree(source, path.join(root, '.local', 'agent-common'), path);
+  const target = path.join(root, '.local', 'agent-common');
+  copyTree(source, target, path);
+  copyFileSync(path.join(root, 'scripts', 'check-ui-css.mjs'), path.join(target, 'skills', 'html-make', 'scripts', 'check-ui-css.mjs'));
 }
 
 /**

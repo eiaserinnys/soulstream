@@ -4,7 +4,7 @@
 
 ## 들어 있는 것
 
-- `skills/html-make/scripts/check-ui-css.mjs`: HTML 문서용 CSS 검사기. 저장소의 `scripts/check-ui-css.mjs`와 같은 파일이다.
+- `skills/html-make/scripts/check-ui-css.mjs`: HTML 문서용 CSS 검사기. 이 폴더에는 사본이 없고, 설치기가 저장소의 `scripts/check-ui-css.mjs`를 설치 위치로 복사한다.
 - `skills/html-make/scripts/ui-css-check.config.json`: 검사 기준 설정.
 - `skills/seal/`: 기준본(`spec.yaml`)을 검사하고 검수·배포 증거 꾸러미를 만드는 봉인 스크립트(`scripts/seal.py`). 사용법은 그 폴더의 `README.md`.
 
