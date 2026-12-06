@@ -340,6 +340,8 @@
     "domainId": "Domain catalog ID",
     "loadError": "Could not load settings.",
     "saveError": "Could not save settings.",
-    "invalid": "Check the input format."
+    "invalid": "Check the input format.",
+    "invalidOriginLine": "Line {{line}}: use https://host[:port], without a path or query.",
+    "invalidCatalog": "Enter a UUID."
   }
 }

@@ -340,6 +340,8 @@
     "domainId": "도메인 카탈로그 ID",
     "loadError": "설정을 불러오지 못했습니다.",
     "saveError": "설정을 저장하지 못했습니다.",
-    "invalid": "입력 형식을 확인하세요."
+    "invalid": "입력 형식을 확인하세요.",
+    "invalidOriginLine": "{{line}}번째 줄: 출처는 https://호스트[:포트] 꼴로 적습니다. 경로와 쿼리는 넣지 않습니다.",
+    "invalidCatalog": "UUID 형식으로 입력하세요."
   }
 }

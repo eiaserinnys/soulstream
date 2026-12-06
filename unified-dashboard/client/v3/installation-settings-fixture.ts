@@ -13,7 +13,7 @@ export function createInstallationSettingsFixture(search: string): typeof fetch 
       return Response.json(isOrigins ? origins : catalogs);
     }
     if (save === "conflict") return Response.json({}, { status: 409 });
-    if (save === "invalid") return Response.json({}, { status: 422 });
+    if (save === "invalid") return Response.json({ detail: { error: { code: "INSTALLATION_SETTINGS_INVALID", message: "Invalid installation settings", issues: [{ path: isOrigins ? ["origins", "1"] : [query.get("installationInvalidField") === "domain" ? "domainCatalogNodeId" : "skillCatalogNodeId"], message: "Invalid value" }] } } }, { status: 422 });
     const next = { value: JSON.parse(String(init.body)).value as unknown, version: (isOrigins ? origins : catalogs).version + 1, source: "settings" };
     if (isOrigins) origins = next; else catalogs = next;
     return Response.json(next);

@@ -340,6 +340,8 @@
     "domainId": "ドメインカタログID",
     "loadError": "設定を読み込めませんでした。",
     "saveError": "設定を保存できませんでした。",
-    "invalid": "入力形式を確認してください。"
+    "invalid": "入力形式を確認してください。",
+    "invalidOriginLine": "{{line}}行目: https://ホスト[:ポート]形式で入力し、パスとクエリは含めないでください。",
+    "invalidCatalog": "UUID形式で入力してください。"
   }
 }

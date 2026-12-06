@@ -6,6 +6,7 @@ from playwright.sync_api import expect
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from settings_i18n import start_vite
 from settings_toolbar_fakes import Fake
+from settings_toolbar_r2 import BROKEN_WORDS_JS
 
 TAB = '[data-testid="installation-settings-tab"]'
 DIALOG = '[data-slot="dialog-popup"]'
@@ -96,9 +97,19 @@ def failure(page, ctx):
 
 def save_error(page, ctx, kind):
     tab = open_tab(page, ctx, f"&installationSave={kind}")
-    field(tab).fill("https://other.example.test")
+    field(tab).fill("https://pages.example.test\nhttps://other.example.test/path" if kind == "invalid" else "https://other.example.test")
     button(tab, "저장").click()
-    expect(part(tab).get_by_role("alert")).to_be_visible()
+    alert = part(tab).get_by_role("alert")
+    expect(alert).to_be_visible()
+    if kind == "invalid":
+        expect(field(tab)).to_have_attribute("aria-invalid", "true")
+        expect(alert).to_contain_text("2번째 줄")
+        expect(field(tab)).to_be_focused()
+        assert field(tab).get_attribute("aria-describedby") == alert.get_attribute("id")
+    else:
+        page.evaluate("() => getSelection().removeAllRanges()")
+        alert.dblclick()
+        assert page.evaluate("() => getSelection().toString().length") > 0
     return shot(page, ctx, kind)
 
 def conflict(page, ctx): return save_error(page, ctx, "conflict")
@@ -143,6 +154,32 @@ def resize(page, ctx):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     return page.locator(DIALOG)
 
+def invalid_catalog(page, ctx, domain=False):
+    tab = open_tab(page, ctx, "&installationSave=invalid" + ("&installationInvalidField=domain" if domain else ""))
+    section = tab.get_by_role("region", name="스킬과 도메인 카탈로그")
+    catalog = section.get_by_label("도메인 카탈로그 ID" if domain else "스킬 카탈로그 ID")
+    catalog.fill("invalid")
+    section.get_by_role("button", name="저장", exact=True).click()
+    alert = section.get_by_role("alert")
+    expect(alert).to_contain_text("UUID")
+    expect(catalog).to_have_attribute("aria-invalid", "true")
+    expect(catalog).to_be_focused()
+    assert catalog.get_attribute("aria-describedby") == alert.get_attribute("id")
+    return shot(page, ctx, "invalid-domain" if domain else "invalid-catalog")
+
+def invalid_domain(page, ctx):
+    return invalid_catalog(page, ctx, domain=True)
+
+def checked(fn):
+    def run(page, ctx):
+        result = fn(page, ctx)
+        tab = page.locator(TAB)
+        if tab.is_visible():
+            broken = tab.evaluate(BROKEN_WORDS_JS)
+            assert not broken, f"낱말 중간 줄바꿈: {broken}"
+        return result
+    return run
+
 def scenario(probe):
     process, base = start_vite()
     atexit.register(stop, process)
@@ -155,7 +192,8 @@ def scenario(probe):
         {"rule": "contrast", "selector": ".config-save-state", "why": outside},
         {"rule": "contrast", "selector": f"{TAB} button[type=submit]", "why": outside},
         {"rule": "contrast", "selector": f"{TAB} h3 + p.text-muted-foreground", "why": outside},
+        {"rule": "contrast", "selector": f"{TAB} label > span.text-muted-foreground", "why": "대상 밖 기존 SettingsField 공용 이름표 토큰의 대비"},
         {"rule": "contrast", "selector": '[data-testid="node-placement-tab"] h3 + p.text-muted-foreground', "why": "대상 밖 기존 노드 배치 탭의 보조 글 대비"},
     ]
-    for name, fn in [("reference", reference), ("loading", loading), ("set", set_value), ("empty", empty), ("saved", saved), ("trimmed", trimmed), ("failure-17", failure), ("conflict", conflict), ("invalid", invalid), ("long", long_values), ("focus-14", focus), ("keyboard-15", keyboard), ("overflow-16", overflow), ("resize-18", resize)]:
-        probe.state(name, fn, widths=[1440, 390], themes=["light"], allow=allow)
+    for name, fn in [("reference", reference), ("loading", loading), ("set", set_value), ("empty", empty), ("saved", saved), ("trimmed", trimmed), ("failure-17", failure), ("conflict", conflict), ("invalid", invalid), ("invalid-catalog", invalid_catalog), ("invalid-domain", invalid_domain), ("long", long_values), ("focus-14", focus), ("keyboard-15", keyboard), ("overflow-16", overflow), ("resize-18", resize)]:
+        probe.state(name, checked(fn), widths=[1440, 390], themes=["light"], allow=allow)

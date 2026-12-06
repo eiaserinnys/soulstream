@@ -340,6 +340,8 @@
     "domainId": "领域目录ID",
     "loadError": "无法加载设置。",
     "saveError": "无法保存设置。",
-    "invalid": "请检查输入格式。"
+    "invalid": "请检查输入格式。",
+    "invalidOriginLine": "第 {{line}} 行：请输入 https://主机[:端口] 格式，不含路径或查询参数。",
+    "invalidCatalog": "请输入 UUID 格式。"
   }
 }
