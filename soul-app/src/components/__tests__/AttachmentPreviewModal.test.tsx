@@ -359,6 +359,7 @@ test.each([
     { mimeType, name },
   );
   expect(player.props.source.uri).toBeUndefined();
+  expect(player.props.javaScriptEnabled).toBe(true);
   expect(player.props.source.html).toContain(`<${mediaKind}`);
   expect(player.props.source.html).toContain('https://r2.test/signed?token=one&amp;expires=two');
   expect(player.props.source.baseUrl).toBe('https://r2.test/');
