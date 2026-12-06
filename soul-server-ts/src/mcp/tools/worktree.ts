@@ -24,19 +24,14 @@ export function registerWorktreeTools(server: McpServer, runtime: McpRuntime): v
       },
     },
     async ({ repo_id, worktree_id, include_removed, limit, cursor, caller_session_id }) => {
-      try {
-        const actor = requireAgentActor(caller_session_id, "list_worktrees");
-        return jsonResult(await route(runtime, "list", {
-          actorSessionId: actor,
-          ...(repo_id ? { repoId: repo_id } : {}),
-          ...(worktree_id ? { worktreeId: worktree_id } : {}),
-          ...(include_removed !== undefined ? { includeRemoved: include_removed } : {}),
-          ...(limit !== undefined ? { limit } : {}),
-          ...(cursor !== undefined ? { cursor } : {}),
-        }));
-      } catch (error) {
-        return worktreeError(error);
-      }
+      return callWorktree(runtime, "list", "list_worktrees", caller_session_id, (actorSessionId) => ({
+        actorSessionId,
+        ...(repo_id ? { repoId: repo_id } : {}),
+        ...(worktree_id ? { worktreeId: worktree_id } : {}),
+        ...(include_removed !== undefined ? { includeRemoved: include_removed } : {}),
+        ...(limit !== undefined ? { limit } : {}),
+        ...(cursor !== undefined ? { cursor } : {}),
+      }));
     },
   );
 
@@ -58,23 +53,18 @@ export function registerWorktreeTools(server: McpServer, runtime: McpRuntime): v
       },
     },
     async ({ repo_id, branch, mode, start_point, adopt_path, expected_head, setup, require_setup, caller_session_id }) => {
-      try {
-        const actorSessionId = requireAgentActor(caller_session_id, "create_worktree");
-        return jsonResult(await route(runtime, "create", {
-          actorSessionId,
-          repoId: repo_id,
-          branch,
-          mode,
-          restricted: getCurrentMcpPrincipal().tier === "restricted",
-          ...(start_point ? { startPoint: start_point } : {}),
-          ...(adopt_path ? { adoptPath: adopt_path } : {}),
-          ...(expected_head ? { expectedHead: expected_head } : {}),
-          ...(setup !== undefined ? { setup } : {}),
-          ...(require_setup !== undefined ? { requireSetup: require_setup } : {}),
-        }));
-      } catch (error) {
-        return worktreeError(error);
-      }
+      return callWorktree(runtime, "create", "create_worktree", caller_session_id, (actorSessionId) => ({
+        actorSessionId,
+        repoId: repo_id,
+        branch,
+        mode,
+        restricted: getCurrentMcpPrincipal().tier === "restricted",
+        ...(start_point ? { startPoint: start_point } : {}),
+        ...(adopt_path ? { adoptPath: adopt_path } : {}),
+        ...(expected_head ? { expectedHead: expected_head } : {}),
+        ...(setup !== undefined ? { setup } : {}),
+        ...(require_setup !== undefined ? { requireSetup: require_setup } : {}),
+      }));
     },
   );
 
@@ -89,15 +79,10 @@ export function registerWorktreeTools(server: McpServer, runtime: McpRuntime): v
       },
     },
     async ({ worktree_id, caller_session_id }) => {
-      try {
-        const actorSessionId = requireAgentActor(caller_session_id, "remove_worktree");
-        return jsonResult(await route(runtime, "remove", {
-          actorSessionId,
-          worktreeId: worktree_id,
-        }));
-      } catch (error) {
-        return worktreeError(error);
-      }
+      return callWorktree(runtime, "remove", "remove_worktree", caller_session_id, (actorSessionId) => ({
+        actorSessionId,
+        worktreeId: worktree_id,
+      }));
     },
   );
 
@@ -112,15 +97,10 @@ export function registerWorktreeTools(server: McpServer, runtime: McpRuntime): v
       },
     },
     async ({ worktree_id, caller_session_id }) => {
-      try {
-        const actorSessionId = requireAgentActor(caller_session_id, "delete_worktree_branch");
-        return jsonResult(await route(runtime, "delete-branch", {
-          actorSessionId,
-          worktreeId: worktree_id,
-        }));
-      } catch (error) {
-        return worktreeError(error);
-      }
+      return callWorktree(runtime, "delete-branch", "delete_worktree_branch", caller_session_id, (actorSessionId) => ({
+        actorSessionId,
+        worktreeId: worktree_id,
+      }));
     },
   );
 }
@@ -131,6 +111,21 @@ function requireAgentActor(callerSessionId: string | undefined, operation: strin
     throw new WorktreeServiceError("AGENT_SESSION_REQUIRED", `${operation} requires an agent session`);
   }
   return actor.actorSessionId;
+}
+
+async function callWorktree(
+  runtime: McpRuntime,
+  operation: WorktreeOperation,
+  toolName: string,
+  callerSessionId: string | undefined,
+  buildBody: (actorSessionId: string) => Record<string, unknown>,
+) {
+  try {
+    const actorSessionId = requireAgentActor(callerSessionId, toolName);
+    return jsonResult(await route(runtime, operation, buildBody(actorSessionId)));
+  } catch (error) {
+    return worktreeError(error);
+  }
 }
 
 async function route(
