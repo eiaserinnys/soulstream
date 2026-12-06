@@ -97,7 +97,7 @@
     },
     "installation": {
       "label": "Installation",
-      "description": "Set publish origins and catalogs."
+      "description": "Set publish origins, catalogs, and the system timezone."
     }
   },
   "groups": {

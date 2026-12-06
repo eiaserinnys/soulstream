@@ -12,6 +12,7 @@ export function createInstallationSettingsFixture(search: string): typeof fetch 
     const isTimezone = String(input).endsWith("system-timezone");
     if (init?.method !== "PUT") {
       if (isTimezone) {
+        if (timezoneState === "loading") return new Promise<Response>(() => {});
         if (timezoneState === "failure") return Response.json({ detail: { error: { message: "설정 저장소에 연결하지 못했습니다." } } }, { status: 503 });
         return Response.json(timezone);
       }

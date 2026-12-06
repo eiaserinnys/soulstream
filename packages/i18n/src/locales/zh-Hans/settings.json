@@ -97,7 +97,7 @@
     },
     "installation": {
       "label": "安装环境",
-      "description": "设置发布来源和目录。"
+      "description": "设置发布来源、目录和系统时区。"
     }
   },
   "groups": {

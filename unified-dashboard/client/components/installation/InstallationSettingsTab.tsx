@@ -114,7 +114,7 @@ function InstallationSection({ kind, request }: { kind: Kind; request: typeof fe
         {errorMessage(index)}
       </div>) : null}
       {payload && kind === "system-timezone" ? <div className="space-y-2">
-        <SettingsField label={title}>
+        <SettingsField label={title} hideLabel>
           <Input ref={fieldRef as React.RefObject<HTMLInputElement>} aria-label={title} placeholder="America/New_York" value={fields[0] ?? ""} onChange={event => edit(0, event.target.value)} disabled={pending} aria-invalid={Boolean(fieldErrors[0]?.length)} aria-describedby={fieldErrors[0]?.length ? errorId(0) : undefined} />
         </SettingsField>
         {errorMessage(0)}

@@ -160,7 +160,7 @@ import type { CardDispatcher } from "./cards/card_dispatcher.js";
 import { createScheduleRepositoryProvider } from "./schedule/schedule_host_runtime.js";
 import { createFolderControlPlaneServiceProvider } from "./folders/folder_control_plane_runtime.js";
 import { createPersistenceHostRepositoryProvider } from "./control_plane/persistence_host_runtime.js";
-import { clearSessionStatisticsDateCache } from "./usage/session_statistics_scope.js";
+import { resetSessionStatisticsTimezone } from "./usage/session_statistics_daily_service.js";
 import { SessionStoryReadRepository } from "./control_plane/repositories/session_story_read_repository.js";
 import { createPersistentContextCandidateRepositories } from "./persistent-context/persistent_context_candidates.js";
 import { createPersistentContextService } from "./persistent-context/persistent_context_service.js";
@@ -403,19 +403,14 @@ export async function createLiveProductionApplication(
     async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn, config.default_execution_node_id,
   );
   await defaultExecutionNode.start();
-  let stopStatistics = async () => {};
-  let restartStatistics = () => {};
-  let clearStatistics = () => {};
-  const installationSettings = new InstallationSettings(async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn, {
-    skillCatalogNodeId: config.skill_catalog_node_id || null, domainCatalogNodeId: config.domain_catalog_node_id || null,
-  }, config.system_timezone, async () => {
-    await stopStatistics();
+  const deleteStatisticsBatches = async () => {
     const sql = await sqlResolver.resolveSql() as unknown as SqlClient;
     await sql`DELETE FROM session_statistics_daily_batches`;
-    clearStatistics();
-    clearSessionStatisticsDateCache();
-    restartStatistics();
-  });
+  };
+  let resetStatistics = () => resetSessionStatisticsTimezone(undefined, deleteStatisticsBatches);
+  const installationSettings = new InstallationSettings(async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn, {
+    skillCatalogNodeId: config.skill_catalog_node_id || null, domainCatalogNodeId: config.domain_catalog_node_id || null,
+  }, config.system_timezone, () => resetStatistics());
   await installationSettings.start();
   const persistentDefaults = new PersistentDefaultsSettings(
     async () => await sqlResolver.resolveSql() as unknown as SqlClient, modelCatalog, context.warn,
@@ -880,9 +875,7 @@ export async function createLiveProductionApplication(
     await dbCatalogRepository.close();
     throw error;
   }
-  stopStatistics = async () => { await providers.sessionStatisticsRoutes.stopBackground?.(); };
-  clearStatistics = () => { providers.sessionStatisticsRoutes.clearCache?.(); };
-  restartStatistics = () => { if (backgroundActive) providers.sessionStatisticsRoutes.startBackground?.(); };
+  resetStatistics = () => providers.sessionStatisticsRoutes.resetTimezone(deleteStatisticsBatches, backgroundActive);
   const outboundSessionAccess = providers.sessionCatalogRoutes.accessProvider;
   const outboundAuthorizeUser = providers.authRoutes.authorizeUser;
   if (outboundSessionAccess === undefined || outboundAuthorizeUser === undefined) {

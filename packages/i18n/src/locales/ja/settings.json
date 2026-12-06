@@ -97,7 +97,7 @@
     },
     "installation": {
       "label": "インストール環境",
-      "description": "公開元とカタログを設定します。"
+      "description": "公開元、カタログ、システムのタイムゾーンを設定します。"
     }
   },
   "groups": {

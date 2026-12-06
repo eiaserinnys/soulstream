@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SessionStatisticsDailyService } from "../src/usage/session_statistics_daily_service.js";
+import { SessionStatisticsDailyService, resetSessionStatisticsTimezone } from "../src/usage/session_statistics_daily_service.js";
 import { calculateSessionStatisticsDay, statisticsLiveDays, statisticsShiftDay, type QuietTickMemory } from "../src/usage/session_statistics_daily_calculator.js";
 import { createSessionStatisticsDailyState, type SessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
 import type { SessionStatisticsReadRequest, SessionStatisticsReadResult } from "../src/usage/session_statistics_types.js";
@@ -28,6 +28,36 @@ function fixture() {
 }
 
 describe("daily statistics scheduling and live cache", () => {
+  it("clears batches and live values before restarting the calculator in the new timezone", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fixture();
+      const asOf = f.metadata.asOf;
+      const inputA = { ...f.input, timezone: "Asia/Tokyo", asOf };
+      const inputB = { ...inputA, timezone: "Pacific/Auckland" };
+      const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(asOf));
+      services.push(service);
+      await service.getOverview(inputA);
+      await service.getDay({ ...inputA, day: "2026-10-20" });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(f.daily.withLock).toHaveBeenCalled();
+      const cachedReads = f.repository.readSlice.mock.calls.length;
+      await service.getOverview(inputA);
+      await service.getDay({ ...inputA, day: "2026-10-20" });
+      expect(f.repository.readSlice).toHaveBeenCalledTimes(cachedReads);
+      const removeBatches = vi.fn(async () => {});
+      await resetSessionStatisticsTimezone(service, removeBatches, async () => inputB);
+      expect(removeBatches).toHaveBeenCalledOnce();
+      expect(f.repository.readSlice.mock.calls.length).toBeGreaterThan(cachedReads);
+      const afterRestart = f.repository.readSlice.mock.calls.length;
+      await service.getDay({ ...inputB, day: "2026-10-20" });
+      expect(f.repository.readSlice.mock.calls.length).toBeGreaterThan(afterRestart);
+      const previousTicks = f.daily.withLock.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(1);
+      expect(f.daily.withLock.mock.calls.length).toBeGreaterThan(previousTicks);
+      expect(f.repository.readMetadata).toHaveBeenLastCalledWith(expect.objectContaining({ timezone: "Pacific/Auckland" }));
+    } finally { vi.useRealTimers(); }
+  }, 60_000);
   it.each(["all", "month"] as const)("returns only ready days for a long %s range", async period => {
     const f = fixture();
     const dates = Array.from({ length: 40 }, (_, i) => statisticsShiftDay("2026-09-10", i));

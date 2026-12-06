@@ -179,9 +179,16 @@ def timezone_case(page, ctx, mode):
     tab = open_tab(page, ctx, f"&timezone={mode}")
     section = timezone_section(tab)
     if mode == "failure":
-        tab.evaluate("el => el.closest('.config-detail').scrollTo({top: 0, behavior: 'instant'})")
         expect(section.get_by_role("alert")).to_be_visible()
-        expect(section.get_by_role("button", name="다시 불러오기")).to_be_enabled()
+        reload = section.get_by_role("button", name="다시 불러오기")
+        expect(reload).to_be_enabled()
+        reload.scroll_into_view_if_needed()
+        expect(section.get_by_role("alert")).to_be_in_viewport()
+        expect(reload).to_be_in_viewport()
+    elif mode == "loading":
+        loading = section.locator('[data-slot="frame-loading"]')
+        loading.scroll_into_view_if_needed()
+        expect(loading).to_be_in_viewport()
     else:
         input_field = section.get_by_role("textbox", name="시스템 시간대")
         expect(input_field).to_have_value("" if mode == "empty" else "America/New_York")
@@ -204,6 +211,11 @@ def timezone_case(page, ctx, mode):
                     alert.dblclick()
                     assert page.evaluate("() => getSelection().toString().length") > 0
     return shot(page, ctx, f"timezone-{mode}")
+
+def timezone_heading(page, ctx):
+    open_tab(page, ctx)
+    expect(page.get_by_text("발행 출처, 카탈로그, 시스템 시간대를 정합니다.", exact=True)).to_be_in_viewport()
+    return shot(page, ctx, "timezone-heading")
 
 def timezone_focus(page, ctx):
     tab = open_tab(page, ctx)
@@ -265,13 +277,15 @@ def scenario(probe):
         {"rule": "contrast", "selector": "aside p, aside button.text-muted-foreground span", "why": outside},
         {"rule": "contrast", "selector": ".config-save-state", "why": outside},
         {"rule": "contrast", "selector": f"{TAB} button[type=submit]", "why": outside},
-        {"rule": "contrast", "selector": f"{TAB} h3 + p.text-muted-foreground", "why": outside},
+        {"rule": "contrast", "selector": f"{TAB} h3 + p.text-muted-foreground", "why": "형제 절과 같은 공용 보조 글 토큰의 대비"},
         {"rule": "contrast", "selector": f"{TAB} label > span.text-muted-foreground", "why": "대상 밖 기존 SettingsField 공용 이름표 토큰의 대비"},
         {"rule": "contrast", "selector": '[data-testid="node-placement-tab"] h3 + p.text-muted-foreground', "why": "대상 밖 기존 노드 배치 탭의 보조 글 대비"},
     ]
     for name, fn in [("reference", reference), ("loading", loading), ("set", set_value), ("empty", empty), ("saved", saved), ("trimmed", trimmed), ("failure-17", failure), ("conflict", conflict), ("invalid", invalid), ("invalid-catalog", invalid_catalog), ("invalid-domain", invalid_domain), ("long", long_values), ("focus-14", focus), ("keyboard-15", keyboard), ("overflow-16", overflow), ("resize-18", resize)]:
         probe.state(name, checked(fn), widths=[1440, 390], themes=["light"], allow=allow)
-    for mode in ("set", "empty", "saved", "failure", "conflict", "invalid"):
-        probe.state(f"timezone-{mode}", checked(lambda page, ctx, mode=mode: timezone_case(page, ctx, mode)), widths=[1440, 390], themes=["light"], allow=allow)
+    faded = [*allow, {"rule": "contrast", "selector": f"{TAB} > section:first-child > div:first-child > h3", "why": "스크롤 위쪽 흐림에 걸려 빠져나가는 앞 절 제목(시간대 절 아님)"}]
+    for mode in ("set", "empty", "saved", "failure", "loading", "conflict", "invalid"):
+        probe.state(f"timezone-{mode}", checked(lambda page, ctx, mode=mode: timezone_case(page, ctx, mode)), widths=[1440, 390], themes=["light"], allow=faded if mode == "failure" else allow)
+    probe.state("timezone-heading", checked(timezone_heading), widths=[1440, 390], themes=["light"], allow=allow)
     for name, fn in [("timezone-focus-14", timezone_focus), ("timezone-keyboard-15", timezone_keyboard), ("timezone-overflow-16", timezone_overflow), ("timezone-resize-18", timezone_resize)]:
         probe.state(name, checked(fn), widths=[1440, 390], themes=["light"], allow=allow)

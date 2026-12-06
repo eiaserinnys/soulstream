@@ -50,7 +50,7 @@ import type { PushRouteOptions } from "../push/push_routes.js";
 import type { UserPreferencesRouteOptions } from "../user/user_preferences_routes.js";
 import type { UserBackgroundRouteOptions } from "../user/user_background_routes.js";
 import type { UsageSummaryRouteOptions } from "../usage/usage_summary_routes.js";
-import { SessionStatisticsDailyService } from "../usage/session_statistics_daily_service.js";
+import { SessionStatisticsDailyService, resetSessionStatisticsTimezone } from "../usage/session_statistics_daily_service.js";
 import { statisticsLiveDays } from "../usage/session_statistics_daily_calculator.js";
 import type { SessionStatisticsRepositoryPort } from "../usage/session_statistics_types.js";
 import type { SessionStatisticsRouteOptions } from "../usage/session_statistics_routes.js";
@@ -211,7 +211,7 @@ export type LiveOrchestratorProviderBundle = {
 export type LiveSessionStatisticsProvider = SessionStatisticsRouteOptions & {
   readonly startBackground?: () => void;
   readonly stopBackground?: () => Promise<void>;
-  readonly clearCache?: () => void;
+  readonly resetTimezone: (deleteBatches: () => Promise<void>, restart: boolean) => Promise<void>;
 };
 
 export type CreateLiveOrchestratorProviderBundleOptions = {
@@ -751,6 +751,17 @@ function createLiveSessionStatisticsProvider(options: {
 }): LiveSessionStatisticsProvider {
   const service = new SessionStatisticsDailyService(
     options.repositoryProvider, options.modelCatalog, options.now);
+  const inputProvider = async () => {
+    const asOf = options.now().toISOString();
+    return {
+      query: { period: "week" as const, anchor: statisticsLiveDays(asOf, options.systemTimezone()).at(-1)! },
+      timezone: options.systemTimezone(),
+      asOf,
+      access: { restricted: false, allowedFolderIds: [] },
+      visibleFolders: await options.folderProvider.listFolders(),
+      day: null,
+    };
+  };
   return {
     service,
     accessProvider: options.accessProvider,
@@ -758,21 +769,11 @@ function createLiveSessionStatisticsProvider(options: {
     now: options.now,
     modelCatalog: options.modelCatalog,
     systemTimezone: options.systemTimezone,
-    clearCache: () => service.clearCache(),
+    resetTimezone: (deleteBatches, restart) => resetSessionStatisticsTimezone(service, deleteBatches, restart ? inputProvider : undefined),
     stopBackground: () => service.stopBackground(),
     startBackground: () => {
       service.resume();
-      void service.startBackground(async () => {
-        const asOf = options.now().toISOString();
-        return {
-          query: { period: "week", anchor: statisticsLiveDays(asOf, options.systemTimezone()).at(-1)! },
-          timezone: options.systemTimezone(),
-          asOf,
-          access: { restricted: false, allowedFolderIds: [] },
-          visibleFolders: await options.folderProvider.listFolders(),
-          day: null,
-        };
-      });
+      void service.startBackground(inputProvider);
     },
   };
 }

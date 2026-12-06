@@ -6,6 +6,7 @@ import { createSessionStatisticsDailyState, SESSION_STATISTICS_DAILY_AGGREGATION
 import { calculateSessionStatisticsDay, statisticsLiveDays, statisticsShiftDay, type QuietTickMemory } from "./session_statistics_daily_calculator.js";
 import { resolveSessionStatisticsDay } from "./session_statistics_period.js";
 import { SessionStatisticsService } from "./session_statistics_service.js";
+import { clearSessionStatisticsDateCache } from "./session_statistics_scope.js";
 import type { SessionStatisticsReadRequest, SessionStatisticsReadResult, SessionStatisticsRepositoryPort } from "./session_statistics_types.js";
 
 /** Same shape as the event ingress warn sink: structured fields first, a sentence second. */
@@ -14,6 +15,21 @@ export type SessionStatisticsWarnSink = (fields: Record<string, unknown>, messag
 const MAX_FAILURE_MESSAGE_CHARS = 200;
 
 type LiveEntry = { value?: SessionStatisticsDailyState; refreshing?: Promise<SessionStatisticsDailyState> };
+
+export async function resetSessionStatisticsTimezone(
+  service: SessionStatisticsDailyService | undefined,
+  deleteBatches: () => Promise<void>,
+  inputProvider?: () => Promise<SessionStatisticsReadRequest>,
+): Promise<void> {
+  await service?.stopBackground();
+  await deleteBatches();
+  service?.clearCache();
+  clearSessionStatisticsDateCache();
+  if (service && inputProvider) {
+    service.resume();
+    await service.startBackground(inputProvider);
+  }
+}
 
 /** Persistence + a 60-second stale-while-revalidate live tail; public DTOs stay unchanged. */
 export class SessionStatisticsDailyService extends SessionStatisticsService {
