@@ -81,6 +81,10 @@
   user-select: text;
 }
 
+.c724-pool-account-item .c724-account-email {
+  max-width: calc(100% - var(--v3-space-5));
+}
+
 .c724-badge {
   display: inline-flex;
   align-items: center;
@@ -435,10 +439,6 @@
 
   .c724-pool-account-item .c724-account-identity {
     flex: 1 0 100%;
-  }
-
-  .c724-pool-account-item .c724-account-email {
-    max-width: calc(100% - var(--v3-space-5));
   }
 
   .c724-pool-account-item .c724-account-actions {

@@ -72,6 +72,10 @@ def pool_body(accounts):
     }
 
 
+CENTRAL_POOL = [{**CENTRAL[0], "source": "local", "priority": 1}, {**CENTRAL[1], "source": "local", "priority": 2}]
+LONG_CENTRAL_POOL = [{**LONG_CENTRAL, "source": "local", "priority": 1}, {**CENTRAL[1], "source": "local", "priority": 2}]
+
+
 ACCOUNTS = {
     RECEIVED_ONLY: pool_body(CENTRAL),
     MIXED: pool_body([LOCAL, CENTRAL[0], CENTRAL[1]]),
@@ -90,6 +94,7 @@ class CentralUsageFake(LocaleFake):
     def __init__(self):
         super().__init__()
         self.held = []
+        self.central_accounts = CENTRAL_POOL
 
     def node_list(self):
         return [{**NODE, "nodeId": node_id, "port": 3105 + index, "capabilities": {"node_git_setup_v1": True}}
@@ -116,6 +121,8 @@ class CentralUsageFake(LocaleFake):
             if node_id == FAILING:
                 return route.fulfill(status=503, json={"code": "accounts_unavailable", "message": "sample accounts failed"})
             return route.fulfill(json=ACCOUNTS[node_id])
+        if path == "/api/claude-auth/central/accounts":
+            return route.fulfill(json=pool_body(self.central_accounts))
         if path == "/api/claude-auth/central/settings":
             return route.fulfill(json={"default_receive": True, "nodes": {},
                                        "effective": [{"node_id": node_id, "receive": True} for node_id in NODES]})
@@ -143,8 +150,10 @@ def note(ctx, **values):
     path.write_text(json.dumps(values, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def open_node(page, ctx, node_id):
+def prepare_page(page, ctx, central_accounts=None):
     fake = CentralUsageFake()
+    if central_accounts is not None:
+        fake.central_accounts = central_accounts
     page.route("**/api/**", fake.handle)
     page.route("**/cogito/**", fake.handle)
     page.add_init_script(
@@ -154,6 +163,11 @@ def open_node(page, ctx, node_id):
         "{openOnStart:false,lastSessionId:null,showWeeklyUsage:false,weeklyUsageNodeSelection:null}));" % ctx["theme"])
     page.route("**/api/config/settings", lambda route: route.fulfill(json={"categories": []}))
     page.route("**/api/planner/starred-folders**", lambda route: route.fulfill(json={"items": [], "nextCursor": None}))
+    return fake
+
+
+def open_node(page, ctx, node_id):
+    fake = prepare_page(page, ctx)
     page.goto(ctx["base_url"] + "/", wait_until="domcontentloaded")
     page.get_by_test_id("dev-email-input").fill("qa@example.test")
     page.get_by_test_id("dev-login-button").click()
@@ -183,6 +197,73 @@ def expand(page):
     expect(row.get_by_test_id("claude-central-receive")).to_be_visible()
     page.wait_for_timeout(300)
     return row
+
+
+ALIGNMENT = """() => [...document.querySelectorAll('[data-testid="node-providers-panel"] [data-testid="claude-pool-row"] [data-account-id]')].map(r => {
+  const d = r.querySelector('.c724-status-dot').getBoundingClientRect();
+  const e = r.querySelector('.c724-account-email').getBoundingClientRect();
+  return {id: r.dataset.accountId, diff: Math.abs((d.top + d.height / 2) - (e.top + e.height / 2))};
+})"""
+
+
+def assert_dot_aligned(page, ctx):
+    rows = page.evaluate(ALIGNMENT)
+    assert rows and all(item["diff"] <= 1 for item in rows), ("상태 점과 이메일의 세로 중심이 어긋남", rows)
+    note(ctx, dot_email_center_diff=rows)
+
+
+def nodes_tab(page, ctx, node_id, central_accounts, label, width=None):
+    prepare_page(page, ctx, central_accounts)
+    page.goto(ctx["base_url"] + "/", wait_until="domcontentloaded")
+    page.get_by_test_id("dev-email-input").fill("qa@example.test")
+    page.get_by_test_id("dev-login-button").click()
+    expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=30000)
+    open_settings(page)
+    page.locator(DIALOG).first.get_by_role("navigation").get_by_role("button", name="노드", exact=True).click()
+    if width:
+        page.set_viewport_size({"width": width, "height": 1000})
+    central = page.get_by_test_id("claude-central-pool-card")
+    expect(central).to_be_visible()
+    central.get_by_test_id("claude-central-pool-header").click()
+    expect(central.get_by_test_id("claude-pool-row")).to_be_visible()
+    central.get_by_test_id("claude-pool-row").get_by_test_id("claude-pool-row-header").locator("button[aria-expanded]").last.click()
+    expect(central.locator("[data-account-id]").first).to_be_visible()
+    card = page.get_by_test_id("node-card").filter(has_text=node_id)
+    card.get_by_text(node_id, exact=True).first.click()
+    node_row = card.get_by_test_id("claude-pool-row")
+    expect(node_row).to_be_visible()
+    toggle(node_row).click()
+    expect(node_row.locator("[data-account-id]").first).to_be_visible()
+    page.wait_for_timeout(300)
+    rows = page.evaluate("""() => [...document.querySelectorAll('[data-testid="claude-central-pool-card"] [data-account-id], [data-testid="node-card"] [data-account-id]')].map(r => {
+      const d = r.querySelector('.c724-status-dot').getBoundingClientRect();
+      const e = r.querySelector('.c724-account-email').getBoundingClientRect();
+      return {id: r.dataset.accountId, diff: Math.abs((d.top + d.height / 2) - (e.top + e.height / 2))};
+    })""")
+    assert len(rows) >= 3 and all(item["diff"] <= 1 for item in rows), ("상태 점과 이메일의 세로 중심이 어긋남", rows)
+    values = facts(page)
+    assert values["document"][0] <= values["document"][1], values
+    for tag, element in (("central", central), ("node", card)):
+        element.scroll_into_view_if_needed()
+        element.screenshot(path=str(ctx["out"] / f"{ctx['name']}-{tag}-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    note(ctx, label=label, dot_email_center_diff=rows, document=values["document"])
+    return page.locator(DIALOG).first
+
+
+def nodes_tab_normal(page, ctx):
+    return nodes_tab(page, ctx, MIXED, CENTRAL_POOL, "보통 이메일")
+
+
+def nodes_tab_long(page, ctx):
+    return nodes_tab(page, ctx, LONG, LONG_CENTRAL_POOL, "긴 이메일")
+
+
+def nodes_tab_normal_1024(page, ctx):
+    return nodes_tab(page, ctx, MIXED, CENTRAL_POOL, "보통 이메일 1024", width=1024)
+
+
+def nodes_tab_long_1024(page, ctx):
+    return nodes_tab(page, ctx, LONG, LONG_CENTRAL_POOL, "긴 이메일 1024", width=1024)
 
 
 def row_shot(row, ctx):
@@ -268,9 +349,81 @@ def long_email(page, ctx):
     assert values["detail"][1] <= values["detail"][0] + 1, ("본문 가로 넘침", values)
     for email in values["emails"]:
         assert email["right"] <= email["rowRight"] + 1, ("이메일이 행 밖으로 나감", email)
-    assert any(email["clipped"] and email["ellipsis"] == "ellipsis" for email in values["emails"]) or ctx["width"] > 640, values
+    assert any(email["clipped"] and email["ellipsis"] == "ellipsis" for email in values["emails"]), values
+    assert_dot_aligned(page, ctx)
     row_shot(row, ctx)
     return page.locator(DIALOG).first
+
+
+def mixed_1024(page, ctx):
+    open_node(page, ctx, MIXED)
+    page.set_viewport_size({"width": 1024, "height": 1000})
+    row = expand(page)
+    assert_received(page, ctx, row, 2)
+    assert_dot_aligned(page, ctx)
+    row_shot(row, ctx)
+    return page.locator(DIALOG).first
+
+
+def long_email_1024(page, ctx):
+    open_node(page, ctx, LONG)
+    page.set_viewport_size({"width": 1024, "height": 1000})
+    row = expand(page)
+    assert_received(page, ctx, row, 1)
+    assert_dot_aligned(page, ctx)
+    row_shot(row, ctx)
+    return page.locator(DIALOG).first
+
+
+def review_receive_toggle(page, ctx):
+    prepare_page(page, ctx)
+    page.goto(ctx["base_url"] + "/components", wait_until="domcontentloaded", timeout=120000)
+    page.wait_for_timeout(6000)
+    if page.get_by_test_id("dev-email-input").count():
+        page.get_by_test_id("dev-email-input").fill("qa@example.test")
+        page.get_by_test_id("dev-login-button").click()
+    box = page.locator('[data-review-scene="received-mixed"]')
+    box.wait_for(timeout=60000)
+    box.scroll_into_view_if_needed()
+    for _ in range(4):
+        if box.get_by_test_id("claude-pool-row").count() >= 2 and box.get_by_test_id("claude-central-receive").count():
+            break
+        closed = box.locator('[aria-expanded="false"]')
+        rows = box.get_by_test_id("claude-pool-row")
+        toggled = False
+        for index in range(rows.count()):
+            button = rows.nth(index).get_by_test_id("claude-pool-row-header").locator("button[aria-expanded='false']")
+            if button.count():
+                button.last.click()
+                page.wait_for_timeout(500)
+                toggled = True
+                break
+        if not toggled and closed.count():
+            closed.first.click()
+            page.wait_for_timeout(600)
+    node_row = box.get_by_test_id("claude-pool-row").last
+
+    def state():
+        return node_row.evaluate("""r => ({
+          received: r.querySelectorAll('[data-read-only]').length,
+          label: r.querySelectorAll('.c724-pool-group-label').length,
+          local: [...r.querySelectorAll('[data-account-id]:not([data-read-only])')].length,
+          head: r.querySelector('[data-testid="claude-pool-row-header"]').innerText.split('\\n').join(' ')})""")
+
+    switch = node_row.get_by_test_id("claude-central-receive").get_by_role("switch")
+    first = state()
+    assert (first["local"], first["received"], first["label"]) == (2, 3, 1) and "3/5 가용" in first["head"], first
+    switch.click()
+    expect(node_row.locator(".c724-pool-group-label")).to_have_count(0)
+    off = state()
+    assert (off["local"], off["received"], off["label"]) == (2, 0, 0) and "2/2 가용" in off["head"], off
+    node_row.screenshot(path=str(ctx["out"] / f"review-received-mixed-off-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    switch.click()
+    expect(node_row.locator(".c724-pool-group-label")).to_have_count(1)
+    again = state()
+    assert again == first, (first, again)
+    node_row.screenshot(path=str(ctx["out"] / f"review-received-mixed-on-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    note(ctx, first=first, off=off, again=again)
 
 
 def loading(page, ctx):
@@ -350,6 +503,13 @@ def scenario(probe):
     probe.state("mixed-expanded", mixed, allow=ALLOW)
     probe.state("collapsed", collapsed, allow=ALLOW)
     probe.state("long-email", long_email, allow=ALLOW)
+    probe.state("mixed-expanded-1024", mixed_1024, widths=[1440], allow=ALLOW)
+    probe.state("long-email-1024", long_email_1024, widths=[1440], allow=ALLOW)
+    probe.state("nodes-tab-normal", nodes_tab_normal, allow=ALLOW)
+    probe.state("nodes-tab-long", nodes_tab_long, allow=ALLOW)
+    probe.state("nodes-tab-normal-1024", nodes_tab_normal_1024, widths=[1440], allow=ALLOW)
+    probe.state("nodes-tab-long-1024", nodes_tab_long_1024, widths=[1440], allow=ALLOW)
+    probe.state("review-receive-toggle", review_receive_toggle, widths=[1440], themes=["dark"], allow=ALLOW)
     probe.state("loading", loading, allow=ALLOW)
     probe.state("accounts-failure", failure, allow=ALLOW)
     probe.state("op14-focus", focus_after_toggle, widths=[1440], themes=["light"], allow=ALLOW)
