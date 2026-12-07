@@ -21,19 +21,18 @@ import {
 
 import { makeTempDirSync } from "../helpers/temp_dir.js";
 
-const { mockCodexCtor } = vi.hoisted(() => ({ mockCodexCtor: vi.fn() }));
+const { transportSpy } = vi.hoisted(() => ({ transportSpy: vi.fn() }));
 
-vi.mock("@openai/codex-sdk", () => ({
-  Codex: class MockCodex {
-    constructor(options: unknown) {
-      mockCodexCtor(options);
-    }
-    startThread(): never {
-      throw new Error("not used");
-    }
-    resumeThread(): never {
-      throw new Error("not used");
-    }
+vi.mock("../../src/engine/codex_app_server/stdio_transport.js", () => ({
+  createStdioAppServerTransport: (options: unknown) => {
+    transportSpy(options);
+    return {
+      send: async () => {},
+      onMessage: () => () => {},
+      onError: () => () => {},
+      onClose: () => () => {},
+      close: async () => {},
+    };
   },
 }));
 
@@ -41,7 +40,6 @@ const logger = pino({ level: "silent" });
 const MODEL_CATALOG = sampleModelCatalog();
 const getModelCatalog = () => MODEL_CATALOG;
 const factoryEnv = {
-  CODEX_ADAPTER_MODE: "sdk" as const,
   CODEX_APP_SERVER_REQUEST_TIMEOUT_MS: 30_000,
   CODEX_APP_SERVER_STARTUP_TIMEOUT_MS: 120_000,
   CODEX_DETACHED_RESULT_RETENTION_MS: 1_800_000,
@@ -174,7 +172,7 @@ describe("in-process full session credential", () => {
     expect(engine.processEnv?.AUTH_BEARER_TOKEN).toBe(HOST_TOKEN);
   });
 
-  it("gives the codex SDK engine child the session token instead of the host token", () => {
+  it("gives the codex app-server engine child the session token instead of the host token", () => {
     const workspaceDir = makeTempDirSync("in-process-credential-codex-");
     const factory = createEngineFactory({
       env: factoryEnv,
@@ -202,8 +200,8 @@ describe("in-process full session credential", () => {
 
     factory(profile, undefined, SESSION);
 
-    expect(mockCodexCtor).toHaveBeenCalledTimes(1);
-    const options = mockCodexCtor.mock.calls[0]![0] as {
+    expect(transportSpy).toHaveBeenCalledTimes(1);
+    const options = transportSpy.mock.calls[0]![0] as {
       env: Record<string, string>;
     };
     const credential = options.env.AUTH_BEARER_TOKEN!;

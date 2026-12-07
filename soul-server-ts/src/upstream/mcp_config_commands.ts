@@ -19,7 +19,7 @@ const TestSchema = z.object({ requestId: z.string().min(1), timeout_ms: z.number
   server: z.object({ id: z.string().min(1), name: z.string().min(1), type: z.enum(["stdio", "sse", "streamable_http"]), config: z.record(z.string(), z.unknown()) }) });
 const PreviewSchema = z.object({ requestId: z.string().min(1), agent_id: z.string().min(1), mcp_profile_id: z.string().min(1).optional(),
   servers: z.array(z.object({ server_id: z.string(), name: z.string(), type: z.enum(["stdio", "sse", "streamable_http"]) }).strict()).optional() });
-export type PreviewContext = { nodeId: string; codexMode: string; isolationEnabled: boolean; localMcpPolicy: () => IsolationPolicy["localMcp"] };
+export type PreviewContext = { nodeId: string; isolationEnabled: boolean; localMcpPolicy: () => IsolationPolicy["localMcp"] };
 
 export class McpConfigCommands {
   constructor(private readonly service: McpConfigService | undefined,
@@ -98,9 +98,9 @@ export class McpConfigCommands {
     }
     const status = this.service.configStatus();
     const context = this.previewDeps.context;
-    const data = previewAgentMcp({ agent, mode: status.mode, revision: status.revision, profileId,
+    const data = previewAgentMcp({ agent, mode: status.mode, revision: status.revision,
       servers, backend: preset?.backend, defaultPreset: agent.default_preset, allowlist: preset?.mcp_tool_allowlist?.[agent.id],
-      codexMode: context.codexMode, isolationEnabled: context.isolationEnabled, nodeId: context.nodeId, localMcpPolicy: context.localMcpPolicy() });
+      isolationEnabled: context.isolationEnabled, nodeId: context.nodeId, localMcpPolicy: context.localMcpPolicy() });
     return { type: "preview_agent_mcp", requestId: parsed.data.requestId, success: true, data };
   }
 

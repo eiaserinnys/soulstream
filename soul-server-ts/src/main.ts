@@ -90,7 +90,7 @@ async function main(): Promise<void> {
   const modelCatalogPath = join(nodeDataDirectory, "model-catalog.json");
   const discoveredModels = new DiscoveredModelStore(join(nodeDataDirectory, "discovered-models.json"), logger);
   const orchProxyConfig = buildOrchProxyConfig(env);
-  const effortCapabilities = nodeEffortCapabilities(env.CODEX_ADAPTER_MODE);
+  const effortCapabilities = nodeEffortCapabilities();
   const modelCatalogSource = new ModelCatalogCentralSource({
     effectivePath: modelCatalogPath,
     runtimeUrl: `${orchProxyConfig.baseUrl}/api/model-catalog/runtime`, headers: orchProxyConfig.headers,
@@ -214,7 +214,7 @@ async function main(): Promise<void> {
       );
     } else {
       logger.warn(
-        "Codex CLI path not resolved from CODEX_CLI_PATH, PATH, or HOME. SDK mode will use the bundled binary; app-server mode will fall back to spawning \"codex\" from PATH.",
+        "Codex CLI path not resolved from CODEX_CLI_PATH, PATH, or HOME. app-server will fall back to spawning \"codex\" from PATH.",
       );
     }
   }

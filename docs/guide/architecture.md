@@ -64,7 +64,7 @@ flowchart TB
 `packages/model-catalog` defines four execution backends:
 
 - `claude`: Anthropic Claude Code CLI and Claude Agent SDK runner.
-- `codex`: OpenAI Codex CLI (`codex app-server`) and Codex SDK runner.
+- `codex`: OpenAI Codex CLI (`codex app-server`).
 - `antigravity`: Antigravity CLI (`agy`) runner (for example, Gemini presets).
 - `opencode`: OpenCode CLI (`opencode`) runner.
 

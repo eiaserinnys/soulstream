@@ -68,7 +68,6 @@ function runnerEnv() {
     SOUL_RUNNER_LEASE_TIMEOUT_MS: 90_000,
     INCOMING_FILE_DIR: "/incoming",
     SOULSTREAM_NODE_ID: "node-test",
-    CODEX_ADAPTER_MODE: "sdk" as const,
     CLAUDE_SESSION_RUNTIME_V2_ENABLED: true,
     CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS: 300_000,
     CLAUDE_SESSION_RUNTIME_MAX_ENTRIES: 16,
@@ -420,21 +419,6 @@ describe("runner process factory restricted wiring", () => {
     await expect(runtime.dispatcher.prepareSession("session-restricted")).rejects.toThrow(
       "SESSION_ISOLATION_UNAVAILABLE: prepared isolation plan is missing its restricted credential",
     );
-    expect(spawn).not.toHaveBeenCalled();
-  });
-
-  it("rejects a restricted Codex sdk turn before preparation", async () => {
-    const prepare = vi.fn(async () => makePrepared());
-    const { runtime, spawn } = makeFactory({
-      task: makeTask(),
-      isolationHost: { prepare },
-      backend: "codex",
-    });
-
-    await expect(runtime.dispatcher.prepareSession("session-restricted")).rejects.toThrow(
-      "SESSION_ISOLATION_UNAVAILABLE: backend codex has no isolated runner path",
-    );
-    expect(prepare).not.toHaveBeenCalled();
     expect(spawn).not.toHaveBeenCalled();
   });
 

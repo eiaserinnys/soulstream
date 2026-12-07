@@ -175,11 +175,6 @@ export async function applyRestrictedRunnerIsolation(
     );
   }
   const backend = restrictedIsolationBackend(base.backend);
-  if (backend === "codex" && base.codexAdapterMode !== "app-server") {
-    throw new SessionIsolationUnavailableError(
-      "SESSION_ISOLATION_UNAVAILABLE: backend codex has no isolated runner path",
-    );
-  }
   const prepared = await isolationHost.prepare({
     task: context.task,
     agent: context.agent,

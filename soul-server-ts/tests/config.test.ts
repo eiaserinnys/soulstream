@@ -36,7 +36,7 @@ describe("parseEnv", () => {
     expect(env).not.toHaveProperty("SKILL_CATALOG_NODE_ID");
     expect(env).not.toHaveProperty("MCP_STATELESS_TRANSPORT_ENABLED");
     expect(env.CODEX_CLI_PATH).toBeUndefined();
-    expect(env.CODEX_ADAPTER_MODE).toBe("sdk");
+    expect(env.CODEX_ADAPTER_MODE).toBe("app-server");
     expect(env.EVENT_OUTBOX_DIR).toBe("/tmp/soulstream-event-outbox-test");
     expect(env.CLAUDE_SESSION_RUNTIME_V2_ENABLED).toBe(true);
     expect(env.SOUL_RUNNER_PROCESS_ENABLED).toBe(false);
@@ -336,11 +336,14 @@ describe("parseEnv", () => {
     ).toThrow(ZodError);
   });
 
-  it("CODEX_ADAPTER_MODE는 sdk가 기본이고 app-server만 opt-in 허용", () => {
-    expect(parseEnv(minimal).CODEX_ADAPTER_MODE).toBe("sdk");
+  it("CODEX_ADAPTER_MODE는 app-server가 기본이고 sdk는 지원 종료로 거부", () => {
+    expect(parseEnv(minimal).CODEX_ADAPTER_MODE).toBe("app-server");
     expect(parseEnv({ ...minimal, CODEX_ADAPTER_MODE: "app-server" }).CODEX_ADAPTER_MODE).toBe(
       "app-server",
     );
+    expect(() =>
+      parseEnv({ ...minimal, CODEX_ADAPTER_MODE: "sdk" }),
+    ).toThrow(/Codex SDK transport \(sdk\) is no longer supported/);
     expect(() =>
       parseEnv({ ...minimal, CODEX_ADAPTER_MODE: "appserver" }),
     ).toThrow(ZodError);

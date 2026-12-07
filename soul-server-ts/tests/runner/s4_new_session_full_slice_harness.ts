@@ -1102,7 +1102,7 @@ async function runWorkerChild(): Promise<void> {
     requireString(process.env.RUNNER_E2E_CONTROL_DIR, "RUNNER_E2E_CONTROL_DIR"),
     `worker-recovery-ready-${process.pid}`,
   );
-  const effortCapabilities = nodeEffortCapabilities(env.CODEX_ADAPTER_MODE);
+  const effortCapabilities = nodeEffortCapabilities();
   const modelCatalogPath = join(requireString(process.env.RUNNER_E2E_CONTROL_DIR, "RUNNER_E2E_CONTROL_DIR"), `catalog-${process.pid}.json`);
   await writeFile(modelCatalogPath, JSON.stringify(sampleModelCatalog()));
   const modelCatalogStore = openModelCatalogFile({
