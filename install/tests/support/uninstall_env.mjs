@@ -7,9 +7,9 @@
 // <dir>/fake-argv.log, one line per call.
 
 import { spawn, execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { collectOutput, readIfExists, tempDir } from './fixtures.mjs';
 
 export const uninstallScript = resolve('install/uninstall.sh');
 export const installScript = resolve('install/install.sh');
@@ -44,7 +44,7 @@ export function writeFile(path, body = '', mode) {
 
 // A temporary root with fake commands. Nothing is installed yet; see installedServer for a full install.
 export function createSandbox(prefix = 'uninstall-') {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const { dir, cleanup } = tempDir(prefix);
   const bin = join(dir, 'fake-bin'), tools = join(dir, 'tools');
   mkdirSync(bin); mkdirSync(tools);
   for (const name of readdirSync(fakesDir)) {
@@ -85,24 +85,17 @@ export function createSandbox(prefix = 'uninstall-') {
     STAFF_MARKER_FILE: paths.staffMarker,
     ...extra,
   });
-  const calls = () => (existsSync(paths.argvLog) ? readFileSync(paths.argvLog, 'utf8').split('\n').filter(Boolean) : []);
+  const calls = () => readIfExists(paths.argvLog).split('\n').filter(Boolean);
   const called = (pattern) => calls().some((line) => (pattern instanceof RegExp ? pattern.test(line) : line.startsWith(pattern)));
-  return { ...paths, env, calls, called, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return { ...paths, env, calls, called, cleanup };
 }
 
 // Runs a bash script in the sandbox with no controlling terminal (setsid), so /dev/tty can never be opened.
-export function runBash(sandbox, script, args = [], { extra = {}, timeout = 60000, input = '' } = {}) {
-  return new Promise((resolvePromise, reject) => {
-    const child = spawn(REAL_BASH, ['-c', script, 'bash', ...args], { env: sandbox.env(extra), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
-    let stdout = '', stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
-    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
-    child.stdin.on('error', () => {});
-    child.stdin.end(input);
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
-    child.on('error', reject);
-    child.on('close', (status, signal) => { clearTimeout(timer); resolvePromise({ status, signal, stdout, stderr }); });
-  });
+export function runBash(sandbox, script, args = [], { extra = {}, timeout, input = '' } = {}) {
+  const child = spawn(REAL_BASH, ['-c', script, 'bash', ...args], { env: sandbox.env(extra), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
+  const result = collectOutput(child, { timeout });
+  child.stdin.end(input);
+  return result;
 }
 
 const RUN_UNINSTALL = `set -uo pipefail
@@ -116,26 +109,21 @@ run_uninstall "$UN_HOME" "$UN_RECEIPT" "$UN_SYSTEMD" "$UN_USRLOCAL" "$UN_LOG"
 export const runUninstall = (sandbox, args = ['--yes'], options = {}) => runBash(sandbox, RUN_UNINSTALL, args, options);
 
 // The same run on a pseudo terminal made by script(1), answering the prompt with `input`.
-export function ptyUninstall(sandbox, args, input, { extra = {}, timeout = 60000 } = {}) {
+export async function ptyUninstall(sandbox, args, input, { extra = {}, timeout } = {}) {
   if (!REAL_SCRIPT) throw new Error('script (util-linux) is required for the terminal prompt tests');
   const wrapper = join(sandbox.dir, 'run-uninstall.sh');
   writeFileSync(wrapper, RUN_UNINSTALL);
-  return new Promise((resolvePromise, reject) => {
-    const command = [REAL_BASH, wrapper, ...args].join(' ');
-    const child = spawn(REAL_SCRIPT, ['-qefc', command, '/dev/null'], { env: { ...sandbox.env(extra), SHELL: '/bin/sh' }, stdio: ['pipe', 'pipe', 'pipe'] });
-    let stdout = '', stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
-    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
-    child.stdin.on('error', () => {});
-    // Wait for the prompt before answering, so the answer is not lost before the script opens the terminal.
-    let answered = false;
-    child.stdout.on('data', () => {
+  const command = [REAL_BASH, wrapper, ...args].join(' ');
+  const child = spawn(REAL_SCRIPT, ['-qefc', command, '/dev/null'], { env: { ...sandbox.env(extra), SHELL: '/bin/sh' }, stdio: ['pipe', 'pipe', 'pipe'] });
+  // Wait for the prompt before answering, so the answer is not lost before the script opens the terminal.
+  let answered = false;
+  const result = await collectOutput(child, {
+    timeout,
+    onStdout: (stdout) => {
       if (!answered && /\[y\/N\]: /.test(stdout)) { answered = true; child.stdin.end(input); }
-    });
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
-    child.on('error', reject);
-    child.on('close', (status, signal) => { clearTimeout(timer); resolvePromise({ status, signal, stdout, stderr, prompted: answered }); });
+    },
   });
+  return { ...result, prompted: answered };
 }
 
 const link = (target, path) => { mkdirSync(dirname(path), { recursive: true }); symlinkSync(target, path); };

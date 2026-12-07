@@ -7,8 +7,9 @@
 // Soulstream on this host and records them in <dir>/fake-blocked.log.
 
 import { spawn, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { collectOutput, readIfExists, writeCommands } from './fixtures.mjs';
 
 export const PROTECTED_PORTS = ['4200', '5200', '4205', '4206'];
 
@@ -74,13 +75,8 @@ exec ${process.execPath} "$@"`,
 export function createFakeCommands(dir) {
   const bin = join(dir, 'fake-bin');
   const tmp = join(dir, 'fake-tmp');
-  mkdirSync(bin, { recursive: true });
+  writeCommands(bin, scripts());
   mkdirSync(tmp, { recursive: true });
-  for (const [name, body] of Object.entries(scripts())) {
-    const path = join(bin, name);
-    writeFileSync(path, `#!/usr/bin/env bash\n${body}\n`);
-    chmodSync(path, 0o755);
-  }
   const argvLog = join(dir, 'fake-argv.log');
   const blockedLog = join(dir, 'fake-blocked.log');
   return {
@@ -96,8 +92,8 @@ export function createFakeCommands(dir) {
       FAKE_BLOCKED_LOG: blockedLog,
       ...extra,
     }),
-    argv: () => (existsSync(argvLog) ? readFileSync(argvLog, 'utf8') : ''),
-    psqlStdin: () => (existsSync(join(dir, 'psql-stdin.log')) ? readFileSync(join(dir, 'psql-stdin.log'), 'utf8') : ''),
+    argv: () => readIfExists(argvLog),
+    psqlStdin: () => readIfExists(join(dir, 'psql-stdin.log')),
     // Fails the test when any command tried to reach a production port.
     assertNoProtectedRequests: () => {
       if (existsSync(blockedLog)) throw new Error(`request to a protected port: ${readFileSync(blockedLog, 'utf8')}`);
@@ -106,18 +102,12 @@ export function createFakeCommands(dir) {
 }
 
 // Asynchronous bash runner so an in-process fake server can answer requests.
-export function runBash(script, args, { env, timeout = 60000 } = {}) {
-  return new Promise((resolvePromise, reject) => {
-    const child = spawn('bash', ['-c', script, 'bash', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
-    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
-    child.on('error', reject);
-    child.on('close', (status, signal) => {
-      clearTimeout(timer);
-      resolvePromise({ status, signal, stdout, stderr });
-    });
-  });
+export function runBash(script, args, { env, timeout } = {}) {
+  return collectOutput(spawn('bash', ['-c', script, 'bash', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] }), { timeout });
 }
+
+export const bashRunner = (fake, prelude, baseEnv) => async (body, extra = {}) => {
+  const result = await runBash(prelude + body, [], { env: fake.env({ ...baseEnv, ...extra }) });
+  fake.assertNoProtectedRequests();
+  return result;
+};

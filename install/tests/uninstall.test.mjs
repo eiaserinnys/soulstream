@@ -14,6 +14,7 @@ import {
   FAKE_UID, SECRET, UNITS, createSandbox, installedServer, indexOfCall, installScript, listTree, ownerTable, ptyUninstall, runBash,
   runUninstall, scriptPath, serveConfig, setOwner, uninstallScript, writeFile,
 } from './support/uninstall_env.mjs';
+import { withFixture } from './support/fixtures.mjs';
 import { assertHostUntouched, snapshotHost } from './support/host_guard.mjs';
 
 const hostBefore = snapshotHost();
@@ -21,13 +22,10 @@ const present = (path) => { try { lstatSync(path); return true; } catch { return
 const nonSudo = (calls) => calls.filter((line) => !line.startsWith('sudo '));
 
 // Runs `body` on a fresh sandbox holding a clean install (or the variant in `options`).
-async function withServer(options, body) {
-  const sandbox = createSandbox();
-  try {
-    installedServer(sandbox, options);
-    await body(sandbox);
-  } finally { sandbox.cleanup(); }
-}
+const withServer = (options, body) => withFixture(createSandbox, async (sandbox) => {
+  installedServer(sandbox, options);
+  await body(sandbox);
+});
 const writeState = (sandbox, name, body) => writeFileSync(join(sandbox.dir, name), body);
 const productPaths = (s) => [s.home, s.log, s.receipt, ...UNITS.map((unit) => join(s.systemd, unit)), ...UNITS.map((unit) => join(s.systemd, 'multi-user.target.wants', unit)),
   join(s.usrLocal, 'bin', 'node'), join(s.usrLocal, 'bin', 'codex'), join(s.usrLocal, 'bin', 'pnpm'), join(s.usrLocal, 'lib', 'node_modules', 'npm')];
@@ -37,50 +35,45 @@ const serveRoots = (s) => JSON.parse(readFileSync(join(s.dir, 'serve.json'), 'ut
 
 // What nothing past the services gate may touch.
 const GATED = [/^pkill /, /^pgrep /, /^crontab /, /^userdel /, /DROP /];
+const PLAIN_UNINSTALL = 'source "$UNINSTALL_SH"; parse_args "$@"; run_uninstall "$UN_HOME" "$UN_RECEIPT" "$UN_SYSTEMD" "$UN_USRLOCAL" "$UN_LOG"';
 
-test('arguments: --yes and --help are accepted, everything else stops with usage and exit 2', async () => {
-  const sandbox = createSandbox();
-  try {
-    const help = await runBash(sandbox, 'source "$UNINSTALL_SH"; parse_args "$@"; printf "after\\n"', ['--help']);
-    assert.equal(help.status, 0);
-    assert.equal(help.stdout, 'Usage: uninstall.sh [--yes] [--help]\n');
-    const yes = await runBash(sandbox, 'source "$UNINSTALL_SH"; parse_args "$@"; printf "%s\\n" "$ASSUME_YES"', ['--yes']);
-    assert.equal(yes.stdout, 'true\n');
-    const none = await runBash(sandbox, 'source "$UNINSTALL_SH"; parse_args "$@"; printf "%s\\n" "$ASSUME_YES"', []);
-    assert.equal(none.stdout, 'false\n');
-    for (const bad of [['--force'], ['--keep-db'], ['somewhere'], ['--yes', '--force'], ['--yes=1']]) {
-      const result = await runBash(sandbox, 'source "$UNINSTALL_SH"; parse_args "$@"; printf "after\\n"', bad);
-      assert.equal(result.status, 2, bad.join(' '));
-      assert.equal(result.stdout, '');
-      assert.equal(result.stderr, 'Usage: uninstall.sh [--yes] [--help]\n');
-    }
-    assert.deepEqual(sandbox.calls(), []);
-  } finally { sandbox.cleanup(); }
-});
+test('arguments: --yes and --help are accepted, everything else stops with usage and exit 2', () => withFixture(createSandbox, async (sandbox) => {
+  const help = await runBash(sandbox, 'source "$UNINSTALL_SH"; parse_args "$@"; printf "after\\n"', ['--help']);
+  assert.equal(help.status, 0);
+  assert.equal(help.stdout, 'Usage: uninstall.sh [--yes] [--help]\n');
+  const yes = await runBash(sandbox, 'source "$UNINSTALL_SH"; parse_args "$@"; printf "%s\\n" "$ASSUME_YES"', ['--yes']);
+  assert.equal(yes.stdout, 'true\n');
+  const none = await runBash(sandbox, 'source "$UNINSTALL_SH"; parse_args "$@"; printf "%s\\n" "$ASSUME_YES"', []);
+  assert.equal(none.stdout, 'false\n');
+  for (const bad of [['--force'], ['--keep-db'], ['somewhere'], ['--yes', '--force'], ['--yes=1']]) {
+    const result = await runBash(sandbox, 'source "$UNINSTALL_SH"; parse_args "$@"; printf "after\\n"', bad);
+    assert.equal(result.status, 2, bad.join(' '));
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, 'Usage: uninstall.sh [--yes] [--help]\n');
+  }
+  assert.deepEqual(sandbox.calls(), []);
+}));
 
-test('the script file: sourcing runs nothing, a pipe reaches main, a bad argument or --help exits before any check', async () => {
-  const sandbox = createSandbox();
-  try {
-    const sourced = await runBash(sandbox, 'source "$UNINSTALL_SH"');
-    assert.deepEqual([sourced.status, sourced.stdout, sourced.stderr], [0, '', '']);
-    const piped = await runBash(sandbox, 'cat "$UNINSTALL_SH" | bash -s -- --help');
-    assert.deepEqual([piped.status, piped.stdout], [0, 'Usage: uninstall.sh [--yes] [--help]\n']);
-    const pipedBad = await runBash(sandbox, 'cat "$UNINSTALL_SH" | bash -s -- --bogus');
-    assert.equal(pipedBad.status, 2);
-    const direct = await runBash(sandbox, 'bash "$UNINSTALL_SH" "$@"', ['--help']);
-    assert.equal(direct.status, 0);
-    const directBad = await runBash(sandbox, 'bash "$UNINSTALL_SH" "$@"', ['--force']);
-    assert.equal(directBad.status, 2);
+test('the script file: sourcing runs nothing, a pipe reaches main, a bad argument or --help exits before any check', () => withFixture(createSandbox, async (sandbox) => {
+  const sourced = await runBash(sandbox, 'source "$UNINSTALL_SH"');
+  assert.deepEqual([sourced.status, sourced.stdout, sourced.stderr], [0, '', '']);
+  const piped = await runBash(sandbox, 'cat "$UNINSTALL_SH" | bash -s -- --help');
+  assert.deepEqual([piped.status, piped.stdout], [0, 'Usage: uninstall.sh [--yes] [--help]\n']);
+  const pipedBad = await runBash(sandbox, 'cat "$UNINSTALL_SH" | bash -s -- --bogus');
+  assert.equal(pipedBad.status, 2);
+  const direct = await runBash(sandbox, 'bash "$UNINSTALL_SH" "$@"', ['--help']);
+  assert.equal(direct.status, 0);
+  const directBad = await runBash(sandbox, 'bash "$UNINSTALL_SH" "$@"', ['--force']);
+  assert.equal(directBad.status, 2);
+  assert.deepEqual(sandbox.calls(), []);
+  // main without root stops with this message. A test run as root must not call main, so only a non-root run checks it.
+  if (process.getuid() !== 0) {
+    const refused = await runBash(sandbox, 'bash "$UNINSTALL_SH"');
+    assert.equal(refused.status, 1);
+    assert.equal(refused.stderr, 'Run again with sudo.\n');
     assert.deepEqual(sandbox.calls(), []);
-    // main without root stops with this message. A test run as root must not call main, so only a non-root run checks it.
-    if (process.getuid() !== 0) {
-      const refused = await runBash(sandbox, 'bash "$UNINSTALL_SH"');
-      assert.equal(refused.status, 1);
-      assert.equal(refused.stderr, 'Run again with sudo.\n');
-      assert.deepEqual(sandbox.calls(), []);
-    }
-  } finally { sandbox.cleanup(); }
-});
+  }
+}));
 
 test('the script names no service env file and never uses status --json, serve reset or DROP OWNED', () => {
   const text = readFileSync(uninstallScript, 'utf8');
@@ -90,43 +83,41 @@ test('the script names no service env file and never uses status --json, serve r
   assert.doesNotMatch(text, /DROP OWNED/);
 });
 
-test('a clean install is removed in order: units, processes, Serve, databases, /usr/local, account, log and receipt', async () => {
-  await withServer({}, async (s) => {
-    const result = await runUninstall(s);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    for (const path of productPaths(s)) assert.equal(present(path), false, path);
-    for (const path of neighbours(s)) assert.equal(present(path), true, path);
-    assert.equal(present(join(s.dir, 'etc', 'soulstream')), false);
-    assert.match(result.stdout, /^Removed:$/m);
-    assert.match(result.stdout, /^Kept:$/m);
-    assert.doesNotMatch(result.stdout, /^Failed:$/m);
-    assert.match(result.stdout, /tailscale logout/);
-    const calls = nonSudo(s.calls());
-    const order = [
-      'systemctl stop soulstream-worker.service', 'systemctl stop soulstream-orch.service', 'systemctl stop soulstream-atom.service',
-      'systemctl is-active soulstream-worker.service', 'systemctl is-active soulstream-orch.service', 'systemctl is-active soulstream-atom.service',
-      'systemctl disable soulstream-worker.service', 'systemctl disable soulstream-orch.service', 'systemctl disable soulstream-atom.service',
-      'systemctl daemon-reload', 'systemctl reset-failed soulstream-worker.service soulstream-orch.service soulstream-atom.service',
-      'crontab -u soulstream -r', `pgrep -u ${FAKE_UID}`,
-      'tailscale serve --https=443 --set-path=/ off', 'tailscale serve --https=8443 --set-path=/ off', 'tailscale serve status --json',
-      'psql -X -Atq -v ON_ERROR_STOP=1 -c DROP DATABASE "soulstream" WITH (FORCE);', 'psql -X -Atq -v ON_ERROR_STOP=1 -c DROP DATABASE "atom" WITH (FORCE);',
-      'psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -c DROP ROLE soulstream;',
-      'userdel -r soulstream',
-    ];
-    let at = -1;
-    for (const marker of order) {
-      const found = indexOfCall(calls, marker, at + 1);
-      assert.ok(found > at, `${marker} did not follow the previous step`);
-      at = found;
-    }
-    // /usr/local was already empty of the installer's tools when the account was removed.
-    assert.ok(calls.includes('userdel-saw node=absent codex=absent'));
-    // No process was signalled: none was running.
-    assert.equal(s.called('pkill '), false);
-    assert.equal(calls.some((line) => /serve reset|tailscale status|tailscale logout/.test(line)), false);
-    assert.equal(`${result.stdout}${result.stderr}`.includes(SECRET), false);
-  });
-});
+test('a clean install is removed in order: units, processes, Serve, databases, /usr/local, account, log and receipt', () => withServer({}, async (s) => {
+  const result = await runUninstall(s);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  for (const path of productPaths(s)) assert.equal(present(path), false, path);
+  for (const path of neighbours(s)) assert.equal(present(path), true, path);
+  assert.equal(present(join(s.dir, 'etc', 'soulstream')), false);
+  assert.match(result.stdout, /^Removed:$/m);
+  assert.match(result.stdout, /^Kept:$/m);
+  assert.doesNotMatch(result.stdout, /^Failed:$/m);
+  assert.match(result.stdout, /tailscale logout/);
+  const calls = nonSudo(s.calls());
+  const order = [
+    'systemctl stop soulstream-worker.service', 'systemctl stop soulstream-orch.service', 'systemctl stop soulstream-atom.service',
+    'systemctl is-active soulstream-worker.service', 'systemctl is-active soulstream-orch.service', 'systemctl is-active soulstream-atom.service',
+    'systemctl disable soulstream-worker.service', 'systemctl disable soulstream-orch.service', 'systemctl disable soulstream-atom.service',
+    'systemctl daemon-reload', 'systemctl reset-failed soulstream-worker.service soulstream-orch.service soulstream-atom.service',
+    'crontab -u soulstream -r', `pgrep -u ${FAKE_UID}`,
+    'tailscale serve --https=443 --set-path=/ off', 'tailscale serve --https=8443 --set-path=/ off', 'tailscale serve status --json',
+    'psql -X -Atq -v ON_ERROR_STOP=1 -c DROP DATABASE "soulstream" WITH (FORCE);', 'psql -X -Atq -v ON_ERROR_STOP=1 -c DROP DATABASE "atom" WITH (FORCE);',
+    'psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -c DROP ROLE soulstream;',
+    'userdel -r soulstream',
+  ];
+  let at = -1;
+  for (const marker of order) {
+    const found = indexOfCall(calls, marker, at + 1);
+    assert.ok(found > at, `${marker} did not follow the previous step`);
+    at = found;
+  }
+  // /usr/local was already empty of the installer's tools when the account was removed.
+  assert.ok(calls.includes('userdel-saw node=absent codex=absent'));
+  // No process was signalled: none was running.
+  assert.equal(s.called('pkill '), false);
+  assert.equal(calls.some((line) => /serve reset|tailscale status|tailscale logout/.test(line)), false);
+  assert.equal(`${result.stdout}${result.stderr}`.includes(SECRET), false);
+}));
 
 test('every unit state other than inactive or failed holds back the dependent steps, but Serve and the log still go', async () => {
   for (const state of ['active', 'activating', 'reloading', 'deactivating', 'unknown', '@empty', '@fail', 'maintenance']) {
@@ -159,8 +150,7 @@ test('inactive, failed and padded outputs are a confirmed stop; the exit code of
 });
 
 test('without systemctl the stop is confirmed only when none of the three unit files exist', async () => {
-  const gone = createSandbox();
-  try {
+  await withFixture(createSandbox, async (gone) => {
     installedServer(gone);
     for (const unit of UNITS) {
       execFileSync('rm', ['-f', join(gone.systemd, unit), join(gone.systemd, 'multi-user.target.wants', unit)]);
@@ -170,9 +160,8 @@ test('without systemctl the stop is confirmed only when none of the three unit f
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(present(gone.home), false);
     assert.equal(gone.called('systemctl'), false);
-  } finally { gone.cleanup(); }
-  const kept = createSandbox();
-  try {
+  });
+  await withFixture(createSandbox, async (kept) => {
     installedServer(kept);
     execFileSync('rm', ['-f', join(kept.bin, 'systemctl')]);
     const result = await runUninstall(kept);
@@ -181,7 +170,7 @@ test('without systemctl the stop is confirmed only when none of the three unit f
     assert.equal(present(kept.home), true);
     assert.equal(present(kept.receipt), true);
     assert.equal(kept.calls().some((line) => /^(userdel|pkill|pgrep) |DROP /.test(line)), false);
-  } finally { kept.cleanup(); }
+  });
 });
 
 test('processes: pgrep exit 1 means none left, 0 leads to TERM and then KILL, anything else holds back the account', async () => {
@@ -277,12 +266,11 @@ test('Tailscale Serve: only the matching roots go, other paths and other proxies
 
 test('Tailscale Serve: a status of null (nothing served) is an empty configuration, not an unreadable one', async () => {
   // Nothing installed and nothing served: no prompt, no failure.
-  const empty = createSandbox();
-  try {
-    const result = await runBash(empty, 'source "$UNINSTALL_SH"; parse_args "$@"; run_uninstall "$UN_HOME" "$UN_RECEIPT" "$UN_SYSTEMD" "$UN_USRLOCAL" "$UN_LOG"', [], { extra: { FAKE_SERVE_STATUS_NULL: '1' } });
+  await withFixture(createSandbox, async (empty) => {
+    const result = await runBash(empty, PLAIN_UNINSTALL, [], { extra: { FAKE_SERVE_STATUS_NULL: '1' } });
     assert.deepEqual([result.status, result.stdout, result.stderr], [0, 'Nothing to uninstall.\n', '']);
     assert.ok(empty.called('tailscale serve status --json'));
-  } finally { empty.cleanup(); }
+  });
   // Installed, but Serve was never configured: no off command, no Serve failure, everything else goes.
   await withServer({}, async (s) => {
     const result = await runUninstall(s, ['--yes'], { extra: { FAKE_SERVE_STATUS_NULL: '1' } });
@@ -385,17 +373,15 @@ test('/usr/local: Node.js and the shims go only when the receipt, the version an
   });
 });
 
-test('/usr/local: no receipt leaves everything and says how to remove it by hand', async () => {
-  await withServer({ receipt: false }, async (s) => {
-    const result = await runUninstall(s);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, /No installer receipt, so .* tools were left alone/);
-    assert.match(result.stdout, /rm -f .*\/bin\/node/);
-    for (const name of ['node', 'codex', 'pnpm']) assert.equal(present(join(s.usrLocal, 'bin', name)), true, name);
-    assert.equal(present(s.home), false);
-    assert.equal(present(s.log), false);
-  });
-});
+test('/usr/local: no receipt leaves everything and says how to remove it by hand', () => withServer({ receipt: false }, async (s) => {
+  const result = await runUninstall(s);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /No installer receipt, so .* tools were left alone/);
+  assert.match(result.stdout, /rm -f .*\/bin\/node/);
+  for (const name of ['node', 'codex', 'pnpm']) assert.equal(present(join(s.usrLocal, 'bin', name)), true, name);
+  assert.equal(present(s.home), false);
+  assert.equal(present(s.log), false);
+}));
 
 test('/usr/local: a damaged receipt touches nothing there, is reported, and stays', async () => {
   const damaged = [
@@ -516,76 +502,62 @@ test('the account: an unexpected uid or home, a link as home, and a half install
   });
 });
 
-test('safe_rm_tree refuses relative paths, parent segments and system directories, and removes an ordinary directory', async () => {
-  const sandbox = createSandbox();
-  try {
-    const victim = join(sandbox.dir, 'victim', 'tree');
-    writeFile(join(victim, 'file'), 'x');
-    const script = 'source "$UNINSTALL_SH"; safe_rm_tree "$1"; printf "%s" "$?"';
-    for (const bad of ['', '/', '//', 'relative/path', '.', '..', '/home', '/home/', '/root', '/etc', '/usr', '/usr/local', '/usr/local/bin', '/var', '/var/log', '/tmp', `${victim}/../victim`, `${sandbox.dir}/./victim`]) {
-      const result = await runBash(sandbox, script, [bad]);
-      assert.equal(result.stdout, '1', JSON.stringify(bad));
-      assert.equal(present(victim), true, JSON.stringify(bad));
-    }
-    const ok = await runBash(sandbox, script, [victim]);
-    assert.equal(ok.stdout, '0');
-    assert.equal(present(victim), false);
-  } finally { sandbox.cleanup(); }
-});
+test('safe_rm_tree refuses relative paths, parent segments and system directories, and removes an ordinary directory', () => withFixture(createSandbox, async (sandbox) => {
+  const victim = join(sandbox.dir, 'victim', 'tree');
+  writeFile(join(victim, 'file'), 'x');
+  const script = 'source "$UNINSTALL_SH"; safe_rm_tree "$1"; printf "%s" "$?"';
+  for (const bad of ['', '/', '//', 'relative/path', '.', '..', '/home', '/home/', '/root', '/etc', '/usr', '/usr/local', '/usr/local/bin', '/var', '/var/log', '/tmp', `${victim}/../victim`, `${sandbox.dir}/./victim`]) {
+    const result = await runBash(sandbox, script, [bad]);
+    assert.equal(result.stdout, '1', JSON.stringify(bad));
+    assert.equal(present(victim), true, JSON.stringify(bad));
+  }
+  const ok = await runBash(sandbox, script, [victim]);
+  assert.equal(ok.stdout, '0');
+  assert.equal(present(victim), false);
+}));
 
-test('a half install is cleaned up, and the next run finds nothing and does not ask', async () => {
-  const sandbox = createSandbox();
-  try {
-    // Only the account, its home, the install log and the units exist: no repository clones, no database, no receipt.
-    writeFile(join(sandbox.home, '.bashrc'), 'x');
-    writeFile(sandbox.log, 'log');
-    for (const unit of UNITS) writeFile(join(sandbox.systemd, unit), '[Unit]\n');
-    writeFile(join(sandbox.dir, 'user'), '');
-    const first = await runUninstall(sandbox);
-    assert.equal(first.status, 0, first.stdout + first.stderr);
-    assert.equal(present(sandbox.home), false);
-    assert.equal(present(sandbox.log), false);
-    // No --yes: a second run reaches the prompt only if it found something to remove, and with no terminal it would fail.
-    const second = await runBash(sandbox, 'source "$UNINSTALL_SH"; parse_args "$@"; run_uninstall "$UN_HOME" "$UN_RECEIPT" "$UN_SYSTEMD" "$UN_USRLOCAL" "$UN_LOG"', []);
-    assert.deepEqual([second.status, second.stdout, second.stderr], [0, 'Nothing to uninstall.\n', '']);
-  } finally { sandbox.cleanup(); }
-});
+test('a half install is cleaned up, and the next run finds nothing and does not ask', () => withFixture(createSandbox, async (sandbox) => {
+  // Only the account, its home, the install log and the units exist: no repository clones, no database, no receipt.
+  writeFile(join(sandbox.home, '.bashrc'), 'x');
+  writeFile(sandbox.log, 'log');
+  for (const unit of UNITS) writeFile(join(sandbox.systemd, unit), '[Unit]\n');
+  writeFile(join(sandbox.dir, 'user'), '');
+  const first = await runUninstall(sandbox);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.equal(present(sandbox.home), false);
+  assert.equal(present(sandbox.log), false);
+  // No --yes: a second run reaches the prompt only if it found something to remove, and with no terminal it would fail.
+  const second = await runBash(sandbox, PLAIN_UNINSTALL, []);
+  assert.deepEqual([second.status, second.stdout, second.stderr], [0, 'Nothing to uninstall.\n', '']);
+}));
 
-test('a run on a server with nothing installed changes nothing and calls no mutating command', async () => {
-  const sandbox = createSandbox();
-  try {
-    const result = await runUninstall(sandbox, []);
-    assert.deepEqual([result.status, result.stdout], [0, 'Nothing to uninstall.\n']);
-    assert.equal(sandbox.calls().some((line) => /^(systemctl|pkill|crontab|userdel)|DROP |--set-path/.test(line)), false);
-  } finally { sandbox.cleanup(); }
-});
+test('a run on a server with nothing installed changes nothing and calls no mutating command', () => withFixture(createSandbox, async (sandbox) => {
+  const result = await runUninstall(sandbox, []);
+  assert.deepEqual([result.status, result.stdout], [0, 'Nothing to uninstall.\n']);
+  assert.equal(sandbox.calls().some((line) => /^(systemctl|pkill|crontab|userdel)|DROP |--set-path/.test(line)), false);
+}));
 
-test('a query that fails is not read as an empty server: the run goes on and reports it', async () => {
-  const sandbox = createSandbox();
-  try {
-    writeState(sandbox, 'pg-dbs', '');
-    const result = await runUninstall(sandbox, ['--yes'], { extra: { FAKE_PSQL_DOWN: '1' } });
-    assert.equal(result.status, 1);
-    assert.doesNotMatch(result.stdout, /Nothing to uninstall/);
-    assert.match(failedSection(result.stdout), /could not connect as the postgres user/);
-  } finally { sandbox.cleanup(); }
-});
+test('a query that fails is not read as an empty server: the run goes on and reports it', () => withFixture(createSandbox, async (sandbox) => {
+  writeState(sandbox, 'pg-dbs', '');
+  const result = await runUninstall(sandbox, ['--yes'], { extra: { FAKE_PSQL_DOWN: '1' } });
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.stdout, /Nothing to uninstall/);
+  assert.match(failedSection(result.stdout), /could not connect as the postgres user/);
+}));
 
-test('without a terminal and without --yes nothing is removed; with --yes it finishes, and no secret is printed', async () => {
-  await withServer({}, async (s) => {
-    const refused = await runBash(s, 'source "$UNINSTALL_SH"; parse_args "$@"; run_uninstall "$UN_HOME" "$UN_RECEIPT" "$UN_SYSTEMD" "$UN_USRLOCAL" "$UN_LOG"', []);
-    assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /No interactive terminal available\. Re-run with --yes to confirm permanent removal\./);
-    for (const path of productPaths(s)) assert.equal(present(path), true, path);
-    assert.equal(s.calls().some((line) => /^(systemctl|pkill|crontab|userdel)|DROP |--set-path/.test(line)), false);
-    assert.equal(`${refused.stdout}${refused.stderr}`.includes(SECRET), false);
-    const done = await runUninstall(s, ['--yes']);
-    assert.equal(done.status, 0, done.stdout + done.stderr);
-    assert.equal(`${done.stdout}${done.stderr}`.includes(SECRET), false);
-    assert.match(done.stdout, /WARNING: This permanently deletes/);
-    assert.equal(present(s.home), false);
-  });
-});
+test('without a terminal and without --yes nothing is removed; with --yes it finishes, and no secret is printed', () => withServer({}, async (s) => {
+  const refused = await runBash(s, PLAIN_UNINSTALL, []);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /No interactive terminal available\. Re-run with --yes to confirm permanent removal\./);
+  for (const path of productPaths(s)) assert.equal(present(path), true, path);
+  assert.equal(s.calls().some((line) => /^(systemctl|pkill|crontab|userdel)|DROP |--set-path/.test(line)), false);
+  assert.equal(`${refused.stdout}${refused.stderr}`.includes(SECRET), false);
+  const done = await runUninstall(s, ['--yes']);
+  assert.equal(done.status, 0, done.stdout + done.stderr);
+  assert.equal(`${done.stdout}${done.stderr}`.includes(SECRET), false);
+  assert.match(done.stdout, /WARNING: This permanently deletes/);
+  assert.equal(present(s.home), false);
+}));
 
 // The prompt tests need script(1) from util-linux. Without it they fail; they are never skipped.
 test('script(1) is available for the terminal prompt tests', () => {
@@ -618,14 +590,12 @@ test('on a terminal, an empty line, n, no, anything else and end of input remove
   }
 });
 
-test('on a terminal, --yes does not ask', async () => {
-  await withServer({}, async (s) => {
-    const result = await ptyUninstall(s, ['--yes'], 'n\n');
-    assert.equal(result.prompted, false);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.equal(present(s.home), false);
-  });
-});
+test('on a terminal, --yes does not ask', () => withServer({}, async (s) => {
+  const result = await ptyUninstall(s, ['--yes'], 'n\n');
+  assert.equal(result.prompted, false);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(present(s.home), false);
+}));
 
 // The shared /usr/local directories, in the order uninstall.sh walks them (. is /usr/local itself).
 const SHARED_DIRS = ['.', 'bin', 'lib', 'include', 'share', 'share/man', 'share/man/man1', 'share/doc', 'lib/node_modules'];
@@ -633,37 +603,33 @@ const sharedDir = (s, rel) => (rel === '.' ? s.usrLocal : join(s.usrLocal, rel))
 const chownCalls = (s) => s.calls().filter((line) => line.startsWith('chown '));
 const OWNED_BY_SOULSTREAM = 'soulstream:soulstream';
 
-test('/usr/local owners: a shared directory that is not root:root is reset, only that one, not recursively, and the Removed list says so', async () => {
-  await withServer({}, async (s) => {
-    const wrong = [s.usrLocal, join(s.usrLocal, 'bin'), join(s.usrLocal, 'share', 'man', 'man1')];
-    for (const path of wrong) setOwner(s, path, OWNED_BY_SOULSTREAM);
-    // Someone else's files inside those directories are not ours to change, whoever owns them.
-    const neighbourFiles = [join(s.usrLocal, 'bin', 'other-tool'), join(s.usrLocal, 'lib', 'python3')];
-    for (const path of neighbourFiles) setOwner(s, path, OWNED_BY_SOULSTREAM);
-    const result = await runUninstall(s);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.deepEqual(chownCalls(s), wrong.map((path) => `chown -h root:root -- ${path}`));
-    assert.ok(result.stdout.includes(`  - Non-root ownership reset to root:root on: ${wrong.join(', ')}\n`), result.stdout);
-    assert.deepEqual(ownerTable(s), Object.fromEntries(neighbourFiles.map((path) => [path, OWNED_BY_SOULSTREAM])));
-    // The step runs after the services are confirmed stopped and before the account goes.
-    const calls = s.calls();
-    assert.ok(indexOfCall(calls, 'systemctl is-active soulstream-atom.service') < indexOfCall(calls, 'chown '));
-    assert.ok(indexOfCall(calls, 'chown ') < indexOfCall(calls, 'userdel -r soulstream'));
-  });
-});
+test('/usr/local owners: a shared directory that is not root:root is reset, only that one, not recursively, and the Removed list says so', () => withServer({}, async (s) => {
+  const wrong = [s.usrLocal, join(s.usrLocal, 'bin'), join(s.usrLocal, 'share', 'man', 'man1')];
+  for (const path of wrong) setOwner(s, path, OWNED_BY_SOULSTREAM);
+  // Someone else's files inside those directories are not ours to change, whoever owns them.
+  const neighbourFiles = [join(s.usrLocal, 'bin', 'other-tool'), join(s.usrLocal, 'lib', 'python3')];
+  for (const path of neighbourFiles) setOwner(s, path, OWNED_BY_SOULSTREAM);
+  const result = await runUninstall(s);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(chownCalls(s), wrong.map((path) => `chown -h root:root -- ${path}`));
+  assert.ok(result.stdout.includes(`  - Non-root ownership reset to root:root on: ${wrong.join(', ')}\n`), result.stdout);
+  assert.deepEqual(ownerTable(s), Object.fromEntries(neighbourFiles.map((path) => [path, OWNED_BY_SOULSTREAM])));
+  // The step runs after the services are confirmed stopped and before the account goes.
+  const calls = s.calls();
+  assert.ok(indexOfCall(calls, 'systemctl is-active soulstream-atom.service') < indexOfCall(calls, 'chown '));
+  assert.ok(indexOfCall(calls, 'chown ') < indexOfCall(calls, 'userdel -r soulstream'));
+}));
 
-test('/usr/local owners: every shared directory in the list is checked, and each wrong one gets its own chown', async () => {
-  await withServer({}, async (s) => {
-    for (const rel of SHARED_DIRS) mkdirSync(sharedDir(s, rel), { recursive: true });
-    for (const rel of SHARED_DIRS) setOwner(s, sharedDir(s, rel), 'root:nogroup');
-    // A node that stays (version differs) keeps lib/node_modules in place.
-    writeFile(join(s.usrLocal, 'lib', 'node_modules', 'pm2', 'package.json'), 'pm2');
-    const result = await runUninstall(s);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.deepEqual(chownCalls(s), SHARED_DIRS.map((rel) => `chown -h root:root -- ${sharedDir(s, rel)}`));
-    assert.deepEqual(ownerTable(s), {});
-  });
-});
+test('/usr/local owners: every shared directory in the list is checked, and each wrong one gets its own chown', () => withServer({}, async (s) => {
+  for (const rel of SHARED_DIRS) mkdirSync(sharedDir(s, rel), { recursive: true });
+  for (const rel of SHARED_DIRS) setOwner(s, sharedDir(s, rel), 'root:nogroup');
+  // A node that stays (version differs) keeps lib/node_modules in place.
+  writeFile(join(s.usrLocal, 'lib', 'node_modules', 'pm2', 'package.json'), 'pm2');
+  const result = await runUninstall(s);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(chownCalls(s), SHARED_DIRS.map((rel) => `chown -h root:root -- ${sharedDir(s, rel)}`));
+  assert.deepEqual(ownerTable(s), {});
+}));
 
 test('/usr/local owners: directories that already have the expected owner are not touched and nothing is said about them', async () => {
   await withServer({}, async (s) => {
@@ -681,35 +647,31 @@ test('/usr/local owners: directories that already have the expected owner are no
   });
 });
 
-test('/usr/local owners: with the base-files marker file the expected owner is root:staff', async () => {
-  await withServer({}, async (s) => {
-    writeFile(s.staffMarker, '');
-    setOwner(s, join(s.usrLocal, 'lib'), 'root:staff');
-    setOwner(s, join(s.usrLocal, 'include'), OWNED_BY_SOULSTREAM);
-    const result = await runUninstall(s);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    // bin and the others are root:root here, which differs from root:staff; lib already is root:staff.
-    const expected = SHARED_DIRS.filter((rel) => rel !== 'lib' && existsSync(sharedDir(s, rel)));
-    assert.ok(chownCalls(s).every((line) => line.startsWith('chown -h root:staff -- ')), chownCalls(s).join('\n'));
-    assert.equal(chownCalls(s).some((line) => line.endsWith(` -- ${join(s.usrLocal, 'lib')}`)), false);
-    assert.equal(chownCalls(s).length, expected.length);
-    assert.match(result.stdout, /Non-root ownership reset to root:staff on: /);
-  });
-});
+test('/usr/local owners: with the base-files marker file the expected owner is root:staff', () => withServer({}, async (s) => {
+  writeFile(s.staffMarker, '');
+  setOwner(s, join(s.usrLocal, 'lib'), 'root:staff');
+  setOwner(s, join(s.usrLocal, 'include'), OWNED_BY_SOULSTREAM);
+  const result = await runUninstall(s);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  // bin and the others are root:root here, which differs from root:staff; lib already is root:staff.
+  const expected = SHARED_DIRS.filter((rel) => rel !== 'lib' && existsSync(sharedDir(s, rel)));
+  assert.ok(chownCalls(s).every((line) => line.startsWith('chown -h root:staff -- ')), chownCalls(s).join('\n'));
+  assert.equal(chownCalls(s).some((line) => line.endsWith(` -- ${join(s.usrLocal, 'lib')}`)), false);
+  assert.equal(chownCalls(s).length, expected.length);
+  assert.match(result.stdout, /Non-root ownership reset to root:staff on: /);
+}));
 
-test('/usr/local owners: a failed chown is reported under Failed, the run exits 1 and the receipt stays', async () => {
-  await withServer({}, async (s) => {
-    setOwner(s, join(s.usrLocal, 'bin'), OWNED_BY_SOULSTREAM);
-    setOwner(s, join(s.usrLocal, 'lib'), OWNED_BY_SOULSTREAM);
-    const result = await runUninstall(s, ['--yes'], { extra: { FAKE_CHOWN_FAIL: `${join(s.usrLocal, 'bin')}` } });
-    assert.equal(result.status, 1, result.stdout + result.stderr);
-    assert.match(failedSection(result.stdout), /could not change the owner of .*\/usr\/local\/bin to root:root/);
-    // The directory that could be fixed was, and says so.
-    assert.ok(result.stdout.includes(`Non-root ownership reset to root:root on: ${join(s.usrLocal, 'lib')}\n`), result.stdout);
-    assert.equal(present(s.receipt), true);
-    assert.deepEqual(ownerTable(s), { [join(s.usrLocal, 'bin')]: OWNED_BY_SOULSTREAM });
-  });
-});
+test('/usr/local owners: a failed chown is reported under Failed, the run exits 1 and the receipt stays', () => withServer({}, async (s) => {
+  setOwner(s, join(s.usrLocal, 'bin'), OWNED_BY_SOULSTREAM);
+  setOwner(s, join(s.usrLocal, 'lib'), OWNED_BY_SOULSTREAM);
+  const result = await runUninstall(s, ['--yes'], { extra: { FAKE_CHOWN_FAIL: `${join(s.usrLocal, 'bin')}` } });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(failedSection(result.stdout), /could not change the owner of .*\/usr\/local\/bin to root:root/);
+  // The directory that could be fixed was, and says so.
+  assert.ok(result.stdout.includes(`Non-root ownership reset to root:root on: ${join(s.usrLocal, 'lib')}\n`), result.stdout);
+  assert.equal(present(s.receipt), true);
+  assert.deepEqual(ownerTable(s), { [join(s.usrLocal, 'bin')]: OWNED_BY_SOULSTREAM });
+}));
 
 test('/usr/local owners: a missing or damaged receipt does not stop the reset', async () => {
   await withServer({ receipt: false }, async (s) => {
@@ -729,57 +691,47 @@ test('/usr/local owners: a missing or damaged receipt does not stop the reset', 
   });
 });
 
-test('/usr/local owners: nothing is changed while the services are not confirmed stopped', async () => {
-  await withServer({}, async (s) => {
-    setOwner(s, join(s.usrLocal, 'bin'), OWNED_BY_SOULSTREAM);
-    const result = await runUninstall(s, ['--yes'], { extra: { FAKE_IS_ACTIVE: 'soulstream-orch.service=active' } });
-    assert.equal(result.status, 1);
-    assert.deepEqual(chownCalls(s), []);
-    assert.deepEqual(ownerTable(s), { [join(s.usrLocal, 'bin')]: OWNED_BY_SOULSTREAM });
-    assert.doesNotMatch(result.stdout, /Non-root ownership/);
-  });
-});
+test('/usr/local owners: nothing is changed while the services are not confirmed stopped', () => withServer({}, async (s) => {
+  setOwner(s, join(s.usrLocal, 'bin'), OWNED_BY_SOULSTREAM);
+  const result = await runUninstall(s, ['--yes'], { extra: { FAKE_IS_ACTIVE: 'soulstream-orch.service=active' } });
+  assert.equal(result.status, 1);
+  assert.deepEqual(chownCalls(s), []);
+  assert.deepEqual(ownerTable(s), { [join(s.usrLocal, 'bin')]: OWNED_BY_SOULSTREAM });
+  assert.doesNotMatch(result.stdout, /Non-root ownership/);
+}));
 
-test('/usr/local owners: a Node.js that is kept keeps its own files\' owners, and a link as a directory is not followed', async () => {
-  await withServer({ nodeVersion: 'v22.99.0' }, async (s) => {
-    writeFileSync(s.receipt, readFileSync(s.receipt, 'utf8').replace('v22.99.0', 'v22.23.5'));
-    const bundle = [join(s.usrLocal, 'bin', 'node'), join(s.usrLocal, 'lib', 'node_modules', 'npm'), join(s.usrLocal, 'include', 'node')];
-    for (const path of bundle) setOwner(s, path, OWNED_BY_SOULSTREAM);
-    setOwner(s, join(s.usrLocal, 'include'), OWNED_BY_SOULSTREAM);
-    // share/doc is a link to a directory somewhere else: left alone whoever owns the target.
-    rmSync(join(s.usrLocal, 'share', 'doc'), { recursive: true });
-    mkdirSync(join(s.dir, 'elsewhere'));
-    symlinkSync(join(s.dir, 'elsewhere'), join(s.usrLocal, 'share', 'doc'));
-    setOwner(s, join(s.usrLocal, 'share', 'doc'), OWNED_BY_SOULSTREAM);
-    const result = await runUninstall(s);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, /Node\.js and Corepack shims in .*: its version is v22\.99\.0/);
-    assert.deepEqual(chownCalls(s), [`chown -h root:root -- ${join(s.usrLocal, 'include')}`]);
-    assert.deepEqual(ownerTable(s), { ...Object.fromEntries(bundle.map((path) => [path, OWNED_BY_SOULSTREAM])), [join(s.usrLocal, 'share', 'doc')]: OWNED_BY_SOULSTREAM });
-  });
-});
+test('/usr/local owners: a Node.js that is kept keeps its own files\' owners, and a link as a directory is not followed', () => withServer({ nodeVersion: 'v22.99.0' }, async (s) => {
+  writeFileSync(s.receipt, readFileSync(s.receipt, 'utf8').replace('v22.99.0', 'v22.23.5'));
+  const bundle = [join(s.usrLocal, 'bin', 'node'), join(s.usrLocal, 'lib', 'node_modules', 'npm'), join(s.usrLocal, 'include', 'node')];
+  for (const path of bundle) setOwner(s, path, OWNED_BY_SOULSTREAM);
+  setOwner(s, join(s.usrLocal, 'include'), OWNED_BY_SOULSTREAM);
+  // share/doc is a link to a directory somewhere else: left alone whoever owns the target.
+  rmSync(join(s.usrLocal, 'share', 'doc'), { recursive: true });
+  mkdirSync(join(s.dir, 'elsewhere'));
+  symlinkSync(join(s.dir, 'elsewhere'), join(s.usrLocal, 'share', 'doc'));
+  setOwner(s, join(s.usrLocal, 'share', 'doc'), OWNED_BY_SOULSTREAM);
+  const result = await runUninstall(s);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Node\.js and Corepack shims in .*: its version is v22\.99\.0/);
+  assert.deepEqual(chownCalls(s), [`chown -h root:root -- ${join(s.usrLocal, 'include')}`]);
+  assert.deepEqual(ownerTable(s), { ...Object.fromEntries(bundle.map((path) => [path, OWNED_BY_SOULSTREAM])), [join(s.usrLocal, 'share', 'doc')]: OWNED_BY_SOULSTREAM });
+}));
 
-test('install.sh sources quietly and names the receipt and /usr/local locations as plain constants', async () => {
-  const sandbox = createSandbox();
-  try {
-    const result = await runBash(sandbox, 'source "$INSTALL_SH"; printf "%s %s\\n" "$RECEIPT_FILE" "$USR_LOCAL"');
-    assert.deepEqual([result.status, result.stdout, result.stderr], [0, '/etc/soulstream/install-receipt.json /usr/local\n', '']);
-    assert.equal(resolve(installScript).endsWith('install/install.sh'), true);
-    assert.deepEqual(sandbox.calls(), []);
-  } finally { sandbox.cleanup(); }
-});
+test('install.sh sources quietly and names the receipt and /usr/local locations as plain constants', () => withFixture(createSandbox, async (sandbox) => {
+  const result = await runBash(sandbox, 'source "$INSTALL_SH"; printf "%s %s\\n" "$RECEIPT_FILE" "$USR_LOCAL"');
+  assert.deepEqual([result.status, result.stdout, result.stderr], [0, '/etc/soulstream/install-receipt.json /usr/local\n', '']);
+  assert.equal(resolve(installScript).endsWith('install/install.sh'), true);
+  assert.deepEqual(sandbox.calls(), []);
+}));
 
-test('the temporary servers hold no leftover of the real host: the fake PATH hides the real system commands', async () => {
-  const sandbox = createSandbox();
-  try {
-    const result = await runBash(sandbox, 'for name in systemctl psql sudo userdel pkill pgrep crontab tailscale chown find npm corepack; do printf "%s=%s\\n" "$name" "$(type -P "$name")"; done');
-    assert.equal(result.status, 0);
-    const found = Object.fromEntries(result.stdout.trim().split('\n').map((line) => line.split('=')));
-    for (const name of ['systemctl', 'psql', 'sudo', 'userdel', 'pkill', 'pgrep', 'crontab', 'tailscale', 'chown', 'find']) assert.equal(found[name], join(sandbox.bin, name), name);
-    for (const name of ['npm', 'corepack']) assert.equal(found[name], '', name);
-    assert.deepEqual(listTree(sandbox.dir).filter((path) => !/^(fake-bin|tools)/.test(path)), []);
-  } finally { sandbox.cleanup(); }
-});
+test('the temporary servers hold no leftover of the real host: the fake PATH hides the real system commands', () => withFixture(createSandbox, async (sandbox) => {
+  const result = await runBash(sandbox, 'for name in systemctl psql sudo userdel pkill pgrep crontab tailscale chown find npm corepack; do printf "%s=%s\\n" "$name" "$(type -P "$name")"; done');
+  assert.equal(result.status, 0);
+  const found = Object.fromEntries(result.stdout.trim().split('\n').map((line) => line.split('=')));
+  for (const name of ['systemctl', 'psql', 'sudo', 'userdel', 'pkill', 'pgrep', 'crontab', 'tailscale', 'chown', 'find']) assert.equal(found[name], join(sandbox.bin, name), name);
+  for (const name of ['npm', 'corepack']) assert.equal(found[name], '', name);
+  assert.deepEqual(listTree(sandbox.dir).filter((path) => !/^(fake-bin|tools)/.test(path)), []);
+}));
 
 test('no test created /etc/soulstream or the install log on this host', () => {
   assertHostUntouched(hostBefore);
