@@ -7,13 +7,12 @@ import { join, resolve } from 'node:path';
 import { createFakeCommands, runBash } from './support/fake_commands.mjs';
 import { startFakeAtom } from './support/fake_atom_server.mjs';
 import { copyCommonFiles } from './support/common_files.mjs';
-import { PAS } from './support/default_agents.mjs';
+import { DEFINITION_SEED_NAMES, PAS } from './support/default_agents.mjs';
 
 const script = resolve('install/install.sh');
-const NAMES = ['skill_catalog', 'domain_catalog', 'common_rules', 'common_rules_extra', 'common_rules_templates', 'codex_rules',
-  'claude_common_rules', 'coding_common_rules', 'coding_common_rules_extra', 'seosoyoung_rules', 'seosoyoung_general',
-  'seosoyoung_skills', 'seosoyoung_rules_pas', 'seosoyoung_skills_pas', 'seosoyoung_rules_extra_pas', 'card_work_skill_body',
-  'node_model_selection_body', 'card_orchestrator_root', 'projects_root', 'mistakes_root'];
+const NAMES = [...new Set(['skill_catalog', 'domain_catalog', 'common_rules', 'common_rules_extra', 'common_rules_templates', 'codex_rules',
+  'claude_common_rules', 'coding_common_rules', 'coding_common_rules_extra', 'card_work_skill_body', 'node_model_selection_body',
+  'projects_root', 'mistakes_root', ...DEFINITION_SEED_NAMES])];
 const U = Object.fromEntries(NAMES.map((name, i) => [name, `0000000${i % 10}-aaaa-4bbb-8ccc-${String(i + 1).padStart(12, '0')}`]));
 const API_KEY = 'test-atom-key_0123456789abcdef';
 const PRELUDE = `set -Eeuo pipefail
