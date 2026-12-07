@@ -6,14 +6,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { installSummary, waitAndCreateWorkspace } from '../windows/finish.mjs';
 import { readInstallerText } from '../seed/locales/installer-text.mjs';
+import { PAS, atomContext, dailyReviewWrite, eligibleAgents, expectedAgentWrites, profilePath, seedNodes } from './support/default_agents.mjs';
 
 const COOKIE = 'soul_dashboard_auth=fake-finish-session';
 const SEED_NODE = '00000000-aaaa-4bbb-8ccc-000000000001';
+const SEED_MAP = seedNodes({ common_rules: SEED_NODE });
+const BACKEND_AGENTS = ['/api/agent-profiles/claude-default', '/api/agent-profiles/codex-default'];
 
-async function startFakeOrch({ profileStatus } = {}) {
+async function startFakeOrch({ profileStatus, existing = [], jobStatuses = [] } = {}) {
   const requests = [];
   const folders = [];
-  const profiles = new Map();
+  const profiles = new Map(existing.map((id) => [id, {}]));
+  const jobs = new Map();
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -30,22 +34,30 @@ async function startFakeOrch({ profileStatus } = {}) {
       return send(200, { folders });
     }
     if (path.startsWith('/api/agent-profiles/') && req.method === 'PUT') {
+      if (path.endsWith('/portrait')) return send(200, {});
       if (profileStatus) return send(profileStatus, {});
       const id = path.slice('/api/agent-profiles/'.length);
       if (profiles.has(id)) return send(409, { code: 'agent_profile_version_conflict' });
       profiles.set(id, JSON.parse(body));
-      return send(201, {});
+      return send(200, {});
+    }
+    if (path === '/api/recurring-jobs' && req.method === 'POST') {
+      const status = jobStatuses.shift() ?? 201;
+      if (status >= 300) return send(status, {});
+      const job = JSON.parse(body);
+      if (!jobs.has(job.idempotencyKey)) jobs.set(job.idempotencyKey, job);
+      return send(status, { job: jobs.get(job.idempotencyKey) });
     }
     return send(404, {});
   });
   await new Promise((resolvePromise) => server.listen(0, '127.0.0.1', resolvePromise));
-  return { port: server.address().port, requests, profiles, close: () => new Promise((resolvePromise) => server.close(resolvePromise)) };
+  return { port: server.address().port, requests, profiles, jobs, close: () => new Promise((resolvePromise) => server.close(resolvePromise)) };
 }
 
 function context(dir, port) {
   const soulDir = join(dir, 'soulstream');
   mkdirSync(join(soulDir, 'config'), { recursive: true });
-  writeFileSync(join(soulDir, 'config', '.atom-seed-map.json'), JSON.stringify({ common_rules: SEED_NODE }));
+  writeFileSync(join(soulDir, 'config', '.atom-seed-map.json'), JSON.stringify(SEED_MAP));
   mkdirSync(join(dir, 'logs'), { recursive: true });
   writeFileSync(join(soulDir, '.admin-password'), 'adminpass1\n');
   writeFileSync(join(soulDir, '.env.orch'), 'AUTH_BEARER_TOKEN=bearer\n');
@@ -53,39 +65,62 @@ function context(dir, port) {
 }
 
 const writes = (orch) => orch.requests.filter((request) => request.method !== 'GET' && /^\/api\/(agent-profiles|recurring-jobs)/.test(request.path));
+const agentWrites = (ctx) => expectedAgentWrites({ platform: 'win32', backends: ctx.backends, nodes: SEED_MAP, workspace: ctx.workspace });
+const profilePaths = (ctx) => [...BACKEND_AGENTS, ...agentWrites(ctx).filter((write) => !write.path.endsWith('/portrait')).map((write) => write.path)];
+const PROFILE_COUNT = BACKEND_AGENTS.length + eligibleAgents({ platform: 'win32', backends: ['claude', 'codex'], nodes: SEED_MAP }).length;
 
-test('finish creates the workspace folder and one default agent per backend, and a rerun writes nothing over them', async () => {
+test('finish creates the workspace folder, the backend agents, the default agent set and the paused daily review job, and a rerun writes nothing over them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
-  const orch = await startFakeOrch();
+  const orch = await startFakeOrch({ jobStatuses: [404] });
   try {
     const ctx = context(dir, orch.port);
     await waitAndCreateWorkspace(ctx);
-    const expected = (backend, name) => ({
+    const expected = (backend, name, rules) => ({
       method: 'PUT',
       path: `/api/agent-profiles/${backend}-default`,
       body: {
         expected_version: null, name, backend, mcp_profile: 'default',
         node_bindings: [{ node_id: 'local', workspace_dir: ctx.workspace }],
-        atom_contexts: [{ node_id: SEED_NODE, depth: 5, titles_only: false, include_ids: false }],
+        atom_contexts: [atomContext(SEED_MAP, 'common_rules', 5), atomContext(SEED_MAP, 'common_rules_extra', 'index'),
+          atomContext(SEED_MAP, 'coding_common_rules', 5), atomContext(SEED_MAP, 'coding_common_rules_extra', 0), atomContext(SEED_MAP, rules, 5)]
+          .filter((item) => item.node_id),
       },
     });
+    // The worker announces a new central profile after a short delay, so the first job request may answer 404.
+    const job = dailyReviewWrite('folder-work-1');
     assert.deepEqual(writes(orch).map(({ method, path, body }) => ({ method, path, body: JSON.parse(body) })),
-      [expected('claude', 'Claude'), expected('codex', 'Codex')]);
+      [expected('claude', 'Claude', 'claude_common_rules'), expected('codex', 'Codex', 'codex_rules'), ...agentWrites(ctx), job, job]);
     const original = structuredClone([...orch.profiles]);
+    const first = writes(orch).length;
     await waitAndCreateWorkspace(ctx);
-    assert.equal(writes(orch).length, 4);
-    assert.equal(orch.profiles.size, 2);
+    assert.deepEqual(writes(orch).slice(first).map((write) => write.path), [...profilePaths(ctx), '/api/recurring-jobs']);
+    assert.equal(orch.profiles.size, PROFILE_COUNT);
     assert.deepEqual([...orch.profiles], original);
+    assert.equal(orch.jobs.size, 1);
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('finish keeps going when the server refuses a default agent', async () => {
+test('finish keeps going when the server refuses a default agent or the daily review job', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
-  const orch = await startFakeOrch({ profileStatus: 422 });
+  const orch = await startFakeOrch({ profileStatus: 422, jobStatuses: [422] });
   try {
-    await waitAndCreateWorkspace(context(dir, orch.port));
-    assert.equal(writes(orch).length, 2);
+    const ctx = context(dir, orch.port);
+    await waitAndCreateWorkspace(ctx);
+    assert.deepEqual(writes(orch).map((write) => write.path), [...profilePaths(ctx), '/api/recurring-jobs']);
     assert.equal(orch.profiles.size, 0);
+    assert.equal(orch.jobs.size, 0);
+  } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('finish leaves an existing default PAS profile alone and uploads no portrait for it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
+  const orch = await startFakeOrch({ existing: [PAS.agent_id] });
+  try {
+    const ctx = context(dir, orch.port);
+    await waitAndCreateWorkspace(ctx);
+    assert.deepEqual(writes(orch).map((write) => write.path),
+      [...BACKEND_AGENTS, ...agentWrites(ctx).map((write) => write.path).filter((path) => path !== `${profilePath(PAS)}/portrait`), '/api/recurring-jobs']);
+    assert.deepEqual(orch.profiles.get(PAS.agent_id), {});
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -97,9 +132,10 @@ test('finish preserves central agents across reruns when agents.yaml exists', as
     writeFileSync(join(ctx.soulDir, 'config', 'agents.yaml'), 'agents:\n  - id: agent-a\n');
     await waitAndCreateWorkspace(ctx);
     const original = structuredClone([...orch.profiles]);
+    const first = writes(orch).length;
     await waitAndCreateWorkspace(ctx);
-    assert.equal(writes(orch).length, 4);
-    assert.equal(orch.profiles.size, 2);
+    assert.equal(writes(orch).length - first, profilePaths(ctx).length + 1);
+    assert.equal(orch.profiles.size, PROFILE_COUNT);
     assert.deepEqual([...orch.profiles], original);
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
 });
@@ -125,6 +161,7 @@ test('the install summary in ja uses the ja table, names the admin password file
   assert.ok(text.includes(table.remove), 'the removal sentence comes from the ja table');
   assert.ok(text.includes(table.presetsConfirmed), 'the preset sentence comes from the ja table');
   assert.ok(text.includes(summaryData.adminPasswordFile));
+  assert.ok(text.includes(PAS.name.ja), 'the summary names the default PAS in the installation language');
   assert.match(text, /\p{Script=Hiragana}/u);
   for (const english of ['Password for both', 'Installed ', 'To remove it', 'Login:', 'Model presets are confirmed']) {
     assert.ok(!text.includes(english), `English frame "${english}" must not appear`);

@@ -26,7 +26,7 @@ Run the installer as `root` on a fresh Debian 13 (`x86_64`) server. Recommended 
 bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
 ```
 
-`--backends` takes a comma-separated list of `claude`, `codex`, and `antigravity` (default: `claude,codex`). The first backend's default agent also becomes the default persistent session agent. Without `--ref` or `--atom-ref`, both Soulstream and atom install from the verified `origin/beta` branch. For the latest development commits, download `install.sh` from `main` instead of `beta` and pass `--ref main --atom-ref main` together. You can also pin a revision with `--ref <ref>` for Soulstream or `--atom-ref <ref>` for atom (branch, tag, or commit).
+`--backends` takes a comma-separated list of `claude`, `codex`, and `antigravity` (default: `claude,codex`). The default persistent session agent is the PAS agent of the default agent set, Seo Soyoung (PAS) (`seosoyoung-pas`). Without `--ref` or `--atom-ref`, both Soulstream and atom install from the verified `origin/beta` branch. For the latest development commits, download `install.sh` from `main` instead of `beta` and pass `--ref main --atom-ref main` together. You can also pin a revision with `--ref <ref>` for Soulstream or `--atom-ref <ref>` for atom (branch, tag, or commit).
 
 `--worker-port <port>` (1024 to 65534, default `4205`) moves the worker's loopback port, and its MCP port moves to the next one (`4206` by default). Use it when another Soulstream worker on the same computer already uses `4205`, for example in WSL. A rerun without the option keeps the port of the previous install.
 
@@ -45,7 +45,7 @@ On one server, the installer sets up:
 - Soulstream (dashboard, orchestrator, and worker).
 - atom, a knowledge tree for instructions and skills (`/home/soulstream/atom`, loopback port `4200`), with its own PostgreSQL database and API key.
 - Starter instructions and skills in atom.
-- One default agent per selected backend (`claude-default`, `codex-default`, `antigravity-default`), created as a central agent profile that you can edit in the dashboard settings. A rerun leaves existing profiles as they are, regardless of whether an old local profile file exists.
+- One default agent per selected backend (`claude-default`, `codex-default`, `antigravity-default`), created as a central agent profile that you can edit in the dashboard settings. A rerun leaves existing profiles as they are, regardless of whether an old local profile file exists. The installer also creates the default agent set that goes with the starter instructions. For the list and conditions, see [Default agents created by the installers](configuration.md#default-agents-created-by-the-installers).
 - Three systemd services, enabled and started: `soulstream-atom.service`, `soulstream-orch.service`, and `soulstream-worker.service`.
 
 The installer installs required packages, creates the `soulstream` user, sets up Node.js, the selected CLIs, and PostgreSQL, and clones Soulstream and atom. It builds and starts atom, issues an API key, loads starter instructions, then configures Soulstream, builds it, initializes the schema, and starts it under systemd. It creates the local workspace folder and checks service connectivity and authentication. The log is `/var/log/soulstream-install.log`.
@@ -77,7 +77,7 @@ If port 5200 or 4200 on your computer is already in use, open the tunnel on othe
 
 Open Soulstream at `http://127.0.0.1:5200` and atom at `http://127.0.0.1:4200` with the same administrator password. Use the password you entered during installation (or the generated one shown once on your terminal); if you installed non-interactively or need to look it up later, read it on the server with `sudo cat /home/soulstream/soulstream/.admin-password`. Select **Open atom** in the dashboard toolbar to open atom (`ATOM_PUBLIC_URL`) in a new tab.
 
-In a new browser, the dashboard opens the persistent assistant session view (`/persistent`) by default. You can change this in **Settings → Appearance**. The installer sets `PERSISTENT_SESSION_BOOTSTRAP=true`, so when you connect the first coding agent, the dashboard creates one default persistent session with the first backend's default agent (`<backend>-default`) and opens it.
+In a new browser, the dashboard opens the persistent assistant session view (`/persistent`) by default. You can change this in **Settings → Appearance**. The installer sets `PERSISTENT_SESSION_BOOTSTRAP=true`, so when you connect the first coding agent, the dashboard creates one default persistent session with the PAS agent of the default agent set, Seo Soyoung (PAS) (`seosoyoung-pas`), and opens it.
 
 ### Updating
 

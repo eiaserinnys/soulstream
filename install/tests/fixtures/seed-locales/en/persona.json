@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "lang": "en",
-  "chunk": "core",
+  "chunk": "persona",
   "entries": {
-    "common.root": {
+    "seosoyoung.root": {
       "title": "Fixture title",
       "content": "Fixture content."
     }

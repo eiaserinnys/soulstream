@@ -1,9 +1,40 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readLocalizedSeed, defaultSeedPath } from '../seed/locales/seed.mjs';
 import {
   chineseBoundary, codeToken, japaneseSpacing, localizedProse,
-  maskSeedProse, parenthesisStyle, proseParentheses,
+  maskSeedFences, maskSeedProse, parenthesisStyle, proseParentheses,
 } from './support/seed_prose.mjs';
+
+const pasRoleKey = 'seosoyoung.rules_pas.pas_role';
+const sectionReferences = {
+  ko: [/\bpas-role\.md`? *(?:의 *)?「([^」\n]+)」/g],
+  en: [
+    /["“]([^"”\n]+)["”](?: section)? in `?pas-role\.md\b/g,
+    /\bpas-role\.md`?(?:'s|’s)? *(?:section +)?["“]([^"”\n]+)["”]/g,
+    /(?:the |how to )(incidental repair guidance|guidance on assigned-card notices|guidance on separate issues from assignees|handle assigned-card notices) in `pas-role\.md`/g,
+  ],
+  ja: [/\bpas-role\.md`? *(?:の *)?「([^」\n]+)」/g],
+  'zh-Hans': [/\bpas-role\.md`? *中?的? *[“「]([^”」\n]+)[”」]/g],
+};
+
+test('PAS role section references resolve across all seed nodes and languages', () => {
+  const missing = [];
+  for (const [lang, references] of Object.entries(sectionReferences)) {
+    const entries = JSON.parse(readLocalizedSeed(defaultSeedPath, lang).bytes).entries;
+    const role = maskSeedFences(entries.find(({ key }) => key === pasRoleKey).content);
+    const headings = new Set(
+      [...role.matchAll(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/gm)].map((match) => match[1]),
+    );
+    for (const { key, content } of entries) {
+      const prose = maskSeedFences(content ?? '');
+      for (const [, heading] of references.flatMap((pattern) => [...prose.matchAll(pattern)])) {
+        if (!headings.has(heading)) missing.push(`${lang} ${key}: ${heading}`);
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});
 
 function checkProse(lang, inspect) {
   const violations = [];

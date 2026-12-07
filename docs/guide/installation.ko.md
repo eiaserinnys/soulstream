@@ -28,7 +28,7 @@ Linux 한 줄 설치와 업데이트, Tailscale Serve, 제거를 비롯해 Windo
 bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
 ```
 
-`--backends`에는 `claude`, `codex`, `antigravity` 중 사용할 백엔드를 쉼표로 구분해 적습니다 (기본값은 `claude,codex`). 첫 번째 백엔드의 기본 에이전트는 기본 영구 세션의 에이전트도 됩니다. `--ref`와 `--atom-ref`를 생략하면 Soulstream과 atom 모두 검증된 `origin/beta` 브랜치에서 설치합니다. 최신 개발 커밋을 쓰려면 `beta` 대신 `main`에서 `install.sh`를 내려받고 `--ref main --atom-ref main`을 함께 넘기세요. Soulstream은 `--ref <ref>`, atom은 `--atom-ref <ref>`로 브랜치, 태그, 커밋을 고정할 수도 있습니다.
+`--backends`에는 `claude`, `codex`, `antigravity` 중 사용할 백엔드를 쉼표로 구분해 적습니다 (기본값은 `claude,codex`). 기본 영구 세션의 에이전트는 기본 에이전트 세트의 PAS 에이전트인 서소영 (PAS) (`seosoyoung-pas`)입니다. `--ref`와 `--atom-ref`를 생략하면 Soulstream과 atom 모두 검증된 `origin/beta` 브랜치에서 설치합니다. 최신 개발 커밋을 쓰려면 `beta` 대신 `main`에서 `install.sh`를 내려받고 `--ref main --atom-ref main`을 함께 넘기세요. Soulstream은 `--ref <ref>`, atom은 `--atom-ref <ref>`로 브랜치, 태그, 커밋을 고정할 수도 있습니다.
 
 `--worker-port <port>` (1024~65534, 기본값 `4205`)는 워커가 로컬에서 연결을 받는 포트를 바꿉니다. MCP 포트는 바로 다음 번호 (`4206`이 기본값)입니다. WSL 등 같은 컴퓨터의 다른 Soulstream 워커가 `4205`를 이미 쓰고 있다면 이 옵션을 사용하세요. 이 옵션을 생략하고 다시 실행하면 이전 설치의 포트를 유지합니다.
 
@@ -47,7 +47,7 @@ Soulstream 대시보드와 atom은 관리자 비밀번호를 함께 씁니다.
 - Soulstream 대시보드, 오케스트레이터, 워커.
 - 지침과 스킬을 저장하는 지식 트리 atom (`/home/soulstream/atom`, 루프백 포트 `4200`)과 전용 PostgreSQL 데이터베이스, API 키.
 - atom의 기본 지침과 스킬.
-- 선택한 백엔드별 기본 에이전트 (`claude-default`, `codex-default`, `antigravity-default`). 대시보드 설정에서 고칠 수 있는 중앙 에이전트 프로필로 만듭니다. 다시 실행해도 이미 있는 프로필은 그대로 두고, 오래된 로컬 프로필 파일이 있든 없든 없는 프로필만 중앙에 만듭니다.
+- 선택한 백엔드별 기본 에이전트 (`claude-default`, `codex-default`, `antigravity-default`). 대시보드 설정에서 고칠 수 있는 중앙 에이전트 프로필로 만듭니다. 다시 실행해도 이미 있는 프로필은 그대로 두고, 오래된 로컬 프로필 파일이 있든 없든 없는 프로필만 중앙에 만듭니다. 이에 더해 기본 지침과 한 벌인 기본 에이전트 세트도 만듭니다. 목록과 조건은 [Default agents created by the installers](configuration.md#default-agents-created-by-the-installers) 절을 보세요.
 - 설치 시 활성화하고 시작하는 systemd 서비스 세 개 (`soulstream-atom.service`, `soulstream-orch.service`, `soulstream-worker.service`).
 
 설치기는 필요한 패키지를 설치하고 `soulstream` 사용자를 만듭니다. Node.js와 선택한 CLI, PostgreSQL을 준비하고 Soulstream과 atom 저장소를 복제합니다. atom을 빌드하고 시작한 뒤 API 키를 발급하고 기본 지침을 불러옵니다. 이어서 Soulstream을 설정하고 빌드해 스키마를 초기화하고 systemd로 시작합니다. 로컬 작업 폴더를 만들고 서비스 연결과 인증을 확인합니다. 로그는 `/var/log/soulstream-install.log`에 있습니다.
@@ -79,7 +79,7 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 Soulstream은 `http://127.0.0.1:5200`, atom은 `http://127.0.0.1:4200`에서 같은 관리자 비밀번호로 엽니다. 설치 중 입력했거나 터미널에 한 번 표시된 생성 비밀번호를 쓰세요. 비대화형으로 설치했거나 나중에 비밀번호를 확인하려면 서버에서 `sudo cat /home/soulstream/soulstream/.admin-password`를 실행하세요. 대시보드 도구 모음의 **atom 열기**를 누르면 새 탭에서 atom (`ATOM_PUBLIC_URL`)이 열립니다.
 
-새 브라우저에서는 대시보드가 기본적으로 영구 비서 세션 화면 (`/persistent`)을 엽니다. **설정 → 화면과 읽기**에서 바꿀 수 있습니다. 설치기가 `PERSISTENT_SESSION_BOOTSTRAP=true`로 설정하므로 첫 코딩 에이전트를 연결하면 대시보드가 첫 번째 백엔드의 기본 에이전트 (`<backend>-default`)로 기본 영구 세션을 하나 만들어 엽니다.
+새 브라우저에서는 대시보드가 기본적으로 영구 비서 세션 화면 (`/persistent`)을 엽니다. **설정 → 화면과 읽기**에서 바꿀 수 있습니다. 설치기가 `PERSISTENT_SESSION_BOOTSTRAP=true`로 설정하므로 첫 코딩 에이전트를 연결하면 대시보드가 기본 에이전트 세트의 PAS 에이전트인 서소영 (PAS) (`seosoyoung-pas`)로 기본 영구 세션을 하나 만들어 엽니다.
 
 <a id="updating"></a>
 ### 업데이트

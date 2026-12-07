@@ -3,7 +3,7 @@ import { requireKnownLanguage } from './languages.mjs';
 
 const FINISH_KEYS = [
   'installed', 'soulstream', 'atom', 'atomApiOnly', 'password', 'pas', 'notes', 'login', 'presetsConfirmed',
-  'presetsPending', 'presetAttempt', 'presetStateConfirmed', 'presetStatePending', 'defaultAgentFailed', 'remove',
+  'presetsPending', 'presetAttempt', 'presetStateConfirmed', 'presetStatePending', 'defaultAgentFailed', 'dailyReviewFailed', 'remove',
 ];
 
 export function fillText(template, values) {
@@ -25,14 +25,17 @@ export function readInstallerText(lang, { required = true } = {}) {
   }
   const text = JSON.parse(raw);
   const fields = [
+    text?.dailyReview?.name,
+    text?.dailyReview?.prompt,
     text?.workspaceFolder,
     text?.codingAgentsPath,
     ...FINISH_KEYS.map((key) => text?.finish?.[key]),
   ];
   if (fields.some((value) => typeof value !== 'string' || !value.trim())) {
-    throw new Error(`${lang}/installer.json: expected non-empty workspaceFolder, codingAgentsPath and the finish sentences (${FINISH_KEYS.join(', ')}).`);
+    throw new Error(`${lang}/installer.json: expected non-empty dailyReview.name, dailyReview.prompt, workspaceFolder, codingAgentsPath and the finish sentences (${FINISH_KEYS.join(', ')}).`);
   }
   return {
+    dailyReview: { name: text.dailyReview.name, prompt: text.dailyReview.prompt },
     workspaceFolder: text.workspaceFolder,
     codingAgentsPath: text.codingAgentsPath,
     finish: Object.fromEntries(FINISH_KEYS.map((key) => [key, text.finish[key]])),

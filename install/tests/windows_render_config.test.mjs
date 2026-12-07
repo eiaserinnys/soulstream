@@ -9,6 +9,7 @@ import { copyCommonFiles } from './support/common_files.mjs';
 import { atomEnvLines } from '../windows/atom.mjs';
 import { originOption } from '../windows/lib.mjs';
 import { renderConfig, renderEnvFiles } from '../windows/render_config.mjs';
+import { PAS } from './support/default_agents.mjs';
 
 const script = resolve('install/install.sh');
 const SEED_MAP = { skill_catalog: '11111111-2222-4333-8444-555555555555', domain_catalog: null, common_rules: '22222222-2222-4333-8444-555555555555', codex_rules: '33333333-2222-4333-8444-555555555555', claude_common_rules: 'not-a-uuid' };
@@ -79,12 +80,17 @@ test('a second render keeps what you edited and the secrets', () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('the Node renderer needs no model catalog, writes no agents.yaml and points the PAS at the first backend', () => {
+test('the Node renderer needs no model catalog, writes no agents.yaml and points at the default PAS and its MCP profile', () => {
   const t = publicUrlRoot('windows-render-no-catalog-');
   try {
     rmSync(join(t.root, 'packages'), { recursive: true, force: true });
     renderConfig({ ...t.options, backends: ['codex', 'claude'] });
-    assert.equal(envValue(t.orch, 'DEFAULT_PAS_AGENT_ID'), 'codex-default');
+    assert.equal(envValue(t.orch, 'DEFAULT_PAS_AGENT_ID'), PAS.agent_id);
+    writeFileSync(t.orch, readFileSync(t.orch, 'utf8').replace(/^DEFAULT_PAS_AGENT_ID=.*$/m, 'DEFAULT_PAS_AGENT_ID=codex-default'));
+    renderConfig({ ...t.options, backends: ['codex', 'claude'] });
+    assert.equal(envValue(t.orch, 'DEFAULT_PAS_AGENT_ID'), PAS.agent_id);
+    assert.ok(readFileSync(join(t.root, 'config', 'mcp-profiles.yaml'), 'utf8')
+      .includes(`  - id: ${PAS.profile.mcp_profile}\n    name: PAS\n    mcp_servers: [soulstream, atom]\n`));
     assert.equal(envValue(join(t.root, '.env.soul-server-ts'), 'AGENTS_CONFIG_PATH'), join(t.root, 'config', 'agents.yaml'));
     assert.ok(!existsSync(join(t.root, 'config', 'agents.yaml')));
   } finally { rmSync(t.dir, { recursive: true, force: true }); }

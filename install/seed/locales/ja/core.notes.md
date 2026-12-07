@@ -5,6 +5,7 @@
 | `common.rules.korean_literals` | ハングルだけを対象としたエスケープ規則を、ASCII以外のユーザー向け文言をUTF-8のまま扱う規則にした。カードのファイル名は維持した。 |
 | `claude_common.rules.language_tone` | 韓国語の俗語を避ける規則を、日本語の「ぶち込む」「突っ込んどく」などに置き換えた。長いダッシュと中黒は、文の構造を見えにくくする多用を避け、固有名詞などに必要な中黒は使う。 |
 | `common.rules_scoped.codex.codex_bias_correction` | 判断を避ける表現の例を「断定はできません」「〜というわけではありません」など、日本語の文で見分けやすい形にした。 |
+| `orchestrator.rules.general` | 判断の根拠を書く言語を日本語にした。 |
 
 ## 設定画面とインストール時の表記
 
