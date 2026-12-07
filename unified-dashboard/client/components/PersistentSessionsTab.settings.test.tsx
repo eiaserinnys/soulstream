@@ -101,8 +101,7 @@ it("shows node connect notice on without a stored key and saves only that key wh
     throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url.pathname}`);
   };
 
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
+  await mountTab(request, resource);
   expect(switchFor("노드 연결 알림")?.getAttribute("aria-checked")).toBe("true");
 
   await act(async () => switchFor("노드 연결 알림")?.click());
