@@ -17,6 +17,7 @@ import { createAgentAccessProvider } from "./admin/agent_access.js";
 import { createMcpCentralService, type McpCentralService } from "./mcp_central/service.js";
 import { ModelPresetSecretSyncService } from "./model/model_preset_secret_sync_service.js";
 import { ConversationMessageService } from "./conversation/conversation_messages.js";
+import { EventSearchOutboxWorker } from "./search/event_search_outbox_worker.js";
 import { HandoverGate, guardMethods } from "./runtime/handover_gate.js";
 import { closeNodeSocketsForHandover } from "./websocket_plugin.js";
 import { createConversationMessagePorts } from "./conversation/conversation_message_ports.js";
@@ -475,6 +476,10 @@ export async function createLiveProductionApplication(
   const sessionStatisticsUpdates = new SessionStatisticsUpdateNotifier({
     onError: (error) => context.warn(warningMessage("Session statistics update listener failed", error)),
   });
+  const eventSearchOutboxWorker = new EventSearchOutboxWorker({
+    resolveSql: () => sqlResolver.resolveSql(),
+    warn: context.warn,
+  });
   const eventIngressRepository = new EventIngressRepository(
     new LiveEventIngressSqlProvider(sqlResolver),
     applyCardWorkErrorEffect,
@@ -483,6 +488,7 @@ export async function createLiveProductionApplication(
       modelCatalog: persistentDefaults,
       warn: eventIngressWarn,
       onSessionStatisticsFactsInserted: () => sessionStatisticsUpdates.notify(),
+      onEventsCommitted: () => eventSearchOutboxWorker.poke(),
     },
     applyEventFeedProjection,
   );
@@ -1507,6 +1513,7 @@ export async function createLiveProductionApplication(
       await cardDispatchRuntime.dispatcher.dispatch();
       if (!backgroundActive) return;
       usageSummaryService.start(); maintenanceService.start(); turnSummaryPipeline?.start?.();
+      eventSearchOutboxWorker.start();
       claudeCentralService?.start();
       mcpCentralSync?.start();
       lifecycle.markReady();
@@ -1545,6 +1552,10 @@ export async function createLiveProductionApplication(
       });
       await runStopStep("dispatcher.pause", () => cardDispatchRuntime.dispatcher.pause());
       await runStopStep("turnSummary.drain", () => turnSummaryPipeline?.drain());
+      await runStopStep("eventSearchOutbox.drain", async () => {
+        eventSearchOutboxWorker.stop();
+        await eventSearchOutboxWorker.drain();
+      });
       await runStopStep("externalEvents.pauseWrites", () => externalEventsTarget?.pauseWrites());
       await runStopStep("deadLetter.pauseWrites", () => deadLetterStore.pauseWrites());
     })();
@@ -1614,6 +1625,8 @@ export async function createLiveProductionApplication(
       });
       await runShutdownStep("card_dispatch_drain", () => cardDispatchRuntime.dispatcher.drain());
       await runShutdownStep("turn_summary_drain", () => turnSummaryPipeline?.drain());
+      eventSearchOutboxWorker.stop();
+      await eventSearchOutboxWorker.drain();
     }
     summarySettings.close();
     persistentDefaults.close();

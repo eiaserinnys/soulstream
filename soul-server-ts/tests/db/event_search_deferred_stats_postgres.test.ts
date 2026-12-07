@@ -6,10 +6,11 @@ import {
 } from "./full_schema_postgres_harness.js";
 
 /**
- * Card #1332. The event search triggers write the shared corpus stats row at commit, an event
- * with nothing to index never touches it, and session row locks that cannot delete the row do
- * not queue the foreign key checks of other tables. The deadlock cases use two or three real
- * connections and a lock_timeout so a regression fails fast instead of hanging the run.
+ * Cards #1332 and #2169. The event search triggers only enqueue outbox rows, so no event commit
+ * locks the shared corpus stats row; the outbox batch writes it, an event with nothing to index
+ * never touches it, and session row locks that cannot delete the row do not queue the foreign key
+ * checks of other tables. The deadlock cases use two or three real connections and a lock_timeout
+ * so a regression fails fast instead of hanging the run.
  */
 const describePostgres = hasFullSchemaPostgresBackend ? describe.sequential : describe.skip;
 
@@ -49,6 +50,22 @@ async function waitForLockWait(monitor: Sql, queryPattern: string) {
 
 async function addSessions(sql: Sql, ...ids: string[]) {
   for (const id of ids) await sql`INSERT INTO sessions (session_id, status) VALUES (${id}, 'idle')`;
+}
+
+async function drainOutbox(sql: Sql) {
+  let processed = 1;
+  while (processed > 0) {
+    const rows = await sql`SELECT process_event_search_outbox_batch(500) AS processed`;
+    processed = Number(rows[0]?.processed);
+  }
+}
+
+/** Runs one batch that must not wait longer than the timeout for any lock. */
+async function runBatchWithin(sql: Sql, timeout: string) {
+  await sql.begin(async (tx) => {
+    await tx.unsafe(`SET LOCAL lock_timeout = '${timeout}'`);
+    await tx`SELECT process_event_search_outbox_batch(500)`;
+  });
 }
 
 async function statsRow(sql: Sql) {
@@ -123,36 +140,34 @@ describePostgres("event search stats row and session row lock levels", () => {
     const events = await sql`SELECT session_id FROM events WHERE session_id IN ('dl-card', 'dl-ingress')
       ORDER BY session_id`;
     expect(events).toEqual([{ session_id: "dl-card" }, { session_id: "dl-ingress" }]);
+    await drainOutbox(sql);
     const docs = await sql`SELECT count(*)::int AS n FROM event_search_documents`;
     expect(docs[0]?.n).toBe(2);
     await sql`DELETE FROM sessions WHERE session_id IN ('dl-card', 'dl-ingress')`;
+    await drainOutbox(sql);
   }, 60_000);
 
-  it("writes the stats row only at commit", async () => {
+  it("commits an event without the stats row and applies it in the outbox batch", async () => {
     const sql = harness.sql;
-    const other = harness.createPeer();
+    const holder = harness.createPeer();
     await addSessions(sql, "dl-late");
     const before = await statsRow(sql);
-    const appended = gate();
-    const release = gate();
-    const writer = sql.begin(async (tx) => {
-      await tx`SET LOCAL lock_timeout = '20s'`;
-      await tx`SELECT event_append('dl-late', 'user_message', '{}', 'late stats body', now())`;
-      appended.open();
-      await release.opened;
-    });
-    await appended.opened;
-    // Uncommitted: another connection still sees the old row and can lock it without waiting.
-    await other.begin(async (tx) => {
-      await tx`SET LOCAL lock_timeout = '3s'`;
-      await tx`SELECT id FROM event_search_corpus_stats WHERE id = TRUE FOR UPDATE`;
-    });
-    release.open();
-    await writer;
+    const held = await holdLock(holder, (tx) => tx`SELECT id FROM event_search_corpus_stats WHERE id = TRUE FOR UPDATE`);
+    try {
+      await sql.begin(async (tx) => {
+        await tx`SET LOCAL lock_timeout = '3s'`;
+        await tx`SELECT event_append('dl-late', 'user_message', '{}', 'late stats body', now())`;
+      });
+    } finally {
+      await held.release();
+    }
+    expect(await statsRow(sql)).toEqual(before);
+    await drainOutbox(sql);
     const after = await statsRow(sql);
     expect(Number(after.total_docs)).toBe(Number(before.total_docs) + 1);
     expect(Number(after.total_doc_len)).toBe(Number(before.total_doc_len) + 3);
     await sql`DELETE FROM sessions WHERE session_id = 'dl-late'`;
+    await drainOutbox(sql);
   }, 60_000);
 
   it("never touches the stats row for an event with nothing to index", async () => {
@@ -171,37 +186,38 @@ describePostgres("event search stats row and session row lock levels", () => {
         await tx`UPDATE events SET searchable_text = '' WHERE session_id = 'dl-empty'`;
         await tx`DELETE FROM events WHERE session_id = 'dl-empty' AND id = 3`;
       });
-      // Control: an event with a body has to wait for that connection.
-      await expect(sql.begin(async (tx) => {
-        await tx`SET LOCAL lock_timeout = '1s'`;
-        await tx`SELECT event_append('dl-empty', 'tool_use', '{}', 'needs the stats row', now())`;
-      })).rejects.toMatchObject({ code: "55P03" });
+      await runBatchWithin(sql, "3s");
+      expect((await sql`SELECT count(*)::int AS n FROM event_search_outbox`)[0]?.n).toBe(0);
+      // Control: only the batch that indexes a body has to wait for that connection.
+      await sql`SELECT event_append('dl-empty', 'tool_use', '{}', 'needs the stats row', now())`;
+      await expect(runBatchWithin(sql, "1s")).rejects.toMatchObject({ code: "55P03" });
     } finally {
       await held.release();
     }
     const after = await statsRow(sql);
     expect(after).toEqual(before);
     const kept = await sql`SELECT count(*)::int AS n FROM events WHERE session_id = 'dl-empty'`;
-    expect(kept[0]?.n).toBe(2);
+    expect(kept[0]?.n).toBe(3);
     expect((await sql`SELECT count(*)::int AS n FROM event_search_documents`)[0]?.n).toBe(0);
     await sql`DELETE FROM sessions WHERE session_id = 'dl-empty'`;
+    await drainOutbox(sql);
   }, 60_000);
 
-  it("still takes the stats row first for a term-changing update whose delta is zero", async () => {
+  it("still takes the stats row in the batch for a term-changing update whose delta is zero", async () => {
     const sql = harness.sql;
     const holder = harness.createPeer();
     await addSessions(sql, "dl-zero");
     await sql`SELECT event_append('dl-zero', 'user_message', '{}', 'one two', now())`;
+    await drainOutbox(sql);
     const held = await holdLock(holder, (tx) => tx`SELECT id FROM event_search_corpus_stats WHERE id = TRUE FOR UPDATE`);
     try {
-      await expect(sql.begin(async (tx) => {
-        await tx`SET LOCAL lock_timeout = '1s'`;
-        await tx`UPDATE events SET searchable_text = 'two one' WHERE session_id = 'dl-zero' AND id = 1`;
-      })).rejects.toMatchObject({ code: "55P03" });
+      await sql`UPDATE events SET searchable_text = 'two one' WHERE session_id = 'dl-zero' AND id = 1`;
+      await expect(runBatchWithin(sql, "1s")).rejects.toMatchObject({ code: "55P03" });
     } finally {
       await held.release();
     }
     await sql`DELETE FROM sessions WHERE session_id = 'dl-zero'`;
+    await drainOutbox(sql);
   }, 60_000);
 
   it("does not queue a foreign key insert behind a lockSession-shaped lock", async () => {
@@ -253,6 +269,7 @@ describePostgres("event search stats row and session row lock levels", () => {
       await rewrite(rewritten, "iota");
       await rewrite(rewritten, "");
     });
+    await drainOutbox(sql);
 
     const documents = await sql`SELECT k.session_id, m.event_id, m.doc_len
       FROM event_search_documents m JOIN event_search_session_keys k USING (session_key) ORDER BY m.event_id`;
@@ -287,11 +304,13 @@ describePostgres("event search stats row and session row lock levels", () => {
       await tx`SELECT event_append('dl-life', 'user_message', '{}', 'rolled back words', now())`;
       throw new Error("roll back");
     })).rejects.toThrow("roll back");
+    await drainOutbox(sql);
     expect(await statsRow(sql)).toEqual(checkpoint);
     expect((await sql`SELECT count(*)::int AS n FROM event_search_documents`)[0]?.n).toBe(2);
 
     // Deleting the session removes its rows and returns the stats to where they started.
     await sql`DELETE FROM sessions WHERE session_id = 'dl-life'`;
+    await drainOutbox(sql);
     const finish = await statsRow(sql);
     expect(finish.total_docs).toBe(before.total_docs);
     expect(finish.total_doc_len).toBe(before.total_doc_len);

@@ -126,6 +126,11 @@ async def _seed_session(db, session_id, columns, values, created_at, updated_at)
     )
 
 
+async def _drain_event_search_outbox(db):
+    while await db.fetchval("SELECT process_event_search_outbox_batch(500)"):
+        pass
+
+
 DASHBOARD_SEARCH_EVENT_TYPES = [
     "user_message",
     "assistant_message",
@@ -152,6 +157,7 @@ async def test_event_search_prefix_helpers_are_retained_after_write_switch(test_
         "event_search_adjust_corpus_stats",
         "refresh_event_search_terms",
         "decrement_event_search_corpus_stats",
+        "process_event_search_outbox_batch",
     ]:
         assert len(await _function_definitions(test_db, function_name)) == 1, function_name
 
@@ -1424,6 +1430,7 @@ async def test_event_search(test_db):
         "other content", now,
     )
 
+    await _drain_event_search_outbox(test_db)
     # 전체 검색
     rows = await test_db.fetch(
         "SELECT * FROM event_search($1)", "unique_keyword_xyz"
@@ -1459,6 +1466,7 @@ async def test_event_search_uses_bm25_terms(test_db):
         "alpha beta gamma delta epsilon", now,
     )
 
+    await _drain_event_search_outbox(test_db)
     terms = await test_db.fetch(
         """
         SELECT p.event_id, d.term, p.term_freq, m.doc_len
@@ -1519,6 +1527,7 @@ async def test_global_event_search_applies_type_and_folder_filters_before_rankin
         now,
     )
 
+    await _drain_event_search_outbox(test_db)
     rows = await test_db.fetch(
         "SELECT * FROM event_search($1, NULL, 1, $2, $3, 1)",
         "needle",
@@ -1548,6 +1557,7 @@ async def test_event_search_matches_korean_prefix_inflections(test_db):
         "무관한 문장", now,
     )
 
+    await _drain_event_search_outbox(test_db)
     rows = await test_db.fetch(
         "SELECT * FROM event_search($1, $2, $3, $4)",
         "가라앉은", ["ev-ko-prefix"], 10, ["text_delta"],
@@ -1574,6 +1584,7 @@ async def test_event_search_corpus_stats_track_event_lifecycle(test_db):
         "ev-search-stats", "text_delta", '{"text":"alpha beta beta"}',
         "alpha beta beta", now,
     )
+    await _drain_event_search_outbox(test_db)
     stats = await test_db.fetchrow(
         "SELECT total_docs, total_doc_len FROM event_search_corpus_stats WHERE id = TRUE"
     )
@@ -1587,6 +1598,7 @@ async def test_event_search_corpus_stats_track_event_lifecycle(test_db):
         """,
         "alpha beta gamma delta", "ev-search-stats", event_id,
     )
+    await _drain_event_search_outbox(test_db)
     stats = await test_db.fetchrow(
         "SELECT total_docs, total_doc_len FROM event_search_corpus_stats WHERE id = TRUE"
     )
@@ -1596,6 +1608,7 @@ async def test_event_search_corpus_stats_track_event_lifecycle(test_db):
         "DELETE FROM events WHERE session_id = $1 AND id = $2",
         "ev-search-stats", event_id,
     )
+    await _drain_event_search_outbox(test_db)
     stats = await test_db.fetchrow(
         "SELECT total_docs, total_doc_len FROM event_search_corpus_stats WHERE id = TRUE"
     )
@@ -1662,6 +1675,7 @@ async def test_event_search_dashboard_path_uses_cached_corpus_with_large_term_ta
         "SELECT event_append($1, $2, $3, $4, $5)",
         "ev-ko-prefix-perf", "text_delta", '{"text":"가라앉은다"}', target_text, now,
     )
+    await _drain_event_search_outbox(test_db)
     await test_db.execute("ANALYZE events")
     await test_db.execute("ANALYZE event_search_postings")
     await test_db.execute("ANALYZE event_search_dictionary")
@@ -1693,6 +1707,7 @@ async def test_event_search_handles_short_and_symbol_queries(test_db):
         "x 100% 완료", now,
     )
 
+    await _drain_event_search_outbox(test_db)
     short_rows = await test_db.fetch(
         "SELECT * FROM event_search($1, $2, $3, $4)",
         "x", ["ev-short-symbol"], 10, ["user_message"],

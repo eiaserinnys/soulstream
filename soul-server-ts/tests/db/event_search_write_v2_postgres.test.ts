@@ -50,7 +50,10 @@ async function resetFixture(harness: FullSchemaPostgresHarness) {
 async function runLifecycle(harness: FullSchemaPostgresHarness) {
   const sql = harness.sql;
   const results: Awaited<ReturnType<typeof snapshot>>[] = [];
-  const record = async () => { results.push(await snapshot(harness)); };
+  const record = async () => {
+    await drainOutbox(harness);
+    results.push(await snapshot(harness));
+  };
   const longRandom = Array.from({ length: 30 }, (_, i) => createHash("sha256").update(String(i)).digest("hex")).join("");
   await sql`INSERT INTO sessions (session_id, status) VALUES ('write-a', 'idle'), ('write-b', 'idle')`;
   await sql`INSERT INTO events (session_id, id, event_type, searchable_text, created_at) VALUES
@@ -72,6 +75,14 @@ async function runLifecycle(harness: FullSchemaPostgresHarness) {
   await sql`DELETE FROM sessions WHERE session_id = 'write-b'`;
   await record();
   return results;
+}
+
+async function drainOutbox(harness: FullSchemaPostgresHarness) {
+  let processed = 1;
+  while (processed > 0) {
+    const rows = await harness.sql`SELECT process_event_search_outbox_batch(500) AS processed`;
+    processed = Number(rows[0]?.processed);
+  }
 }
 
 async function snapshot(harness: FullSchemaPostgresHarness) {
