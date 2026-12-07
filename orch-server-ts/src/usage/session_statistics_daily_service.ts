@@ -47,16 +47,16 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
     super(dailyRepositoryProvider, modelCatalog);
   }
 
-  override async getOverview(input: SessionStatisticsReadRequest) {
+  protected override async loadOverview(input: SessionStatisticsReadRequest) {
     const prepared = await this.prepare(input, "overview");
-    return prepared === null ? super.getOverview(input)
+    return prepared === null ? super.loadOverview(input)
       : { ...buildDailyOverview(prepared.read, prepared.days, this.modelCatalog.snapshot()),
         ...(prepared.unpreparedDays ? { unprepared_days: prepared.unpreparedDays } : {}) };
   }
 
-  override async getDay(input: SessionStatisticsReadRequest & { day: string }) {
+  protected override async loadDay(input: SessionStatisticsReadRequest & { day: string }) {
     const prepared = await this.prepare(input, "day");
-    return prepared === null ? super.getDay(input)
+    return prepared === null ? super.loadDay(input)
       : buildDailyDay(prepared.read, prepared.days, input.day, this.modelCatalog.snapshot());
   }
 
@@ -69,7 +69,7 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
 
   resume(): void { this.closed = false; }
   async stopBackground(): Promise<void> { this.close(); await this.calculation; }
-  clearCache(): void { this.live.clear(); this.liveOverview.clear(); }
+  override clearCache(): void { super.clearCache(); this.live.clear(); this.liveOverview.clear(); }
 
   async startBackground(inputProvider?: () => Promise<SessionStatisticsReadRequest>): Promise<void> {
     if (inputProvider === undefined || this.closed) return;

@@ -55,9 +55,9 @@ describe("live DB session catalog provider", () => {
     expect(deleteSession).toHaveBeenCalledWith("sess-4");
   });
 
-  it("normalizes event_read rows for session cards through the route", async () => {
+  it("normalizes the newest bounded event rows for session cards through the route", async () => {
     const harness = createSqlHarness((text) =>
-      text.includes("event_read")
+      text.includes("FROM events")
         ? [
             {
               id: 1,
@@ -88,10 +88,10 @@ describe("live DB session catalog provider", () => {
         createdAt: "2026-07-09T00:00:00.000Z",
       },
     ]);
-    expect(harness.normalizedCalls()).toEqual([
-      "SELECT * FROM event_read(?, ?, ?, ?)",
-    ]);
-    expect(harness.calls[0]?.values).toEqual(["sess-1", 0, null, null]);
+    expect(harness.normalizedCalls()).toHaveLength(1);
+    expect(harness.normalizedCalls()[0]).toContain("ORDER BY id DESC LIMIT ?");
+    expect(harness.normalizedCalls()[0]).toMatch(/ORDER BY id$/);
+    expect(harness.calls[0]?.values).toEqual(["sess-1", 500]);
 
     await app.close();
   });

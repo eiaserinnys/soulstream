@@ -78,6 +78,26 @@ describePostgres("FolderContentRepository.getBoardItemsByFolder contract", () =>
     expect(dedicatedCalls[0]).not.toContain("event_counts");
     expect(dedicatedCalls[0]).not.toContain("markdown_body");
   });
+
+  it("caps only sessions so newer sessions never push documents and subfolders out", async () => {
+    await harness.sql`INSERT INTO sessions (session_id, folder_id, created_at, updated_at)
+      SELECT 'busy-' || lpad(n::text, 4, '0'), 'folder-a', '2026-02-01T00:00:00Z',
+        '2026-02-01T00:00:00Z'::timestamptz + n * interval '1 second'
+      FROM generate_series(1, 501) n`;
+    const repository = new FolderContentRepository(
+      recordingResolver(harness.sql as unknown as LivePostgresSql, []),
+    );
+
+    const items = await repository.getBoardItemsByFolder("folder-a");
+
+    const sessions = items.filter((item) => item.itemType === "session").map((item) => item.itemId);
+    expect(sessions).toHaveLength(500);
+    expect(sessions[0]).toBe("busy-0501");
+    expect(sessions.at(-1)).toBe("busy-0002");
+    expect(items.filter((item) => item.itemType !== "session").map((item) => item.itemId).sort()).toEqual([
+      "asset-1", "asset-2", "cv-archived", "doc-placed", "doc-unplaced", "sub-archived", "sub-open",
+    ]);
+  });
 });
 
 async function seedFixtures(harness: FullSchemaPostgresHarness): Promise<void> {

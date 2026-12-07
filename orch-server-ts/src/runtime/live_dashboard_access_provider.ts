@@ -27,6 +27,9 @@ import {
   type LiveDashboardTokenVerifier,
 } from "./live_authenticated_user_resolver.js";
 
+const USER_CACHE_TTL_MS = 30_000;
+const USER_CACHE_MAX_ENTRIES = 256;
+
 export type DashboardAccess = {
   readonly restricted: boolean;
   readonly allowedFolderIds: readonly string[];
@@ -49,6 +52,8 @@ export type CreateLiveDashboardAccessProviderOptions = {
   readonly configProvider: LiveConfigProviderBoundary;
   readonly jwt: AuthJwtHelper;
   readonly repository: DashboardUserRepository;
+  /** How long a found user row is reused; `0` reads the repository every time. */
+  readonly cacheTtlMs?: number;
   readonly cookieName?: string;
   readonly verifyDashboardToken?: LiveDashboardTokenVerifier;
   readonly resolveOAuthAccess?: (request: FastifyRequest) => Promise<OAuthResourceAccess | null>;
@@ -97,11 +102,12 @@ export function createLiveDashboardAccessProvider(
     throw new Error("repository is required");
   }
   const repository = options.repository;
+  const findUser = cachedUserLookup(repository, options.cacheTtlMs ?? USER_CACHE_TTL_MS);
   const cookieName = options.cookieName ?? AUTH_COOKIE_NAME;
 
   return {
     async isAdminEmail(email) {
-      const user = await repository.findUserByEmail(normalizeDashboardEmail(email));
+      const user = await findUser(normalizeDashboardEmail(email));
       return user?.isAdmin === true;
     },
     async resolveAccess(
@@ -124,11 +130,11 @@ export function createLiveDashboardAccessProvider(
       const email = identity.mode === "service_token"
         ? identity.accessEmail
         : identity.email;
-      return accessForUser(await repository.findUserByEmail(normalizeDashboardEmail(email)));
+      return accessForUser(await findUser(normalizeDashboardEmail(email)));
     },
     async userPayloadExtra(payload: AuthJwtPayload) {
       const email = normalizeDashboardEmail(payload.email);
-      const user = await repository.findUserByEmail(email);
+      const user = await findUser(email);
       return {
         isAdmin: user?.isAdmin === true,
         dashboardAccess: accessPayload(accessForUser(user)),
@@ -137,6 +143,21 @@ export function createLiveDashboardAccessProvider(
     async close() {
       await repository.close?.();
     },
+  };
+}
+
+function cachedUserLookup(repository: DashboardUserRepository, ttlMs: number) {
+  const found = new Map<string, { user: DashboardUserRecord; expiresAt: number }>();
+  return async (email: string): Promise<DashboardUserRecord | null> => {
+    const cached = found.get(email);
+    if (cached !== undefined && Date.now() < cached.expiresAt) return cached.user;
+    found.delete(email);
+    const user = await repository.findUserByEmail(email);
+    if (user !== null && ttlMs > 0) {
+      found.set(email, { user, expiresAt: Date.now() + ttlMs });
+      if (found.size > USER_CACHE_MAX_ENTRIES) found.delete(found.keys().next().value!);
+    }
+    return user;
   };
 }
 

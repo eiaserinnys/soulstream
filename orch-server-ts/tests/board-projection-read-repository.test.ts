@@ -195,7 +195,12 @@ describe("FolderContentRepository.getBoardItemsByFolder", () => {
       expect(call.query).not.toContain("LEFT JOIN LATERAL");
       expect(call.query).not.toContain("event_counts");
       expect(call.query).not.toContain("markdown_body");
-      expect(call.values).toContain(10000);
+      expect(call.query).not.toContain("LEFT JOIN sessions");
+      expect(call.query).not.toContain("LEFT JOIN folders");
+      expect(call.query).not.toContain("LEFT JOIN markdown_documents");
+      expect(call.query).toContain("ORDER BY s.updated_at DESC NULLS LAST, s.session_id ASC LIMIT ?");
+      expect(call.values).toContain(500);
+      expect(call.values.at(-1)).toBe(10000);
     }
   });
 });
