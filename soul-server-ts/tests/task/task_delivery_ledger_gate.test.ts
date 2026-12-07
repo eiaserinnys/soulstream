@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
 import type { RegisterSessionDeliveryRequest } from "@soulstream/mcp-contract";
 import { TaskDeliveryLedgerGate } from "../../src/task/task_delivery_ledger_gate.js";
+import { ResumeRejectedError } from "../../src/task/resume_rejected_error.js";
 import { buildClaudeBackgroundGenerationIdentity } from
   "../../src/task/claude_background_generation_identity.js";
 
@@ -14,6 +15,43 @@ function row(deliveryId: string, state: SessionDeliveryRow["state"]): SessionDel
 }
 
 describe("TaskDeliveryLedgerGate", () => {
+  it("makes no ledger round trip for a delivery the host already claimed", async () => {
+    const repository = {
+      get: vi.fn(), register: vi.fn(), claimAttemptForTarget: vi.fn(), beginDispatch: vi.fn(),
+      markQueued: vi.fn(), markRunnerHandoff: vi.fn(), markUncertain: vi.fn(),
+    };
+    const gate = new TaskDeliveryLedgerGate(true, repository as never);
+
+    const admission = await gate.admit({
+      agentSessionId: "caller-1", text: "continue", user: "operator", deliveryId: "delivery-1",
+      deliveryIntent: "human_live_steer", relationKey: "relation-1", completionId: "completion-1",
+      deliveryAttemptToken: "orch:attempt", deliveryPreDispatched: true,
+      deliveryPayloadHash: "hash-1", deliveryAttemptCount: 0,
+    });
+
+    expect(admission).toMatchObject({
+      kind: "admitted",
+      deliveryId: "delivery-1",
+      preDispatched: true,
+      row: {
+        state: "claimed", aggregate_state: "pending", attempt_token: "orch:attempt",
+        target_session_id: "caller-1", payload_hash: "hash-1", attempt_count: 0,
+      },
+    });
+    await expect(gate.beginDispatch(admission)).resolves.toBe(admission);
+    await gate.recordResult(admission, { delivered: true, reason: "steered" });
+    await gate.recordResult(admission, { autoResumed: true });
+    await gate.recordResult(admission, {
+      delivered: false, queued: true, queuePosition: 1, consumeWhen: "next_turn",
+      reason: "queue_only_policy",
+    });
+    await gate.recordResult(admission, {
+      delivered: null, consumeWhen: null, reason: "verdict_unknown",
+    } as never);
+    await gate.deferFailureToCoordinator(admission, new ResumeRejectedError("cannot resume"));
+    for (const method of Object.values(repository)) expect(method).not.toHaveBeenCalled();
+  });
+
   it.each([
     { state: "claimed", token: undefined, reason: "delivery_claimed" },
     { state: "claimed", token: "route:other", reason: "delivery_claimed" },

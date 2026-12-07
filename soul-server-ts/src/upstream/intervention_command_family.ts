@@ -106,6 +106,9 @@ async function handleIntervene(
       callerTurnId: cmd.caller_turn_id,
       deliveryCreatedAt: cmd.created_at,
       deliveryAttemptToken: cmd.delivery_attempt_token,
+      deliveryPreDispatched: cmd.delivery_pre_dispatched,
+      deliveryPayloadHash: cmd.delivery_payload_hash,
+      deliveryAttemptCount: cmd.delivery_attempt_count,
       rateLimitType: cmd.rate_limit_type,
       resetsAt: cmd.resets_at,
     });

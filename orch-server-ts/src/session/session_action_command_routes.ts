@@ -8,10 +8,12 @@ import { isCardQuestionReplyContext } from "@soulstream/wire-schema/persistent-r
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { MESSAGE_BODY_LIMIT } from "../conversation/conversation_messages.js";
 
-import type { SessionDeliveryRepository } from
-  "../control_plane/repositories/session_delivery_repository.js";
-import { registerDurableHumanIntervention } from
-  "./session_action_command_delivery.js";
+import type { SessionDeliveryFailure } from "../control_plane/persistence_host_routes.js";
+import {
+  admitDurableHumanIntervention,
+  settleInterventionDelivery,
+  type SessionActionDeliveryRepository,
+} from "./session_action_command_delivery.js";
 import { inlineUploadId } from "../attachments/upload_identity.js";
 
 import {
@@ -77,7 +79,9 @@ export type SessionActionCommandRouteOptions =
     admitAttachmentInput?: SessionActionAttachmentAdmission;
     uploadInlineAttachment?: SessionActionInlineAttachmentUpload;
     reviewAcknowledgeFallback?: SessionReviewAcknowledgeFallback;
-    deliveryRepositoryProvider?: () => Promise<Pick<SessionDeliveryRepository, "register">>;
+    deliveryRepositoryProvider?: () => Promise<SessionActionDeliveryRepository>;
+    /** 중앙이 장부를 닫은 실패와, durable ACK 뒤에 거절된 글을 알린다. */
+    onSessionDeliveryFailed?: (failure: SessionDeliveryFailure) => void;
     /**
      * 판 답을 처리한 뒤 결과를 알린다. handled면 intervene를 더 진행하지 않고 카드 질문 답 ACK를 돌려주고,
      * failure면 그 오류를 그대로 응답한다. undefined/void면 지금까지처럼 본문 전달로 이어진다.
@@ -330,14 +334,41 @@ export async function executeSessionIntervention(
   if (durable.conflict) return { status: 409, body: { error: {
     code: "DELIVERY_IDENTITY_CONFLICT", message: `Delivery identity conflict: ${durable.deliveryId}`, deliveryId: durable.deliveryId,
   } } };
-  const response=await executeInterveneCommand(options, durable.payload, durable.deliveryId);
-  if (response.status>=200 && response.status<300 && "log" in caller
-    && (isDirectHumanSessionInput(payload.value.caller_info) || payload.value.caller_info?.source==="browser" || payload.value.caller_info?.source==="soul-app")
-    && options.onHumanSessionInput) {
-    try { await options.onHumanSessionInput(targetSessionId, payload.value.text, payload.value.caller_info); }
-    catch (error) { caller.log.warn({err:error,targetSessionId},"Card update after human session input failed"); }
-  }
-  return response;
+  const { ack_mode: ackMode, ...command } = durable.payload;
+  const detached = ackMode === "durable" && durable.deliveryId !== undefined;
+  const warn = (fields: Record<string, unknown>, message: string) => {
+    if ("log" in caller) caller.log.warn(fields, message);
+    else console.warn(message, fields);
+  };
+  const forward = async (): Promise<SessionActionResponse> => {
+    const response = await executeInterveneCommand(options, command, durable.deliveryId,
+      durable.deliveryId === undefined ? undefined : async (verdict) => await settleInterventionDelivery({
+        verdict, preClaim: durable.preClaim, agentSessionId: targetSessionId, deliveryId: durable.deliveryId!,
+        detached, onSessionDeliveryFailed: options.onSessionDeliveryFailed, warn,
+      }));
+    if (response.status>=200 && response.status<300 && "log" in caller
+      && (isDirectHumanSessionInput(payload.value.caller_info) || payload.value.caller_info?.source==="browser" || payload.value.caller_info?.source==="soul-app")
+      && options.onHumanSessionInput) {
+      try { await options.onHumanSessionInput(targetSessionId, payload.value.text, payload.value.caller_info); }
+      catch (error) { caller.log.warn({err:error,targetSessionId},"Card update after human session input failed"); }
+    }
+    return response;
+  };
+  if (!detached) return await forward();
+  void forward().then(
+    (response) => {
+      if (response.status >= 300) warn({ targetSessionId, response }, "Durably accepted intervention was rejected");
+    },
+    (err) => warn({ err, targetSessionId }, "Durably accepted intervention forwarding failed"),
+  );
+  return durableAcceptedResponse(targetSessionId, durable.deliveryId!);
+}
+
+function durableAcceptedResponse(agentSessionId: string, deliveryId: string): SessionActionResponse {
+  return { status: 200, body: {
+    type: "intervene_ack", status: "ok", outcome: "queued", agentSessionId, deliveryId,
+    delivered: false, consumeWhen: "next_turn", reason: "durable_accepted",
+  } };
 }
 
 /** 카드 질문에 판에서 답한 경우. 담당 세션에는 보내지 않았지만 사용자 답변은 기록되었으니 전달 완료로 알린다. */
@@ -420,58 +451,6 @@ function unavailableAttachmentInput(): { response: SessionActionResponse } {
   return { response: { status: 503, body: { error: {
     code: "ATTACHMENT_INPUT_UNAVAILABLE", message: "Attachment input is unavailable",
   } } } };
-}
-
-async function admitDurableHumanIntervention(
-  options: SessionActionCommandRouteOptions,
-  payload: InterveneNodeCommandPayload,
-): Promise<{
-  payload: InterveneNodeCommandPayload;
-  deliveryId?: string;
-  conflict: boolean;
-}> {
-  if (
-    options.deliveryRepositoryProvider === undefined
-    || (
-      payload.delivery_intent !== undefined
-      && payload.delivery_intent !== "human_live_steer"
-    )
-  ) {
-    return { payload, conflict: false };
-  }
-  const repository = await options.deliveryRepositoryProvider();
-  const registered = await registerDurableHumanIntervention(
-    async (params) => await repository.register(params),
-    {
-      agentSessionId: payload.agentSessionId,
-      text: payload.text,
-      user: payload.user,
-      conversationText: payload._conversation_text,
-      attachmentPaths: payload.attachment_paths,
-      attachmentIds: payload.attachment_ids,
-      attachmentBindings: payload.attachment_bindings,
-      contextItems: payload.extra_context_items,
-      callerInfo: payload.caller_info,
-      deliveryId: payload.delivery_id,
-      completionId: payload.completion_id,
-      relationKey: payload.relation_key,
-      source: payload.source,
-      createdAt: payload.created_at,
-    },
-  );
-  return {
-    payload: {
-      ...payload,
-      delivery_id: registered.deliveryId,
-      delivery_intent: "human_live_steer",
-      source: registered.source,
-      completion_id: registered.completionId,
-      relation_key: registered.relationKey,
-      created_at: registered.createdAt.toISOString(),
-    },
-    deliveryId: registered.deliveryId,
-    conflict: registered.conflict,
-  };
 }
 
 function deprecatedSessionMessage(

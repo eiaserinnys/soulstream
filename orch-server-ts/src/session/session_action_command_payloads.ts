@@ -35,6 +35,8 @@ export type InterveneNodeCommandPayload =
     extra_context_items?: JsonObject[];
     caller_info?: JsonObject;
     _conversation_text?: string;
+    /** HTTP 응답 시점만 정한다. 노드 명령에는 싣지 않는다. */
+    ack_mode?: "durable";
   };
 
 export type InterruptNodeCommandPayload =
@@ -105,6 +107,11 @@ export function intervenePayload(
   if (!conversationText.ok) return conversationText;
   const deliveryMetadata = parseDeliveryMetadata(body);
   if (!deliveryMetadata.ok) return deliveryMetadata;
+  const ackMode = optionalStringField(body, ["ack_mode", "ackMode"]);
+  if (!ackMode.ok) return ackMode;
+  if (ackMode.value !== undefined && ackMode.value !== "durable") {
+    return { ok: false, message: "ack_mode must be durable" };
+  }
 
   const payload: InterveneNodeCommandPayload = {
     type: "intervene",
@@ -130,6 +137,9 @@ export function intervenePayload(
   }
   if (conversationText.value !== undefined) {
     payload._conversation_text = conversationText.value;
+  }
+  if (ackMode.value !== undefined) {
+    payload.ack_mode = ackMode.value;
   }
   return { ok: true, value: payload };
 }
@@ -167,6 +177,19 @@ function parseDeliveryMetadata(
     const parsed = optionalStringField(body, [wireKey, alias]);
     if (!parsed.ok) return parsed;
     if (parsed.value !== undefined) value[wireKey] = parsed.value;
+  }
+  const preDispatched = optionalBoolean(body.delivery_pre_dispatched, "delivery_pre_dispatched");
+  if (!preDispatched.ok) return preDispatched;
+  if (preDispatched.value !== undefined) value.delivery_pre_dispatched = preDispatched.value;
+  const payloadHash = optionalStringField(body, ["delivery_payload_hash"]);
+  if (!payloadHash.ok) return payloadHash;
+  if (payloadHash.value !== undefined) value.delivery_payload_hash = payloadHash.value;
+  const attemptCount = body.delivery_attempt_count;
+  if (attemptCount !== undefined) {
+    if (typeof attemptCount !== "number" || !Number.isInteger(attemptCount) || attemptCount < 0) {
+      return { ok: false, message: "delivery_attempt_count must be a non-negative integer" };
+    }
+    value.delivery_attempt_count = attemptCount;
   }
   return { ok: true, value };
 }
