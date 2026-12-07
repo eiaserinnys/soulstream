@@ -30,7 +30,7 @@ test('작업대 목록은 네 묶음과 카드 정보, 미확인과 접힘 상�
   expect(screen.getAllByTestId(/^card-desk-group-(running|blocked|awaiting_verification|review|queued|todo|archived)$/).map(node => node.props.testID)).toEqual([
     'card-desk-group-running', 'card-desk-group-blocked', 'card-desk-group-awaiting_verification', 'card-desk-group-review', 'card-desk-group-queued', 'card-desk-group-todo', 'card-desk-group-archived']);
   for (const key of ['running', 'blocked', 'awaiting_verification', 'review', 'queued', 'todo', 'archived']) expect(screen.getByTestId(`card-desk-count-${key}`).props.children).toBe(key === 'queued' ? '2개' : '1개');
-  expect(within(screen.getByTestId('card-desk-group-container-queued')).getAllByTestId(/^card-desk-row-/).map(node => node.props.testID)).toEqual(['card-desk-row-queued-first', 'card-desk-row-queued']);
+  expect(screen.getAllByTestId(/^card-desk-row-queued/).map(node => node.props.testID)).toEqual(['card-desk-row-queued-first', 'card-desk-row-queued']);
   expect(screen.getByText('#12')).toBeTruthy();
   expect(screen.getByText('결재 카드')).toBeTruthy();
   expect(screen.getAllByText('검수 대기').length).toBeGreaterThan(0);
@@ -84,8 +84,7 @@ test('뒤쪽 묶음의 연 카드가 선택되고 목록이 그 행으로 이동
   const scroll = screen.getByTestId('card-desk-scroll');
   fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 60 } } });
   fireEvent(scroll, 'contentSizeChange', 300, 1000);
-  fireEvent(screen.getByTestId('card-desk-group-container-todo'), 'layout', { nativeEvent: { layout: { x: 0, y: 680, width: 300, height: 100 } } });
-  fireEvent(screen.getByTestId('card-desk-row-todo'), 'layout', { nativeEvent: { layout: { x: 0, y: 40, width: 300, height: 60 } } });
+  fireEvent(screen.getByTestId('card-desk-row-todo'), 'layout', { nativeEvent: { layout: { x: 0, y: 720, width: 300, height: 60 } } });
   await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 720 })));
   scrollTo.mockRestore();
 });
@@ -99,19 +98,18 @@ test('처음부터 보이는 목록은 늦은 배치를 따라 선택 행을 맞
     await waitFor(async () => expect(await AsyncStorage.getItem('soulstream:card-rail-groups:v1')).not.toBeNull());
     const list = within(screen.getByTestId('card-desk-rail'));
     const scroll = list.getByTestId('card-desk-scroll');
-    const group = list.getByTestId('card-desk-group-container-todo');
     const row = list.getByTestId('card-desk-row-todo');
-    fireEvent(group, 'layout', { nativeEvent: { layout: { x: 0, y: 50, width: 300, height: 100 } } });
-    fireEvent(row, 'layout', { nativeEvent: { layout: { x: 0, y: 40, width: 300, height: 60 } } });
+    const layoutRow = (y: number) => fireEvent(row, 'layout', { nativeEvent: { layout: { x: 0, y, width: 300, height: 60 } } });
+    layoutRow(90);
     fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 300 } } });
     fireEvent(scroll, 'contentSizeChange', 300, 1000);
-    fireEvent(group, 'layout', { nativeEvent: { layout: { x: 0, y: 840, width: 300, height: 100 } } });
+    layoutRow(880);
 
     expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 640 }));
 
     const callCount = scrollTo.mock.calls.length;
     fireEvent(scroll, 'scrollBeginDrag');
-    fireEvent(group, 'layout', { nativeEvent: { layout: { x: 0, y: 940, width: 300, height: 100 } } });
+    layoutRow(980);
     fireEvent(scroll, 'contentSizeChange', 300, 1100);
     expect(scrollTo).toHaveBeenCalledTimes(callCount);
   } finally {

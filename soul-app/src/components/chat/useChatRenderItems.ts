@@ -1,10 +1,10 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SessionEvent } from '../../api/types';
 import type { PersistentTurnUsageMode } from '../../../../packages/wire-schema/src/persistent_session_settings';
 import type { StreamingSlots } from '../../store/chatStore';
 import {
-  groupChatEvents,
+  createChatEventGrouper,
   projectManuscriptMessages,
   hasActiveStreamingAssistantText,
   placePendingOptimistic,
@@ -58,10 +58,11 @@ export function useChatRenderItems({
     [events, pendingOptimistic],
   );
   const { displayEvents, suppressStreaming } = hiddenProjection;
+  const [groupEvents] = useState(createChatEventGrouper);
   const snapshotStreams = suppressStreaming ? undefined : streamingSlots?.assistantSnapshotStreams;
   const placedRenderItems = useMemo<ChatRenderItem[]>(
     () => {
-      const grouped = groupChatEvents(displayEvents, snapshotStreams, persistentDisplaySettings);
+      const grouped = groupEvents(displayEvents, snapshotStreams, persistentDisplaySettings);
       const withOutputAttachments = projectOutputAttachments(grouped, displayEvents);
       const presented = presentation === 'manuscript'
         ? projectPersistentTurnUsage(withOutputAttachments, displayEvents, turnUsageMode)
