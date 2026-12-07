@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { performCardTransition, useCardStatusCoordinator } from "./card-status-coordinator";
 import { reviewDetail } from "./components-review-fixtures";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
 describe("shared card transition contract", () => {
  it("loads the current version before a drop/menu mutation and awaits persistence", async () => {
@@ -30,7 +31,7 @@ describe("shared card transition contract", () => {
   await expect(performCardTransition(control,"done")).rejects.toThrow("version conflict");
  });
  it("closes the menu when asked to, so a modal can take over",async()=>{
-  (globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+  enableReactAct();
   const latest={...reviewDetail,card:{...reviewDetail.card,status:"todo" as const},questions:[]};
   let state!:ReturnType<typeof useCardStatusCoordinator>;
   const Probe=()=>{state=useCardStatusCoordinator(latest.card,{pending:false,load:vi.fn().mockResolvedValue(latest),change:vi.fn()});return null;};

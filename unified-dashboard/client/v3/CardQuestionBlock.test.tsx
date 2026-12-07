@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CardQuestion } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardQuestionBody, type CardQuestionView } from "./CardQuestionBlock";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 type CardQuestionAttachment = NonNullable<CardQuestion["attachments"]>[number];
 
@@ -82,10 +83,8 @@ function rangeResponse(text: string): Response {
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  enableReactAct();
+  ({ container, root } = createDomView());
 });
 afterEach(async () => {
   await act(() => root.unmount());

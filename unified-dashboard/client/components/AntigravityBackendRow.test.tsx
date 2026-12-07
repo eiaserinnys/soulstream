@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AntigravityBackendRow } from "./AntigravityBackendRow";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 type Payload = { value: { enabled: boolean }; version: number; source: "default" | "settings" };
 const off: Payload = { value: { enabled: false }, version: 0, source: "default" };
@@ -17,9 +18,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal("PointerEvent", MouseEvent);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
 });
 afterEach(async () => {
   vi.unstubAllGlobals();

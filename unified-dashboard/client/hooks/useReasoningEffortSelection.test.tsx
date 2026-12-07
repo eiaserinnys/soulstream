@@ -4,11 +4,12 @@
 
 import { createElement, useState } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useReasoningEffortSelection } from "./useReasoningEffortSelection";
 import type { EffortPreset } from "@seosoyoung/soul-ui/lib/reasoning-effort";
+import { createDomView, macrotasks } from "../tests/dom_test_helpers";
 
 const OPUS: EffortPreset = {
   supported_efforts: ["low", "medium", "high", "xhigh", "max"],
@@ -28,9 +29,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 
 afterEach(() => {
@@ -96,9 +95,7 @@ function click(testId: string): void {
 }
 
 /** Passive effects (the refill) run after the sync flush, so let them settle. */
-async function settle(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-}
+const settle = () => macrotasks(1);
 
 function mount(initialEffort?: string | null): void {
   flushSync(() => {

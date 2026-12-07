@@ -6,6 +6,7 @@ import { createI18n } from "@soulstream/i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, it, vi } from "vitest";
 import { SummarySettingsForm } from "./SummarySettingsForm";
+import { macrotasks } from "../tests/dom_test_helpers";
 
 vi.mock("./NodeModelPresetSelect", async () => {
   const React = await import("react");
@@ -26,7 +27,7 @@ const operating = {
 const payloadOf = (value: unknown, version = 0) => ({ value, version, source: version === 0 ? "default" : "settings", updated_at: null, updated_by: null, selectable_preset_ids: selectable });
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 let root: Root;
-const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
+const settle = () => macrotasks(8);
 async function mount(fetcher: typeof fetch, language: "ko" | "en" = "ko") {
   vi.stubGlobal("fetch", fetcher); vi.stubGlobal("PointerEvent", MouseEvent);
   const host = document.createElement("div"); document.body.append(host); root = createRoot(host);

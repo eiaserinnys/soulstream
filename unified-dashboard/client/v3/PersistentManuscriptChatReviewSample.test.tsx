@@ -6,6 +6,7 @@ import { useDashboardStore } from "@seosoyoung/soul-ui/stores/dashboard-store";
 import { flattenTree } from "@seosoyoung/soul-ui/lib/flatten-tree";
 import { projectManuscriptMessages } from "@seosoyoung/soul-ui/lib/manuscript-agent-message-projection";
 import { PersistentManuscriptChatReviewSample } from "./PersistentManuscriptChatReviewSample";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui", async () => {
   const { createElement } = await import("react");
@@ -17,7 +18,7 @@ vi.mock("@seosoyoung/soul-ui", async () => {
     ChatView: (props: { presentation: string }) => createElement("div", { "data-presentation": props.presentation }),
   };
 });
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 describe("manuscript review isolation", () => {
   it("mounts ChatView and restores the previous session without reverting preference changes", () => {

@@ -1,16 +1,16 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { CardTimeline } from "./CardTimeline";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 it("opens a one-button session row and expands grouped work", async () => {
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+ enableReactAct();
  const card = { id: "c", title: "제목", request: "요청", createdAt: "2026-01-01T00:00:00Z", assigneeSessionId: "owner", items: [] } as unknown as CardRow;
  const session = { sessionId: "owner", agentId: "a", agentName: "담당자", nodeId: "node", modelLabel: "모델", status: "running", lastActivity: { kind: "text", text: "작업 중", at: card.createdAt }, createdAt: card.createdAt };
  const detail = { card, sessions: [session], reports: [], questions: [], comments: [{ id: "comment", body: "안녕하세요", authorKind: "user", kind: "comment", createdAt: "2026-01-01T00:03:00Z" }], nowHistory: [{ id: "m1", text: "중간 하나", at: "2026-01-01T00:01:00Z" }, { id: "m2", text: "중간 둘", at: "2026-01-01T00:02:00Z" }] } as unknown as CardDetail;
- const host = document.createElement("div"); document.body.append(host); const root = createRoot(host); const open = vi.fn();
+ const { container: host, root } = createDomView(); const open = vi.fn();
  await act(() => root.render(<CardTimeline card={card} detail={detail} portraitUrl={null} onOpenSessionById={open}/>));
  const row = host.querySelector<HTMLButtonElement>('[data-session-line="owner"]')!;
  expect(row.tagName).toBe("BUTTON");
@@ -25,7 +25,7 @@ it("opens a one-button session row and expands grouped work", async () => {
 });
 
 it("keeps an unreachable running session at its creation time and reachable ones in the active tree", async () => {
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+ enableReactAct();
  const card = { id: "c", title: "제목", request: "요청", createdAt: "2026-01-01T00:00:00Z", assigneeSessionId: "owner", items: [] } as unknown as CardRow;
  const sessions = [
   { sessionId: "owner", agentId: "a", agentName: "현재 담당", nodeId: "node", callerSessionId: null, status: "running", createdAt: "2026-01-01T00:00:00Z" },
@@ -36,7 +36,7 @@ it("keeps an unreachable running session at its creation time and reachable ones
   { id: "before", body: "이전 글", authorKind: "user", kind: "comment", createdAt: "2026-01-01T00:02:00Z" },
   { id: "after", body: "다음 글", authorKind: "user", kind: "comment", createdAt: "2026-01-01T00:04:00Z" },
  ] } as unknown as CardDetail;
- const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+ const { container: host, root } = createDomView();
  try {
   await act(() => root.render(<CardTimeline card={card} detail={detail} portraitUrl={null}/>));
   const orphan = host.querySelector('[data-session-line="unreachable"]');
@@ -52,11 +52,11 @@ it("keeps an unreachable running session at its creation time and reachable ones
 });
 
 it.each([5, 4])("shows the most recent activities in a final group of %i", async count => {
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+ enableReactAct();
  const card = { id: "c", title: "제목", request: "요청", createdAt: "2026-01-01T00:00:00Z", items: [] } as unknown as CardRow;
  const nowHistory = Array.from({ length: count }, (_, index) => ({ id: `m${index}`, text: `작업 ${index + 1}`, at: `2026-01-01T00:0${index + 1}:00Z` }));
  const detail = { card, sessions: [], reports: [], questions: [], comments: [], nowHistory } as unknown as CardDetail;
- const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+ const { container: host, root } = createDomView();
  try {
   await act(() => root.render(<CardTimeline card={card} detail={detail} portraitUrl={null}/>));
   const toggles = [...host.querySelectorAll("button")].filter(button => button.textContent?.includes("이전 작업"));
@@ -76,13 +76,13 @@ it.each([5, 4])("shows the most recent activities in a final group of %i", async
 });
 
 it("shows the latest progress before later milestones without opening a group", async () => {
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+ enableReactAct();
  const card = { id:"c", title:"제목", request:"요청", createdAt:"2026-01-01T00:00:00Z", items:[] } as unknown as CardRow;
  const milestone = { id:"m0", text:"시작", at:"2026-01-01T00:01:00Z" };
  const entry = { sessionId:"s", eventId:1, startedAt:milestone.at, at:"2026-01-01T00:02:00Z", text:"최근 경과 본문", truncated:false };
  const nowHistory = [milestone,...Array.from({length:5},(_,i)=>({id:`m${i+1}`,text:`나중 ${i+1}`,at:`2026-01-01T00:0${i+3}:00Z`}))];
  const detail = {card,sessions:[],reports:[],questions:[],comments:[],nowHistory,progress:{cardId:"c",sessionIds:["s"],bundles:[{milestone,entries:[entry]}]}} as unknown as CardDetail;
- const host=document.createElement("div"); document.body.append(host); const root=createRoot(host);
+ const { container: host, root } = createDomView();
  try {
   await act(()=>root.render(<CardTimeline card={card} detail={detail} portraitUrl={null}/>));
   expect(host.querySelector(".pas-rt-progress-body")?.textContent).toContain("최근 경과 본문");
@@ -91,12 +91,12 @@ it("shows the latest progress before later milestones without opening a group", 
 });
 
 it("shows the Markdown body when intermediate work is opened", async () => {
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+ enableReactAct();
  const card = {id:"c",title:"제목",request:"요청",createdAt:"2026-01-01T00:00:00Z",items:[]} as unknown as CardRow;
  const milestone = {id:"m",text:"중간 상태",at:"2026-01-01T00:01:00Z"};
  const entry = {sessionId:"s",eventId:1,startedAt:milestone.at,at:"2026-01-01T00:02:00Z",text:"**묶음 안 경과**",truncated:false};
  const detail = {card,sessions:[],reports:[],questions:[],nowHistory:[milestone],comments:[{id:"comment",body:"뒤 커멘트",authorKind:"user",kind:"comment",createdAt:"2026-01-01T00:03:00Z"}],progress:{cardId:"c",sessionIds:["s"],bundles:[{milestone,entries:[entry]}]}} as unknown as CardDetail;
- const host=document.createElement("div"); document.body.append(host); const root=createRoot(host);
+ const { container: host, root } = createDomView();
  try {
   await act(()=>root.render(<CardTimeline card={card} detail={detail} portraitUrl={null}/>));
   const toggle=[...host.querySelectorAll("button")].find(button=>button.textContent?.includes("중간 작업 2건"))!;

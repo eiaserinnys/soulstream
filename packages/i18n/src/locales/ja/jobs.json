@@ -210,6 +210,8 @@
     "showJevCandidates": "Jevの候補を表示",
     "showWorkDetails": "作業の詳細を表示",
     "workDetailsHelp": "要約とツールの履歴を表示します。",
+    "notifyNodeConnected": "ノード接続の通知",
+    "notifyNodeConnectedHelp": "ノードが接続されると、このセッションに通知します。",
     "collapsed": "折りたたんで表示",
     "expanded": "展開して表示",
     "hidden": "非表示",

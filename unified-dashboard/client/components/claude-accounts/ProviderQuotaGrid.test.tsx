@@ -2,12 +2,13 @@
 
 import { createI18n, supportedLanguages } from "@soulstream/i18n";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderQuotaSlot, ProviderQuotaSlots } from "@seosoyoung/soul-ui";
 import { ProviderQuotaGrid, ProviderQuotaSkeleton, formatQuotaResetLabel as quotaResetLabel } from "./ProviderQuotaGrid";
+import { createDomView, enableReactAct } from "../../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 function slot(kind: ProviderQuotaSlot["kind"], usedPercent: number, resetAt: number | null = null): ProviderQuotaSlot {
   return { kind, usedPercent, resetAt, sevenDay: kind === "weekly" || kind === "scoped", ...(kind === "scoped" ? { label: "Mike" } : {}) };
@@ -32,9 +33,7 @@ describe("ProviderQuotaGrid", () => {
   let root: Root;
 
   beforeEach(() => {
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
+    ({ container: host, root } = createDomView());
   });
 
   afterEach(async () => {

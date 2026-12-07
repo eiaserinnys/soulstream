@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardDetailPane } from "./CardDetailPane";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 // Reuse the detail interaction tests' real root/store with only the ID provider mocked.
 const lookup = vi.hoisted(() => ({sessions: [] as SessionSummary[], loading: false}));
@@ -32,11 +33,11 @@ const put = (value=card) => {
 const render = (open: (session:SessionSummary)=>void, id="a", initialSessionId?:string) => act(()=>root.render(
   <CardDetailPane cardId={id} folders={[]} onClose={()=>{}} onOpenSession={open} initialSessionId={initialSessionId}/>));
 beforeEach(()=>{
-  (globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+  enableReactAct();
   lookup.sessions=[];lookup.loading=false;
   useDashboardStore.setState({catalog:null,drafts:{}});
   useCardStore.setState({loadCard:vi.fn().mockResolvedValue(undefined)}); put();
-  container=document.createElement("div");document.body.append(container);root=createRoot(container);
+  ({ container, root } = createDomView());
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStore.getState().reset();vi.restoreAllMocks();});
 

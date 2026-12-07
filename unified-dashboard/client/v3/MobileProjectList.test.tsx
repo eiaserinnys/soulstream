@@ -3,16 +3,14 @@
  */
 
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
 import { MobileProjectList } from "./MobileProjectList";
+import { createDomView } from "../tests/dom_test_helpers";
 
 describe("MobileProjectList", () => {
   it("shows the recursive project order and enters through the selected folder", () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
+    const { container, root } = createDomView();
     const onSelect = vi.fn();
     const folders = [
       folder("child", "대시보드", "root"),

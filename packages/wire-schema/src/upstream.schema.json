@@ -2088,7 +2088,8 @@
             "turn_usage_mode": { "type": "string", "enum": ["collapsed", "expanded", "hidden"] },
             "show_turn_usage": { "type": "boolean" },
             "animate_character": { "type": "boolean" },
-            "show_work_details": { "type": "boolean" }
+            "show_work_details": { "type": "boolean" },
+            "notify_node_connected": { "type": "boolean" }
           }
         },
         "requestId": { "type": "string" },

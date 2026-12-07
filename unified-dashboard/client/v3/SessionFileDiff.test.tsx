@@ -4,12 +4,13 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseUnifiedDiff, SessionFileDiff } from "./SessionFileDiff";
 import { reviewSessionFiles } from "./components-review-fixtures";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui", () => ({
   Button: ({ children, ...props }: any) => <button {...props}>{children}</button>,
   DashboardIconCap: ({ label, children, ...props }: any) => <button aria-label={label} {...props}>{children}</button>,
 }));
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 describe("unified diff", () => {
   it("parses unnumbered session edit hunks without a separator", () => {

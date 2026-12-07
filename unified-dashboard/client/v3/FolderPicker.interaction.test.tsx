@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 import { FolderPicker } from "./FolderPicker";
+import { createDomView, typeIntoSync } from "../tests/dom_test_helpers";
 
 describe("FolderPicker", () => {
   let container: HTMLDivElement;
@@ -13,9 +14,7 @@ describe("FolderPicker", () => {
     folder("leaf", "Leaf", "child"), folder("other", "Other"),
   ];
   beforeEach(() => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
   });
   afterEach(() => { flushSync(() => root.unmount()); document.body.replaceChildren(); });
 
@@ -98,10 +97,7 @@ describe("FolderPicker", () => {
   function click(element: HTMLElement) { flushSync(() => element.click()); }
   function search(value: string) {
     const input = container.querySelector("input")!;
-    flushSync(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    typeIntoSync(input, value);
   }
 });
 

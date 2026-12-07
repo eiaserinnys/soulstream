@@ -1,10 +1,10 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 vi.mock("@seosoyoung/soul-ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@seosoyoung/soul-ui")>();
@@ -28,6 +28,7 @@ vi.mock("../hooks/useConfigSettings", () => ({
 
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { ConfigModal } from "./ConfigModal";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const PRESETS = [
   ["dawn-ridge", "새벽 능선"],
@@ -46,9 +47,7 @@ let root: Root;
 beforeEach(async () => {
   localStorage.clear();
   useDashboardStore.setState({ wallpaper: { mode: "bokeh" }, uploadedBackgroundUrl: null });
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
   await act(async () => root.render(<ConfigModal open onOpenChange={vi.fn()} initialTab="appearance" />));
 });

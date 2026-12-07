@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { PersistentDefaultsSettingsForm } from "./PersistentDefaultsSettingsForm";
+import { macrotasks } from "../tests/dom_test_helpers";
 
 vi.mock("./NodeModelPresetSelect", async () => {
   const React = await import("react");
@@ -25,7 +26,7 @@ const value = { model_preset: "a", fallback_models: [{ model_preset: "b", reason
 const payload = { value, version: 7, source: "settings" };
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 let root: Root;
-const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
+const settle = () => macrotasks(8);
 async function mount(fetcher: typeof fetch) {
   vi.stubGlobal("fetch", fetcher);
   const host = document.createElement("div"); document.body.append(host); root = createRoot(host);

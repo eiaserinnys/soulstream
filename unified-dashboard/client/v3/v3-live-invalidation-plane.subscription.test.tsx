@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   invalidateV3,
@@ -11,18 +11,16 @@ import {
   type V3InvalidationSource,
   type V3PlannerInvalidationKeys,
 } from "./v3-live-invalidation-plane";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean })
-  .IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
   resetV3InvalidationForTest();
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 
 afterEach(() => {

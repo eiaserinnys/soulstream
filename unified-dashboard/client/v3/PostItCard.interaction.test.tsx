@@ -1,21 +1,22 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { useCardNavigation } from "./card-navigation";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { PostItCard } from "./PostItCard";
 import { reviewCard, reviewDetail } from "./components-review-fixtures";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT:boolean }).IS_REACT_ACT_ENVIRONMENT=true;
+enableReactAct();
 let element:HTMLDivElement,root:Root;
 const original = { ...useCardStore.getState() };
 const originalOpen = useCardNavigation.getState().open;
 const originalClipboard=Object.getOwnPropertyDescriptor(navigator,"clipboard");
 beforeEach(() => {
   vi.stubGlobal("matchMedia",()=>({matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()}));
-  element=document.createElement("div");document.body.append(element);root=createRoot(element);
+  ({ container: element, root } = createDomView());
 });
 afterEach(async () => {
   await act(()=>root.unmount());element.remove();useCardStore.setState(original);useCardNavigation.setState({open:originalOpen});

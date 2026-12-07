@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '@seosoyoung/soul-ui';
 import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
 import type { CardComment, CardDetail, CardQuestion } from '@seosoyoung/soul-ui/cards/card-types';
 import { CardDetailPane } from './CardDetailPane';
 import { cardDetailTargetScope, clearCardQuestionTarget } from './card-question-target';
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock('./useCardSessionPages', async original => ({ ...await original<typeof import('./useCardSessionPages')>(), useCardSessionPages: () => ({ sessions: [], loading: false }) }));
 vi.mock('@seosoyoung/soul-ui/cards/CardSessionVirtualList', () => ({ CardSessionVirtualList: ({ data, itemContent }: any) => <div>{data.map((row: any, index: number) => <div key={index}>{itemContent(index, row)}</div>)}</div> }));
@@ -105,11 +106,11 @@ describe('card detail question actions', () => {
   beforeEach(() => {
     vi.stubGlobal('PointerEvent', MouseEvent);
     useDashboardStore.setState({ drafts: {} });
-    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    enableReactAct();
     clearCardQuestionTarget(cardDetailTargetScope('inherit'));
     mutate = vi.fn().mockResolvedValue(undefined);
     addComment = vi.fn().mockResolvedValue(undefined);
-    container = document.createElement('div'); document.body.append(container); root = createRoot(container);
+    ({ container, root } = createDomView());
   });
   afterEach(async () => { await act(() => root.unmount()); container.remove(); clearCardQuestionTarget(cardDetailTargetScope('inherit')); useCardStore.getState().reset(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 

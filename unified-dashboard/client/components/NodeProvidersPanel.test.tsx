@@ -44,8 +44,9 @@ vi.mock("./claude-accounts/AgentLoginSheet", () => ({
 }));
 
 import { NodeProvidersPanel } from "./NodeProvidersPanel";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const NOW = Math.floor(Date.parse("2026-11-07T15:50:00+09:00") / 1000);
 const RESET_LATER = NOW + 3 * 60 * 60;

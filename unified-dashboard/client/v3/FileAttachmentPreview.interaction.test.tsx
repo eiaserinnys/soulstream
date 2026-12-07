@@ -6,6 +6,7 @@ import {FileAttachmentPreview} from "@seosoyoung/soul-ui";
 import {ChatInput} from "../../../packages/soul-ui/src/components/ChatInput";
 import {ChatStoreScopeProvider} from "../../../packages/soul-ui/src/stores/chat-store-scope";
 import {createChatSessionStore,useDashboardStore} from "../../../packages/soul-ui/src/stores/dashboard-store";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const chatInputState=vi.hoisted(()=>({
  files:[] as Array<Record<string,unknown>>,
@@ -24,13 +25,13 @@ vi.mock("../../../packages/soul-ui/src/hooks/useFileUpload",()=>({useFileUpload:
 })}));
 
 it("keeps the visible image URL alive through StrictMode mount cleanup",async()=>{
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
+ enableReactAct();
  const revoked=new Set<string>();let sequence=0;
  vi.stubGlobal("URL",class extends URL {
   static createObjectURL(){return `blob:preview-${++sequence}`;}
   static revokeObjectURL(url:string){revoked.add(url);}
  });
- const container=document.createElement("div");document.body.append(container);const root=createRoot(container);
+ const { container, root } = createDomView();
  try {
   await act(()=>root.render(<StrictMode><FileAttachmentPreview file={new File(["image"],"image.png",{type:"image/png"})} status="done" onRemove={()=>{}}/></StrictMode>));
   const visibleUrl=container.querySelector("img")!.getAttribute("src")!;
@@ -40,10 +41,10 @@ it("keeps the visible image URL alive through StrictMode mount cleanup",async()=
 });
 
 it("opens a local attachment chip and removes it through separate actions",async()=>{
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
+ enableReactAct();
  const file=new File(["note"],"긴 파일 이름.pdf",{type:"application/pdf"});
  const onOpen=vi.fn(),onRemove=vi.fn();
- const container=document.createElement("div");document.body.append(container);const root=createRoot(container);
+ const { container, root } = createDomView();
  try {
   await act(()=>root.render(<FileAttachmentPreview variant="chip" file={file} status="done" onOpen={onOpen} onRemove={onRemove}/>));
   const view=container.querySelector<HTMLButtonElement>("[data-chat-attachment-chip-view]")!;
@@ -56,7 +57,7 @@ it("opens a local attachment chip and removes it through separate actions",async
 });
 
 it("uses a preview chip for ready uploads and only enables attachment-only send when ready",async()=>{
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
+ enableReactAct();
  useDashboardStore.getState().reset();
  const file=new File(["pdf"],"긴 문서 파일 이름.pdf",{type:"application/pdf"});
  chatInputState.files=[{id:"file-a",file,path:"/fixture/image.png",status:"done"}];

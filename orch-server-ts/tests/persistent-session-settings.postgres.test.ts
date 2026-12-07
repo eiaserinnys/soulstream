@@ -190,6 +190,12 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     const rereadWorkDetails = await call("GET", "/api/persistent-sessions/pas-edit");
     expect(rereadWorkDetails.body.session!.settings).toMatchObject({ show_work_details: true });
 
+    const notifyOff = await call("PUT", "/api/persistent-sessions/pas-edit", { settings: { notify_node_connected: false } });
+    expect(notifyOff.status).toBe(200);
+    expect(notifyOff.body.session).toMatchObject({ settings: { notify_node_connected: false } });
+    const rereadNotify = await call("GET", "/api/persistent-sessions/pas-edit");
+    expect(rereadNotify.body.session!.settings).toMatchObject({ notify_node_connected: false });
+
     const legacyTrue = await call("PUT", "/api/persistent-sessions/pas-edit", { settings: { show_turn_usage: true } });
     expect(legacyTrue.status).toBe(200);
     expect(legacyTrue.body.session).toMatchObject({ settings: { turn_usage_mode: "collapsed", show_turn_usage: true } });
@@ -282,6 +288,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
         default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         show_generation_separator: true, show_character: true, show_jev_candidates: false,
         show_turn_usage: false, turn_usage_mode: "hidden", animate_character: true, show_work_details: false,
+        notify_node_connected: true,
       },
     });
     // The saved entry predates show_jev_candidates and the new fields: they read as the current defaults
@@ -295,8 +302,10 @@ describePostgres("PAS settings API on PostgreSQL", () => {
         turn_usage_mode: "collapsed",
         animate_character: true,
         show_work_details: false,
+        notify_node_connected: true,
       },
     });
+    expect(JSON.stringify(await metadataOf("pas-late"))).not.toContain("notify_node_connected");
     expect(JSON.stringify(await metadataOf("pas-late"))).not.toContain("show_jev_candidates");
     expect(JSON.stringify(await metadataOf("pas-late"))).not.toContain("show_turn_usage");
     expect(JSON.stringify(await metadataOf("pas-late"))).not.toContain("turn_usage_mode");
@@ -317,6 +326,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
         turn_usage_mode: "hidden",
         animate_character: true,
         show_work_details: false,
+        notify_node_connected: true,
       },
       initial_instruction: "새 영구 에이전트 세션입니다. 도구를 쓰지 말고 짧게 인사한 뒤, 처음 쓰는 분이라면 다음 첫 요청을 그대로 보내 보시라고 권해 주십시오. 「작업실 폴더에 카드를 만들어 바로 시작해 줘. atom의 소울스트림 안내를 바탕으로 소울스트림 소개 문서를 한 장(무엇인지, 핵심 기능 세 가지, 시작하는 법) 쓰고, 세 부분을 확인 항목으로 나눠 각각 문서 링크를 단 뒤 검수를 요청해 줘.」 그다음 지시를 기다려 주십시오.",
       unavailable_reason: null,
@@ -371,6 +381,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
         show_character: true,
         show_jev_candidates: false,
         show_work_details: false,
+        notify_node_connected: true,
       },
       runtime: { pending: null },
     });

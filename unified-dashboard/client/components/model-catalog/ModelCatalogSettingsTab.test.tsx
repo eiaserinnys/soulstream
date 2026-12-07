@@ -7,6 +7,7 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, it, vi } from "vitest";
 import { ModelCatalogSettingsTab } from "./ModelCatalogSettingsTab";
 import { clearKeptDraft } from "./model-catalog-draft";
+import { typeIntoSync } from "../../tests/dom_test_helpers";
 
 const document_ = {
   schema_version: 1,
@@ -47,10 +48,7 @@ const click = async (text: string) => { flushSync(() => button(text).click()); a
 const editor = () => { const found = document.querySelector("textarea"); expect(found).toBeTruthy(); return found!; };
 function type(text: string) {
   const area = editor();
-  flushSync(() => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, text);
-    area.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  typeIntoSync(area, text);
 }
 const puts = (request: ReturnType<typeof stub>) => request.mock.calls.filter(([, init]) => init?.method === "PUT");
 const putBody = (request: ReturnType<typeof stub>) => JSON.parse(String(puts(request)[0]![1]!.body));

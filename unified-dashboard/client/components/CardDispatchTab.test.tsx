@@ -1,17 +1,17 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { CardDispatchTab } from "./CardDispatchTab";
 import type { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 vi.mock("./CardOrchestrationSettingsForm",()=>({CardOrchestrationSettingsForm:()=>null}));
 
 it("선행 설정을 읽고 두 스위치와 동시 실행 상한을 함께 저장한다",async()=>{
- (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+ enableReactAct();
  vi.stubGlobal("PointerEvent",MouseEvent);
  const settings={version:3,nodeConcurrency:{default:2},reviewMeetsDependency:false,startReleasedDependents:false};
  const api=vi.fn().mockResolvedValue({settings});
- const element=document.createElement("div");document.body.append(element);const root=createRoot(element);
+ const { container: element, root } = createDomView();
  try {
   await act(async()=>{root.render(<CardDispatchTab api={api as typeof cardRequest}/>);await new Promise(done=>setTimeout(done,0));});
   const first=element.querySelector<HTMLButtonElement>('[role="switch"][aria-label="검수 대기도 끝난 것으로 친다"]')!;
@@ -23,10 +23,10 @@ it("선행 설정을 읽고 두 스위치와 동시 실행 상한을 함께 저�
 });
 
 it("라벨 글자를 눌러도 스위치가 바뀌고 보조 문구는 같은 라벨 안에 있다",async()=>{
- (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+ enableReactAct();
  vi.stubGlobal("PointerEvent",MouseEvent);
  const api=vi.fn().mockResolvedValue({settings:{version:3,nodeConcurrency:{default:2},reviewMeetsDependency:false,startReleasedDependents:false}});
- const element=document.createElement("div");document.body.append(element);const root=createRoot(element);
+ const { container: element, root } = createDomView();
  try {
   await act(async()=>{root.render(<CardDispatchTab api={api as typeof cardRequest}/>);await new Promise(done=>setTimeout(done,0));});
   const switchOf=(name:string)=>element.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
@@ -43,10 +43,10 @@ it("라벨 글자를 눌러도 스위치가 바뀌고 보조 문구는 같은 �
 });
 
 it("서버 응답에 선행 키가 없으면 둘 다 꺼진 값으로 다루고 저장 본문에 두 키를 늘 싣는다",async()=>{
- (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+ enableReactAct();
  vi.stubGlobal("PointerEvent",MouseEvent);
  const api=vi.fn().mockResolvedValue({settings:{version:3,nodeConcurrency:{default:2}}});
- const element=document.createElement("div");document.body.append(element);const root=createRoot(element);
+ const { container: element, root } = createDomView();
  try {
   await act(async()=>{root.render(<CardDispatchTab api={api as typeof cardRequest}/>);await new Promise(done=>setTimeout(done,0));});
   for(const name of ["검수 대기도 끝난 것으로 친다","풀린 카드를 바로 시작한다"])
@@ -58,12 +58,12 @@ it("서버 응답에 선행 키가 없으면 둘 다 꺼진 값으로 다루고 
 });
 
 it("설정 조회가 실패하면 로딩을 멈추고 오류 안내와 다시 불러오기를 보이며, 다시 불러오면 입력 칸이 선다",async()=>{
- (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+ enableReactAct();
  vi.stubGlobal("PointerEvent",MouseEvent);
  const {CardApiError}=await import("@seosoyoung/soul-ui/cards/card-api");
  const settings={version:3,nodeConcurrency:{default:2},reviewMeetsDependency:false,startReleasedDependents:false};
  const api=vi.fn().mockRejectedValueOnce(new CardApiError("카드 요청 실패 (500)",500)).mockResolvedValue({settings});
- const element=document.createElement("div");document.body.append(element);const root=createRoot(element);
+ const { container: element, root } = createDomView();
  try {
   await act(async()=>{root.render(<CardDispatchTab api={api as typeof cardRequest}/>);await new Promise(done=>setTimeout(done,0));});
   const notice=element.querySelector(".v3-error-notice")!;

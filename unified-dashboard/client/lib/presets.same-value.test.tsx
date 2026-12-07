@@ -3,12 +3,13 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { useNodeModelPresetCatalog } from "./use-node-model-preset-catalog";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
 const translation = vi.hoisted(() => ({ t: (value: string) => value }));
 vi.mock("react-i18next", () => ({ useTranslation: () => translation }));
 
 it("keeps a node's catalog during a same-node reload and applies changed results", async () => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   let resolve!: (response: Response) => void;
   const initial = [{ id: "a", label: "A" }];
   const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ model_presets: initial })).mockImplementationOnce(() => new Promise(r => { resolve = r; })).mockResolvedValueOnce(Response.json({ model_presets: [{ id: "b", label: "B" }] }));

@@ -27,6 +27,7 @@ const currentSettings: PersistentSessionSettings = {
   show_turn_usage: true,
   animate_character: true,
   show_work_details: true,
+  notify_node_connected: true,
 };
 
 function setup(modelCatalog: { snapshot: () => typeof CATALOG } = catalog) {
@@ -380,6 +381,27 @@ describe("update_persistent_session_settings MCP tool", () => {
     expect(partial.structuredContent).toMatchObject({
       settings: { show_work_details: false, show_character: false },
     });
+  });
+
+  it("saves notify_node_connected=false through the MCP contract and reads a PAS that never set it as on", async () => {
+    const h = setup();
+    h.rows.set("mcp-session", h.makeRow("mcp-session"));
+    const { notify_node_connected: _unset, ...beforeTheKey } = currentSettings;
+    h.rows.set("untouched-session", {
+      ...h.makeRow("untouched-session"),
+      metadata: [
+        { type: "persistent_session", value: { enabled: true } },
+        { type: "persistent_settings", value: beforeTheKey },
+      ],
+    });
+
+    const off = await h.call({ session_id: "mcp-session", notify_node_connected: false });
+    expect(off.isError).not.toBe(true);
+    expect(h.commandPayloads[0]).toMatchObject({ settings: { notify_node_connected: false } });
+    expect(off.structuredContent).toMatchObject({ settings: { notify_node_connected: false } });
+
+    const untouched = await h.service.get({} as never, "untouched-session");
+    expect(untouched.session.settings).toMatchObject({ notify_node_connected: true });
   });
 
   it("accepts the canonical usage mode through the MCP settings contract", async () => {

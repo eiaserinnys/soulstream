@@ -1,12 +1,12 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UsageSummarySnapshot } from "@seosoyoung/soul-ui";
 import type { OrchestratorNode } from "../store/orchestrator-store";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const mocks = vi.hoisted(() => ({
   retry: vi.fn(),
@@ -43,6 +43,7 @@ vi.mock("./AntigravityBackendRow", () => ({
 }));
 
 import { CodingAgentsTab } from "./CodingAgentsTab";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const node = (nodeId: string, status: "connected" | "disconnected" = "connected"): OrchestratorNode => ({ nodeId, status } as OrchestratorNode);
 const nodes = (...list: OrchestratorNode[]) => new Map(list.map((item) => [item.nodeId, item]));
@@ -63,9 +64,7 @@ beforeEach(() => {
   mocks.summary = null;
   mocks.refresh.mockReset();
   mocks.evaluatedAtMs = 0;
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
 });
 afterEach(async () => {
   await act(async () => root.unmount());

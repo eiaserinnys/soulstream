@@ -7,6 +7,7 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, it, vi } from "vitest";
 import { ModelCatalogSettingsTab } from "./ModelCatalogSettingsTab";
 import { clearKeptDraft } from "./model-catalog-draft";
+import { typeIntoSync } from "../../tests/dom_test_helpers";
 
 const document_ = {
   schema_version: 1,
@@ -60,10 +61,7 @@ const click = async (element: HTMLElement) => { flushSync(() => element.click())
 const button = (text: string) => { const found = [...document.querySelectorAll("button")].find(item => item.textContent === text); expect(found, text).toBeDefined(); return found!; };
 const rows = (name: "presets" | "prices") => [...section(name).querySelectorAll<HTMLButtonElement>("[data-settings-list-row]")];
 function fill(field: HTMLInputElement, value: string) {
-  flushSync(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  typeIntoSync(field, value);
 }
 const draft = () => JSON.parse(document.querySelector("textarea")!.value);
 const sent = (request: ReturnType<typeof stub>) => JSON.parse(String(request.mock.calls.find(([, init]) => init?.method === "PUT")![1]!.body)).value;

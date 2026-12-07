@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PersistentSessionChatView } from "./PersistentSessionChatView";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const { getSession, setDisplaySettings, settingsState } = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -27,7 +28,7 @@ vi.mock("../lib/persistent-sessions", () => ({
   createPersistentSessionsApi: () => ({ get: getSession }),
 }));
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 describe("PersistentSessionChatView", () => {
   let root: Root | undefined;
@@ -36,9 +37,7 @@ describe("PersistentSessionChatView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     settingsState.current=null;
-    host = document.createElement("div");
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ({ container: host, root } = createDomView());
   });
 
   afterEach(() => {

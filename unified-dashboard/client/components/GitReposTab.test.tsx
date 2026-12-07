@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NodeGitCloneJob, NodeGitSetupSnapshot } from "../../../packages/wire-schema/generated/typescript/index";
 import type { OrchestratorNode } from "../store/orchestrator-store";
 import { GitReposTab } from "./GitReposTab";
+import { advance, createDomView, enableReactAct, jsonResponse as json } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const node = (nodeId: string, status: "connected" | "disconnected" = "connected", capabilities: Record<string, unknown> = { node_git_setup_v1: true }): OrchestratorNode =>
   ({ nodeId, status, capabilities } as OrchestratorNode);
@@ -42,7 +43,6 @@ const request = (async (input: RequestInfo | URL, init?: RequestInit) => {
   calls.push(call);
   return responder(call);
 }) as typeof fetch;
-const json = (body: unknown, status = 200) => Response.json(body, { status });
 const reads = (path: string) => calls.filter((call) => call.method === "GET" && call.path === path).length;
 
 let host: HTMLDivElement;
@@ -50,9 +50,7 @@ let root: Root;
 beforeEach(() => {
   calls = [];
   responder = () => json(snapshot());
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -224,7 +222,7 @@ describe("GitReposTab", () => {
     await press("가져오기");
     expect(calls.find((call) => call.method === "POST")).toEqual({ method: "POST", path: "/api/nodes/n1/git/clones", body: { url: "git@github.com:o/newrepo.git" } });
     expect(host.querySelector('[data-slot="frame-loading"]')?.textContent).toContain("가져오는 중…");
-    for (let step = 0; step < 4; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    for (let step = 0; step < 4; step += 1) await advance(2100);
     expect(text()).toContain("가져왔습니다: newrepo");
     expect(host.querySelector('[data-slot="frame-loading"]')).toBeNull();
     expect(reads("/api/nodes/n1/git")).toBe(2);
@@ -293,7 +291,7 @@ describe("GitReposTab", () => {
     await settle();
     expect(host.querySelector('[data-slot="frame-loading"]')?.textContent).toContain("가져오는 중…");
     finished = true;
-    for (let step = 0; step < 3; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    for (let step = 0; step < 3; step += 1) await advance(2100);
     expect(text()).toContain("가져왔습니다: newrepo");
     expect([...host.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["newrepomain"]);
   });
@@ -307,7 +305,7 @@ describe("GitReposTab", () => {
     await type("폴더 이름", "private");
     await press("가져오기");
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ url: "https://github.com/o/private.git", repo_name: "private" });
-    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    await advance(100);
     expect(text()).toContain("인증에 실패했습니다.");
     expect(text()).toContain("비공개 저장소는 SSH 주소(git@…)로 가져오세요.");
     expect(host.querySelector(".v3-error-notice pre")?.textContent).toBe("fatal: could not read Username");

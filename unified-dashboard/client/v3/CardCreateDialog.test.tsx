@@ -1,16 +1,17 @@
 /** @vitest-environment jsdom */
 import {act} from "react";
-import {createRoot,type Root} from "react-dom/client";
+import { type Root } from "react-dom/client";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {CardApiError} from "@seosoyoung/soul-ui/cards/card-api";
 import {CardInbox} from "./CardInbox";
 import {useCardStore} from "@seosoyoung/soul-ui/cards/card-store";
 import {useOrchestratorStore} from "../store/orchestrator-store";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 let root:Root,container:HTMLDivElement;
 beforeEach(()=>{
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
- container=document.createElement("div");document.body.append(container);root=createRoot(container);
+ enableReactAct();
+ ({ container, root } = createDomView());
  useCardStore.getState().reset();
  useOrchestratorStore.setState({nodes:new Map([["node",{nodeId:"node",status:"connected"} as any]])});
  vi.stubGlobal("fetch",vi.fn(async(input:unknown)=>({ok:true,json:async()=>String(input).startsWith("/api/cards")?{cards:[]}:String(input).includes("model-presets")?{model_presets:[{id:"sol",label:"Quebec",backend:"codex",available:true}]}:{agents:[{id:"agent-q",name:"라온빈",default_preset:"sol"}]}})));
@@ -143,7 +144,6 @@ it('refreshes the destination list immediately when execution settings move a ca
  expect(container.querySelector('[data-destination]')?.textContent).toContain(saved.id);
 });
 
-
 it.each([true,false])('saves title and folder without execution settings (available nodes: %s)', async available=>{
  const {CardCreateDialog}=await import('./CardCreateDialog');
  const onSave=vi.fn().mockResolvedValue({id:'draft'}),onClose=vi.fn();
@@ -157,7 +157,6 @@ it.each([true,false])('saves title and folder without execution settings (availa
  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({title:'제목만',folderId:'f',request:'',nodeId:null,assignee:null,modelPreset:null,attachments:[],queue:false}));
  expect(onClose).toHaveBeenCalledTimes(1);
 });
-
 
 it('keeps execution settings save inside its modal when rendered by a clickable card',async()=>{
  const {CardExecutionSettingsDialog}=await import('./CardExecutionSettings');

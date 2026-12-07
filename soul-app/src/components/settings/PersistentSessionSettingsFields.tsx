@@ -33,6 +33,7 @@ export type PersistentSessionDisplayField =
   | 'show_generation_separator'
   | 'show_jev_candidates'
   | 'show_work_details'
+  | 'notify_node_connected'
   | 'turn_usage_mode';
 
 export type PersistentSessionDisplayValues = Omit<Record<PersistentSessionDisplayField, boolean>, 'turn_usage_mode'> & {
@@ -295,6 +296,14 @@ export function PersistentSessionSettingsFields({
       testID="persistent-show-work-details"
       help={translate('jobs:persistent.workDetailsHelp')}
       onValueChange={(value) => onDisplayChange('show_work_details', value)}
+    />
+    <SettingsToggleRow
+      label={translate('jobs:persistent.notifyNodeConnected')}
+      value={display.notify_node_connected}
+      disabled={displaySaving}
+      testID="persistent-notify-node-connected"
+      help={translate('jobs:persistent.notifyNodeConnectedHelp')}
+      onValueChange={(value) => onDisplayChange('notify_node_connected', value)}
     />
     <View style={{ gap: t.spacing.xs }}>
       <Text style={styles.label}>{translate('jobs:persistent.turnUsage')}</Text>

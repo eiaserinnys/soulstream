@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardTimeline } from "./CardTimeline";
 import { DashboardInternalLinks } from "./DashboardInternalLinks";
 import { InternalLinkViewers } from "./InternalLinkViewers";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui", async (importOriginal) => ({
  ...await importOriginal<typeof import("@seosoyoung/soul-ui")>(),
@@ -33,9 +34,9 @@ function textResponse(text: string, init?: RequestInit) {
 let host: HTMLDivElement, root: Root;
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 beforeEach(() => {
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+ enableReactAct();
  vi.stubGlobal("fetch", fetchMock);
- host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+ ({ container: host, root } = createDomView());
 });
 afterEach(async () => { await act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); fetchMock.mockReset(); });
 

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFolder, SessionReviewAcknowledgeResult, SessionSummary } from "@seosoyoung/soul-ui";
 
@@ -43,6 +42,7 @@ vi.mock("@seosoyoung/soul-ui", () => ({
 }));
 
 import { V3SessionPanel } from "./V3SessionPanel";
+import { createDomView } from "../tests/dom_test_helpers";
 
 describe("V3SessionPanel", () => {
   afterEach(() => {
@@ -52,9 +52,7 @@ describe("V3SessionPanel", () => {
 
   it("renders catalog sessions through the rich row and opens the selected session", () => {
     const onOpenSession = vi.fn();
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
+    const { container: host, root } = createDomView();
 
     flushSync(() => {
       root.render(
@@ -95,9 +93,7 @@ describe("V3SessionPanel", () => {
       reviewState: "acknowledged",
       changed: true,
     } satisfies SessionReviewAcknowledgeResult);
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
+    const { container: host, root } = createDomView();
 
     function Harness() {
       const [sessions, setSessions] = useState([
@@ -130,9 +126,7 @@ describe("V3SessionPanel", () => {
   });
 
   it("moves a running session on a disconnected node into an offline group", () => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
+    const { container: host, root } = createDomView();
 
     flushSync(() => {
       root.render(

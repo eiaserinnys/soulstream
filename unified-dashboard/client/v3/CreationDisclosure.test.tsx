@@ -3,7 +3,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
 import { CreationDisclosure } from "./CreationDisclosure";
-(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+import { enableReactAct } from "../tests/dom_test_helpers";
+enableReactAct();
 it("forces an invalid selection open and keeps its controls visible after correction",async()=>{
  const host=document.createElement('div'), root=createRoot(host);document.body.append(host);
  const show=(invalid:boolean)=><CreationDisclosure title="실행 환경" summary="모델" invalid={invalid}><input aria-label="모델"/></CreationDisclosure>;

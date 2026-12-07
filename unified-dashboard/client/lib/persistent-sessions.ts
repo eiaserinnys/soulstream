@@ -17,6 +17,7 @@ export type PersistentSettings = {
   show_jev_candidates: boolean;
   /** PAS 화면의 요약, 도구, 맥락, 예약 줄을 보일지 여부. 서버 배포 전 응답에는 없을 수 있다. */
   show_work_details?: boolean;
+  notify_node_connected?: boolean;
   animate_character: boolean;
   turn_usage_mode: PersistentTurnUsageMode;
   /** Legacy projection returned by the server for older clients. */
@@ -66,6 +67,7 @@ export type PersistentDisplaySettingsWrite = Pick<
   | "animate_character"
   | "show_jev_candidates"
   | "show_work_details"
+  | "notify_node_connected"
   | "turn_usage_mode"
 >;
 

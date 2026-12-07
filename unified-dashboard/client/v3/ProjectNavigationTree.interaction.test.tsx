@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProjectNavigationTree } from "./ProjectNavigationTree";
+import { createDomView } from "../tests/dom_test_helpers";
 
 describe("ProjectNavigationTree expansion", () => {
   let container: HTMLDivElement;
@@ -14,9 +15,7 @@ describe("ProjectNavigationTree expansion", () => {
 
   beforeEach(() => {
     localStorage.clear();
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
   });
 
   afterEach(() => {

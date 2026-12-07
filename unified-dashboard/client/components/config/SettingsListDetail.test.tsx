@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { SettingsDetailHeader, SettingsListDetailFrame, SettingsListHeader, SettingsListRow } from "./SettingsListDetail";
+import { createDomView } from "../../tests/dom_test_helpers";
 
 it("기존 상세 머리는 아이콘 없이 같은 구조이며 선택한 아이콘만 앞에 둔다", () => {
   const before = '<header class="flex flex-wrap items-start justify-between gap-2"><div><h3 class="text-base font-semibold">반복 작업</h3><p data-v3-selectable-content="true" class="text-xs text-muted-foreground">설명</p></div></header>';
@@ -81,9 +82,7 @@ it("선택한 상세가 보이면 그대로 두고 화면 밖이면 머리로 �
 
 it("clampSubtitle은 좁은 폭에서 부제를 세 줄로 접고, 넘칠 때만 「더 보기」 단추를 둔다", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
+  const { container: host, root } = createDomView();
   const scrollHeight = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get");
   const clientHeight = vi.spyOn(HTMLElement.prototype, "clientHeight", "get");
   try {

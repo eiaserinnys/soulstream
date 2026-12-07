@@ -32,18 +32,18 @@ afterEach(async () => {
 it.each([true, false])("shows incomplete daily aggregation notice only when supplied: %s", async incomplete => {
   const data = { ...overview(120), ...(incomplete ? { unprepared_days: { count: 8, from: "2026-10-01", to: "2026-10-08" } } : {}) };
   request.mockResolvedValue(jsonResponse(data));
-  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await renderTab();
   const summary = document.querySelector(".usage-stats-summary")!;
   expect(summary.textContent?.includes("2026-10-01")).toBe(incomplete);
   expect(summary.textContent?.includes("2026-10-08")).toBe(incomplete);
 });
 
 it("starts with the current Korea calendar date and makes one overview request", async () => {
-  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await renderTab();
 
   expect(request).toHaveBeenCalledTimes(1);
   const [input] = request.mock.calls[0]!;
-  const query = new URL(String(input), "https://soulstream.test").searchParams;
+  const query = requestUrl(input).searchParams;
   expect(query.get("period")).toBe("week");
   expect(query.get("anchor")).toBe("2026-10-20");
   expect(query.get("timezone")).toBeNull();
@@ -62,7 +62,7 @@ it("starts with the current Korea calendar date and makes one overview request",
 
 it("keeps view buttons above both filters even without data", async () => {
   request.mockResolvedValue(jsonResponse(overview(0)));
-  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await renderTab();
   const group = document.querySelector<HTMLElement>('[role="group"][aria-label="보기"]')!;
   expect(group).not.toBeNull();
   const buttons = group.querySelectorAll<HTMLButtonElement>("button");
@@ -85,10 +85,10 @@ it("uses distinct matching colors for the eleven roster models in bars and share
   data.by_model = models.map(model => ({ provider: "claude", backend: "claude", model, attribution: "model", ...aggregate(10) }));
   data.series = models.map(model => ({ bucket_start: "2026-10-19", provider: "claude", model, label: model, metrics: aggregate(10).metrics }));
   request.mockImplementation(input => Promise.resolve(jsonResponse(
-    new URL(String(input), "https://soulstream.test").searchParams.has("provider")
+    requestUrl(input).searchParams.has("provider")
       ? data : { ...data, by_model: [{ ...data.by_model[0], model: null, attribution: "provider" }] },
   )));
-  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await renderTab();
   await chooseTabOption("모델", "Claude");
   const bars = [...document.querySelectorAll<HTMLElement>('.usage-stats-stack-segment')].map(item => item.style.backgroundColor);
   const shares = [...document.querySelectorAll<HTMLElement>('.usage-stats-share-row')].map(item => item.style.getPropertyValue('--usage-stats-row-color'));
@@ -232,26 +232,25 @@ function overview(
 
 it("keeps summary values and cache labels in step with the cache control", async () => {
   request.mockResolvedValue(jsonResponse(overview(100, {}, cacheSplitAggregate())));
-  await act(async () => root.render(<UsageStatsTab request={request} />));
-  const [tokens, cost] = document.querySelectorAll(".usage-stats-summary-metric");
-  expect(tokens.querySelector("strong")?.textContent).toBe("160");
-  expect(tokens.lastElementChild?.textContent).toBe("캐시 읽기 60 포함");
-  expect(cost.querySelector("strong")?.textContent).toBe("$123.45");
-  expect(cost.lastElementChild?.textContent).toBe("캐시 읽기 $45.00 포함");
+  await renderTab();
+  expect(metricValue(0)).toBe("160");
+  expect(metricNote(0)).toBe("캐시 읽기 60 포함");
+  expect(metricValue(1)).toBe("$123.45");
+  expect(metricNote(1)).toBe("캐시 읽기 $45.00 포함");
   await act(async () => cacheToggle("캐시 제외").click());
-  expect(tokens.querySelector("strong")?.textContent).toBe("100");
-  expect(tokens.lastElementChild?.textContent).toBe("캐시 읽기 60 제외");
-  expect(cost.querySelector("strong")?.textContent).toBe("$78.45");
-  expect(cost.lastElementChild?.textContent).toBe("캐시 읽기 $45.00 제외");
+  expect(metricValue(0)).toBe("100");
+  expect(metricNote(0)).toBe("캐시 읽기 60 제외");
+  expect(metricValue(1)).toBe("$78.45");
+  expect(metricNote(1)).toBe("캐시 읽기 $45.00 제외");
   await act(async () => cacheToggle("캐시 포함").click());
-  expect(tokens.querySelector("strong")?.textContent).toBe("160");
-  expect(cost.querySelector("strong")?.textContent).toBe("$123.45");
+  expect(metricValue(0)).toBe("160");
+  expect(metricValue(1)).toBe("$123.45");
 });
 
 it("shows the cache split and uses provider tokens for the coverage denominator", async () => {
   request.mockResolvedValue(jsonResponse(overview(100, {}, cacheSplitAggregate({}, { missing_usage_turns: 2 }))));
 
-  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await renderTab();
 
   const summary = document.querySelector(".usage-stats-summary")!;
   const [tokenMetric, costMetric] = summary.querySelectorAll(".usage-stats-summary-metric");
@@ -298,19 +297,15 @@ it("switches summary, graph and comparison values between cache-excluded and inc
   ];
   request.mockResolvedValue(jsonResponse(data));
 
-  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await renderTab();
 
   const summary = document.querySelector(".usage-stats-summary")!;
   const summaryBefore = summary.textContent;
   expect(summary.querySelectorAll(".usage-stats-summary-metric")[1]?.textContent).toContain("$12.00");
   await act(async () => cacheToggle("캐시 제외").click());
-  const comparisonList = () => [...document.querySelectorAll(".usage-stats-share-list")]
-    .find(list => list.textContent?.includes("Claude"))!;
-  const comparisonValues = () => [...comparisonList().querySelectorAll(".usage-stats-share-row")]
-    .map(row => row.querySelector(".usage-stats-share-value")?.textContent);
-  const comparisonShares = () => [...comparisonList().querySelectorAll(".usage-stats-share-row")]
-    .map(row => row.querySelector(".usage-stats-share-percent")?.textContent);
-  const chartAxis = () => document.querySelector(".usage-stats-axis-label")?.textContent;
+  const comparisonValues = () => rowTexts(shareList("Claude"), ".usage-stats-share-row .usage-stats-share-value");
+  const comparisonShares = () => rowTexts(shareList("Claude"), ".usage-stats-share-row .usage-stats-share-percent");
+  const chartAxis = () => textOf(".usage-stats-axis-label");
 
   expect(cacheToggle("캐시 제외").getAttribute("aria-pressed")).toBe("true");
   expect(cacheToggle("캐시 포함").getAttribute("aria-pressed")).toBe("false");
@@ -326,9 +321,7 @@ it("switches summary, graph and comparison values between cache-excluded and inc
   expect(comparisonShares()).toEqual(["40%", "60%"]);
   expect(summary.textContent).toBe(summaryBefore);
 
-  const costButton = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="표시 값"] button')]
-    .find(button => button.textContent?.trim() === "정가")!;
-  await act(async () => costButton.click());
+  await act(async () => buttonWith("정가", '[aria-label="표시 값"] button').click());
   expect(request).toHaveBeenCalledTimes(1);
   expect(cacheToggle("캐시 포함").getAttribute("aria-pressed")).toBe("true");
   expect(chartAxis()).toBe("$12.00");
@@ -345,12 +338,8 @@ it("switches summary, graph and comparison values between cache-excluded and inc
   expect(request).toHaveBeenCalledTimes(1);
   expect(cacheToggle("캐시 포함").getAttribute("aria-pressed")).toBe("true");
   expect(chartAxis()).toBe("$12.00");
-  const projectList = [...document.querySelectorAll(".usage-stats-share-list")]
-    .find(list => list.textContent?.includes("Project One"))!;
-  expect([...projectList.querySelectorAll(".usage-stats-share-value")].map(value => value.textContent))
-    .toEqual(["$4.00", "$8.00"]);
-  expect([...projectList.querySelectorAll(".usage-stats-share-percent")].map(value => value.textContent))
-    .toEqual(["33%", "67%"]);
+  expect(rowTexts(shareList("Project One"), ".usage-stats-share-value")).toEqual(["$4.00", "$8.00"]);
+  expect(rowTexts(shareList("Project One"), ".usage-stats-share-percent")).toEqual(["33%", "67%"]);
   expect(summary.textContent).toBe(summaryBefore);
 });
 
@@ -373,7 +362,7 @@ it("marks partial cache split values and coverage", async () => {
   });
   request.mockResolvedValue(jsonResponse(overview(100, {}, totals)));
 
-  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await renderTab();
 
   const summary = document.querySelector(".usage-stats-summary")!;
   expect(summary.querySelectorAll(".usage-stats-summary-metric")[0]?.lastElementChild?.textContent).toBe("캐시 읽기 60+ 포함");
@@ -421,8 +410,8 @@ it("shows the recorded character counts for new and legacy input parts", async (
     ? jsonResponse(detail)
     : jsonResponse(overview(50_053))));
 
-  await act(async () => root.render(<UsageStatsTab request={request} />));
-  await act(async () => document.querySelector<HTMLButtonElement>('[data-bucket-index="1"]')!.click());
+  await renderTab();
+  await clickBucket(1);
 
   const material = document.querySelector(".usage-stats-input-material")!;
   expect(material.querySelector(".usage-stats-input-total")?.textContent).toBe("27,331자");
@@ -446,11 +435,46 @@ it("shows an untranslated input category as its raw name", async () => {
     ? jsonResponse(dayDetail(20))
     : jsonResponse(overview(20))));
 
-  await act(async () => root.render(<UsageStatsTab request={request} />));
-  await act(async () => document.querySelector<HTMLButtonElement>('[data-bucket-index="1"]')!.click());
+  await renderTab();
+  await clickBucket(1);
 
   expect(document.querySelector(".usage-stats-input-material .usage-stats-share-name")?.textContent).toBe(category);
 });
+
+const renderTab = () => act(async () => root.render(<UsageStatsTab request={request} />));
+const requestUrl = (input: RequestInfo | URL) => new URL(String(input), "https://soulstream.test");
+const find = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+const clickBucket = (index: number) => act(async () => find(`[data-bucket-index="${index}"]`).click());
+const textOf = (selector: string) => document.querySelector(selector)?.textContent;
+const buttonWith = (label: string, scope = "button") =>
+  [...document.querySelectorAll<HTMLButtonElement>(scope)].find(button => button.textContent?.trim() === label)!;
+const retryButton = () => buttonWith("다시 불러오기");
+const shareList = (name: string) =>
+  [...document.querySelectorAll(".usage-stats-share-list")].find(list => list.textContent?.includes(name))!;
+const rowTexts = (list: Element, selector: string) => [...list.querySelectorAll(selector)].map(item => item.textContent);
+const summaryMetrics = () => document.querySelectorAll(".usage-stats-summary-metric");
+const metricNote = (index: number) => summaryMetrics()[index]?.lastElementChild?.textContent;
+const metricValue = (index: number) => summaryMetrics()[index]?.querySelector("strong")?.textContent;
+
+function deferredResponse() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>(done => { resolve = done; });
+  return { promise, resolve: (response: Response) => act(async () => { resolve(response); await Promise.resolve(); }) };
+}
+
+async function expectForbiddenState(requestCount: number) {
+  expect(document.body.textContent).toContain("이 통계를 볼 권한이 없습니다.");
+  expect(document.querySelector(".usage-stats-summary")).toBeNull();
+  expect(document.querySelector(".usage-stats-share-list")).toBeNull();
+  expect(document.querySelector(".usage-stats-input-material")).toBeNull();
+  expect(selectTrigger("모델").textContent).toContain("모든 모델");
+  expect(selectTrigger("폴더").textContent).toContain("모든 폴더");
+  expect(selectTrigger("모델").disabled).toBe(true);
+  expect(selectTrigger("폴더").disabled).toBe(true);
+  await act(async () => selectTrigger("모델").click());
+  await act(async () => selectTrigger("폴더").click());
+  expect(request).toHaveBeenCalledTimes(requestCount);
+}
 
 function jsonResponse<T>(value: T): Response {
   return { status: 200, ok: true, json: async () => value } as Response;
@@ -540,7 +564,7 @@ function withChartData(data: UsageStatsOverview, model: string, totalTokens: num
 function responseQuery(index: number): URLSearchParams {
   const input = request.mock.calls[index]?.[0];
   if (!input) throw new Error(`Request ${index + 1} was not sent.`);
-  return new URL(String(input), "https://soulstream.test").searchParams;
+  return requestUrl(input).searchParams;
 }
 
 function UsageStatsRequestProbe() {
@@ -574,64 +598,57 @@ function UsageStatsRequestProbe() {
 }
 
 it("keeps raw model identity in requests and hides an obsolete day response after scope changes", async () => {
-  let resolveOldDay: ((response: Response) => void) | undefined;
-  let resolveFilteredOverview: ((response: Response) => void) | undefined;
+  const oldDay = deferredResponse();
+  const filteredOverview = deferredResponse();
   request.mockImplementation(input => {
-    const url = new URL(String(input), "https://soulstream.test");
+    const url = requestUrl(input);
     const model = url.searchParams.get("model");
     if (url.pathname.endsWith("/days/2026-10-20")) {
       if (model) return Promise.resolve(jsonResponse(dayDetail(30)));
-      return new Promise<Response>(resolve => { resolveOldDay = resolve; });
+      return oldDay.promise;
     }
-    if (model) return new Promise<Response>(resolve => { resolveFilteredOverview = resolve; });
+    if (model) return filteredOverview.promise;
     return Promise.resolve(jsonResponse(overview(10)));
   });
 
   await act(async () => root.render(<UsageStatsRequestProbe />));
-  expect(document.querySelector('[data-testid="overview"]')?.textContent).toBe("10");
+  expect(textOf('[data-testid="overview"]')).toBe("10");
   expect(request).toHaveBeenCalledTimes(1);
 
-  await act(async () => document.querySelector<HTMLButtonElement>("#select-date")!.click());
+  await act(async () => find("#select-date").click());
   expect(request).toHaveBeenCalledTimes(2);
-  const dayUrl = new URL(String(request.mock.calls[1]![0]), "https://soulstream.test");
+  const dayUrl = requestUrl(request.mock.calls[1]![0]);
   expect(dayUrl.pathname).toBe("/api/session-statistics/days/2026-10-20");
   expect(dayUrl.searchParams.get("anchor")).toBe("2026-10-20");
   expect(dayUrl.searchParams.get("timezone")).toBeNull();
 
-  await act(async () => document.querySelector<HTMLButtonElement>("#select-model")!.click());
+  await act(async () => find("#select-model").click());
   expect(request).toHaveBeenCalledTimes(3);
-  expect(document.querySelector('[data-testid="overview"]')?.textContent).toBe("none");
-  expect(document.querySelector('[data-testid="detail"]')?.textContent).toBe("none");
-  const filteredUrl = new URL(String(request.mock.calls[2]![0]), "https://soulstream.test");
+  expect(textOf('[data-testid="overview"]')).toBe("none");
+  expect(textOf('[data-testid="detail"]')).toBe("none");
+  const filteredUrl = requestUrl(request.mock.calls[2]![0]);
   expect(filteredUrl.searchParams.get("provider")).toBe("unknown");
   expect(filteredUrl.searchParams.get("model")).toBe("vendor/team:model:v2");
   expect(filteredUrl.searchParams.has("project_roster")).toBe(false);
 
-  if (!resolveOldDay || !resolveFilteredOverview) throw new Error("Deferred request handlers were not registered.");
-  await act(async () => {
-    resolveOldDay!(jsonResponse(dayDetail(999)));
-    await Promise.resolve();
-  });
-  expect(document.querySelector('[data-testid="detail"]')?.textContent).toBe("none");
+  await oldDay.resolve(jsonResponse(dayDetail(999)));
+  expect(textOf('[data-testid="detail"]')).toBe("none");
 
-  await act(async () => {
-    resolveFilteredOverview!(jsonResponse(overview(20)));
-    await Promise.resolve();
-  });
-  expect(document.querySelector('[data-testid="overview"]')?.textContent).toBe("20");
+  await filteredOverview.resolve(jsonResponse(overview(20)));
+  expect(textOf('[data-testid="overview"]')).toBe("20");
 
-  await act(async () => document.querySelector<HTMLButtonElement>("#select-date")!.click());
+  await act(async () => find("#select-date").click());
   expect(request).toHaveBeenCalledTimes(4);
-  const filteredDayUrl = new URL(String(request.mock.calls[3]![0]), "https://soulstream.test");
+  const filteredDayUrl = requestUrl(request.mock.calls[3]![0]);
   expect(filteredDayUrl.searchParams.get("provider")).toBe("unknown");
   expect(filteredDayUrl.searchParams.get("model")).toBe("vendor/team:model:v2");
-  expect(document.querySelector('[data-testid="detail"]')?.textContent).toBe("30");
+  expect(textOf('[data-testid="detail"]')).toBe("30");
 });
 
 it("keeps real model and project selections through pending requests and replaces only stale catalog options", async () => {
-  let resolveFilteredOverview: ((response: Response) => void) | undefined;
-  let resolveProjectOverview: ((response: Response) => void) | undefined;
-  let resolveMonthOverview: ((response: Response) => void) | undefined;
+  const filteredOverview = deferredResponse();
+  const projectOverview = deferredResponse();
+  const monthOverview = deferredResponse();
   const serverMonth = withChartData(overview(60, {
     models: [{ provider: "unknown", model: "server-month-model", backend: "custom", label: "새 기간 모델" }],
     projects: [{ project_id: "folder-new", label: "새 기간 프로젝트" }],
@@ -640,17 +657,17 @@ it("keeps real model and project selections through pending requests and replace
   }), "server-month-model", 60);
   serverMonth.range = { ...serverMonth.range, period: "month", since: "2026-10-01", until: "2026-11-01", bucket: "day" };
   request.mockImplementation((input) => {
-    const url = new URL(String(input), "https://soulstream.test");
+    const url = requestUrl(input);
     if (url.pathname.endsWith("/days/2026-10-20")) return Promise.resolve(jsonResponse(dayDetail(20)));
     const count = request.mock.calls.length;
     if (count === 1) return Promise.resolve(jsonResponse(optionsOverview(10)));
-    if (count === 2) return new Promise<Response>(resolve => { resolveFilteredOverview = resolve; });
-    if (count === 3) return new Promise<Response>(resolve => { resolveProjectOverview = resolve; });
-    if (count === 4) return new Promise<Response>(resolve => { resolveMonthOverview = resolve; });
+    if (count === 2) return filteredOverview.promise;
+    if (count === 3) return projectOverview.promise;
+    if (count === 4) return monthOverview.promise;
     return Promise.resolve(jsonResponse(url.searchParams.get("period") === "month" ? serverMonth : optionsOverview(20)));
   });
 
-  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await renderTab();
   await act(async () => cacheToggle("캐시 포함").click());
   expect(cacheToggle("캐시 포함").getAttribute("aria-pressed")).toBe("true");
   await chooseTabOption("모델", "공급자 미확인 · 원문 모델");
@@ -666,8 +683,7 @@ it("keeps real model and project selections through pending requests and replace
   expect(request).toHaveBeenCalledTimes(2);
   await act(async () => selectTrigger("모델").click());
 
-  if (!resolveFilteredOverview) throw new Error("The filtered overview request was not registered.");
-  await act(async () => { resolveFilteredOverview!(jsonResponse(optionsOverview(20))); await Promise.resolve(); });
+  await filteredOverview.resolve(jsonResponse(optionsOverview(20)));
   await chooseTabOption("폴더", "현재 프로젝트");
   expect(request).toHaveBeenCalledTimes(3);
   expect(cacheToggle("캐시 포함").getAttribute("aria-pressed")).toBe("true");
@@ -676,10 +692,8 @@ it("keeps real model and project selections through pending requests and replace
   expect(responseQuery(2).get("project_ids")).toBe("folder-current");
   expect(selectTrigger("폴더").textContent).toContain("현재 프로젝트");
 
-  if (!resolveProjectOverview) throw new Error("The project overview request was not registered.");
-  await act(async () => { resolveProjectOverview!(jsonResponse(optionsOverview(30))); await Promise.resolve(); });
-  await act(async () => [...document.querySelectorAll<HTMLButtonElement>("button")]
-    .find(button => button.textContent?.trim() === "월간")!.click());
+  await projectOverview.resolve(jsonResponse(optionsOverview(30)));
+  await act(async () => buttonWith("월간").click());
   expect(request).toHaveBeenCalledTimes(4);
   expect(cacheToggle("캐시 포함").getAttribute("aria-pressed")).toBe("true");
   expect(responseQuery(3).get("period")).toBe("month");
@@ -690,8 +704,7 @@ it("keeps real model and project selections through pending requests and replace
   expect(selectTrigger("폴더").textContent).toContain("현재 프로젝트");
   expect(request).toHaveBeenCalledTimes(4);
 
-  if (!resolveMonthOverview) throw new Error("The month overview request was not registered.");
-  await act(async () => { resolveMonthOverview!(jsonResponse(serverMonth)); await Promise.resolve(); });
+  await monthOverview.resolve(jsonResponse(serverMonth));
   await act(async () => selectTrigger("모델").click());
   const modelOptions = activeSelectOptionLabels("모델");
   expect(modelOptions).toEqual(["모든 모델", "공급자 미확인", "공급자 미확인 · 새 기간 모델", "공급자 미확인 · 원문 모델"]);
@@ -705,12 +718,10 @@ it("keeps real model and project selections through pending requests and replace
     .filter(row => row.querySelector(".usage-stats-share-name")?.textContent === "server-month-model")).toHaveLength(1);
   const modelChart = document.querySelector<HTMLElement>(".usage-stats-chart");
   expect(modelChart?.getAttribute("aria-label")).toBe("모델별 사용량");
-  const modelShareList = [...document.querySelectorAll(".usage-stats-share-list")]
-    .find(list => list.textContent?.includes("server-month-model"));
-  expect(modelShareList?.textContent).toContain("server-month-model");
+  expect(shareList("server-month-model")?.textContent).toContain("server-month-model");
   const modelSegment = modelChart?.querySelector<HTMLElement>(".usage-stats-stack-segment");
   expect(modelSegment?.style.backgroundColor).toBe("var(--usage-stats-project-1)");
-  await act(async () => document.querySelector<HTMLButtonElement>('[data-bucket-index="19"]')!.click());
+  await clickBucket(19);
   expect(request).toHaveBeenCalledTimes(5);
   expect(cacheToggle("캐시 포함").getAttribute("aria-pressed")).toBe("true");
   await chooseTabOption("그래프 보기", "폴더별");
@@ -725,69 +736,49 @@ it("clears displayed selections and data and disables both filters after an over
       : jsonResponse(optionsOverview(10)));
   });
 
-  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await renderTab();
   await chooseTabOption("모델", "공급자 미확인 · 원문 모델");
   await chooseTabOption("폴더", "현재 프로젝트");
 
   expect(request).toHaveBeenCalledTimes(3);
-  expect(document.body.textContent).toContain("이 통계를 볼 권한이 없습니다.");
-  expect(document.querySelector(".usage-stats-summary")).toBeNull();
-  expect(document.querySelector(".usage-stats-share-list")).toBeNull();
-  expect(document.querySelector(".usage-stats-input-material")).toBeNull();
-  expect(selectTrigger("모델").textContent).toContain("모든 모델");
-  expect(selectTrigger("폴더").textContent).toContain("모든 폴더");
-  expect(selectTrigger("모델").disabled).toBe(true);
-  expect(selectTrigger("폴더").disabled).toBe(true);
-  await act(async () => selectTrigger("모델").click());
-  await act(async () => selectTrigger("폴더").click());
-  expect(request).toHaveBeenCalledTimes(3);
+  await expectForbiddenState(3);
 });
 
 it("removes successful day details and selection labels after a later day 403", async () => {
   const initial = withChartData(optionsOverview(10), "vendor/team:model:v2", 10);
   request.mockImplementation((input) => {
-    const url = new URL(String(input), "https://soulstream.test");
+    const url = requestUrl(input);
     if (url.pathname.endsWith("/days/2026-10-19")) return Promise.resolve(forbiddenResponse());
     if (url.pathname.endsWith("/days/2026-10-20")) return Promise.resolve(jsonResponse(dayDetail(50)));
     return Promise.resolve(jsonResponse(initial));
   });
 
-  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await renderTab();
   await chooseTabOption("모델", "공급자 미확인 · 원문 모델");
   await chooseTabOption("폴더", "현재 프로젝트");
-  await act(async () => document.querySelector<HTMLButtonElement>('[data-bucket-index="1"]')!.click());
+  await clickBucket(1);
   expect(document.querySelector(".usage-stats-input-material")?.textContent).toContain("툴 호출");
   const inputRows = [...document.querySelectorAll(".usage-stats-input-material .usage-stats-share-row")];
   expect(inputRows).toHaveLength(2);
   expect(inputRows.every(row => row.querySelector(".usage-stats-share-percent") !== null)).toBe(true);
   expect(inputRows[0]?.querySelector(".usage-stats-share-percent")?.textContent).toBe("60%");
   expect(inputRows[1]?.querySelector(".usage-stats-share-percent")?.textContent).toBe("");
-  await act(async () => document.querySelector<HTMLButtonElement>('[data-bucket-index="0"]')!.click());
+  await clickBucket(0);
 
   expect(request).toHaveBeenCalledTimes(5);
-  expect(document.body.textContent).toContain("이 통계를 볼 권한이 없습니다.");
-  expect(document.querySelector(".usage-stats-summary")).toBeNull();
-  expect(document.querySelector(".usage-stats-share-list")).toBeNull();
-  expect(document.querySelector(".usage-stats-input-material")).toBeNull();
-  expect(selectTrigger("모델").textContent).toContain("모든 모델");
-  expect(selectTrigger("폴더").textContent).toContain("모든 폴더");
-  expect(selectTrigger("모델").disabled).toBe(true);
-  expect(selectTrigger("폴더").disabled).toBe(true);
-  await act(async () => selectTrigger("모델").click());
-  await act(async () => selectTrigger("폴더").click());
-  expect(request).toHaveBeenCalledTimes(5);
+  await expectForbiddenState(5);
 });
 
 it("distinguishes an unknown empty range from explicit zero without input guidance", async () => {
   const explicitZero = cacheSplitAggregate({ total_tokens: 0 });
   request.mockImplementation(input => {
-    const url = new URL(String(input), "https://soulstream.test");
+    const url = requestUrl(input);
     return Promise.resolve(jsonResponse(url.searchParams.get("period") === "week"
       ? overview(null)
       : overview(0, {}, explicitZero)));
   });
 
-  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await renderTab();
 
   const summary = document.querySelector(".usage-stats-summary-values")?.textContent ?? "";
   expect(summary).toContain("미기록");
@@ -803,17 +794,11 @@ it("distinguishes an unknown empty range from explicit zero without input guidan
   expect(document.body.textContent).not.toContain("입력 자료 구성");
   expect(document.body.textContent).not.toContain("막대에서 날짜를 고르세요");
 
-  const costButton = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="표시 값"] button')]
-    .find(button => button.textContent?.trim() === "정가");
-  if (!costButton) throw new Error("Could not find the cost metric control.");
-  await act(async () => costButton.click());
+  await act(async () => buttonWith("정가", '[aria-label="표시 값"] button').click());
   expect(document.querySelector(".usage-stats-chart-message")?.textContent).toBe("정가 미확인");
   expect(request).toHaveBeenCalledTimes(1);
 
-  const monthButton = [...document.querySelectorAll<HTMLButtonElement>("button")]
-    .find(button => button.textContent?.trim() === "월간");
-  if (!monthButton) throw new Error("Could not find the month period control.");
-  await act(async () => monthButton.click());
+  await act(async () => buttonWith("월간").click());
   expect(request).toHaveBeenCalledTimes(2);
   expect(responseQuery(1).get("period")).toBe("month");
   expect(document.querySelector(".usage-stats-chart-message")?.textContent).toBe("이 기간에 기록이 없습니다");
@@ -831,8 +816,8 @@ it("keeps retry focused on failure and focuses the usage summary on recovery", a
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(Response.json(overview(100)));
-  await act(async () => root.render(<UsageStatsTab request={request} />));
-  const retry = [...document.querySelectorAll("button")].find((button) => button.textContent === "다시 불러오기")!;
+  await renderTab();
+  const retry = retryButton();
   expect(retry).toBeTruthy();
   retry.focus();
   await act(async () => retry.click());
@@ -853,9 +838,9 @@ it("keeps a day retry focused while the overview has already recovered", async (
     if (dayRequests === 2) return dayRetry;
     return jsonResponse(dayDetail(100));
   });
-  await act(async () => root.render(<UsageStatsTab request={request} />));
-  await act(async () => document.querySelector<HTMLButtonElement>('[data-bucket-index="1"]')!.click());
-  const retry = [...document.querySelectorAll("button")].find((button) => button.textContent === "다시 불러오기")!;
+  await renderTab();
+  await clickBucket(1);
+  const retry = retryButton();
   expect(retry).toBeTruthy();
   retry.focus();
   await act(async () => retry.click());
@@ -869,13 +854,13 @@ it("keeps a day retry focused while the overview has already recovered", async (
 
 it("keeps focus on the period when a later usage request recovers after a failed retry", async () => {
   request.mockResolvedValue(new Response(null, { status: 503 }));
-  await act(async () => root.render(<UsageStatsTab request={request} />));
-  const retry = [...document.querySelectorAll("button")].find((button) => button.textContent === "다시 불러오기")!;
+  await renderTab();
+  const retry = retryButton();
   retry.focus();
   await act(async () => retry.click());
   expect(document.activeElement).toBe(retry);
 
-  const period = [...document.querySelectorAll("button")].find((button) => button.textContent?.trim() === "월간")!;
+  const period = buttonWith("월간");
   period.focus();
   request.mockImplementation(async () => jsonResponse(overview(100)));
   await act(async () => period.click());

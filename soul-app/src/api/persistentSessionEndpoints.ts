@@ -16,6 +16,7 @@ export interface PersistentSessionSettings {
   show_character?: boolean;
   show_jev_candidates?: boolean;
   show_work_details?: boolean;
+  notify_node_connected?: boolean;
   animate_character?: boolean;
   turn_usage_mode: PersistentTurnUsageMode;
   /** Compatibility response derived from turn_usage_mode. */
@@ -55,6 +56,7 @@ export interface PersistentSessionSettingsPatch {
   show_character?: boolean;
   show_jev_candidates?: boolean;
   show_work_details?: boolean;
+  notify_node_connected?: boolean;
   animate_character?: boolean;
   turn_usage_mode?: PersistentTurnUsageMode;
 }

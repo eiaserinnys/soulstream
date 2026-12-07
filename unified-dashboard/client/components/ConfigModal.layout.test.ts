@@ -4,7 +4,7 @@
 
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const dirtyState = vi.hoisted(() => ({ value: false, isAdmin: true }));
@@ -86,11 +86,10 @@ vi.mock("../hooks/useConfigSettings", () => ({
 import { ConfigModal } from "./ConfigModal";
 import { CONFIG_TABS } from "./config/configTabs";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
+import { createDomView } from "../tests/dom_test_helpers";
 
 function renderModal() {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
+  const { container, root } = createDomView();
   const onOpenChange = vi.fn();
 
   flushSync(() => {

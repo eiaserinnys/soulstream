@@ -1,11 +1,11 @@
 /** @vitest-environment jsdom */
 import { createElement, type HTMLAttributes } from "react";
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { CardHandoff } from "./CardHandoff";
 import type { UploadedFile } from "@seosoyoung/soul-ui/hooks/useFileUpload";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
+import { createDomView } from "../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui", async original => ({
   ...await original<typeof import("@seosoyoung/soul-ui")>(),
@@ -31,7 +31,7 @@ afterEach(() => { document.body.replaceChildren(); useDashboardStore.setState({d
 
 it("inherits Enter newline and Ctrl/Cmd+Enter submission from ChatInputEditor", async () => {
   localStorage.setItem("cards-p1-handoff",JSON.stringify({folderId:"f",nodeId:"n",agentId:"a",modelPreset:"sol"}));
-  const container=document.createElement("div");document.body.append(container);const root=createRoot(container);
+  const { container, root } = createDomView();
   try {
     flushSync(()=>root.render(createElement(CardHandoff,{folders:[]})));
     const textbox=container.querySelector("textarea")!;
@@ -54,7 +54,7 @@ it("inherits Enter newline and Ctrl/Cmd+Enter submission from ChatInputEditor", 
 
 it("creates a session with the selected folder and execution fields, without creating a card", async () => {
  localStorage.setItem("cards-p1-handoff",JSON.stringify({folderId:"f",nodeId:"n",agentId:"a",modelPreset:"sol"}));
- const container=document.createElement("div");document.body.append(container);const root=createRoot(container);
+ const { container, root } = createDomView();
  flushSync(()=>root.render(createElement(CardHandoff,{folders:[]})));
  const textbox=container.querySelector("textarea")!;
  const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!;
@@ -69,7 +69,7 @@ it.each(["folder","picker"])("allows a %s node change and submits only the hook'
  localStorage.setItem("cards-p1-handoff",JSON.stringify({folderId:"f",nodeId:"n",agentId:"a",modelPreset:"sol"}));
  uploadFiles.files=[{id:"file",file:new File(["image"],"image.png"),path:"/n/image.png",status:"done"}];
  uploadFiles.uploadedPaths=["/n/image.png"];
- const container=document.createElement("div");document.body.append(container);const root=createRoot(container);
+ const { container, root } = createDomView();
  const props={folders:[{id:"next",name:"다음 폴더",projectPageId:"page"}] as any};
  try {
   flushSync(()=>root.render(createElement(CardHandoff,props)));

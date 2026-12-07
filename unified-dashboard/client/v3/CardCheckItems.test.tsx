@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CardCheckItem, CardItemEvidence } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardCheckItems } from "./CardCheckItems";
@@ -10,6 +10,7 @@ import { cardAttachmentSelectionFromEvidence } from "./card-attachment-selection
 import { CardNotes } from "./CardNotes";
 import { CardCheckItemRow } from "./CardCheckItemRow";
 import { summarizeCardItems } from "./card-item-summary";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const item=(id:number,display:CardCheckItem["display"],extra:Partial<CardCheckItem>={}):CardCheckItem=>({
  id,title:`항목 ${id}`,state:display==="confirmed"?"done":display==="dropped"?"dropped":display==="doing"?"doing":"todo",
@@ -34,8 +35,8 @@ it("keeps the notes heading without repeating its tab count",()=>{
 let container:HTMLDivElement,root:Root;
 beforeEach(()=>{
  vi.stubGlobal("PointerEvent",MouseEvent);
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
- container=document.createElement("div");document.body.append(container);root=createRoot(container);
+ enableReactAct();
+ ({ container, root } = createDomView());
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();vi.restoreAllMocks();});
 
