@@ -34,19 +34,6 @@
 - `frame.html?theme=light|dark`: 본문만 연다. 실제 기기에서는 이 주소를 연다.
 - `?glass=css`: WebGL 유리를 끄고 CSS 유리만 쓴다. 화소 비교에 쓴다.
 
-## 운영과 같은지 확인
-
-`mockups/proof-343`은 운영 검수 창(`/components`)의 본문을 그대로 올린 시안이다. 바깥 틀이나 빌드 설정을 바꾸면 운영 빌드와 견준다.
-
-```bash
-vite build
-MOCKUP=proof-343 vite build --config vite.mockup.config.ts
-MOCKUP_PARITY_OUTPUT=<출력 폴더> playwright test --config playwright.mockup.config.ts
-python3 mockups/compare-captures.py <출력 폴더>
-```
-
-비교 결과에서 `layoutDifferent`가 빈 목록이어야 한다.
-
 ## 발행
 
 ```bash
