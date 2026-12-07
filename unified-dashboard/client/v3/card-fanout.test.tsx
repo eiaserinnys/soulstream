@@ -10,8 +10,9 @@ import { reviewCard } from "./components-review-fixtures";
 import { useCardMembership } from "./use-card-membership";
 import { useCompletedCards } from "./use-completed-cards";
 import { acceptV3SessionStreamEvent, resetV3InvalidationForTest } from "./v3-live-invalidation-plane";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 it("measures spaced create, move and completion events through stream dispatch", async () => {
   vi.stubGlobal("matchMedia",(query:string)=>({matches:false,media:query,addListener:vi.fn(),removeListener:vi.fn(),addEventListener:vi.fn(),removeEventListener:vi.fn()}));

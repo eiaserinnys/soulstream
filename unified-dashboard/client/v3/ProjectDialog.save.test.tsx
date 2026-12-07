@@ -3,12 +3,13 @@
  */
 
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 
 import { ProjectDialog } from "./ProjectDialog";
 import { fetchProjectPageDetails, type ProjectPageSnapshot } from "./project-page-details";
+import { createDomView } from "../tests/dom_test_helpers";
 
 vi.mock("./project-page-details", async (importOriginal) => {
   const original = await importOriginal<typeof import("./project-page-details")>();
@@ -37,14 +38,11 @@ const snapshot: ProjectPageSnapshot = {
 };
 
 describe("folder settings save", () => {
-  let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
     vi.mocked(fetchProjectPageDetails).mockResolvedValue(snapshot);
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ root } = createDomView());
   });
 
   afterEach(() => {

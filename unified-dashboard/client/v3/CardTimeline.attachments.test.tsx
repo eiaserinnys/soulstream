@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardTimeline } from "./CardTimeline";
 import { cardAttachmentSelectionFromUrl } from "./card-attachment-selection";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const cardUrl="/api/attachments/card-image/content?context_type=card&context_id=card-1";
 const card={
@@ -25,8 +26,8 @@ const detail={
 
 let container:HTMLDivElement,root:Root;
 beforeEach(()=>{
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
- container=document.createElement("div");document.body.append(container);root=createRoot(container);
+ enableReactAct();
+ ({ container, root } = createDomView());
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();vi.unstubAllGlobals();vi.restoreAllMocks();});
 

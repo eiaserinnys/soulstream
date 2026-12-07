@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 import { McpSettingsTab } from "./McpSettingsTab";
 import { McpServerEditor } from "./McpServerEditor";
 import type { McpConfig, McpTestInput } from "../../lib/mcp-api";
+import { createDomView } from "../../tests/dom_test_helpers";
 
 const sample = (): McpConfig => ({
   current_revision: 12,
@@ -30,7 +31,7 @@ it("프로필에서 연결된 에이전트와 노드를 선택해 이동한다",
   data.profiles = [{ id: "profile-a", name: "프로필 A", description: null, mcp_servers: ["example"], hosted_tools: [], node_scope: ["example-node"], version: 1 }];
   data.bindings = [{ agent_id: "agent-a", node_id: "example-node", mcp_profile_id: "profile-a", version: 1 }];
   const open = vi.fn(), request = vi.fn(async () => Response.json(data));
-  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     await act(async () => { root.render(<McpSettingsTab request={request as typeof fetch} initialProfileId="profile-a" onOpenAgent={open} />); await new Promise(resolve => setTimeout(resolve, 0)); });
     await click(button(host, "agent-a (example-node)"));
@@ -41,7 +42,7 @@ it("프로필에서 연결된 에이전트와 노드를 선택해 이동한다",
 it("저장된 서버와 편집 중인 초안을 각각 선택 노드에서 시험한다", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const config = sample(), test = vi.fn().mockResolvedValue({ ok: true, latency_ms: 23, tool_count: 2, tools: ["one", "two"], server_info: { name: "example", version: "1" } });
-  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     await act(async () => root.render(<McpServerEditor server={config.servers[0]} config={config} busy={false} onEdit={() => {}} save={vi.fn()} remove={() => {}} rollback={() => {}} upload={vi.fn()} addToProfiles={vi.fn()} justCreated={false} dismissCreated={() => {}} test={test} />));
     await click(button(host, "연결 시험"));
@@ -63,7 +64,7 @@ it.each([
   const request = vi.fn(async (url: RequestInfo | URL) => String(url) === "/api/mcp/config"
     ? Response.json(sample())
     : Response.json({ detail: "Admin access required" }, { status: 403 }));
-  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     await act(async () => { root.render(<I18nextProvider i18n={createI18n(language)}><McpSettingsTab request={request as typeof fetch} /></I18nextProvider>); await new Promise(resolve => setTimeout(resolve, 0)); });
     await click(button(host, testLabel));
@@ -83,7 +84,7 @@ it.each([
   const config = sample();
   const test = vi.fn().mockResolvedValueOnce({ ok: false, latency_ms: 1, error_stage: stage, error_message: `MCP ${stage} failed` })
     .mockResolvedValueOnce({ ok: false, latency_ms: 1, error_stage: stage, error_message: "추가 설명" });
-  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     await act(async () => root.render(<McpServerEditor server={config.servers[0]} config={config} busy={false} onEdit={() => {}} save={vi.fn()} remove={() => {}} rollback={() => {}} upload={vi.fn()} addToProfiles={vi.fn()} justCreated={false} dismissCreated={() => {}} test={test} />));
     await click(button(host, "연결 시험"));
@@ -100,7 +101,7 @@ it("편집한 값은 시험 요청의 inline_secrets로만 보내고 결과에�
   const config = sample();
   let finish: (value: { ok: false; latency_ms: number; error_stage: "connect"; error_message: string }) => void = () => {};
   const test = vi.fn((_input: McpTestInput) => new Promise<{ ok: false; latency_ms: number; error_stage: "connect"; error_message: string }>(resolve => { finish = resolve; }));
-  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     await act(async () => root.render(<McpServerEditor server={config.servers[0]} config={config} busy={false} onEdit={() => {}} save={vi.fn()} remove={() => {}} rollback={() => {}} upload={vi.fn()} addToProfiles={vi.fn()} justCreated={false} dismissCreated={() => {}} test={test} />));
     await click(button(host, "값 교체"));
@@ -147,7 +148,7 @@ it("설정 화면이 서버 정의를 보존해 기대 판으로 PUT하고 값 �
     }
     throw new Error(`예상하지 않은 요청: ${method} ${String(url)}`);
   });
-  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     await act(async () => { root.render(<McpSettingsTab request={request as typeof fetch} />); await new Promise(resolve => setTimeout(resolve, 0)); });
     await click(button(host, "저장"));

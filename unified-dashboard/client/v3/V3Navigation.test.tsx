@@ -2,13 +2,15 @@
  * @vitest-environment jsdom
  */
 
+import type { ComponentProps } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 
 import { V3Navigation } from "./V3Navigation";
+import { createDomView } from "../tests/dom_test_helpers";
 
 vi.mock("./V3ContextMenu", () => ({
   V3ContextMenu: ({ target, actions }: {
@@ -32,9 +34,7 @@ describe("V3Navigation frame contract", () => {
         removeEventListener: vi.fn(),
       })),
     });
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
   });
 
   afterEach(() => {
@@ -44,31 +44,7 @@ describe("V3Navigation frame contract", () => {
   });
 
   it("keeps a dedicated scroll body and removes legacy navigation decoration", () => {
-    const html = renderToStaticMarkup(
-      <V3Navigation
-
-        folders={[folder("project-a", "프로젝트 A")]}
-        selectedFolderId={null}
-        starredFolders={[]}
-        starredFoldersHasMore={false}
-        starredFoldersLoading={false}
-
-        completedFolderIds={new Set()}
-        onLoadMoreStarredFolders={vi.fn()}
-        onReorderStarredFolders={vi.fn(async () => undefined)}
-
-        onSelectFolder={vi.fn()}
-        onSelectStarredFolder={vi.fn()}
-        onCompleteFolder={vi.fn(async () => undefined)}
-
-        onMoveFolderToParent={vi.fn()}
-        onCreateProject={vi.fn(async (title, parentFolderId) => ({ status: "open" as const, version: 1, archived: false, id: "created", name: title, sortOrder: 0, parentFolderId, projectPageId: "created" }))}
-        onRenameProject={vi.fn(async () => undefined)}
-        onDeleteProject={vi.fn(async () => undefined)}
-        onReorderProjects={vi.fn(async () => undefined)}
-        projectHasContents={vi.fn(async () => false)}
-      />,
-    );
+    const html = renderToStaticMarkup(navigation({ folders: [folder("project-a", "프로젝트 A")] }));
 
     expect(html).toContain('data-testid="v3-navigation-scroll"');
     expect(html).not.toContain("◆");
@@ -78,31 +54,7 @@ describe("V3Navigation frame contract", () => {
   });
 
   it("labels the folder list and its empty state as folders", () => {
-    const html = renderToStaticMarkup(
-      <V3Navigation
-
-        folders={[]}
-        selectedFolderId={null}
-        starredFolders={[]}
-        starredFoldersHasMore={false}
-        starredFoldersLoading={false}
-
-        completedFolderIds={new Set()}
-        onLoadMoreStarredFolders={vi.fn()}
-        onReorderStarredFolders={vi.fn(async () => undefined)}
-
-        onSelectFolder={vi.fn()}
-        onSelectStarredFolder={vi.fn()}
-        onCompleteFolder={vi.fn(async () => undefined)}
-
-        onMoveFolderToParent={vi.fn()}
-        onCreateProject={vi.fn(async (title, parentFolderId) => ({ status: "open" as const, version: 1, archived: false, id: "created", name: title, sortOrder: 0, parentFolderId, projectPageId: "created" }))}
-        onRenameProject={vi.fn(async () => undefined)}
-        onDeleteProject={vi.fn(async () => undefined)}
-        onReorderProjects={vi.fn(async () => undefined)}
-        projectHasContents={vi.fn(async () => false)}
-      />,
-    );
+    const html = renderToStaticMarkup(navigation());
 
     expect(html).toContain("<h2>전체 폴더</h2>");
     expect(html).toContain("<p>폴더가 없습니다.</p>");
@@ -111,41 +63,7 @@ describe("V3Navigation frame contract", () => {
   });
 
   it("keeps task opening separate from an accessible drag handle", () => {
-    const html = renderToStaticMarkup(
-      <V3Navigation
-
-        folders={[]}
-        catalogLoadError="목록 불러오기 실패"
-        selectedFolderId={null}
-        starredFolders={[{
-          id: "starred-a",
-          title: "중요 작업 A",
-          daily_date: null,
-          version: 1,
-          archived: false,
-          metadata: { starred: true },
-          created_at: "2026-07-15T00:00:00Z",
-          updated_at: "2026-07-15T00:00:00Z",
-        } as never]}
-        starredFoldersHasMore={true}
-        starredFoldersLoading={false}
-
-        completedFolderIds={new Set()}
-        onLoadMoreStarredFolders={vi.fn()}
-        onReorderStarredFolders={vi.fn(async () => undefined)}
-
-        onSelectFolder={vi.fn()}
-        onSelectStarredFolder={vi.fn()}
-        onCompleteFolder={vi.fn(async () => undefined)}
-
-        onMoveFolderToParent={vi.fn()}
-        onCreateProject={vi.fn(async (title, parentFolderId) => ({ status: "open" as const, version: 1, archived: false, id: "created", name: title, sortOrder: 0, parentFolderId, projectPageId: "created" }))}
-        onRenameProject={vi.fn(async () => undefined)}
-        onDeleteProject={vi.fn(async () => undefined)}
-        onReorderProjects={vi.fn(async () => undefined)}
-        projectHasContents={vi.fn(async () => false)}
-      />,
-    );
+    const html = renderToStaticMarkup(navigation({ catalogLoadError: "목록 불러오기 실패", starredFolders: [STARRED_PAGE], starredFoldersHasMore: true }));
 
     expect(html).toContain('data-testid="v3-starred-task-row-starred-a"');
     expect(html).toContain('aria-label="중요 작업 중요 작업 A 순서 변경"');
@@ -155,40 +73,7 @@ describe("V3Navigation frame contract", () => {
   });
 
   it("opens the folder context menu from the drag handle", () => {
-    flushSync(() => root.render(
-      <V3Navigation
-
-        folders={[{ ...folder("folder-starred-a", "중요 작업 A"), projectPageId: "starred-a" }]}
-        selectedFolderId={null}
-        starredFolders={[{
-          id: "starred-a",
-          title: "중요 작업 A",
-          daily_date: null,
-          version: 1,
-          archived: false,
-          metadata: { starred: true },
-          created_at: "2026-07-15T00:00:00Z",
-          updated_at: "2026-07-15T00:00:00Z",
-        } as never]}
-        starredFoldersHasMore={false}
-        starredFoldersLoading={false}
-
-        completedFolderIds={new Set()}
-        onLoadMoreStarredFolders={vi.fn()}
-        onReorderStarredFolders={vi.fn(async () => undefined)}
-
-        onSelectFolder={vi.fn()}
-        onSelectStarredFolder={vi.fn()}
-        onCompleteFolder={vi.fn(async () => undefined)}
-
-        onMoveFolderToParent={vi.fn()}
-        onCreateProject={vi.fn(async (title, parentFolderId) => ({ status: "open" as const, version: 1, archived: false, id: "created", name: title, sortOrder: 0, parentFolderId, projectPageId: "created" }))}
-        onRenameProject={vi.fn(async () => undefined)}
-        onDeleteProject={vi.fn(async () => undefined)}
-        onReorderProjects={vi.fn(async () => undefined)}
-        projectHasContents={vi.fn(async () => false)}
-      />,
-    ));
+    flushSync(() => root.render(navigation({ folders: [{ ...folder("folder-starred-a", "중요 작업 A"), projectPageId: "starred-a" }], starredFolders: [STARRED_PAGE] })));
     const handle = container.querySelector<HTMLButtonElement>(
       'button[aria-label="중요 작업 중요 작업 A 순서 변경"]',
     );
@@ -208,6 +93,42 @@ describe("V3Navigation frame contract", () => {
     }
   });
 });
+
+const STARRED_PAGE = {
+  id: "starred-a",
+  title: "중요 작업 A",
+  daily_date: null,
+  version: 1,
+  archived: false,
+  metadata: { starred: true },
+  created_at: "2026-07-15T00:00:00Z",
+  updated_at: "2026-07-15T00:00:00Z",
+} as never;
+
+function navigation(overrides: Partial<ComponentProps<typeof V3Navigation>> = {}) {
+  return (
+    <V3Navigation
+      folders={[]}
+      selectedFolderId={null}
+      starredFolders={[]}
+      starredFoldersHasMore={false}
+      starredFoldersLoading={false}
+      completedFolderIds={new Set()}
+      onLoadMoreStarredFolders={vi.fn()}
+      onReorderStarredFolders={vi.fn(async () => undefined)}
+      onSelectFolder={vi.fn()}
+      onSelectStarredFolder={vi.fn()}
+      onCompleteFolder={vi.fn(async () => undefined)}
+      onMoveFolderToParent={vi.fn()}
+      onCreateProject={vi.fn(async (title, parentFolderId) => ({ status: "open" as const, version: 1, archived: false, id: "created", name: title, sortOrder: 0, parentFolderId, projectPageId: "created" }))}
+      onRenameProject={vi.fn(async () => undefined)}
+      onDeleteProject={vi.fn(async () => undefined)}
+      onReorderProjects={vi.fn(async () => undefined)}
+      projectHasContents={vi.fn(async () => false)}
+      {...overrides}
+    />
+  );
+}
 
 function folder(id: string, name: string): CatalogFolder {
   return { status: "open" as const, version: 1, archived: false,  id, name, parentFolderId: null, sortOrder: 0 };

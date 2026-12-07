@@ -5,11 +5,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { useCogitoHealth } from "./useCogitoHealth";
 import { GitRepositoriesSection } from "../components/git-repos/GitRepositoriesSection";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 15));
 
 it("cogito does not redraw on an equal background response but reflects changed data", async () => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   let body = { status: "ok", checked_at: "now", nodes: [] };
   let resolve!: (value: Response) => void;
   let pending = false;
@@ -38,7 +39,7 @@ it("cogito does not redraw on an equal background response but reflects changed 
 });
 
 it("git clone polling keeps equal data stable and reacts to completion", async () => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   const job = { clone_id: "clone", state: "running", url: "https://example.test/repo" };
   let resolve!: (value: Response) => void;
   let pending = false;

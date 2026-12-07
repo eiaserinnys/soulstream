@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardDetailPane } from "./CardDetailPane";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock("./useCardSessionPages", async original => ({ ...await original<typeof import("./useCardSessionPages")>(), useCardSessionPages: () => ({ sessions: [], loading: false }) }));
 vi.mock("@seosoyoung/soul-ui/cards/CardSessionVirtualList", () => ({ CardSessionVirtualList: () => null }));
@@ -25,7 +26,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 const detail = (): CardDetail => ({ card: current, sessions: [], comments: [], questions: [], reports: [], notes: [], nowHistory: [] });
 
 beforeEach(() => {
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   vi.stubGlobal("PointerEvent", MouseEvent);
   Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
   useDashboardStore.setState({ drafts: {} });
@@ -42,7 +43,7 @@ beforeEach(() => {
     if (url.endsWith("/api/cards/snooze")) return json(detail());
     return json({ cardId: "snooze", sessionIds: [], bundles: [] });
   }));
-  container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 afterEach(async () => { await act(() => root.unmount()); container.remove(); useCardStore.getState().reset(); vi.unstubAllGlobals(); });
 

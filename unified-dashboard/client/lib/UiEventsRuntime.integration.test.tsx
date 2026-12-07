@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { createElement, act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 
 import { UiEventsRuntime } from "./UiEventsRuntime";
+import { advance, createDomView } from "../tests/dom_test_helpers";
 
 type Batch = { installId: string; events: { type: string; target?: unknown; entry?: string }[] };
 
@@ -64,14 +65,12 @@ async function settle(): Promise<void> {
  * "서버로 나갔다"여야 하므로 실제 flush 타이머를 돌려 보낸다.
  */
 async function drainFlushTimer(): Promise<void> {
-  await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+  await advance(11_000);
   await settle();
 }
 
 function mount() {
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
   return act(async () => {
     root!.render(createElement(UiEventsRuntime, { children: null }));
   });

@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { CardDetailPane } from "./CardDetailPane";
 import type { CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock("./useCardSessionPages",async original=>({...await original<typeof import("./useCardSessionPages")>(),useCardSessionPages:()=>({sessions:[],loading:false})}));
 vi.mock("@seosoyoung/soul-ui/cards/CardSessionVirtualList",()=>({CardSessionVirtualList:({data,itemContent}:any)=><div>{data.map((row:any,i:number)=><div key={i}>{itemContent(i,row)}</div>)}</div>}));
@@ -20,8 +21,8 @@ beforeEach(()=>{
   vi.stubGlobal("PointerEvent",MouseEvent);
   Object.defineProperty(window,"matchMedia",{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
   useDashboardStore.setState({drafts:{}});
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
-  container=document.createElement("div");document.body.append(container);root=createRoot(container);
+  enableReactAct();
+  ({ container, root } = createDomView());
   useCardStore.setState({byId:{inherit:card},details:{inherit:detail},loadCard:vi.fn().mockResolvedValue(detail)});
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStore.getState().reset();vi.restoreAllMocks();});
@@ -322,7 +323,6 @@ it("PATCHes a color chosen from the detail pane with the freshly loaded card ver
  expect(mutate).toHaveBeenCalledWith("inherit","",{color:"mint",expectedVersion:9},"PATCH",expect.any(Function));
  expect(container.querySelector('[data-card-status-picker]')).toBeNull();
 });
-
 
 it("shows editable settings for agent preassignment and hides only settings after assignment",async()=>{
  const unassigned={...card,assigneeKind:"agent" as const,assigneeSessionId:null};

@@ -1,18 +1,17 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PersistentSessionsTab } from "../components/PersistentSessionsTab";
 import { CardExecutionPickerView } from "./CardExecutionPicker";
+import { createDomView } from "../tests/dom_test_helpers";
 
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 afterEach(async () => {
   await act(async () => root.unmount());

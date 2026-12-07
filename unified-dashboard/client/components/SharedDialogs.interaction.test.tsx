@@ -7,6 +7,7 @@ import { SessionContinueErrorDialog } from "@seosoyoung/soul-ui/components/Sessi
 import { I18nextProvider } from "react-i18next";
 import { createI18n } from "@soulstream/i18n";
 import { UserManagementTab } from "./UserManagementTab";
+import { typeInto } from "../tests/dom_test_helpers";
 
 let root: Root;
 beforeEach(() => {
@@ -27,10 +28,7 @@ function button(label: string) {
 }
 async function click(label: string) { await act(async () => button(label).click()); }
 async function input(el: HTMLInputElement, value: string) {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(el, value);
 }
 function deferred<T>() {
   let resolve!: (v: T) => void;

@@ -20,12 +20,6 @@ export interface OrchestratorNode {
   sessionCount: number;
 }
 
-/** SSE로 수신하는 노드 변경 이벤트 */
-export interface NodeChangeSSE {
-  type: "node_connected" | "node_disconnected" | "node_updated";
-  node: OrchestratorNode;
-}
-
 export interface OrchestratorState {
   nodes: Map<string, OrchestratorNode>;
   connectionStatus: "connecting" | "connected" | "error";

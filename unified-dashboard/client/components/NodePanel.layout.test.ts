@@ -4,7 +4,7 @@
 
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useOrchestratorStore, type OrchestratorNode } from "../store/orchestrator-store";
@@ -37,6 +37,7 @@ vi.mock("./NodeProvidersPanel", async () => {
 });
 
 import { NodePanel } from "./NodePanel";
+import { createDomView } from "../tests/dom_test_helpers";
 
 function node(nodeId: string): OrchestratorNode {
   return {
@@ -60,9 +61,7 @@ describe("NodePanel layout", () => {
       node("node-k"),
       node("node-k-wsl"),
     ]);
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
   });
 
   afterEach(() => {

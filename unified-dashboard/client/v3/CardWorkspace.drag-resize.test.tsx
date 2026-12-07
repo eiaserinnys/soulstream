@@ -4,12 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CardWorkspace } from './CardWorkspace';
 import { reviewDetail, reviewFolders, reviewSession } from './components-review-fixtures';
+import { enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock('./useCardSessionPages',async original=>({...await original<any>(),useCardSessionPages:()=>({sessions:[reviewSession],loading:false,hasMore:false,loadMore:()=>{}})}));
 vi.mock('@seosoyoung/soul-ui/cards/CardSessionVirtualList',()=>({CardSessionVirtualList:({data,itemContent}:any)=><div>{data.map((row:any,i:number)=><div key={i}>{itemContent(i,row)}</div>)}</div>}));
 vi.mock('@seosoyoung/soul-ui',async original=>({...await original<any>(),useAuth:()=>({user:null})}));
 vi.mock('./PersistentSessionChatView',()=>({PersistentSessionChatView:()=><div/>}));
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
+enableReactAct();
 
 const detail={...reviewDetail,card:{...reviewDetail.card,assigneeKind:'session' as const,assigneeSessionId:reviewSession.agentSessionId},sessions:[{...reviewSession,sessionId:reviewSession.agentSessionId,cardId:reviewDetail.card.id,callerSessionId:null}]};
 const list={cards:[detail.card],unreadIds:new Set<string>(),selectedCardId:detail.card.id,onOpenCard:()=>{},onMarkSeen:()=>{},onMarkAllSeen:()=>{}};

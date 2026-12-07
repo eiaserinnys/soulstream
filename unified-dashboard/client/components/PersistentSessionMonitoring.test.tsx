@@ -1,17 +1,16 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { PersistentSessionMonitoring } from "./PersistentSessionMonitoring";
+import { createDomView, settle } from "../tests/dom_test_helpers";
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -118,7 +117,6 @@ it("retries the history read from its inline error action", async () => {
   expect(container.textContent).not.toContain("조회 실패");
   expect(container.textContent).toContain("세대 3");
 });
-
 
 it.each([
   ["weekly_headroom", "주간 사용 여유"],
@@ -250,10 +248,6 @@ it("hides only the last-decision row when its dedicated request fails", async ()
   expect(decisionError?.parentElement?.previousElementSibling).toBe(generationRow);
   expect([...container.querySelectorAll("[data-testid=config-field-row] span")].map((span) => span.textContent)).not.toContain("마지막 판단");
 });
-
-async function settle() {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-}
 
 function historyRowIds() {
   return [...container.querySelectorAll<HTMLElement>("[data-testid=persistent-session-history-row]")]

@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { act, useMemo, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { act, useMemo, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { createI18n, type Language } from "@soulstream/i18n";
@@ -10,20 +9,17 @@ import type { AssignmentData } from "../v3/AgentNodeAssignmentFields";
 import { type PersistentSession, createPersistentSessionsApi } from "../lib/persistent-sessions";
 import { PersistentSessionDetails, usePersistentSessionDetailsController } from "./PersistentSessionDetails";
 import { persistentSessionQuotaRows } from "./PersistentSessionMonitoring";
+import { buttonByText, createDomView, jsonResponse, settle, typeInto, type DomView } from "../tests/dom_test_helpers";
 
-let container: HTMLDivElement;
-let root: Root;
+let view: DomView;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  view = createDomView();
   useDashboardStore.getState().setActiveSession("sample-pas");
   useDashboardStore.getState().setPersistentSessionDisplaySettings("sample-pas", makeSession().settings);
 });
 afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+  await view.dispose();
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
 });
@@ -32,25 +28,17 @@ it("saves one display field immediately and publishes only the returned settings
   const resource = makeSession();
   const calls: Array<{ path: string; method: string; body: unknown }> = [];
   let release!: () => void;
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-    calls.push({ path: url.pathname, method, body });
-    if (url.pathname === "/api/persistent-sessions/sample-pas" && method === "GET") return Response.json({ session: resource });
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions") return Response.json({ instructions: [] });
-    if (url.pathname === "/api/sessions/sample-pas/timeline") return Response.json({ messages: [], next_cursor: null });
-    if (method === "PUT") return await new Promise<Response>((resolve) => {
+  const request = sessionRequest(resource, (call) => {
+    calls.push(call);
+    if (call.method === "PUT") return new Promise<Response>((resolve) => {
       release = () => {
         resource.settings.show_character = false;
         resolve(Response.json({ session: resource, model_change: "none" }));
       };
     });
-    throw new Error(`Unexpected request: ${method} ${url.pathname}`);
-  };
+  });
 
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
+  await mountTab(request, resource);
   expect(calls.some((call) => call.path === "/api/persistent-sessions/sample-pas/instructions" && call.method === "GET")).toBe(true);
   expect([...document.body.querySelectorAll<HTMLButtonElement>("[role=switch]")].map((control) => control.getAttribute("aria-label"))).toEqual([
     "캐릭터 표시", "캐릭터 움직임", "세대 구분선 표시", "Jev 후보 표시", "작업 세부 표시",
@@ -82,26 +70,19 @@ it("saves one display field immediately and publishes only the returned settings
 
 it("keeps the persisted switch value when an immediate update fails", async () => {
   const resource = makeSession();
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    if (url.pathname === "/api/persistent-sessions/sample-pas" && (init?.method ?? "GET") === "GET") return Response.json({ session: resource });
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions") return Response.json({ instructions: [] });
-    if (url.pathname === "/api/sessions/sample-pas/timeline") return Response.json({ messages: [], next_cursor: null });
-    if ((init?.method ?? "GET") === "PUT") return Response.json({ error: { message: "예시 저장 실패" } }, { status: 503 });
-    throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url.pathname}`);
-  };
+  const request = sessionRequest(resource, ({ method }) => {
+    if (method === "PUT") return jsonResponse({ error: { message: "예시 저장 실패" } }, 503);
+  });
 
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
+  await mountTab(request, resource);
   await act(async () => switchFor("캐릭터 표시")?.click());
   await settle();
 
   expect(switchFor("캐릭터 표시")?.getAttribute("aria-checked")).toBe("true");
   expect(useDashboardStore.getState().persistentSessionDisplaySettings?.showCharacter).toBe(true);
   // 표시 항목의 저장 오류는 표시 절에만 보이고 계정 절에는 번지지 않는다.
-  const sectionText = (label: string) => document.querySelector(`[data-testid=persistent-session-settings-sections] > section[aria-label="${label}"]`)!.textContent;
-  expect(sectionText("표시와 모션")).toContain("저장하지 못했습니다. 다시 눌러 주세요.");
-  expect(sectionText("계정과 모델")).not.toContain("저장하지 못했습니다. 다시 눌러 주세요.");
+  expect(section("표시와 모션").textContent).toContain("저장하지 못했습니다. 다시 눌러 주세요.");
+  expect(section("계정과 모델").textContent).not.toContain("저장하지 못했습니다. 다시 눌러 주세요.");
   expect(document.body.textContent?.split("저장하지 못했습니다. 다시 눌러 주세요.").length).toBe(2);
 });
 
@@ -113,27 +94,23 @@ it.each([
 ] as const)("preserves drafts and the immediately saved %s through account save", async (label, key, storeKey) => {
   let resource = makeSession();
   const calls: Array<{ path: string; method: string; body: unknown }> = [];
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-    calls.push({ path: url.pathname, method, body });
+  const request = sessionRequest(() => resource, (call) => {
+    calls.push(call);
+    const { method, body } = call;
     if (method === "PUT") {
       resource = { ...resource, display_name: body.display_name ?? resource.display_name, settings: { ...resource.settings, ...body.settings } };
-      return Response.json({ session: resource, model_change: "none" });
+      return jsonResponse({ session: resource, model_change: "none" });
     }
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions") return Response.json({ instructions: [] });
-    throw new Error(`Unexpected request: ${method} ${url.pathname}`);
-  };
+  });
 
-  await act(async () => root.render(<DraftPreservationHarness resource={resource} request={request} />));
+  await act(async () => view.root.render(<DraftPreservationHarness resource={resource} request={request} />));
   await settle();
-  const nameInput = [...document.body.querySelectorAll<HTMLInputElement>("input")].find((input) => input.closest("[data-testid=config-field-row]")?.textContent?.includes("세션 이름"));
+  const nameInput = sessionNameInput();
   expect(nameInput).toBeDefined();
   expect(nameInput?.getAttribute("aria-label")).toBe("세션 이름");
   expect(document.body.querySelector('[aria-label="기본 모델"]')).not.toBeNull();
   expect(document.body.querySelector('[aria-label="모델 선택"]')).toBeNull();
-  await setInput(nameInput!, "보존할 이름 초안");
+  await typeInto(nameInput!, "보존할 이름 초안");
   click("모델 초안 선택");
   click("표시와 모션");
   await act(async () => switchFor(label)?.click());
@@ -142,7 +119,7 @@ it.each([
 
   click("계정과 모델");
   await settle();
-  const persistedNameInput = [...document.body.querySelectorAll<HTMLInputElement>("input")].find((input) => input.closest("[data-testid=config-field-row]")?.textContent?.includes("세션 이름"));
+  const persistedNameInput = sessionNameInput();
   expect(persistedNameInput?.value).toBe("보존할 이름 초안");
   expect(document.body.querySelector('[aria-label="기본 모델"]')?.textContent).toContain("Quebec");
   click("변경 저장");
@@ -159,22 +136,15 @@ it.each([
 
 it("shows server-calculated weekly headroom for session providers and omits remaining percent", async () => {
   const resource = makeSession();
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    if (url.pathname === "/api/persistent-sessions/sample-pas" && (init?.method ?? "GET") === "GET") return Response.json({ session: resource });
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions") return Response.json({ instructions: [] });
-    if (url.pathname === "/api/sessions/sample-pas/timeline") return Response.json({ messages: [], next_cursor: null });
-    if (url.pathname === "/api/nodes/sample-node/model-presets") return Response.json({ model_presets: [
-      { id: "sample-opus", label: "Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: "2026-10-08T00:00:00.000Z", usage_warning: false,
-        weekly_headroom: { status: "ok", headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60, resets_at: "2026-10-08T00:00:00.000Z", observed_at: "2026-10-06T02:00:00.000Z", quota_label: "7일" } },
-      { id: "sample-sol", label: "Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
-        weekly_headroom: { status: "ok", headroom: -56.6, remaining_percent: 21, window_remaining_percent: 77.6, resets_at: null, observed_at: "2026-10-06T02:01:00.000Z", quota_label: "7일" } },
+  const request = sessionRequest(resource, ({ path }) => {
+    if (path === "/api/nodes/sample-node/model-presets") return jsonResponse({ model_presets: [
+      preset("sample-opus", "Opus", "claude", { resets_at: "2026-10-08T00:00:00.000Z",
+        weekly_headroom: headroom(12.5, 72.5, 60, { resets_at: "2026-10-08T00:00:00.000Z", observed_at: "2026-10-06T02:00:00.000Z" }) }),
+      preset("sample-sol", "Quebec", "codex", { weekly_headroom: headroom(-56.6, 21, 77.6, { observed_at: "2026-10-06T02:01:00.000Z" }) }),
     ] });
-    throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url.pathname}`);
-  };
+  });
 
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
+  await mountTab(request, resource);
 
   expect(document.body.textContent).toContain("12.5%");
   expect(document.body.textContent).toContain("-56.6%");
@@ -185,34 +155,22 @@ it("shows server-calculated weekly headroom for session providers and omits rema
 it("omits weekly headroom when the server has no usable value", () => {
   const resource = makeSession();
   const rows = persistentSessionQuotaRows(resource, [
-    { id: "sample-opus", label: "Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: null },
-    { id: "sample-sol", label: "Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
-      weekly_headroom: { status: "unavailable", headroom: null, remaining_percent: 0, window_remaining_percent: 0, resets_at: null, observed_at: null, quota_label: "7일" } },
+    preset("sample-opus", "Opus", "claude", { weekly_headroom: null }),
+    preset("sample-sol", "Quebec", "codex", {
+      weekly_headroom: { status: "unavailable", headroom: null, remaining_percent: 0, window_remaining_percent: 0, resets_at: null, observed_at: null, quota_label: "7일" } }),
   ]);
   expect(rows).toEqual([]);
 });
 
 it("shows ordered fallback ranks and keeps current/default grouped", () => {
-  const resource = makeSession();
-  const rankedResource = {
-    ...resource,
-    settings: {
-      ...resource.settings,
-      default_model: { model_preset: "sample-opus", reasoning_effort: null },
-      fallback_models: [
+  const rankedResource = withFallbacks([
         { model_preset: "gemini-4-argon", reasoning_effort: "high" },
         { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
-      ],
-    },
-    runtime: { ...resource.runtime, current_model: { ...resource.runtime.current_model, model_preset: "sample-opus" } },
-  } as unknown as PersistentSession;
+      ]);
   const rows = persistentSessionQuotaRows(rankedResource, [
-    { id: "sample-opus", label: "Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
-      weekly_headroom: { status: "ok" as const, headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60, resets_at: null, observed_at: null, quota_label: "7일" } },
-    { id: "gemini-4-argon", label: "Argon", backend: "antigravity", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
-      weekly_headroom: { status: "ok" as const, headroom: 1.4, remaining_percent: 99.7, window_remaining_percent: 98.3, resets_at: null, observed_at: null, quota_label: "7일" } },
-    { id: "codex-6.1-quebec", label: "Quebec 6.1", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
-      weekly_headroom: { status: "ok" as const, headroom: 20, remaining_percent: 80, window_remaining_percent: 80, resets_at: null, observed_at: null, quota_label: "7일" } },
+    preset("sample-opus", "Opus", "claude", { weekly_headroom: headroom(12.5, 72.5, 60) }),
+    preset("gemini-4-argon", "Argon", "antigravity", { weekly_headroom: headroom(1.4, 99.7, 98.3) }),
+    preset("codex-6.1-quebec", "Quebec 6.1", "codex", { weekly_headroom: headroom(20, 80, 80) }),
   ]);
 
   expect(rows.map((row) => row.label)).toEqual([
@@ -223,33 +181,20 @@ it("shows ordered fallback ranks and keeps current/default grouped", () => {
 });
 
 it("labels a single fallback without a rank number", () => {
-  const resource = makeSession();
-  const singleFallbackResource = {
-    ...resource,
-    settings: {
-      ...resource.settings,
-      default_model: { model_preset: "sample-opus", reasoning_effort: null },
-      fallback_models: [{ model_preset: "sample-sol", reasoning_effort: "high" }],
-    },
-    runtime: { ...resource.runtime, current_model: { ...resource.runtime.current_model, model_preset: "sample-opus" } },
-  } as unknown as PersistentSession;
+  const singleFallbackResource = withFallbacks([{ model_preset: "sample-sol", reasoning_effort: "high" }]);
   const rows = persistentSessionQuotaRows(singleFallbackResource, [
-    { id: "sample-opus", label: "Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
-      weekly_headroom: { status: "ok" as const, headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60, resets_at: null, observed_at: null, quota_label: "7일" } },
-    { id: "sample-sol", label: "Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
-      weekly_headroom: { status: "ok" as const, headroom: 20, remaining_percent: 80, window_remaining_percent: 80, resets_at: null, observed_at: null, quota_label: "7일" } },
+    preset("sample-opus", "Opus", "claude", { weekly_headroom: headroom(12.5, 72.5, 60) }),
+    preset("sample-sol", "Quebec", "codex", { weekly_headroom: headroom(20, 80, 80) }),
   ]);
 
   expect(rows.map((row) => row.label)).toEqual(["Claude · 현재·기본", "Codex · 대체"]);
 });
 
 it("names weekly headroom by the provider quota name and replaces the server's Korean default outside Korean", () => {
-  const preset = (id: string, backend: string, quotaLabel: string) => ({ id, label: id, backend, available: true, reason: null,
-    reason_label: null, resets_at: null, usage_warning: false,
-    weekly_headroom: { status: "ok" as const, headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60,
-      resets_at: null, observed_at: null, quota_label: quotaLabel } });
+  const quota = (id: string, backend: string, quotaLabel: string) =>
+    preset(id, id, backend, { weekly_headroom: headroom(12.5, 72.5, 60, { quota_label: quotaLabel }) });
   const rows = (language: Language) => persistentSessionQuotaRows(makeSession(),
-    [preset("sample-sol", "codex", "7일"), preset("sample-opus", "claude", "Mike")], createI18n(language).t, language)
+    [quota("sample-sol", "codex", "7일"), quota("sample-opus", "claude", "Mike")], createI18n(language).t, language)
     .map((row) => row.value);
 
   expect(rows("en")).toEqual(["7-day headroom 12.5%", "Mike headroom 12.5%"]);
@@ -259,32 +204,19 @@ it("names weekly headroom by the provider quota name and replaces the server's K
 it("uses the shared account detail draft and save action", async () => {
   const resource = makeSession();
   const calls: Array<{ method: string; body: unknown }> = [];
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-    if (url.pathname === "/api/persistent-sessions/sample-pas" && method === "GET") return Response.json({ session: resource });
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions") return Response.json({ instructions: [] });
-    if (url.pathname === "/api/sessions/sample-pas/timeline") return Response.json({ messages: [], next_cursor: null });
+  const request = sessionRequest(resource, ({ method, body }) => {
     if (method === "PUT") {
       calls.push({ method, body });
       resource.display_name = body.display_name;
-      return Response.json({ session: resource, model_change: "none" });
+      return jsonResponse({ session: resource, model_change: "none" });
     }
-    throw new Error(`Unexpected request: ${method} ${url.pathname}`);
-  };
-
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
-  const nameInput = [...document.body.querySelectorAll<HTMLInputElement>("input")].find((input) => input.closest("[data-testid=config-field-row]")?.textContent?.includes("세션 이름"));
-  expect(nameInput).toBeDefined();
-  await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    setter.call(nameInput, "수정한 검수 세션");
-    nameInput!.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  const save = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "변경 저장");
-  await act(async () => save?.click());
+
+  await mountTab(request, resource);
+  const nameInput = sessionNameInput();
+  expect(nameInput).toBeDefined();
+  await typeInto(nameInput!, "수정한 검수 세션");
+  click("변경 저장");
   await settle();
 
   expect(calls).toEqual([{
@@ -296,22 +228,9 @@ it("uses the shared account detail draft and save action", async () => {
 
 it("cancels instruction editing with Escape and keeps the saved text", async () => {
   const resource = makeSession();
-  const instruction = {
-    id: "instruction-1",
-    text: "간결하게 답합니다.",
-    source_turns: ["T195"],
-    created_at: "2026-10-06T10:00:00.000Z",
-    updated_at: "2026-10-06T11:00:00.000Z",
-    origin: "user",
-  };
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions") return Response.json({ instructions: [instruction] });
-    throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url.pathname}`);
-  };
+  const request = sessionRequest(resource, undefined, [instruction()]);
 
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
+  await mountTab(request, resource);
   click("수정");
 
   const editInput = document.querySelector<HTMLInputElement>('input[aria-label="지속 지시 수정"]')!;
@@ -323,34 +242,21 @@ it("cancels instruction editing with Escape and keeps the saved text", async () 
 
 it("opens the requested session and draws all five sections in the settings dialog order", async () => {
   const resource = makeSession();
-  const instruction = {
-    id: "instruction-1",
-    text: "간결하게 답합니다.",
-    source_turns: ["T195"],
-    created_at: "2026-10-06T10:00:00.000Z",
-    updated_at: "2026-10-06T11:00:00.000Z",
-    origin: "user",
-  };
   let storyRequests = 0;
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions") return Response.json({ instructions: [instruction] });
-    if (url.pathname === "/api/sessions/sample-pas/story") {
+  const request = sessionRequest(resource, ({ path }) => {
+    if (path === "/api/sessions/sample-pas/story") {
       storyRequests += 1;
-      return Response.json({ highlight: null, narrative: "부분 줄거리", unfolded_turn_summaries: [], narrative_through_event_id: null, fold_count: 0, updated_at: null });
+      return jsonResponse({ highlight: null, narrative: "부분 줄거리", unfolded_turn_summaries: [], narrative_through_event_id: null, fold_count: 0, updated_at: null });
     }
-    throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url.pathname}`);
-  };
+  }, [instruction()]);
 
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
+  await mountTab(request, resource);
 
   // 목록이 아니라 요청한 세션의 상세가 열려 있다.
   expect(document.querySelector("[data-testid=persistent-sessions-tab] h3.text-base")?.textContent).toBe("검수 세션");
   expect([...document.body.querySelectorAll("[data-testid=persistent-session-settings-sections] > section")].map((section) => section.getAttribute("aria-label"))).toEqual([
     "지속 지시", "계정과 모델", "표시와 모션", "기록", "세션 스토리",
   ]);
-  const section = (label: string) => document.querySelector<HTMLElement>(`[data-testid=persistent-session-settings-sections] > section[aria-label="${label}"]`)!;
   expect(section("지속 지시").textContent).toContain("이 세션에 계속 적용됩니다.");
   expect(section("지속 지시").textContent).toContain("T195");
   expect(section("계정과 모델").textContent).toContain("세션 이름");
@@ -364,21 +270,15 @@ it("opens the requested session and draws all five sections in the settings dial
 it("notifies the outer window with the saved session and keeps the list row in step", async () => {
   const resource = makeSession();
   const saved: PersistentSession[] = [];
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions") return Response.json({ instructions: [] });
+  const request = sessionRequest(resource, ({ method, body }) => {
     if (method === "PUT") {
       resource.display_name = body.display_name;
-      return Response.json({ session: { ...resource }, model_change: "none" });
+      return jsonResponse({ session: { ...resource }, model_change: "none" });
     }
-    throw new Error(`Unexpected request: ${method} ${url.pathname}`);
-  };
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" onSessionSaved={(session) => saved.push(session)} />));
-  await settle();
+  });
+  await mountTab(request, resource, { onSessionSaved: (session) => saved.push(session) });
   const nameInput = [...document.body.querySelectorAll<HTMLInputElement>("input")].find((input) => input.getAttribute("aria-label") === "세션 이름")!;
-  await setInput(nameInput, "바뀐 표시 이름");
+  await typeInto(nameInput, "바뀐 표시 이름");
   click("변경 저장");
   await settle();
 
@@ -390,8 +290,7 @@ it("notifies the outer window with the saved session and keeps the list row in s
 it("leaves nothing selected when the requested session is not in the list", async () => {
   const resource = makeSession();
   const request: typeof fetch = async (input, init) => { throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${String(input)}`); };
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="missing" />));
-  await settle();
+  await mountTab(request, resource, { initialPersistentSessionId: "missing" });
   expect(document.querySelector("[data-testid=persistent-session-settings-sections]")).toBeNull();
   expect(document.body.textContent).toContain("새 영구 에이전트 세션");
 });
@@ -399,29 +298,21 @@ it("leaves nothing selected when the requested session is not in the list", asyn
 it("cancels an instruction draft without a request and closes a failed submission with its text retained", async () => {
   const resource = makeSession();
   const calls: Array<{ method: string; path: string; body: unknown }> = [];
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-    calls.push({ method, path: url.pathname, body });
-    if (url.pathname === "/api/persistent-sessions/sample-pas" && method === "GET") return Response.json({ session: resource });
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions" && method === "GET") return Response.json({ instructions: [] });
-    if (url.pathname === "/api/sessions/sample-pas/timeline") return Response.json({ messages: [], next_cursor: null });
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions" && method === "POST") return Response.json({ error: { message: "예시 저장 실패" } }, { status: 503 });
-    throw new Error(`Unexpected request: ${method} ${url.pathname}`);
-  };
+  const request = sessionRequest(resource, (call) => {
+    calls.push(call);
+    if (call.path === INSTRUCTIONS_PATH && call.method === "POST") return jsonResponse({ error: { message: "예시 저장 실패" } }, 503);
+  });
 
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
+  await mountTab(request, resource);
   click("지시 추가");
-  await setInput(document.querySelector<HTMLInputElement>('[aria-label="새 지속 지시"]')!, "취소할 초안");
+  await typeInto(document.querySelector<HTMLInputElement>('[aria-label="새 지속 지시"]')!, "취소할 초안");
   click("취소");
   expect(document.querySelector('[aria-label="새 지속 지시"]')).toBeNull();
   expect(calls.filter((call) => call.method === "POST")).toHaveLength(0);
 
   click("지시 추가");
   const addInput = document.querySelector<HTMLInputElement>('[aria-label="새 지속 지시"]')!;
-  await setInput(addInput, "실패해도 남을 초안");
+  await typeInto(addInput, "실패해도 남을 초안");
   click("추가");
   await settle();
   expect(document.querySelector<HTMLInputElement>('[aria-label="새 지속 지시"]')?.value).toBe("실패해도 남을 초안");
@@ -432,29 +323,21 @@ it("cancels an instruction draft without a request and closes a failed submissio
 it("closes the add form only after the instruction is acknowledged", async () => {
   const resource = makeSession();
   let release!: () => void;
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    const method = init?.method ?? "GET";
-    if (url.pathname === "/api/persistent-sessions/sample-pas" && method === "GET") return Response.json({ session: resource });
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions" && method === "GET") return Response.json({ instructions: [] });
-    if (url.pathname === "/api/sessions/sample-pas/timeline") return Response.json({ messages: [], next_cursor: null });
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions" && method === "POST") return await new Promise<Response>((resolve) => {
-      release = () => resolve(Response.json({ instruction: {
+  const request = sessionRequest(resource, ({ path, method }) => {
+    if (path === INSTRUCTIONS_PATH && method === "POST") return new Promise<Response>((resolve) => {
+      release = () => resolve(jsonResponse({ instruction: instruction({
         id: "instruction-created",
         text: "저장 확인 뒤 닫힐 지시",
         source_turns: [],
         created_at: "2026-10-08T00:00:00.000Z",
         updated_at: "2026-10-08T00:00:00.000Z",
-        origin: "user",
-      } }));
+      }) }));
     });
-    throw new Error(`Unexpected request: ${method} ${url.pathname}`);
-  };
+  });
 
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
+  await mountTab(request, resource);
   click("지시 추가");
-  await setInput(document.querySelector<HTMLInputElement>('[aria-label="새 지속 지시"]')!, "저장 확인 뒤 닫힐 지시");
+  await typeInto(document.querySelector<HTMLInputElement>('[aria-label="새 지속 지시"]')!, "저장 확인 뒤 닫힐 지시");
   click("추가");
   await settle();
   expect(document.querySelector<HTMLInputElement>('[aria-label="새 지속 지시"]')?.value).toBe("저장 확인 뒤 닫힐 지시");
@@ -469,27 +352,19 @@ it("saves the usage display mode after acknowledgement and keeps the old selecti
   let resource = makeSession();
   const calls: Array<{ method: string; body: unknown }> = [];
   let release!: () => void;
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-    if (url.pathname === "/api/persistent-sessions/sample-pas" && method === "GET") return Response.json({ session: resource });
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions") return Response.json({ instructions: [] });
-    if (url.pathname === "/api/sessions/sample-pas/timeline") return Response.json({ messages: [], next_cursor: null });
+  const request = sessionRequest(() => resource, ({ method, body }) => {
     if (method === "PUT") {
       calls.push({ method, body });
-      return await new Promise<Response>((resolve) => {
+      return new Promise<Response>((resolve) => {
         release = () => {
           resource = { ...resource, settings: { ...resource.settings, turn_usage_mode: body.settings.turn_usage_mode, show_turn_usage: body.settings.turn_usage_mode !== "hidden" } };
-          resolve(Response.json({ session: resource, model_change: "none" }));
+          resolve(jsonResponse({ session: resource, model_change: "none" }));
         };
       });
     }
-    throw new Error(`Unexpected request: ${method} ${url.pathname}`);
-  };
+  });
 
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
+  await mountTab(request, resource);
   const row = [...document.body.querySelectorAll<HTMLElement>("[data-testid=config-field-row]")].find((item) => item.textContent?.includes("턴 끝 사용량"))!;
   const buttons = [...row.querySelectorAll<HTMLButtonElement>("button")];
   expect(buttons.map((button) => button.textContent?.trim())).toEqual(["접어서", "펼쳐서", "숨김"]);
@@ -505,17 +380,11 @@ it("saves the usage display mode after acknowledgement and keeps the old selecti
 
 it("names the selected session and displays the read-only agent value without repeated explanation", async () => {
   const resource = makeSession();
-  const request: typeof fetch = async (input) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    if (url.pathname === "/api/persistent-sessions/sample-pas") return Response.json({ session: resource });
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions") return Response.json({ instructions: [] });
-    if (url.pathname === "/api/sessions/sample-pas/timeline") return Response.json({ messages: [], next_cursor: null });
-    if (url.pathname === "/api/nodes/sample-node/model-presets") return Response.json({ model_presets: [] });
-    throw new Error(`Unexpected request: ${url.pathname}`);
-  };
+  const request = sessionRequest(resource, ({ path }) => {
+    if (path === "/api/nodes/sample-node/model-presets") return jsonResponse({ model_presets: [] });
+  });
 
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
+  await mountTab(request, resource);
 
   expect(document.querySelector("[data-testid=persistent-sessions-tab] h3.text-base")?.textContent).toBe("검수 세션");
   const accountRows = [...document.body.querySelectorAll<HTMLElement>("[data-testid=config-field-row]")];
@@ -528,33 +397,19 @@ it("names the selected session and displays the read-only agent value without re
 
 it("shows a failed instruction edit beside its retained draft and save controls", async () => {
   const resource = makeSession();
-  const instruction = {
-    id: "instruction-edit-failure",
-    text: "저장에 실패할 지시",
-    source_turns: ["T195"],
-    created_at: "2026-10-06T10:00:00.000Z",
-    updated_at: "2026-10-06T11:00:00.000Z",
-    origin: "agent",
-  };
-  const request: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://sample.invalid");
-    const method = init?.method ?? "GET";
-    if (url.pathname === "/api/persistent-sessions/sample-pas" && method === "GET") return Response.json({ session: resource });
-    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions" && method === "GET") return Response.json({ instructions: [instruction] });
-    if (url.pathname === "/api/sessions/sample-pas/timeline") return Response.json({ messages: [], next_cursor: null });
-    if (url.pathname === "/api/nodes/sample-node/model-presets") return Response.json({ model_presets: [] });
-    if (url.pathname === `/api/persistent-sessions/sample-pas/instructions/${instruction.id}` && method === "PUT") {
-      return Response.json({ error: { code: "NODE_UNAVAILABLE", message: "예시 편집 저장 실패" } }, { status: 503 });
+  const failing = instruction({ id: "instruction-edit-failure", text: "저장에 실패할 지시", origin: "agent" });
+  const request = sessionRequest(resource, ({ path, method }) => {
+    if (path === "/api/nodes/sample-node/model-presets") return jsonResponse({ model_presets: [] });
+    if (path === `${INSTRUCTIONS_PATH}/${failing.id}` && method === "PUT") {
+      return jsonResponse({ error: { code: "NODE_UNAVAILABLE", message: "예시 편집 저장 실패" } }, 503);
     }
-    throw new Error(`Unexpected request: ${method} ${url.pathname}`);
-  };
+  }, [failing]);
 
-  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
-  await settle();
+  await mountTab(request, resource);
   const row = document.querySelector<HTMLElement>('[data-testid="persistent-instruction-row"]')!;
   click("수정");
   const input = row.querySelector<HTMLInputElement>('[aria-label="지속 지시 수정"]')!;
-  await setInput(input, "저장 재시도할 편집 초안");
+  await typeInto(input, "저장 재시도할 편집 초안");
   click("저장");
   await settle();
 
@@ -564,16 +419,77 @@ it("shows a failed instruction edit beside its retained draft and save controls"
   expect(document.body.querySelectorAll('[role="alert"]')).toHaveLength(1);
 });
 
-async function settle() {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+const INSTRUCTIONS_PATH = "/api/persistent-sessions/sample-pas/instructions";
+
+interface Call { path: string; method: string; body: any }
+
+function sessionRequest(
+  resource: PersistentSession | (() => PersistentSession),
+  handle?: (call: Call) => Response | Promise<Response> | undefined,
+  instructions: unknown[] = [],
+): typeof fetch {
+  return async (input, init) => {
+    const call = {
+      path: new URL(String(input), "https://sample.invalid").pathname,
+      method: init?.method ?? "GET",
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+    };
+    const handled = handle?.(call);
+    if (handled) return handled;
+    if (call.method === "GET" && call.path === "/api/persistent-sessions/sample-pas") {
+      return jsonResponse({ session: typeof resource === "function" ? resource() : resource });
+    }
+    if (call.method === "GET" && call.path === INSTRUCTIONS_PATH) return jsonResponse({ instructions });
+    throw new Error(`Unexpected request: ${call.method} ${call.path}`);
+  };
 }
 
-async function setInput(input: HTMLInputElement, value: string) {
-  await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    setter.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+async function mountTab(
+  request: typeof fetch,
+  resource: PersistentSession,
+  props: Partial<ComponentProps<typeof PersistentSessionsTab>> = {},
+) {
+  await view.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" {...props} />);
+  await settle();
+}
+
+function instruction(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "instruction-1",
+    text: "간결하게 답합니다.",
+    source_turns: ["T195"],
+    created_at: "2026-10-06T10:00:00.000Z",
+    updated_at: "2026-10-06T11:00:00.000Z",
+    origin: "user",
+    ...overrides,
+  };
+}
+
+function headroom(value: number, remaining: number, windowRemaining: number, overrides: Record<string, unknown> = {}) {
+  return { status: "ok" as const, headroom: value, remaining_percent: remaining, window_remaining_percent: windowRemaining,
+    resets_at: null, observed_at: null, quota_label: "7일", ...overrides };
+}
+
+function preset(id: string, label: string, backend: string, overrides: Record<string, unknown> = {}) {
+  return { id, label, backend, available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, ...overrides };
+}
+
+function withFallbacks(fallbacks: Array<{ model_preset: string; reasoning_effort: string }>): PersistentSession {
+  const resource = makeSession();
+  return {
+    ...resource,
+    settings: { ...resource.settings, default_model: { model_preset: "sample-opus", reasoning_effort: null }, fallback_models: fallbacks },
+    runtime: { ...resource.runtime, current_model: { ...resource.runtime.current_model, model_preset: "sample-opus" } },
+  } as unknown as PersistentSession;
+}
+
+function sessionNameInput() {
+  return [...document.body.querySelectorAll<HTMLInputElement>("input")]
+    .find((input) => input.closest("[data-testid=config-field-row]")?.textContent?.includes("세션 이름"));
+}
+
+function section(label: string) {
+  return document.querySelector<HTMLElement>(`[data-testid=persistent-session-settings-sections] > section[aria-label="${label}"]`)!;
 }
 
 function DraftPreservationHarness({ resource: initialResource, request }: { resource: PersistentSession; request: typeof fetch }) {
@@ -603,8 +519,7 @@ function DraftPreservationHarness({ resource: initialResource, request }: { reso
 }
 
 function click(label: string) {
-  const button = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === label);
-  if (!button) throw new Error(`Button not found: ${label}`);
+  const button = buttonByText(label);
   act(() => button.click());
 }
 
@@ -643,10 +558,7 @@ function makeSession(): PersistentSession {
 const modelPresetCatalog = {
   status: "ready" as const,
   nodeId: "sample-node",
-  presets: [
-    { id: "sample-opus", label: "Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
-    { id: "sample-sol", label: "Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
-  ],
+  presets: [preset("sample-opus", "Opus", "claude"), preset("sample-sol", "Quebec", "codex")],
 };
 
 const assignment = { modelPresetCatalog } as unknown as AssignmentData;

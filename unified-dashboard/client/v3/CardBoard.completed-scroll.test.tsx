@@ -1,21 +1,22 @@
 // @vitest-environment jsdom
 import {act,forwardRef,useImperativeHandle} from "react";
-import {createRoot,type Root} from "react-dom/client";
+import { type Root } from "react-dom/client";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {CardBoardWorkspace} from "./CardBoardWorkspace";
 import {reviewCard} from "./components-review-fixtures";
 import type {CompletedBrowser} from "./use-completed-cards";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const completedGridHarness=vi.hoisted(()=>({props:null as Record<string,unknown>|null,scrollTo:vi.fn()}));
 vi.mock("@seosoyoung/soul-ui/cards/CompletedVirtualGrid",()=>({CompletedVirtualGrid:forwardRef((props:Record<string,unknown>,ref)=>{
  completedGridHarness.props=props;useImperativeHandle(ref,()=>({scrollTo:completedGridHarness.scrollTo}));return null;
 })}));
 
-(globalThis as typeof globalThis&{IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+enableReactAct();
 let element:HTMLDivElement,root:Root;
 beforeEach(()=>{
  vi.stubGlobal("ResizeObserver",class {observe(){}disconnect(){}});
- element=document.createElement("div");document.body.append(element);root=createRoot(element);
+ ({ container: element, root } = createDomView());
  completedGridHarness.props=null;
  completedGridHarness.scrollTo.mockReset();
 });

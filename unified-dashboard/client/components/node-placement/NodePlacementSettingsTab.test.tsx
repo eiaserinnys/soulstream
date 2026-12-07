@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { useOrchestratorStore } from "../../store/orchestrator-store";
 import { NodePlacementSettingsTab } from "./NodePlacementSettingsTab";
 import { clearKeptIsolationDraft } from "./session-isolation-draft";
+import { typeIntoSync } from "../../tests/dom_test_helpers";
 
 vi.mock("../CatalogSelectionField", async () => {
   const React = await import("react");
@@ -59,10 +60,7 @@ const select = () => { const found = nodeSection().querySelector<HTMLSelectEleme
 const editor = () => { const found = isolationSection().querySelector("textarea"); expect(found).toBeTruthy(); return found!; };
 function type(text: string) {
   const area = editor();
-  flushSync(() => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, text);
-    area.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  typeIntoSync(area, text);
 }
 const putBody = (request: ReturnType<typeof stub>, endpoint: string) => {
   const call = request.mock.calls.find(([url, init]) => String(url) === endpoint && init?.method === "PUT");

@@ -1,13 +1,14 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
 import type { CardDetail } from '@seosoyoung/soul-ui/cards/card-types';
 import { usePersistentCardCompletion } from './usePersistentCardCompletion';
 import { CARD_COMPLETION_UNDO_MS, type PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
+import { advance, createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 const cardId = 'card-for-completion';
 const secondCardId = 'card-for-completion-2';
 const entry: PersistentReportEntry & { card_id: string; card_status: string } = {
@@ -36,7 +37,7 @@ beforeEach(async () => {
   loadCard = vi.fn().mockResolvedValue({ card } as CardDetail);
   mutate = vi.fn().mockResolvedValue({ card } as CardDetail);
   useCardStore.setState({ loadCard, mutate });
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host); await render();
+  ({ container: host, root } = createDomView()); await render();
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -73,9 +74,9 @@ it('rejects completion when the latest card status is no longer review', async (
 
 it('keeps the undo row for five seconds, then clears it', async () => {
   await act(async () => completion.complete(entry));
-  await act(async () => { await vi.advanceTimersByTimeAsync(4_999); });
+  await advance(4_999);
   expect(completion.recent?.label).toBe('#531 완료됨');
-  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  await advance(1);
   expect(completion.recent).toBeNull();
 });
 
@@ -118,14 +119,14 @@ it('rejects undo when the current card status is no longer done', async () => {
 it('keeps the newest completion window across consecutive completions', async () => {
   const current = [entry, second];
   await act(async () => { await completion.complete(entry, current); });
-  await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+  await advance(2_000);
   await act(async () => { await completion.complete(second, current); });
   expect(completion.recent?.label).toBe('#532 완료됨');
-  await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+  await advance(3_000);
   expect(completion.recent?.label).toBe('#532 완료됨');
-  await act(async () => { await vi.advanceTimersByTimeAsync(1_999); });
+  await advance(1_999);
   expect(completion.recent?.label).toBe('#532 완료됨');
-  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  await advance(1);
   expect(completion.recent).toBeNull();
 });
 
@@ -136,10 +137,10 @@ it('holds the previous undo row while the next transition is in flight', async (
   });
   await render(cardTransition);
   await act(async () => { await completion.complete(entry, [entry, second]); });
-  await act(async () => { await vi.advanceTimersByTimeAsync(4_900); });
+  await advance(4_900);
   let pending!: Promise<boolean>;
   await act(async () => { pending = completion.complete(second, [entry, second]); });
-  await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+  await advance(200);
   expect(completion.recent?.label).toBe('#531 완료됨');
   await act(async () => { release(); await pending; });
   expect(completion.recent?.label).toBe('#532 완료됨');
@@ -149,12 +150,12 @@ it('restores the previous undo window when the next completion fails', async () 
   const cardTransition = vi.fn(async (id: string) => { if (id === secondCardId) throw new Error('offline'); });
   await render(cardTransition);
   await act(async () => { await completion.complete(entry, [entry, second]); });
-  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+  await advance(1_000);
   await act(async () => { await completion.complete(second, [entry, second]); });
   expect(completion.recent?.cardId).toBe(cardId);
-  await act(async () => { await vi.advanceTimersByTimeAsync(3_999); });
+  await advance(3_999);
   expect(completion.recent?.cardId).toBe(cardId);
-  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  await advance(1);
   expect(completion.recent).toBeNull();
 });
 

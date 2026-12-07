@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 import { createElement, type HTMLAttributes } from "react";
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { WorkspaceSessionColumn } from "./WorkspaceSessionColumn";
+import { createDomView } from "../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui",()=>({
  ChatView:()=>createElement("div",{"data-testid":"chat-content"},"선택한 세션 대화"),
@@ -20,7 +20,7 @@ vi.mock("./PersistentSessionChatView",()=>({PersistentSessionChatView:(props:unk
 afterEach(()=>document.body.replaceChildren());
 
 it("카드 채팅은 원고형이며 작업 세부 단추로 전환한다",()=>{
- const container=document.createElement("div");document.body.append(container);const root=createRoot(container);
+ const { container, root } = createDomView();
  flushSync(()=>root.render(createElement(WorkspaceSessionColumn,{
   activeSession:{agentSessionId:"s",displayName:"작업",status:"running"} as any,cardSessionCount:1,
   chatClassName:"",chatTestId:"chat",resizeClassName:"",resizeTestId:"resize",onResize:()=>{},
@@ -34,7 +34,7 @@ it("카드 채팅은 원고형이며 작업 세부 단추로 전환한다",()=>{
 });
 
 it("shows the selected session in the existing resizable column without an overlay",()=>{
- const container=document.createElement("div");document.body.append(container);const root=createRoot(container);
+ const { container, root } = createDomView();
  const resize=vi.fn(),close=vi.fn();
  Object.defineProperty(document.documentElement,"clientWidth",{configurable:true,value:1440});
  flushSync(()=>root.render(createElement(WorkspaceSessionColumn,{
@@ -53,7 +53,7 @@ it("shows the selected session in the existing resizable column without an overl
 });
 
 it("opens the selected session's files from the chat header",()=>{
- const container=document.createElement("div");document.body.append(container);const root=createRoot(container);const toggle=vi.fn();
+ const { container, root } = createDomView();const toggle=vi.fn();
  flushSync(()=>root.render(createElement(WorkspaceSessionColumn,{
   activeSession:{agentSessionId:"s",displayName:"작업",status:"completed"} as any,
   chatClassName:"",chatTestId:"chat",resizeClassName:"",resizeTestId:"resize",onResize:()=>{},
@@ -66,7 +66,7 @@ it("opens the selected session's files from the chat header",()=>{
 });
 
 function headerStatus(sessionType?:string){
- const container=document.createElement("div");document.body.append(container);const root=createRoot(container);
+ const { container, root } = createDomView();
  flushSync(()=>root.render(createElement(WorkspaceSessionColumn,{
   activeSession:{agentSessionId:"s",displayName:"작업",status:"completed",sessionType} as any,
   chatClassName:"",chatTestId:"chat",resizeClassName:"",resizeTestId:"resize",onResize:()=>{},
@@ -83,7 +83,7 @@ it("labels a completed agent session 턴 종료 and a completed llm session 완�
 });
 
 function renderEmpty(extra:Record<string,unknown>){
- const container=document.createElement("div");document.body.append(container);const root=createRoot(container);
+ const { container, root } = createDomView();
  flushSync(()=>root.render(createElement(WorkspaceSessionColumn,{
   activeSession:undefined,chatClassName:"",chatTestId:"chat",resizeClassName:"",resizeTestId:"resize",onResize:()=>{},
   chatInputDisabled:false,historyEnabled:true,sessionStreamActive:false,sessionConnectionStatus:"disconnected" as any,reconnectSession:()=>{},onAcknowledgedReview:()=>{},

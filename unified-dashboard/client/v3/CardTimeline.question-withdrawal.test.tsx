@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardTimeline } from "./CardTimeline";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const card = {
   id: "card-1", folderId: "folder-1", title: "질문 철회", request: "요청", brief: "", attachments: [], status: "blocked",
@@ -25,10 +26,8 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  enableReactAct();
+  ({ container, root } = createDomView());
 });
 
 afterEach(async () => {

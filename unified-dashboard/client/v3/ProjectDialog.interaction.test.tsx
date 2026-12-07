@@ -3,7 +3,7 @@
  */
 
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 
@@ -11,6 +11,7 @@ import { dialoguesAssignment } from "./dialogues-api";
 import { FolderMessageError } from "./folder-messages";
 import { ProjectDialog } from "./ProjectDialog";
 import { fetchProjectPageDetails, type ProjectPageSnapshot } from "./project-page-details";
+import { createDomView } from "../tests/dom_test_helpers";
 
 vi.mock("./project-page-details", async (importOriginal) => {
   const original = await importOriginal<typeof import("./project-page-details")>();
@@ -30,7 +31,6 @@ const child: CatalogFolder = { status: "open", version: 1, archived: false, id: 
 const folders = [parent, child];
 
 describe("ProjectDialog folder settings form", () => {
-  let container: HTMLDivElement;
   let root: Root;
   let pages: Record<string, ProjectPageSnapshot>;
 
@@ -45,9 +45,7 @@ describe("ProjectDialog folder settings form", () => {
     };
     vi.mocked(fetchProjectPageDetails).mockImplementation(async (pageId: string) => pages[pageId]!);
     vi.stubGlobal("PointerEvent", MouseEvent);
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ root } = createDomView());
   });
 
   afterEach(() => {

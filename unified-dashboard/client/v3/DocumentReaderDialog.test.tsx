@@ -1,17 +1,18 @@
 /** @vitest-environment jsdom */
 import { act, useLayoutEffect } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { DocumentReaderDialog } from "./DocumentReaderDialog";
 import { CardImageViewer } from "./CardImageViewer";
 import { createDashboardReloadCoordinator, registerDashboardReader } from "../pwa/dashboard-reload";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 let host: HTMLDivElement;
 let root: Root;
 afterEach(() => { if (root) act(() => root.unmount()); host?.remove(); vi.unstubAllGlobals(); });
 async function mount(request: typeof fetch) {
-  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  ({ container: host, root } = createDomView());
   await act(async () => root.render(<DocumentReaderDialog documentId="doc-1" request={request} onClose={() => {}}/>));
 }
 it("registers an open document and releases it when closed", async () => {

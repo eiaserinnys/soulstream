@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { CardOrchestrationSettingsForm } from "./CardOrchestrationSettingsForm";
+import { macrotasks } from "../tests/dom_test_helpers";
 const policy = {
   enabled: false,
   candidates: [
@@ -54,9 +55,7 @@ function click(label: string) {
   expect(button).toBeDefined();
   flushSync(() => button.click());
 }
-async function settle() {
-  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
-}
+const settle = () => macrotasks(5);
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,

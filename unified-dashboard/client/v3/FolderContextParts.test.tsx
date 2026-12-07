@@ -3,11 +3,12 @@
  */
 
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FolderContextSummary } from "./FolderContextSummary";
 import type { ProjectPageDetails } from "./project-page-details";
+import { createDomView } from "../tests/dom_test_helpers";
 
 const details = (modelPreset: string): ProjectPageDetails => ({
   guidance: [],
@@ -26,9 +27,7 @@ describe("execution environment line without a known model", () => {
   let root: Root;
 
   beforeEach(() => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
   });
 
   afterEach(() => {

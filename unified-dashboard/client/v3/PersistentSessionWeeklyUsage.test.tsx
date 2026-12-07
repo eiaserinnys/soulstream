@@ -1,13 +1,14 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { UsageSummaryGauge, UsageSummaryNode } from "@seosoyoung/soul-ui";
 import type { UseUsageSummaryResult } from "../hooks/useUsageSummary";
 import { PersistentSessionWeeklyUsage } from "./PersistentSessionWeeklyUsage";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const evaluatedAtMs = 1_800_000_000_000;
 const node: UsageSummaryNode = {
@@ -26,9 +27,7 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
 });
 
 afterEach(() => {

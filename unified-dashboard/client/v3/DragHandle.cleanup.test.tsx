@@ -1,15 +1,16 @@
 /** @vitest-environment jsdom */
 import {act} from "react";
-import {createRoot,type Root} from "react-dom/client";
+import { type Root } from "react-dom/client";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {DragHandle} from "@seosoyoung/soul-ui";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 let root:Root,container:HTMLDivElement,handle:HTMLElement;
 const dragged=vi.fn();
 function pointer(type:string,x=0){const event=new MouseEvent(type,{bubbles:true,clientX:x,button:0});Object.defineProperty(event,"pointerId",{value:1});return event;}
 beforeEach(async()=>{
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;dragged.mockClear();
+ enableReactAct();dragged.mockClear();
  Object.defineProperty(document.documentElement,"clientWidth",{configurable:true,value:1000});
- container=document.createElement("div");document.body.append(container);root=createRoot(container);
+ ({ container, root } = createDomView());
  await act(()=>root.render(<DragHandle onDrag={dragged}/>));handle=container.firstElementChild as HTMLElement;
  handle.setPointerCapture=vi.fn();handle.hasPointerCapture=()=>true;handle.releasePointerCapture=vi.fn();
 });

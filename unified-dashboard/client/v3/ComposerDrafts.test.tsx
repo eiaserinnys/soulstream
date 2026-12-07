@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { CardHandoff } from "./CardHandoff";
 import { CardCommentInput } from "./CardCommentInput";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui", async original => ({
   ...await original<typeof import("@seosoyoung/soul-ui")>(),
@@ -23,11 +24,11 @@ const mainKey="composer:main";
 const cardKey=(id:string)=>`composer:card-comment:${id}`;
 let container:HTMLDivElement,root:Root;
 beforeEach(()=>{
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
+  enableReactAct();
   localStorage.clear();useDashboardStore.setState({drafts:{}});
   localStorage.setItem("cards-p1-handoff",JSON.stringify({folderId:"f",nodeId:"n",agentId:"a",modelPreset:"sol"}));
   createSession.mockReset().mockResolvedValue({agentSessionId:"new"});
-  container=document.createElement("div");document.body.append(container);root=createRoot(container);
+  ({ container, root } = createDomView());
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();useDashboardStore.setState({drafts:{}});localStorage.clear();});
 const render=async(node:ReactNode)=>{await act(()=>root.render(node));};

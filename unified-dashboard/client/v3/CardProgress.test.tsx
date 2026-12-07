@@ -1,15 +1,15 @@
 /** @vitest-environment jsdom */
-import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { CardProgress } from "./CardProgress";
+import { createDomView } from "../tests/dom_test_helpers";
 
 const markdownForEntry=(content:string)=>({content});
 const base={sessionId:"s",startedAt:"2026-01-01T00:00:00Z",at:"2026-01-01T00:00:00Z",truncated:false};
 afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
 
 it("shows short Markdown and links without a disclosure", () => {
- const host=document.createElement("div"); document.body.append(host); const root=createRoot(host);
+ const { container: host, root } = createDomView();
  flushSync(()=>root.render(<CardProgress entries={[{...base,eventId:1,text:"짧은 **경과** [문서](https://example.com)"}]} markdownForEntry={markdownForEntry}/>));
  expect(host.querySelector('[role="button"]')).toBeNull();
  expect(host.querySelector('[aria-expanded]')).toBeNull();
@@ -22,7 +22,7 @@ it("shows short Markdown and links without a disclosure", () => {
 it("folds only overflowing Markdown and preserves links and drag selection", () => {
  vi.spyOn(HTMLElement.prototype,"scrollHeight","get").mockReturnValue(120);
  vi.spyOn(HTMLElement.prototype,"clientHeight","get").mockReturnValue(60);
- const host=document.createElement("div"); document.body.append(host); const root=createRoot(host);
+ const { container: host, root } = createDomView();
  flushSync(()=>root.render(<CardProgress entries={[{...base,eventId:1,text:"**긴 경과** [문서](https://example.com)"}]} markdownForEntry={markdownForEntry}/>));
  const entry=host.querySelector<HTMLElement>('[role="button"]')!;
  expect(entry.getAttribute("aria-expanded")).toBe("false");
@@ -45,7 +45,7 @@ it("folds only overflowing Markdown and preserves links and drag selection", () 
 it("keeps Markdown and the full text in one body when toggled", () => {
  vi.spyOn(HTMLElement.prototype,"scrollHeight","get").mockReturnValue(120);
  vi.spyOn(HTMLElement.prototype,"clientHeight","get").mockReturnValue(60);
- const host=document.createElement("div"); document.body.append(host); const root=createRoot(host);
+ const { container: host, root } = createDomView();
  const text="**굵은 경과**\n\n- 첫 번째 항목\n- 두 번째 항목\n\n[문서](https://example.com)와 `인라인 코드`";
  flushSync(()=>root.render(<CardProgress entries={[{...base,eventId:1,text}]} markdownForEntry={markdownForEntry}/>));
  const entry=host.querySelector<HTMLElement>('[role="button"]')!;

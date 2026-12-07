@@ -1,15 +1,16 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardCommentInput } from "./CardCommentInput";
 import { ChatInput } from "@seosoyoung/soul-ui/components/ChatInput";
 import { useDashboardStore } from "@seosoyoung/soul-ui/stores/dashboard-store";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 vi.mock("@seosoyoung/soul-ui/providers/AuthProvider", () => ({ useAuth: () => ({ user: null, isAuthenticated: false }) }));
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 let root: Root, container: HTMLDivElement;
 beforeEach(() => {
-  container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+  ({ container, root } = createDomView());
   useDashboardStore.getState().reset(); useDashboardStore.getState().setActiveSession("session-1");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ path: "/A/clipboard.png" }) }));
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });

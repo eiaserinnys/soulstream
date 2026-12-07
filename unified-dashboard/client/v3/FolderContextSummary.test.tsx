@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 
@@ -13,6 +13,7 @@ import { FolderMessageError } from "./folder-messages";
 import { FolderWorkspaceSections } from "./FolderWorkspaceSections";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
 import { fetchProjectPageDetails, type ProjectPageSnapshot } from "./project-page-details";
+import { createDomView } from "../tests/dom_test_helpers";
 
 vi.mock("./project-page-details", async (importOriginal) => {
   const original = await importOriginal<typeof import("./project-page-details")>();
@@ -46,15 +47,12 @@ function Harness() {
 }
 
 describe("folder context summary", () => {
-  let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
     vi.mocked(fetchProjectPageDetails).mockResolvedValue(snapshot);
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ agents: [{ id: "agent-q", name: "라온빈" }], model_presets: [{ id: "sample-sol", label: "Quebec" }] })));
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ root } = createDomView());
   });
 
   afterEach(() => {

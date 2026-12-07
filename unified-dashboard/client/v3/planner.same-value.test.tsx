@@ -3,9 +3,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
 import { usePlannerCollections } from "./use-v3-planner-reads";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
 it("keeps starred folders usable while an equal background refresh is pending", async () => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   let resolve!: (value: unknown) => void;
   let pending = false;
   const firstPage = { items: [{ folder: { id: "folder", parentFolderId: null }, page: { id: "page", title: "A" }, itemCounts: {}, itemTotal: 0, completedItemCount: 0, assignee: null }], nextCursor: null };

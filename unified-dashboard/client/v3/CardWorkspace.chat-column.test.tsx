@@ -7,6 +7,7 @@ import { reviewDetail, reviewFolders, reviewSession } from './components-review-
 import { orchestratorSessionProvider } from '../providers';
 import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
 import { useDashboardStore } from '@seosoyoung/soul-ui';
+import { enableReactAct } from "../tests/dom_test_helpers";
 
 const session2={...reviewSession,agentSessionId:'session-two',title:'두 번째 세션'};
 const sessions=[reviewSession,session2];
@@ -15,7 +16,7 @@ vi.mock('./useCardSessionPages',async original=>({...await original<any>(),useCa
 vi.mock('@seosoyoung/soul-ui/cards/CardSessionVirtualList',()=>({CardSessionVirtualList:({data,itemContent}:any)=><div>{data.map((row:any,i:number)=><div key={i}>{itemContent(i,row)}</div>)}</div>}));
 vi.mock('@seosoyoung/soul-ui',async original=>({...await original<any>(),useAuth:()=>({user:null})}));
 vi.mock('./PersistentSessionChatView',()=>({PersistentSessionChatView:({sessionId}:any)=><div data-session={sessionId}><textarea /></div>}));
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
+enableReactAct();
 let host:HTMLDivElement,root:Root;
 const details=[reviewSession.agentSessionId,session2.agentSessionId,null].map((id,i)=>({...reviewDetail,card:{...reviewDetail.card,id:`card-${i}`,title:`카드 ${i}`,assigneeKind:'session' as const,assigneeSessionId:id},sessions:id?[{...sessions[i],sessionId:id,cardId:`card-${i}`,callerSessionId:null}]:[]}));
 let close:ReturnType<typeof vi.fn>;

@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useOrchestratorStore } from "../../store/orchestrator-store";
 import { resetAtomPublicUrlForTests } from "../../../../packages/soul-ui/src/hooks/useAtomPublicUrl";
 import { resetGuideSession, type CatalogGuide, type ContextOverview, type GuideFinding, type GuideReport, type SkillGuide } from "../../lib/skill-guides";
 import { SkillCatalogTab } from "./SkillCatalogTab";
+import { advance, createDomView, enableReactAct } from "../../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui", async (load) => ({ ...await load<typeof import("@seosoyoung/soul-ui")>(), useSystemTimezone: () => "Asia/Tokyo" }));
 
@@ -78,9 +79,7 @@ async function flush() {
   });
 }
 async function mount(request: typeof fetch) {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
   await act(async () => { root!.render(createElement(SkillCatalogTab, { request })); });
   await flush();
   await flush();
@@ -92,7 +91,7 @@ async function click(target: Element | undefined | null) { expect(target).toBeTr
 const tab = (label: string) => Array.from(document.body.querySelectorAll<HTMLElement>('[role="tab"]')).find(item => item.textContent?.startsWith(label));
 
 beforeEach(() => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ atom_public_url: "https://atom.example.invalid" })));
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   resetAtomPublicUrlForTests();
@@ -277,16 +276,16 @@ describe("다시 검증", () => {
     expect(document.body.querySelector('[data-testid="skill-catalog-report"]')!.textContent).toContain("검증 중");
     const listReads = () => calls.filter(call => call === "GET /api/skill-guides").length;
     const before = listReads();
-    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    await advance(15_000);
     expect(listReads()).toBe(before + 1);
     expect(document.body.querySelector('[data-testid="skill-catalog-report"]')!.textContent).toContain("검증 중");
     state.guides = { skills, catalogs, report: report({ uploaded_at: "2026-11-25T06:10:00.000Z", generated_at: "2026-11-25T06:08:00.000Z" }) };
-    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    await advance(15_000);
     expect(document.body.querySelector('[data-testid="skill-catalog-report"]')!.textContent).toContain("11월 25일 15:08 검증");
     expect(button("다시 검증")).toBeTruthy();
     // 끝난 뒤에는 더 읽지 않는다.
     const done = listReads();
-    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    await advance(60_000);
     expect(listReads()).toBe(done);
   });
 
@@ -309,11 +308,11 @@ describe("다시 검증", () => {
     const { request, calls } = makeRequest();
     await mount(request);
     await click(button("다시 검증"));
-    await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
+    await advance(600_000);
     expect(button("다시 검증")).toBeTruthy();
     expect(document.body.querySelector('[data-testid="skill-catalog-report"]')!.textContent).not.toContain("검증 중");
     const reads = calls.length;
-    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    await advance(60_000);
     expect(calls.length).toBe(reads);
   });
 
@@ -325,7 +324,7 @@ describe("다시 검증", () => {
     await click(button("다시 검증"));
     expect(document.body.querySelector('[data-testid="skill-catalog-report"]')!.textContent).toContain("검증 작업이 없습니다");
     expect(button("다시 검증")).toBeUndefined();
-    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    await advance(60_000);
     expect(calls.length).toBe(before + 1);
   });
 });

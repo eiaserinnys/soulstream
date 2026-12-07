@@ -2,9 +2,9 @@
  * @vitest-environment jsdom
  */
 
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageApiClient } from "@seosoyoung/soul-ui/page";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
@@ -12,6 +12,7 @@ import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { FolderInlineBoard } from "./FolderInlineBoard";
 import { discardFolderBoardItems } from "./folder-inline-board-api";
 import type { FolderMoveTarget } from "./folder-move-targets";
+import { clickSync, createDomView, jsonResponse, typeIntoSync } from "../tests/dom_test_helpers";
 
 const documentItem = {
   id: "markdown:doc-1",
@@ -57,6 +58,33 @@ describe("FolderInlineBoard document context menu", () => {
     vi.restoreAllMocks();
   });
 
+  function mountBoard(props: Partial<ComponentProps<typeof FolderInlineBoard>> = {}) {
+    const view = createDomView();
+    ({ container, root } = view);
+    const render = (next: Partial<ComponentProps<typeof FolderInlineBoard>> = {}) => view.renderSync(createElement(FolderInlineBoard, {
+      folderId: "task-1",
+      api: {} as PageApiClient,
+      folderMoveTargets: [],
+      onMarkdownDocumentsChanged: vi.fn(),
+      ...props,
+      ...next,
+    }));
+    render();
+    return { container: view.container, render };
+  }
+
+  function stubFetch(handler: (url: string, init: RequestInit | undefined) => Response | undefined, boardItems: unknown[] = [documentItem]) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("/api/board-items?")) return jsonResponse({ boardItems });
+      const response = handler(url, init);
+      if (response) return response;
+      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url}`);
+    });
+    globalThis.fetch = fetchMock as typeof globalThis.fetch;
+    return fetchMock;
+  }
+
   function renderBoardItems(count: number) {
     const boardItems = Array.from({ length: count }, (_, index) => ({
       ...documentItem,
@@ -64,23 +92,26 @@ describe("FolderInlineBoard document context menu", () => {
       itemId: `doc-${index + 1}`,
       metadata: { title: `보드 문서 ${index + 1}`, version: 1 },
     }));
-    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ boardItems }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    })) as typeof globalThis.fetch;
+    stubFetch(() => undefined, boardItems);
     useDashboardStore.getState().setCatalog({ folders: [], sessions: {}, sessionList: [], boardItems });
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    const render = (folderId: string) => flushSync(() => {
-      root!.render(createElement(FolderInlineBoard, {
-        folderId,
-        api: {} as PageApiClient,
-        folderMoveTargets: [],
-        onMarkdownDocumentsChanged: vi.fn(),
-      }));
-    });
-    render("task-1");
+    mountBoard();
+  }
+
+  async function pollUntil(done: () => boolean, attempts: number) {
+    for (let attempt = 0; attempt < attempts && !done(); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      flushSync(() => undefined);
+    }
+  }
+
+  const query = <T extends HTMLElement = HTMLButtonElement>(selector: string) => container!.querySelector<T>(selector);
+
+  function chooseFromContextMenu(row: HTMLElement, clientX: number, clientY: number, label: string) {
+    flushSync(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY })));
+    const action = Array.from(document.body.querySelectorAll<HTMLElement>("[role='menuitem']"))
+      .find((item) => item.textContent?.trim() === label);
+    expect(action).not.toBeUndefined();
+    clickSync(action!);
   }
 
   it("shows the first five items and toggles the whole board", async () => {
@@ -125,61 +156,23 @@ describe("FolderInlineBoard document context menu", () => {
       sessionList: [],
       boardItems: [documentItem],
     });
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url === "/api/planner/starred-folders" && (init?.method ?? "GET") === "GET") {
-        return new Response(JSON.stringify({ items: [], nextCursor: null }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      if (url.startsWith("/api/board-items?")) {
-        return new Response(JSON.stringify({ boardItems: [documentItem] }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
+    const fetchMock = stubFetch((url, init) => {
+      if (url === "/api/planner/starred-folders" && (init?.method ?? "GET") === "GET") return jsonResponse({ items: [], nextCursor: null });
       if (url === "/api/board-items/markdown%3Adoc-1/folder" && init?.method === "PATCH") {
-        return new Response(JSON.stringify({
-          ok: true,
-          boardItem: { ...documentItem, folderId: "task-2" },
-        }), { status: 200, headers: { "Content-Type": "application/json" } });
+        return jsonResponse({ ok: true, boardItem: { ...documentItem, folderId: "task-2" } });
       }
-      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url}`);
+      return undefined;
     });
-    globalThis.fetch = fetchMock as typeof globalThis.fetch;
     const target = {
       folderId: "task-2",
       page: { id: "page-2", title: "옮길 폴더" },
     } as FolderMoveTarget;
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    flushSync(() => {
-      root!.render(createElement(FolderInlineBoard, {
-        folderId: "task-1",
-        api: {} as PageApiClient,
-        folderMoveTargets: [target],
-        onMarkdownDocumentsChanged: vi.fn(),
-      }));
-    });
-    for (let attempt = 0; attempt < 5 && !container.querySelector(".v3-inline-board-row"); attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      flushSync(() => undefined);
-    }
+    const { container } = mountBoard({ folderMoveTargets: [target] });
+    await pollUntil(() => Boolean(container.querySelector(".v3-inline-board-row")), 5);
 
     const row = container.querySelector<HTMLElement>(".v3-inline-board-row");
     expect(row?.textContent).toContain("실수로 만든 문서");
-    flushSync(() => row!.dispatchEvent(new MouseEvent("contextmenu", {
-      bubbles: true,
-      cancelable: true,
-      clientX: 100,
-      clientY: 80,
-    })));
-    const moveAction = Array.from(document.body.querySelectorAll<HTMLElement>("[role='menuitem']"))
-      .find((item) => item.textContent?.trim() === "다른 폴더로 이동");
-    expect(moveAction).not.toBeUndefined();
-    flushSync(() => moveAction!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    chooseFromContextMenu(row!, 100, 80, "다른 폴더로 이동");
     const targets = document.body.querySelector<HTMLElement>('[data-testid="v3-run-move-targets"]');
     expect(targets).not.toBeNull();
     const findTab = (name: string) => Array.from(targets!.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
@@ -193,9 +186,7 @@ describe("FolderInlineBoard document context menu", () => {
       .find((button) => button.textContent?.trim() === "이동");
     expect(targetAction?.disabled).toBe(false);
     expect(findConfirmAction()).not.toBeUndefined();
-    flushSync(() => {
-      targetAction!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    clickSync(targetAction!);
     await vi.waitFor(() => expect(findConfirmAction()?.disabled).toBe(false));
     expect(container.querySelector(".v3-inline-board-row")).not.toBeNull();
     expect(fetchMock.mock.calls.some(([input, init]) => (
@@ -203,10 +194,7 @@ describe("FolderInlineBoard document context menu", () => {
     ))).toBe(false);
     const confirmAction = findConfirmAction();
     flushSync(() => confirmAction!.click());
-    for (let attempt = 0; attempt < 5 && container.querySelector(".v3-inline-board-row"); attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      flushSync(() => undefined);
-    }
+    await pollUntil(() => !container.querySelector(".v3-inline-board-row"), 5);
 
     const patchCall = fetchMock.mock.calls.find(([input, init]) => (
       String(input).endsWith("/folder") && init?.method === "PATCH"
@@ -227,41 +215,9 @@ describe("FolderInlineBoard document context menu", () => {
       body: "오버레이 저장 전 본문",
       version: 1,
     };
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.startsWith("/api/board-items?")) {
-        return new Response(JSON.stringify({ boardItems: [documentItem] }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      if (url.endsWith("/api/markdown-documents/doc-1")) {
-        return new Response(JSON.stringify(storedDocument), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      throw new Error(`Unexpected request: ${url}`);
-    }) as typeof globalThis.fetch;
-    const boardContainer = document.createElement("div");
-    container = boardContainer;
-    document.body.appendChild(boardContainer);
-    root = createRoot(boardContainer);
-    const render = (markdownDocumentsRevision: number) => flushSync(() => {
-      root!.render(createElement(FolderInlineBoard, {
-        folderId: "task-1",
-        api: {} as PageApiClient,
-        folderMoveTargets: [],
-        onMarkdownDocumentsChanged: vi.fn(),
-        markdownDocumentsRevision,
-      }));
-    });
-
-    render(0);
-    for (let attempt = 0; attempt < 10 && !boardContainer.querySelector(".v3-inline-board-row"); attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      flushSync(() => undefined);
-    }
+    stubFetch((url) => url.endsWith("/api/markdown-documents/doc-1") ? jsonResponse(storedDocument) : undefined);
+    const { container: boardContainer, render } = mountBoard({ markdownDocumentsRevision: 0 });
+    await pollUntil(() => Boolean(boardContainer.querySelector(".v3-inline-board-row")), 10);
     const expand = boardContainer.querySelector<HTMLButtonElement>(
       '[aria-label="실수로 만든 문서 펼치기"]',
     );
@@ -271,15 +227,13 @@ describe("FolderInlineBoard document context menu", () => {
       .toContain("오버레이 저장 전 본문"));
 
     storedDocument = { ...storedDocument, body: "오버레이 저장 후 본문", version: 2 };
-    render(1);
+    render({ markdownDocumentsRevision: 1 });
     await vi.waitFor(() => expect(boardContainer.querySelector(".v3-inline-markdown")?.textContent)
       .toContain("오버레이 저장 후 본문"));
   });
 
   it("creates markdown through REST without board coordinates and starts renaming", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith("/api/board-items?")) return jsonResponse({ boardItems: [] });
+    const fetchMock = stubFetch((url, init) => {
       if (url === "/api/markdown-documents" && init?.method === "POST") {
         return jsonResponse({
           document: { id: "doc-new", title: "제목 없는 문서", body: "", version: 1 },
@@ -291,13 +245,12 @@ describe("FolderInlineBoard document context menu", () => {
           },
         }, 201);
       }
-      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url}`);
-    });
-    globalThis.fetch = fetchMock as typeof globalThis.fetch;
+      return undefined;
+    }, []);
     mountBoard();
     await vi.waitFor(() => expect(container!.textContent).toContain("0개"));
 
-    flushSync(() => container!.querySelector<HTMLButtonElement>('[aria-label="마크다운 추가"]')!.click());
+    flushSync(() => query('[aria-label="마크다운 추가"]')!.click());
     await vi.waitFor(() => expect(container!.querySelector('[aria-label="마크다운 이름"]')).not.toBeNull());
 
     const createCall = fetchMock.mock.calls.find(([input, init]) => (
@@ -313,49 +266,30 @@ describe("FolderInlineBoard document context menu", () => {
   });
 
   it("keeps the board unchanged when markdown creation fails", async () => {
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith("/api/board-items?")) return jsonResponse({ boardItems: [] });
-      if (url === "/api/markdown-documents" && init?.method === "POST") {
-        return jsonResponse({ error: "boom" }, 500);
-      }
-      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url}`);
-    }) as typeof globalThis.fetch;
+    stubFetch((url, init) => url === "/api/markdown-documents" && init?.method === "POST"
+      ? jsonResponse({ error: "boom" }, 500)
+      : undefined, []);
     mountBoard();
     await vi.waitFor(() => expect(container!.textContent).toContain("0개"));
 
-    flushSync(() => container!.querySelector<HTMLButtonElement>('[aria-label="마크다운 추가"]')!.click());
+    flushSync(() => query('[aria-label="마크다운 추가"]')!.click());
     await vi.waitFor(() => expect(container!.textContent).toContain("문서를 만들지 못했습니다."));
     expect(container!.querySelector('[aria-label="마크다운 이름"]')).toBeNull();
     expect(container!.querySelectorAll(".v3-inline-board-item")).toHaveLength(0);
   });
 
   it("renames markdown through REST with the expected version", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith("/api/board-items?")) return jsonResponse({ boardItems: [documentItem] });
-      if (url === "/api/markdown-documents/doc-1" && init?.method === "PUT") {
-        return jsonResponse({ id: "doc-1", title: "새 제목", body: "", version: 2 });
-      }
-      // updateMarkdownDocument reads the document back to confirm the saved version.
-      if (url === "/api/markdown-documents/doc-1") {
-        return jsonResponse({ id: "doc-1", title: "새 제목", body: "", version: 2 });
-      }
-      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url}`);
-    });
-    globalThis.fetch = fetchMock as typeof globalThis.fetch;
+    const fetchMock = stubFetch((url) => url === "/api/markdown-documents/doc-1"
+      ? jsonResponse({ id: "doc-1", title: "새 제목", body: "", version: 2 })
+      : undefined);
     mountBoard();
     await vi.waitFor(() => expect(container!.textContent).toContain("실수로 만든 문서"));
 
-    flushSync(() => container!.querySelector<HTMLButtonElement>('[aria-label="실수로 만든 문서 이름 수정"]')!.click());
+    flushSync(() => query('[aria-label="실수로 만든 문서 이름 수정"]')!.click());
     const input = container!.querySelector<HTMLInputElement>('[aria-label="마크다운 이름"]');
     expect(input).not.toBeNull();
-    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    flushSync(() => {
-      setValue.call(input, "새 제목");
-      input!.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    flushSync(() => container!.querySelector<HTMLButtonElement>('[aria-label="마크다운 이름 변경 저장"]')!.click());
+    typeIntoSync(input!, "새 제목");
+    flushSync(() => query('[aria-label="마크다운 이름 변경 저장"]')!.click());
     await vi.waitFor(() => expect(container!.textContent).toContain("새 제목"));
 
     const putCall = fetchMock.mock.calls.find(([request, init]) => (
@@ -369,26 +303,17 @@ describe("FolderInlineBoard document context menu", () => {
 
   it("deletes markdown only after confirmation and keeps the row when deletion fails", async () => {
     let deleteAttempt = 0;
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith("/api/board-items?")) return jsonResponse({ boardItems: [documentItem] });
+    const fetchMock = stubFetch((url, init) => {
       if (url === "/api/markdown-documents/doc-1" && init?.method === "DELETE") {
         deleteAttempt += 1;
         return deleteAttempt === 1 ? jsonResponse({ error: "boom" }, 500) : new Response(null, { status: 204 });
       }
-      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url}`);
+      return undefined;
     });
-    globalThis.fetch = fetchMock as typeof globalThis.fetch;
     mountBoard();
     await vi.waitFor(() => expect(container!.textContent).toContain("실수로 만든 문서"));
 
-    flushSync(() => container!.querySelector<HTMLElement>(".v3-inline-board-row")!.dispatchEvent(
-      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 30 }),
-    ));
-    const removeAction = Array.from(document.body.querySelectorAll<HTMLElement>("[role='menuitem']"))
-      .find((item) => item.textContent?.trim() === "문서 삭제");
-    expect(removeAction).not.toBeUndefined();
-    flushSync(() => removeAction!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    chooseFromContextMenu(query<HTMLElement>(".v3-inline-board-row")!, 40, 30, "문서 삭제");
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
 
     const confirm = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>("button"))
@@ -402,25 +327,5 @@ describe("FolderInlineBoard document context menu", () => {
     await vi.waitFor(() => expect(container!.querySelector(".v3-inline-board-row")).toBeNull());
     expect(deleteAttempt).toBe(2);
   });
-
-  function mountBoard(folderId = "task-1") {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    flushSync(() => {
-      root!.render(createElement(FolderInlineBoard, {
-        folderId,
-        api: {} as PageApiClient,
-        folderMoveTargets: [],
-        onMarkdownDocumentsChanged: vi.fn(),
-      }));
-    });
-  }
 });
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}

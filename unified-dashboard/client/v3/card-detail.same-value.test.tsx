@@ -1,11 +1,11 @@
 /** @vitest-environment jsdom */
 import { act, Profiler } from 'react';
-import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
 import { InternalLinkProvider } from '@seosoyoung/soul-ui/components/InternalLinkProvider';
 import { CardDetailPane } from './CardDetailPane';
 import { reviewCard, reviewCardItems, reviewDetail } from './components-review-fixtures';
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const counts = vi.hoisted(() => ({ lists: 0, rows: {} as Record<number, number> }));
 vi.mock('@seosoyoung/soul-ui', async original => ({ ...await original<typeof import('@seosoyoung/soul-ui')>(), useAuth: () => ({ user: null }), useSessionListProvider: () => ({ sessions: [], loading: false }) }));
@@ -26,9 +26,9 @@ let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => { await cleanup?.(); cleanup = undefined; useCardStore.getState().reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('detail: equal and unrelated updates do not commit the list; only a changed item renders', async () => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
-  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  const { container: host, root } = createDomView();
   cleanup = async () => { await act(() => root.unmount()); host.remove(); };
   useCardStore.getState().putCards([card, other]);
   useCardStore.setState({ details: { a: detail }, loadCard: vi.fn().mockResolvedValue(detail) });
@@ -49,9 +49,9 @@ it('detail: equal and unrelated updates do not commit the list; only a changed i
 });
 
 it('keeps item rows mounted when the internal-link provider refreshes', async () => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
-  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  const { container: host, root } = createDomView();
   cleanup = async () => { await act(() => root.unmount()); host.remove(); };
   useCardStore.getState().putCards([card]);
   useCardStore.setState({ details: { a: detail }, loadCard: vi.fn().mockResolvedValue(detail) });
@@ -64,9 +64,9 @@ it('keeps item rows mounted when the internal-link provider refreshes', async ()
 });
 
 it('updates a comment target when only its detail item title changes', async () => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
-  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  const { container: host, root } = createDomView();
   cleanup = async () => { await act(() => root.unmount()); host.remove(); };
   const { CardTimeline } = await import('./CardTimeline');
   const comments = [{ id: 'comment', cardId: card.id, authorKind: 'user' as const, authorId: 'user', sessionId: null, kind: 'comment' as const, itemId: 1, body: '확인할 내용', createdAt: card.createdAt }];

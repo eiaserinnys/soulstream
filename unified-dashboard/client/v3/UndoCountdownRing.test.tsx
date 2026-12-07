@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { UndoCountdownRing } from './UndoCountdownRing';
+import { advance, createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 let host: HTMLDivElement;
 let root: Root;
 let reduceMotion = false;
@@ -28,7 +29,7 @@ beforeEach(() => {
     removeEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => mediaListeners.delete(listener as (event: MediaQueryListEvent) => void),
   } as unknown as MediaQueryList;
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => mediaQuery) });
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  ({ container: host, root } = createDomView());
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -70,11 +71,11 @@ it('renders five discrete segments and follows reduced-motion changes at elapsed
   expect(fill.style.strokeDasharray).toBe('18 2 0 100');
   expect(fill.style.animation).toBe('');
 
-  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  await advance(500);
   expect(fill.style.strokeDasharray).toBe('18 2 0 100');
-  await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+  await advance(2_000);
   expect(fill.style.strokeDasharray).toBe('18 2 18 2 18 2 0 100');
-  await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+  await advance(2_000);
   expect(fill.style.strokeDasharray).toBe('18 2 18 2 18 2 18 2 18 2 0 100');
 
   act(() => setReducedMotion(false));
@@ -87,6 +88,6 @@ it('mounts reduced-motion segments at the elapsed point and schedules from expir
   act(() => root.render(<UndoCountdownRing expiresAt={expiresAt} durationMs={5_000} />));
   const fill = host.querySelector<SVGCircleElement>('.pas-undo-ring-fill')!;
   expect(fill.style.strokeDasharray).toBe('18 2 18 2 18 2 0 100');
-  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+  await advance(1_000);
   expect(fill.style.strokeDasharray).toBe('18 2 18 2 18 2 18 2 0 100');
 });

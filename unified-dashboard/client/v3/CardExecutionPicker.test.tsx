@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CardAssignment } from "@seosoyoung/soul-ui/cards/card-types";
 import { useOrchestratorStore } from "../store/orchestrator-store";
 import { CardExecutionPickerView, useCardExecutionPicker } from "./CardExecutionPicker";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const preset = (id: string, label: string, backend: string, extra: Record<string, unknown> = {}) =>
   ({ id, label, backend, available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, ...extra });
@@ -29,10 +30,8 @@ const catalogs: Record<string, unknown[]> = {
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  enableReactAct();
+  ({ container, root } = createDomView());
   useOrchestratorStore.setState({ nodes: new Map(["main-node", "bare-node"].map(nodeId => [nodeId, { nodeId, status: "connected" } as never])) });
   vi.stubGlobal("fetch", vi.fn(async (input: unknown) => {
     const url = String(input);

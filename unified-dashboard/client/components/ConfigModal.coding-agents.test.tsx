@@ -1,10 +1,10 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const auth = vi.hoisted(() => ({ isAdmin: true }));
 
@@ -36,15 +36,14 @@ vi.mock("./PersistentSessionsTab", () => ({
 }));
 
 import { ConfigModal } from "./ConfigModal";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
   auth.isAdmin = true;
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
 });
 afterEach(async () => {
