@@ -98,7 +98,12 @@ async function toResponse(message: IncomingMessage, body: Buffer): Promise<Respo
   }
   const status = message.statusCode!;
   const decode = DECODERS.get(message.headers["content-encoding"] ?? "");
-  const payload = decode && body.length > 0 ? await decode(body) : body;
+  let payload = body;
+  if (decode && body.length > 0) {
+    payload = await decode(body);
+    headers.delete("content-encoding");
+    headers.delete("content-length");
+  }
   return new Response(BODYLESS_STATUSES.has(status) ? null : new Uint8Array(payload), {
     status,
     statusText: message.statusMessage,

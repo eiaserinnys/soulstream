@@ -65,7 +65,7 @@ describe("createKeepAliveFetch", () => {
     const response = await createKeepAliveFetch()(`${server.url}/api`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": "k" },
-      body: JSON.stringify({ name: "서소영" }),
+      body: JSON.stringify({ name: "테스트" }),
     });
 
     expect(response.ok).toBe(false);
@@ -74,7 +74,7 @@ describe("createKeepAliveFetch", () => {
     expect(response.headers.get("x-soulstream-host-received-at-ms")).toBe("123");
     await expect(response.json()).resolves.toEqual({ message: "한글" });
     expect(received.method).toBe("POST");
-    expect(received.body).toBe(JSON.stringify({ name: "서소영" }));
+    expect(received.body).toBe(JSON.stringify({ name: "테스트" }));
     expect(received.headers).toMatchObject({
       connection: "keep-alive",
       "content-type": "application/json",
@@ -88,12 +88,18 @@ describe("createKeepAliveFetch", () => {
     ["br", brotliCompressSync],
   ] as const)("decodes a %s response body", async (encoding, compress) => {
     const server = await listen((_request, response) => {
-      response.writeHead(200, { "content-encoding": encoding });
-      response.end(compress(JSON.stringify({ markdown: "압축 본문" })));
+      const compressed = compress(JSON.stringify({ markdown: "압축 본문" }));
+      response.writeHead(200, {
+        "content-encoding": encoding,
+        "content-length": compressed.length,
+      });
+      response.end(compressed);
     });
 
     const response = await createKeepAliveFetch()(server.url);
 
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect(response.headers.get("content-length")).toBeNull();
     await expect(response.json()).resolves.toEqual({ markdown: "압축 본문" });
   });
 
