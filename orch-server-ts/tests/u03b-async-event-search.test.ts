@@ -9,6 +9,7 @@ import {
 } from "../../packages/db-schema/scripts/migration-contract.mjs";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { EventSearchOutboxWorker } from "../src/search/event_search_outbox_worker.js";
+import { TurnSummaryCatchUpRepository } from "../src/turn-summary/turn_summary_catch_up_repository.js";
 
 const MIGRATION_ID = "003_u03b_async_event_search_outbox.sql";
 
@@ -126,5 +127,41 @@ describe("EventSearchOutboxWorker", () => {
     worker.poke();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("TurnSummaryCatchUpRepository", () => {
+  it("looks up the previous complete event once per candidate and keeps filters and mapping", async () => {
+    let statement = "";
+    let values: unknown[] = [];
+    const sql = (async (strings: TemplateStringsArray, ...args: unknown[]) => {
+      statement = flatten(strings.join("?"));
+      values = args;
+      return [
+        { session_id: "s-1", node_id: "node-a", id: "20" },
+        { session_id: "s-2", node_id: null, id: 30 },
+      ];
+    }) as unknown as LivePostgresSql;
+    const since = new Date("2026-11-18T00:00:00Z");
+    const olderThan = new Date("2026-11-20T00:00:00Z");
+
+    const candidates = await new TurnSummaryCatchUpRepository({ resolveSql: async () => sql })
+      .listCatchUpCandidates({
+        since,
+        olderThan,
+        excludedFolderIds: ["folder-x"],
+        excludedTurns: [{ sessionId: "s-3", completeEventId: 7 }],
+        limit: 5,
+      });
+
+    expect(candidates).toEqual([{ sessionId: "s-1", nodeId: "node-a", completeEventId: 20 }]);
+    expect(values).toEqual([false, since, olderThan, ["s-3"], [7], ["folder-x"], 5]);
+    expect(statement).toContain(
+      "LEFT JOIN LATERAL ( SELECT p.id AS prev_complete_id FROM events p "
+      + "WHERE p.session_id = c.session_id AND p.event_type = 'complete' AND p.id < c.id "
+      + "ORDER BY p.id DESC LIMIT 1 ) prev ON TRUE",
+    );
+    expect(statement).toContain("t.parent_event_id > COALESCE(prev.prev_complete_id, 0)");
+    expect(statement).not.toContain("max(p.id)");
   });
 });
