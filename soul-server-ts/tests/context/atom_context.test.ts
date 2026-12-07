@@ -234,6 +234,49 @@ describe("fetchAtomMarkdownResult", () => {
     }
   });
 
+  it("동시에 들어온 같은 컴파일 요청은 원격 호출을 한 번만 하고, 끝난 뒤에는 다시 조회한다", async () => {
+    let version = 0;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const fetchMock = vi.mocked(globalThis.fetch).mockImplementation(async () => {
+      version += 1;
+      const current = version;
+      await gate;
+      return new Response(JSON.stringify({ markdown: `v${current}` }), { status: 200 });
+    });
+    const config = { enabled: true, serverUrl: "https://atom.test", apiKey: "k" };
+    const spec = { nodeId: "node-1", depth: 3, titlesOnly: false };
+
+    const first = fetchAtomMarkdownResult(config, spec, silentLogger);
+    const second = fetchAtomMarkdownResult(config, { ...spec }, silentLogger);
+    const otherDepth = fetchAtomMarkdownResult(config, { ...spec, depth: 1 }, silentLogger);
+    const otherKey = fetchAtomMarkdownResult({ ...config, apiKey: "other" }, spec, silentLogger);
+    release();
+    const [firstResult, secondResult] = await Promise.all([first, second, otherDepth, otherKey]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(secondResult).toEqual(firstResult);
+    expect(secondResult).not.toBe(firstResult);
+
+    await expect(fetchAtomMarkdownResult(config, spec, silentLogger))
+      .resolves.toEqual({ status: "ok", markdown: "v4" });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("실패한 컴파일 요청은 남지 않는다", async () => {
+    const fetchMock = vi.mocked(globalThis.fetch)
+      .mockRejectedValueOnce(new Error("ECONNRESET"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ markdown: "recovered" }), { status: 200 }));
+    const config = { enabled: true, serverUrl: "https://atom.test", apiKey: "k" };
+    const spec = { nodeId: "node-1", depth: 3, titlesOnly: false };
+
+    await expect(fetchAtomMarkdownResult(config, spec, silentLogger))
+      .resolves.toEqual({ status: "error", markdown: null });
+    await expect(fetchAtomMarkdownResult(config, spec, silentLogger))
+      .resolves.toEqual({ status: "ok", markdown: "recovered" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("응답에 markdown 키 없으면 null", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValueOnce(
       new Response(JSON.stringify({}), { status: 200 }),

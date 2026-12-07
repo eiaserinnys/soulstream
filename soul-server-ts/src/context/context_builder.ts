@@ -92,7 +92,6 @@ export interface AtomConfig {
   apiKey: string;
 }
 
-/** codex 노드 식별자 (soulstream_item의 current_node_id에 박힘). */
 export interface ContextBuilderConfig {
   nodeId: string;
   atom: AtomConfig;
@@ -100,6 +99,22 @@ export interface ContextBuilderConfig {
   nodeResources?: NodeResourcesContextConfig;
   captureAssignedCardContext?: (capture: AssignedCardContextCapture) => Promise<void>;
 }
+
+function createStageTimer() {
+  const startedAt = performance.now();
+  const timings: Record<string, number> = {};
+  const elapsedSince = (from: number) => Math.round(performance.now() - from);
+  return {
+    async measure<T>(stage: string, work: () => T): Promise<Awaited<T>> {
+      const stageStartedAt = performance.now();
+      const result = await work();
+      timings[stage] = elapsedSince(stageStartedAt);
+      return result;
+    },
+    finish: () => ({ ...timings, totalMs: elapsedSince(startedAt) }),
+  };
+}
+
 export class ExecutionContextBuilder {
   constructor(
     private readonly db: SessionDB,
@@ -228,10 +243,6 @@ export class ExecutionContextBuilder {
     };
   }
 
-  /**
-   *
-   * 호출 시점은 task_executor의 *신규 첫 turn 진입 전* (interventionQueue 비어있을 때).
-   */
   async build(task: Task, agent: AgentProfile, inputId?: string | null): Promise<PreparedContext> {
     return await this._buildContext(task, agent, inputId, false);
   }
@@ -262,25 +273,23 @@ export class ExecutionContextBuilder {
     inputId: string | null | undefined,
     generation: boolean,
   ): Promise<PreparedContext | GenerationPreparedContext> {
-    const resumeContext = await loadInitialResumeContext(
-      this.db,
-      this.logger,
-      task.agentSessionId,
-      BOARD_WORKSPACE_SESSION_LIMIT,
-    );
+    const timer = createStageTimer();
+    const resumeContext = await timer.measure("resumeContextMs", () => loadInitialResumeContext(
+      this.db, this.logger, task.agentSessionId, BOARD_WORKSPACE_SESSION_LIMIT,
+    ));
     const checkpoint = generation
       ? await loadPersistentCheckpointContext(this.db, this.logger, task)
       : null;
-    const folder = await this._resolveFolder(task, resumeContext.session);
+    const folder = await timer.measure("folderMs", () => this._resolveFolder(task, resumeContext.session));
     const sessionAtomSpecs = extractAtomContextSourceSpecs(task.contextItems);
     const minimal = isMinimalContextScope(agent);
     const omitWorkspaceLists = omitsWorkspaceContextLists(agent);
-    const pageContext: PageContextResolution = minimal
+    const pageContext = await timer.measure("pageContextMs", async (): Promise<PageContextResolution> => minimal
       ? { kind: "no-page-anchor" }
       : await this.pageContextResolver.resolve(task, agent, this.cfg.atom, {
           pageIds: folder.projectPageIds,
           excludedAtomNodeIds: sessionAtomSpecs.map((spec) => spec.nodeId),
-        });
+        }));
     const pageContextItem = pageContext.kind === "page-context" ? pageContext.contextItem : null;
     const atomSources = prioritizeAtomContextSpecs({
       session: sessionAtomSpecs,
@@ -288,29 +297,30 @@ export class ExecutionContextBuilder {
       folder: minimal ? [] : folder.atomContextSpecs ?? [],
       agent: extractAgentAtomContextSpecs(agent),
     });
-    const { primaryFolder, filterParameters } = await resolveContextFilterContext({
-      db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId,
-      folderId: folder.folderId,
-    });
+    const { primaryFolder, filterParameters } = await timer.measure("filterContextMs", () =>
+      resolveContextFilterContext({
+        db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId,
+        folderId: folder.folderId,
+      }));
     const [
-      agentAtomCompilation,
-      atomCompilation,
-      taskAtomCompilation,
+      [agentAtomCompilation, atomCompilation, taskAtomCompilation],
       boardWorkspaceItem,
       runningSessions,
-    ] = await Promise.all([
-      compileAtomContext(this.cfg.atom, atomSources.agent, this.logger, filterParameters),
-      compileAtomContext(this.cfg.atom, atomSources.folder, this.logger, filterParameters),
-      compileAtomContext(this.cfg.atom, atomSources.session, this.logger, filterParameters),
-      omitWorkspaceLists
+    ] = await timer.measure("parallelSourcesMs", () => Promise.all([
+      timer.measure("atomMs", () => Promise.all([
+        compileAtomContext(this.cfg.atom, atomSources.agent, this.logger, filterParameters),
+        compileAtomContext(this.cfg.atom, atomSources.folder, this.logger, filterParameters),
+        compileAtomContext(this.cfg.atom, atomSources.session, this.logger, filterParameters),
+      ])),
+      timer.measure("boardMs", () => omitWorkspaceLists
         ? null
-        : fetchBoardWorkspaceContextItem(this.db, this.logger, folder.folderId, resumeContext.folderSessions),
+        : fetchBoardWorkspaceContextItem(this.db, this.logger, folder.folderId, resumeContext.folderSessions)),
       omitWorkspaceLists
         ? null
         : resolveFullRunningSessionsContext(
             this.db, this.logger, task.agentSessionId, resumeContext.runningSessions,
           ),
-    ]);
+    ]));
     const contextManifest = mergeContextManifests(
       [
         agentAtomCompilation.manifest,
@@ -320,21 +330,19 @@ export class ExecutionContextBuilder {
       ],
       extractPageContextTruncation(pageContextItem),
     );
-    const predecessorSummaryItem = generation
+    const predecessorSummaryItem = await timer.measure("predecessorMs", () => generation
       ? null
-      : await buildPredecessorSummaryContextItem(
-          this.db,
-          this.logger,
-          task.agentSessionId,
-          resumeContext.predecessor,
-        );
+      : buildPredecessorSummaryContextItem(
+          this.db, this.logger, task.agentSessionId, resumeContext.predecessor,
+        ));
     const [cogitoContextItem, nodeResourcesItem] = await Promise.all([
-      omitWorkspaceLists ? Promise.resolve(null) : this._fetchCogitoContext(),
+      timer.measure("cogitoMs", () => omitWorkspaceLists ? null : this._fetchCogitoContext()),
       resolvePasNodeResourcesContextItem(
         this.db, this.cfg.nodeResources, task, resumeContext.session ?? null, this.logger,
       ),
     ]);
     const { workingDir, maxTurns } = resolveProfileRuntimeSettings(task, this.registry);
+    const assignedCardItem = await timer.measure("assignedCardMs", () => this.buildAssignedCardContext(task, inputId));
     const prepared = assemblePreparedContext({
       nodeId: this.cfg.nodeId,
       task,
@@ -352,7 +360,7 @@ export class ExecutionContextBuilder {
       pageContextItem,
       boardWorkspaceItem,
       runningSessions,
-      assignedCardItem: await this.buildAssignedCardContext(task, inputId),
+      assignedCardItem,
       predecessorSummaryItem,
       generationCheckpointItem: checkpoint?.item ?? null,
       // 일반 세션의 대체 모델 세대는 원 요청을 다시 받는다(재개 때 task.prompt는 깨우기 입력이다).
@@ -366,16 +374,13 @@ export class ExecutionContextBuilder {
       workingDir,
       maxTurns,
     });
+    this.logger.info(
+      { sessionId: task.agentSessionId, generation, timings: timer.finish() },
+      "context build stage timing",
+    );
     return checkpoint ? { ...prepared, checkpointStats: checkpoint.stats } : prepared;
   }
 
-  /**
-   * sessions.folder_id → folders row → settings 추출 (Python L73-105).
-   *
-   * settings는 jsonb dict인 케이스만 통과 (Python isinstance(dict) 가드 정합).
-   * 본 PR은 *신규 task에만* 폴더 프롬프트 적용 — 호출자가 이미 분기 보장하므로 본 메서드에서
-   * resume 가드는 생략 (Python L100은 호출자 분기와 중복이지만 안전망).
-   */
   private async _resolveFolder(
     task: Task,
     preloadedSession?: SessionRow | null,
