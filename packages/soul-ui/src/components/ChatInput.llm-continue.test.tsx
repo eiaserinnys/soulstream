@@ -77,7 +77,7 @@ it("끝난 llm 세션에서 보내면 intervene 길로 가고 llm completions를
   expect(urls).toEqual(["/api/sessions/s1/intervene"]);
   expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ text: "더 짧게" });
   expect(urls.some((url) => url.includes("/api/llm/completions"))).toBe(false);
-  expect(useDashboardStore.getState().pendingChatSends.s1).toMatchObject({ mode: "resume" });
+  expect(useDashboardStore.getState().pendingChatSends.s1).toMatchObject([{ mode: "resume" }]);
 });
 
 it("끝난 llm 세션은 첨부 단추를 막고 끝난 claude 세션은 그대로 연다", async () => {

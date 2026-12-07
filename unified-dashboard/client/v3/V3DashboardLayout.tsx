@@ -398,6 +398,7 @@ function V3DashboardContent() {
     moveSessionInPlanner,
     moveFolderParentInPlanner,
     refreshFolder,
+    hideSessions: folderSessions.hideSessions,
   });
   const folderParentMove = useFolderParentMoveController({
     api,

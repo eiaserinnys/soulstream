@@ -53,17 +53,16 @@ describe("card web contracts", () => {
     await cardRequest(path, method, body);
     expect(fetch).toHaveBeenCalledWith(path, expect.objectContaining({method, credentials:"same-origin", body:JSON.stringify(body)}));
   });
-  it("keeps additive activity from folder lists and replaces it with authoritative mutation detail", async () => {
+  it("keeps additive activity from folder lists and replaces it with the authoritative mutation response", async () => {
     const activity={kind:"instruction",format:"markdown",body:"목록 원문",createdAt:"2026-10-01T07:00:00Z"};
     const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({cards:[card("c","review",{latestActivity:activity})]})))
-      .mockResolvedValueOnce(new Response(JSON.stringify({card:card("c","done")})))
-      .mockResolvedValueOnce(new Response(JSON.stringify({card:card("c","done",{latestActivity:null}),reports:[],questions:[],sessions:[]})));
+      .mockResolvedValueOnce(new Response(JSON.stringify({card:card("c","done",{latestActivity:null})})));
     const transport=stubCardFetch(fetch);
     await useCardStore.getState().loadFolder("folder");
     expect(useCardStore.getState().byId.c.latestActivity).toEqual(activity);
     await useCardStore.getState().mutate("c","/status",{status:"done",expectedVersion:2});
     expect(useCardStore.getState().byId.c.latestActivity).toBeNull();
-    expect(transport.mock.calls.map(call=>call[0])).toEqual(["/api/cards?folderId=folder","/api/cards/c/status","/api/cards/c","/api/cards/c/progress"]);
+    expect(transport.mock.calls.map(call=>call[0])).toEqual(["/api/cards?folderId=folder","/api/cards/c/status"]);
   });
   it("refreshes only the card named by the wire event, including reports and questions", async () => {
     const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({card:card("changed","review",{latestActivity:{kind:"report",format:"html",body:"<p>신선한 보고</p>",createdAt:"2026-10-01T07:00:00Z"}}),reports:[{id:"r"}],questions:[{id:"q"}],sessions:[]})));
@@ -148,8 +147,11 @@ describe("card item confirmation",()=>{
   const store=useCardStore.getState();
   const first=store.confirmItem("c",1,true),second=store.confirmItem("c",2,true);
   expect(useCardStore.getState().pendingItemConfirmations.c).toEqual({1:true,2:true});
+  expect(useCardStore.getState().byId.c.items?.map(item=>item.display)).toEqual(["confirmed","confirmed"]);
   const confirmed={...current,items:[{...current.items![0],confirmed:{at:"2026-10-05T01:00:00Z",rev:1},display:"confirmed" as const},current.items![1]]};
+  await vi.waitFor(()=>expect(fetch).toHaveBeenCalledTimes(1));
   resolveFirst(new Response(JSON.stringify({card:confirmed})));await first;
+  await vi.waitFor(()=>expect(fetch).toHaveBeenCalledTimes(2));
   expect(useCardStore.getState().pendingItemConfirmations.c).toEqual({2:true});
   expect(useCardStore.getState().byId.c.items?.[0].display).toBe("confirmed");
   resolveSecond(new Response(JSON.stringify({message:"저장 실패"}),{status:500}));
@@ -158,26 +160,29 @@ describe("card item confirmation",()=>{
   expect(useCardStore.getState().byId.c.items?.[0].display).toBe("confirmed");
   expect(useCardStore.getState().byId.c.items?.[1].display).toBe("doing");
  });
- it("sends a target comment with itemId then refreshes only that card",async()=>{
+ it("sends a target comment with itemId and marks the item without reading the card again",async()=>{
   const current=setup([makeItem(4,"doing")]);
   const saved={id:"saved-target",cardId:"c",authorKind:"user",authorId:"director",sessionId:null,kind:"comment",itemId:4,body:"고쳐주세요",createdAt:"2026-10-05T01:00:00Z"};
-  const fixed={...current,items:[{...current.items![0],confirmed:null,fixOpen:1,display:"fix" as const}]};
-  const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(saved))).mockResolvedValueOnce(new Response(JSON.stringify({card:fixed,reports:[],questions:[],sessions:[],comments:[saved]})));
+  expect(current.items![0].display).toBe("doing");
+  const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(saved)));
   const transport=stubCardFetch(fetch);
   await useCardStore.getState().addComment("c","고쳐주세요","target-key",4);
-  expect(transport.mock.calls.map(call=>call[0])).toEqual(["/api/cards/c/comments","/api/cards/c","/api/cards/c/progress"]);
+  expect(transport.mock.calls.map(call=>call[0])).toEqual(["/api/cards/c/comments"]);
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({body:"고쳐주세요",idempotencyKey:"target-key",itemId:4});
   expect(useCardStore.getState().byId.c.items?.[0].display).toBe("fix");
   expect(useCardStore.getState().details.c.comments?.[0].itemId).toBe(4);
  });
- it("keeps both confirmations when the older response arrives last",async()=>{
+ it("keeps both confirmations when two items of one card are confirmed in a row",async()=>{
   const current=setup();let resolveFirst!:(response:Response)=>void,resolveSecond!:(response:Response)=>void;
-  vi.stubGlobal("fetch",vi.fn().mockImplementationOnce(()=>new Promise<Response>(resolve=>{resolveFirst=resolve;})).mockImplementationOnce(()=>new Promise<Response>(resolve=>{resolveSecond=resolve;})));
+  const fetch=vi.fn().mockImplementationOnce(()=>new Promise<Response>(resolve=>{resolveFirst=resolve;})).mockImplementationOnce(()=>new Promise<Response>(resolve=>{resolveSecond=resolve;}));vi.stubGlobal("fetch",fetch);
   const first=useCardStore.getState().confirmItem("c",1,true),second=useCardStore.getState().confirmItem("c",2,true);
   const newer={...current,version:4,items:[makeItem(1,"confirmed"),makeItem(2,"confirmed")]};
-  resolveSecond(new Response(JSON.stringify({card:newer})));await second;
-  expect(useCardStore.getState().pendingItemConfirmations.c).toEqual({1:true});
+  await vi.waitFor(()=>expect(fetch).toHaveBeenCalledTimes(1));
   resolveFirst(new Response(JSON.stringify({card:{...current,version:3,items:[makeItem(1,"confirmed"),makeItem(2,"doing")]}})));await first;
+  expect(useCardStore.getState().pendingItemConfirmations.c).toEqual({2:true});
+  expect(useCardStore.getState().byId.c.items?.[1].display).toBe("confirmed");
+  await vi.waitFor(()=>expect(fetch).toHaveBeenCalledTimes(2));
+  resolveSecond(new Response(JSON.stringify({card:newer})));await second;
   expect(useCardStore.getState().byId.c).toEqual(newer);
   expect(useCardStore.getState().details.c.card).toEqual(newer);
   expect(useCardStore.getState().pendingItemConfirmations.c).toBeUndefined();
@@ -252,12 +257,11 @@ it.each([undefined,4])("clears a failed comment error after a successful retry (
  useCardStore.setState({byId:{c:current as never},details:{c:detail as never}});
  const transport=stubCardFetch(vi.fn()
   .mockResolvedValueOnce(new Response(JSON.stringify({message:"저장 실패"}),{status:500}))
-  .mockResolvedValueOnce(new Response(JSON.stringify(saved)))
-  .mockResolvedValueOnce(new Response(JSON.stringify({...detail,comments:[saved]}))));
+  .mockResolvedValueOnce(new Response(JSON.stringify(saved))));
  await expect(useCardStore.getState().addComment("c","재시도","failed-key",itemId)).rejects.toThrow("저장 실패");
  expect(useCardStore.getState().errors.c).toBe("저장 실패");
  await useCardStore.getState().addComment("c","재시도","retry-key",itemId);
  expect(useCardStore.getState().errors.c).toBe("");
  expect(useCardStore.getState().details.c.comments?.[0].id).toBe("saved-retry");
- expect(transport.mock.calls.map(call=>call[0])).toEqual(itemId===undefined?["/api/cards/c/comments","/api/cards/c/comments"]:["/api/cards/c/comments","/api/cards/c/comments","/api/cards/c","/api/cards/c/progress"]);
+ expect(transport.mock.calls.map(call=>call[0])).toEqual(["/api/cards/c/comments","/api/cards/c/comments"]);
 });

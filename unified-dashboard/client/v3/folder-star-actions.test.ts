@@ -9,7 +9,7 @@ import type {
 import { setFolderStarred } from "./folder-star-actions";
 
 describe("task star actions", () => {
-  it("reads the current task page version before sending the starred CAS mutation", async () => {
+  it("reads the page version only when none is held before sending the starred CAS mutation", async () => {
     const current = pageRead(page("task-1", 7));
     const updated = mutation(page("task-1", 8, { starred: true }));
     const api = {
@@ -17,7 +17,7 @@ describe("task star actions", () => {
       setStarred: vi.fn(async () => updated),
     } as unknown as PageApiClient;
 
-    await expect(setFolderStarred(api, "task-1", true, () => "task-star-1"))
+    await expect(setFolderStarred(api, { id: "task-1" }, true, () => "task-star-1"))
       .resolves.toEqual(updated.page);
 
     expect(api.setStarred).toHaveBeenCalledWith("task-1", {

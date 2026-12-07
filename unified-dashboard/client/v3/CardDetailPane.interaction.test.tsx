@@ -236,7 +236,7 @@ it("stays open with an undo row after successful completion",async()=>{
  useCardStore.setState({byId:{inherit:current.card},details:{inherit:current},loadCard:vi.fn().mockResolvedValue(current),mutate:vi.fn().mockResolvedValue(undefined)});
  const close=await render();
  await act(async()=>{container.querySelector<HTMLButtonElement>('[aria-label="완료"]')!.click();await Promise.resolve();});
- expect(useCardStore.getState().mutate).toHaveBeenCalledWith("inherit","/status",{status:"done",expectedVersion:1});
+ expect(useCardStore.getState().mutate).toHaveBeenCalledWith("inherit","/status",{status:"done"});
  expect(close).not.toHaveBeenCalled();
  expect(container.querySelector('[data-testid="card-decide-bar"]')?.textContent).toBe("완료됨되돌리기");
 });
@@ -252,7 +252,7 @@ it("opens the header status menu, moves the card to on hold, and keeps both acti
  await act(async()=>{actions.querySelector<HTMLButtonElement>('[aria-label="상태 변경 메뉴"]')!.click();await new Promise(done=>setTimeout(done,20));});
  const hold=[...document.querySelectorAll<HTMLButtonElement>("[data-card-status-picker] button")].find(button=>button.textContent==="보류")!;
  await act(async()=>hold.click());
- expect(mutate).toHaveBeenCalledWith("inherit","/status",{status:"on_hold",expectedVersion:1},"POST",expect.any(Function));
+ expect(mutate).toHaveBeenCalledWith("inherit","/status",{status:"on_hold"},"POST",expect.any(Function));
 });
 it("keeps the review sample open after completion and has no undo action",async()=>{
  const sampleCard={...card,status:"review" as const,items:[item(1,"todo")]};
@@ -310,7 +310,7 @@ it("reopens a completed detail through the existing status menu without reports"
  expect(execute).toHaveBeenCalledWith("inherit",8,expect.any(Function),"ko");expect(mutate).not.toHaveBeenCalled();
 });
 
-it("PATCHes a color chosen from the detail pane with the freshly loaded card version",async()=>{
+it("PATCHes a color chosen from the detail pane without a version",async()=>{
  const latest={...detail,card:{...card,color:"blue" as const,version:9}};
  const loadCard=vi.fn().mockResolvedValue(latest),mutate=vi.fn().mockResolvedValue(latest);
  useCardStore.setState({byId:{inherit:latest.card},details:{inherit:latest},loadCard,mutate});
@@ -320,7 +320,7 @@ it("PATCHes a color chosen from the detail pane with the freshly loaded card ver
  await act(async()=>colorRow.click());
  const mint=[...document.querySelectorAll<HTMLButtonElement>('[data-card-status-picker] button')].find(button=>button.textContent==="민트")!;
  await act(async()=>mint.click());
- expect(mutate).toHaveBeenCalledWith("inherit","",{color:"mint",expectedVersion:9},"PATCH",expect.any(Function));
+ expect(mutate).toHaveBeenCalledWith("inherit","",{color:"mint"},"PATCH",expect.any(Function));
  expect(container.querySelector('[data-card-status-picker]')).toBeNull();
 });
 

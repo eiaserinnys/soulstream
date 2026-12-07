@@ -1,16 +1,10 @@
-/**
- * 세션 이름 변경 낙관적 업데이트 팩토리
- *
- * API 경로를 config 객체로 주입받아, soul-dashboard와 orchestrator-dashboard
- * 모두에서 사용할 수 있는 세션 이름 변경 함수를 생성합니다.
- */
-
 import {
   type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
 import type { SessionSummary } from "../shared/types";
 import { useDashboardStore } from "../stores/dashboard-store";
+import { failureDetail, toastActionFailure } from "./action-failure-toast";
 
 export interface RenameSessionApiConfig {
   /** 세션 ID를 받아 URL을 반환하는 함수 */
@@ -28,6 +22,7 @@ export interface RenameSessionOperations {
 
 export interface RenameSessionOptimisticOptions {
   queryClient?: QueryClient;
+  onFailure?: (error: unknown) => void;
 }
 
 interface SessionPage {
@@ -50,7 +45,7 @@ export function createRenameSessionOperation(config: RenameSessionApiConfig): Re
     options: RenameSessionOptimisticOptions = {},
   ): Promise<void> {
     const storeState = useDashboardStore.getState();
-    const { renameSession, catalog } = storeState;
+    const { catalog } = storeState;
     const prevDisplayName = catalog?.sessions[sessionId]?.displayName ?? null;
     const prevCatalogSummary = catalog?.sessionList?.find(
       (session) => session.agentSessionId === sessionId,
@@ -58,14 +53,17 @@ export function createRenameSessionOperation(config: RenameSessionApiConfig): Re
     const prevActiveSummary = storeState.activeSessionSummary?.agentSessionId === sessionId
       ? storeState.activeSessionSummary
       : undefined;
-    const querySnapshots = options.queryClient?.getQueriesData<InfiniteData<SessionPage>>({
+    const previousInPages = (options.queryClient?.getQueriesData<InfiniteData<SessionPage>>({
       queryKey: ["sessions"],
       exact: false,
-    }) ?? [];
-    const reviewQueueSnapshots = options.queryClient?.getQueriesData<ReviewQueueResult>({
+    }) ?? []).map(([queryKey, data]) => [
+      queryKey,
+      findSummary(data?.pages.flatMap((page) => page.sessions), sessionId),
+    ] as const);
+    const previousInReviews = (options.queryClient?.getQueriesData<ReviewQueueResult>({
       queryKey: ["v3-review-queue"],
       exact: false,
-    }) ?? [];
+    }) ?? []).map(([queryKey, data]) => [queryKey, findSummary(data?.sessions, sessionId)] as const);
 
     updateStoreSessionDisplayName(sessionId, displayName);
     updateSessionQueryNames(options.queryClient, sessionId, displayName);
@@ -79,16 +77,26 @@ export function createRenameSessionOperation(config: RenameSessionApiConfig): Re
       });
       if (!res.ok) throw new Error(`Rename failed: ${res.status}`);
     } catch (err) {
-      // 롤백
-      renameSession(sessionId, prevDisplayName);
-      restoreStoreSessionDisplayName(sessionId, prevCatalogSummary, prevActiveSummary);
-      for (const [queryKey, snapshot] of querySnapshots) {
-        options.queryClient?.setQueryData(queryKey, snapshot);
+      restoreStoreSessionDisplayName(sessionId, displayName, prevDisplayName, prevCatalogSummary, prevActiveSummary);
+      for (const [queryKey, previous] of previousInPages) {
+        if (!previous) continue;
+        options.queryClient?.setQueryData<InfiniteData<SessionPage>>(queryKey, (current) => current && ({
+          ...current,
+          pages: current.pages.map((page) => ({
+            ...page,
+            sessions: restoreSessionSummaryName(page.sessions, sessionId, displayName, previous),
+          })),
+        }));
       }
-      for (const [queryKey, snapshot] of reviewQueueSnapshots) {
-        options.queryClient?.setQueryData(queryKey, snapshot);
+      for (const [queryKey, previous] of previousInReviews) {
+        if (!previous) continue;
+        options.queryClient?.setQueryData<ReviewQueueResult>(queryKey, (current) => current && ({
+          ...current,
+          sessions: restoreSessionSummaryName(current.sessions, sessionId, displayName, previous),
+        }));
       }
-      console.error("Session rename failed, rolled back:", err);
+      if (options.onFailure) options.onFailure(err);
+      else toastActionFailure((t) => t("sessions.writeFailure", { action: t("folders.planner.renameSession"), detail: failureDetail(err) }));
       throw err;
     }
   }
@@ -118,16 +126,27 @@ function updateStoreSessionDisplayName(
   }
 }
 
+function findSummary(sessions: SessionSummary[] | undefined, sessionId: string): SessionSummary | undefined {
+  return sessions?.find((session) => session.agentSessionId === sessionId);
+}
+
 function restoreStoreSessionDisplayName(
   sessionId: string,
+  optimistic: string | null,
+  previousDisplayName: string | null,
   previousCatalogSummary: SessionSummary | undefined,
   previousActiveSummary: SessionSummary | undefined,
 ): void {
+  const assignment = useDashboardStore.getState().catalog?.sessions[sessionId];
+  if (assignment && assignment.displayName === optimistic) {
+    useDashboardStore.getState().renameSession(sessionId, previousDisplayName);
+  }
   const state = useDashboardStore.getState();
   if (previousCatalogSummary && state.catalog?.sessionList) {
     const sessionList = restoreSessionSummaryName(
       state.catalog.sessionList,
       sessionId,
+      optimistic,
       previousCatalogSummary,
     );
     if (sessionList !== state.catalog.sessionList) {
@@ -135,7 +154,7 @@ function restoreStoreSessionDisplayName(
     }
   }
   const activeSummary = state.activeSessionSummary;
-  if (previousActiveSummary && activeSummary?.agentSessionId === sessionId) {
+  if (previousActiveSummary && activeSummary?.agentSessionId === sessionId && activeSummary.displayName === optimistic) {
     const restored = restoreDisplayName(activeSummary, previousActiveSummary);
     if (restored !== activeSummary) state.setActiveSessionSummary(restored);
   }
@@ -195,11 +214,12 @@ function updateSessionSummaryName(
 function restoreSessionSummaryName(
   sessions: SessionSummary[],
   sessionId: string,
+  optimistic: string | null,
   previous: SessionSummary,
 ): SessionSummary[] {
   let changed = false;
   const restored = sessions.map((session) => {
-    if (session.agentSessionId !== sessionId) return session;
+    if (session.agentSessionId !== sessionId || session.displayName !== optimistic) return session;
     const result = restoreDisplayName(session, previous);
     if (result !== session) changed = true;
     return result;
@@ -224,5 +244,4 @@ const defaultRenameOperation = createRenameSessionOperation({
   method: "PATCH",
 });
 
-// soul-dashboard 전용 기본 인스턴스 (worker API 경로)
 export const renameSessionOptimistic = defaultRenameOperation.renameSessionOptimistic;

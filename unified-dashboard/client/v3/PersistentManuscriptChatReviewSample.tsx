@@ -411,11 +411,16 @@ function ManuscriptColumn() {
   }, []);
 
   const showPending = (status: "sending" | "failed" | null) => {
-    useDashboardStore.getState().setPendingChatSend(REVIEW_SESSION, status ? {
+    const store = useDashboardStore.getState();
+    if (!status) {
+      store.removePendingChatSend(REVIEW_SESSION, "review-pending");
+      return;
+    }
+    store.setPendingChatSend(REVIEW_SESSION, {
       id: "review-pending", status, text: "대기 발언 첫째 줄\n둘째 줄",
       messageText: "대기 발언 첫째 줄\n둘째 줄", attachmentPaths: [], attachments: [],
       mode: "resume", reason: "전달을 확인하지 못했습니다",
-    } : null);
+    });
   };
   return <div className={MANUSCRIPT_CHAT_REVIEW_COLUMN_CLASS_NAME}>
     <div className="flex flex-wrap gap-2 pb-3 text-xs text-muted-foreground">

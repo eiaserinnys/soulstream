@@ -10,6 +10,7 @@ const id=z.string().min(1);
 const attachments=z.array(z.object({nodeId:id,path:id,name:id,mimeType:id}).strict()).default([]);
 const assignee=z.object({ kind:z.enum(["agent","human","session"]).nullable(),agentId:id.nullable().optional(),sessionId:id.nullable().optional(),userId:id.nullable().optional() });
 const mutation=z.object({ expectedVersion:z.number().int().positive(),idempotencyKey:id,reason:z.string().nullable().optional() });
+const transition=mutation.partial({ expectedVersion:true });
 const append=z.object({ idempotencyKey:id });
 const checkedAppend=append.extend({ expectedVersion:z.number().int().positive().optional() });
 const itemId=z.number().int().positive();
@@ -24,7 +25,7 @@ const updateCardFields={ title:id.optional(),brief:z.string().optional(),archive
 /** snoozedUntil은 사용자(웹, 앱) 전용이라 HTTP 경로의 update_card만 받는다. 에이전트용 MCP 입력에는 드러내지 않는다. */
 function updateCardSchema(userFields=false) {
   const fields=userFields ? { ...updateCardFields,snoozedUntil:z.string().nullable().optional() } : updateCardFields;
-  return mutation.extend(fields).refine(v=>Object.keys(v).some(k=>!["expectedVersion","idempotencyKey","reason"].includes(k)),"Patch requires a field");
+  return transition.extend(fields).refine(v=>Object.keys(v).some(k=>!["expectedVersion","idempotencyKey","reason"].includes(k)),"Patch requires a field");
 }
 const updateCardUserSchema=updateCardSchema(true);
 export const SNOOZE_MAX_DAYS=30;
@@ -43,7 +44,7 @@ export const cardOperationSchemas={
   create_card:z.object({ folderId:id,title:id,request:z.string(),brief:z.string().optional(),closeWhen:cardCloseWhenSchema.default("review"),attachments,queue:z.boolean().optional(),dependsOn:z.array(id).max(10).optional(),assignee:assignee.nullable().optional(),nodeId:id.nullable().optional(),modelPreset:id.nullable().optional(),idempotencyKey:id }),
   update_card:updateCardSchema(),
   start_card_work:mutation.extend({execution:z.object({registrationId:id,executionCommandId:id}).strict()}),
-  set_card_status:mutation.extend({ status:z.enum(CARD_STATUSES),blockedKind:z.enum(["limit","question","no_report"]).nullable().optional(),blockedDetail:z.string().nullable().optional(),
+  set_card_status:transition.extend({ status:z.enum(CARD_STATUSES),blockedKind:z.enum(["limit","question","no_report"]).nullable().optional(),blockedDetail:z.string().nullable().optional(),
     wakeAt:cardVerificationWakeAtSchema.optional(),waitingFor:cardVerificationWaitingForSchema.optional(),report:z.string().optional() })
     .superRefine((value,ctx)=>{
       if (value.report !== undefined && value.status !== "done") ctx.addIssue({ code:"custom",path:["report"],message:"결과 보고는 완료(done)로 옮길 때만 받습니다" });
@@ -55,7 +56,7 @@ export const cardOperationSchemas={
       if (value.wakeAt !== undefined) ctx.addIssue({ code:"custom",path:["wakeAt"],message:"검증 대기가 아니면 wakeAt을 주지 않습니다" });
       if (value.waitingFor !== undefined) ctx.addIssue({ code:"custom",path:["waitingFor"],message:"검증 대기가 아니면 waitingFor를 주지 않습니다" });
   }),
-  move_card:mutation.extend({ folderId:id,afterCardId:id.nullable().optional() }),
+  move_card:transition.extend({ folderId:id,afterCardId:id.nullable().optional() }),
   reorder_card_queue:mutation.extend({ afterCardId:id.nullable().optional() }),
   add_card_report:append.extend({ title:id,format:z.enum(["markdown","html"]),body:z.string() }),
   update_card_brief:mutation.extend({ brief:z.string() }),
@@ -70,7 +71,7 @@ export const cardOperationSchemas={
     .strict().superRefine((value,ctx)=>{ for (const issue of cardQuestionInputIssues(value)) ctx.addIssue({code:"custom",path:issue.path,message:issue.message}); }),
   withdraw_card_question:append.extend({ questionId:id,reason:id }),
   answer_card_question:append.extend({ questionId:id,answer:nonBlank("답 내용이 필요합니다") }),
-  set_card_items:append.extend({ items:z.array(z.object({title:id,check:cardCheckSchema.optional()}).strict()) }),
+  set_card_items:checkedAppend.extend({ items:z.array(z.object({title:id,check:cardCheckSchema.optional()}).strict()) }),
   add_card_item:append.extend({ title:id,fromCommentId:id,check:cardCheckSchema.optional() }),
   report_card_item:checkedAppend.extend({ itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:evidence.optional(),caveat:z.string().optional(),reopenReason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional() }),
   confirm_card_item:append.extend({ itemId,confirmed:z.boolean() }),
@@ -101,10 +102,16 @@ function assertVerificationWaitBoundary(operation:CardOperation,input:unknown) {
   if (body.status !== "awaiting_verification" && (hasWake || hasWaiting))
     throw boundaryError("검증 대기가 아니면 wakeAt과 waitingFor를 주지 않습니다");
 }
+function assertReadStateVersion(operation:CardOperation,input:unknown,actor:FolderActorParams) {
+  const dependsOnReadState=operation === "reorder_card_queue" || (operation === "set_card_items" && actor.actorKind !== "agent");
+  if (dependsOnReadState && (input as { expectedVersion?:unknown } | null)?.expectedVersion === undefined)
+    throw boundaryError("expectedVersion이 필요합니다");
+}
 function boundaryError(message:string) { return Object.assign(new Error(message),{ statusCode:400,code:"INVALID_CARD_REQUEST" }); }
 /** userFields는 웹 HTTP 경로만 켠다. MCP 경로는 켜지 않아 사용자 전용 칸을 받지 않는다. */
 export async function executeCardOperation(service:CardControlPlaneService,operation:CardOperation,body:unknown,cardId:string | undefined,actor:FolderActorParams,userFields=false,allowedFolderIds:readonly string[] | null = null) {
   assertVerificationWaitBoundary(operation,body);
+  assertReadStateVersion(operation,body,actor);
   const userPatch=userFields && operation === "update_card";
   if (userPatch && typeof body === "object" && body !== null && Object.hasOwn(body,"snoozedUntil"))
     body={ ...body,snoozedUntil:parseSnoozedUntil((body as Record<string,unknown>).snoozedUntil) };

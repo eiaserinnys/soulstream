@@ -41,11 +41,11 @@ beforeEach(async () => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
-it('loads the current card and completes once with its latest version', async () => {
+it('loads an uncached card and completes once without a version', async () => {
   const completedAt = Date.now();
   await act(async () => completion.complete(entry));
   expect(loadCard).toHaveBeenCalledTimes(1); expect(loadCard).toHaveBeenCalledWith(cardId);
-  expect(mutate).toHaveBeenCalledTimes(1); expect(mutate).toHaveBeenCalledWith(cardId, '/status', { status: 'done', expectedVersion: 8 });
+  expect(mutate).toHaveBeenCalledTimes(1); expect(mutate).toHaveBeenCalledWith(cardId, '/status', { status: 'done' });
   expect(completion.recent).toEqual({ cardId, target: 'done', label: '#531 완료됨', expiresAt: completedAt + CARD_COMPLETION_UNDO_MS });
 });
 
@@ -57,10 +57,10 @@ it('holds a review card and undo expects on_hold before returning it to review',
     return { card: { id: cardId, status, version: 9 } };
   });
   await act(async () => completion.complete(entry, [entry], 'on_hold'));
-  expect(mutate).toHaveBeenLastCalledWith(cardId, '/status', { status: 'on_hold', expectedVersion: 8 });
+  expect(mutate).toHaveBeenLastCalledWith(cardId, '/status', { status: 'on_hold' });
   expect(completion.recent).toMatchObject({ target: 'on_hold', label: '#531 보류됨' });
   await act(async () => completion.undo());
-  expect(mutate).toHaveBeenLastCalledWith(cardId, '/status', { status: 'review', expectedVersion: 8 });
+  expect(mutate).toHaveBeenLastCalledWith(cardId, '/status', { status: 'review' });
   expect(completion.recent).toBeNull();
 });
 

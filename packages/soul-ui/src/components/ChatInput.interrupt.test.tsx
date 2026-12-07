@@ -9,7 +9,7 @@ import { ChatStoreScopeProvider } from "../stores/chat-store-scope";
 import type { UseChatInputSendArgs } from "./chat/useChatInputSend";
 
 vi.mock("./chat/useChatInputSend", () => ({ useChatInputSend: (_args: UseChatInputSendArgs) => ({
-  sending: false, send: vi.fn(), retry: vi.fn(), reset: vi.fn(), error: null,
+  send: vi.fn(), retry: vi.fn(), reset: vi.fn(), error: null,
 }) }));
 vi.mock("../hooks/useFileUpload", () => ({ useFileUpload: () => ({
   files: [], isUploading: false, isReady: true, addFiles: vi.fn(), removeFile: vi.fn(),
@@ -67,15 +67,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("멈춤이 409를 받으면 원시 HTTP 문자열 대신 일상어로 알린다", async () => {
+it("멈춤이 409를 받으면 이미 멈춘 것으로 보고 오류 없이 중단 중 상태를 유지한다", async () => {
+  await act(async () => interruptButton()?.click());
   await act(async () => interruptButton()?.click());
 
-  await vi.waitFor(() => {
-    expect(host.textContent).toContain("멈출 작업이 없습니다. 이미 끝난 세션일 수 있습니다.");
-  });
-  expect(host.querySelector('[role="alert"]')?.textContent)
-    .toContain("멈출 작업이 없습니다. 이미 끝난 세션일 수 있습니다.");
-  expect(host.textContent).not.toContain("HTTP 409");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(interruptButton()?.disabled).toBe(true);
+  expect(host.querySelector('[role="alert"]')).toBeNull();
 });
 
 it("멈춤이 503을 받으면 노드 연결 실패로 알린다", async () => {

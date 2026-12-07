@@ -176,12 +176,19 @@ function ChatViewContent({
   const treeVersion = useChatStore((s) => s.treeVersion);
   const activeSessionKey = useChatStore((s) => s.activeSessionKey);
   const persistentSessionDisplaySettings = useChatStore((s) => s.persistentSessionDisplaySettings);
-  const pendingChatSend = useDashboardStore((s) => (
+  const pendingChatSends = useDashboardStore((s) => (
     activeSessionKey ? s.pendingChatSends[activeSessionKey] : undefined
   ));
-  const deliveryFailures = useDashboardStore((s) => (
+  const reportedDeliveryFailures = useDashboardStore((s) => (
     activeSessionKey ? s.deliveryFailuresBySession[activeSessionKey] : undefined
   ));
+  const [dismissedFailures, setDismissedFailures] = useState<ReadonlySet<string>>(() => new Set());
+  const deliveryFailures = useMemo(() => reportedDeliveryFailures && dismissedFailures.size > 0
+    ? Object.fromEntries(Object.entries(reportedDeliveryFailures).filter(([inputId]) => !dismissedFailures.has(inputId)))
+    : reportedDeliveryFailures, [dismissedFailures, reportedDeliveryFailures]);
+  const handleDismissDelivery = useCallback((inputId: string) => {
+    setDismissedFailures((current) => new Set(current).add(inputId));
+  }, []);
   const deliveryFailureRefresh = useDashboardStore((s) => (
     activeSessionKey ? s.deliveryFailureRefreshBySession[activeSessionKey] ?? 0 : 0
   ));
@@ -216,6 +223,12 @@ function ChatViewContent({
   const handlePendingRestore = useCallback((pending: PendingChatSend) => {
     if (activeSessionKey) {
       pendingSendActionsRef.current?.restore(activeSessionKey, pending);
+      generatedTextActionsRef.current?.focusInput?.();
+    }
+  }, [activeSessionKey]);
+  const handlePendingDismiss = useCallback((pending: PendingChatSend) => {
+    if (activeSessionKey) {
+      useDashboardStore.getState().removePendingChatSend(activeSessionKey, pending.id);
       generatedTextActionsRef.current?.focusInput?.();
     }
   }, [activeSessionKey]);
@@ -325,8 +338,8 @@ function ChatViewContent({
   );
   const chatStatus = activeSessionSummary?.status ?? "unknown";
   const timelineItems = useMemo(
-    () => buildChatTimelineItems(grouped, visibleMessages, chatStatus, pendingChatSend, hiddenInputProjection.suppressStreaming),
-    [grouped, visibleMessages, chatStatus, pendingChatSend, hiddenInputProjection.suppressStreaming],
+    () => buildChatTimelineItems(grouped, visibleMessages, chatStatus, pendingChatSends, hiddenInputProjection.suppressStreaming),
+    [grouped, visibleMessages, chatStatus, pendingChatSends, hiddenInputProjection.suppressStreaming],
   );
   const focusEventId = resolveFocusEventId(
     timelineItems,
@@ -1097,6 +1110,8 @@ function ChatViewContent({
                 onToolGroupExpandedChange={handleToolGroupExpansionChange}
                 onRetryPending={handlePendingRetry}
                 onRestorePending={handlePendingRestore}
+                onDismissPending={handlePendingDismiss}
+                onDismissDelivery={handleDismissDelivery}
                 deliveryFailures={deliveryFailures}
                 onRetryDelivery={handleRetryDelivery}
                 onRestoreDelivery={handleRestoreDelivery}

@@ -65,8 +65,7 @@ export function useStarredFolderReorder({
       notify(t("folders.planner.starRefreshing"));
       return;
     }
-    const original = starredFolderIndexRef.current;
-    const data = original.data;
+    const data = starredFolderIndexRef.current.data;
     const refreshKey = starredRefreshKeyRef.current;
     const orderRevision = starredOrderRevisionRef.current;
     const visibleTasks = stableStarredFoldersRef.current;
@@ -240,14 +239,14 @@ export function useStarredFolderReorder({
       setStarredFolderIndex((current) => {
         const recoveredPage = reconcileStarredFolderOrderReloadFailure({
           currentPage: current.data,
-          originalPage: original.data,
+          originalPage: current.data && { ...current.data, items: inPageOrder(current.data.items, visibleIds) },
           saved: result.saved,
           reloadSuperseded: Boolean(result.reloadSuperseded) || reloadRecovery === "superseded",
           loadedRefreshKey: starredLoadedRefreshKeyRef.current,
           currentRefreshKey: starredRefreshKeyRef.current,
         });
         if (!recoveredPage) return current;
-        return { ...(result.saved ? current : original), data: recoveredPage };
+        return { ...current, data: recoveredPage };
       });
     }
     if (!result.saved) {
@@ -259,6 +258,14 @@ export function useStarredFolderReorder({
   }, [t, dependencies, notify, setStarredFolderIndex, setStarredLoadedRefreshKey, stableStarredFoldersRef, starredLoadedRefreshKeyRef, starredOrderRevisionRef, starredRefreshKeyRef, starredFolderIndexRef]);
 
   return { starredFoldersReordering, reorderStarredFolders };
+}
+
+function inPageOrder(tasks: StarredPlannerFolder[], pageIds: readonly string[]): StarredPlannerFolder[] {
+  const rank = (task: StarredPlannerFolder) => {
+    const index = pageIds.indexOf(starredFolderPage(task).id);
+    return index === -1 ? pageIds.length : index;
+  };
+  return [...tasks].sort((first, second) => rank(first) - rank(second));
 }
 
 function samePageIds(first: readonly string[], second: readonly string[]): boolean {

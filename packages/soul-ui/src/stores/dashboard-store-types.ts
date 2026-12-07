@@ -47,6 +47,7 @@ export interface PendingChatSend extends ReportSendContext {
   attachments: PendingChatSendAttachment[];
   mode: "intervention" | "resume";
   reason?: string;
+  ledgerFailed?: boolean;
 }
 // === Folder Sort Mode ===
 
@@ -157,7 +158,7 @@ export interface DashboardState {
   lastPromptSuggestions: Record<string, string | null>;
 
   /** HTTP 응답과 서버 사용자 이벤트 사이의 세션별 임시 전송 한 칸. persist 대상이 아니다. */
-  pendingChatSends: Record<string, PendingChatSend>;
+  pendingChatSends: Record<string, PendingChatSend[]>;
 
   /**
    * 전달 장부에서 dead_letter로 닫힌 사람 발신 메시지의 input_id -> 실패 사유.
@@ -338,7 +339,8 @@ export interface DashboardActions {
   clearDraft: (key: string) => void;
 
   // 전송 중 메시지
-  setPendingChatSend: (sessionId: string, pending: PendingChatSend | null) => void;
+  setPendingChatSend: (sessionId: string, pending: PendingChatSend) => void;
+  removePendingChatSend: (sessionId: string, id: string) => void;
 
   // 전달 실패 목록 (카드 #1524)
   setDeliveryFailures: (sessionId: string, failures: Record<string, string>) => void;

@@ -107,8 +107,8 @@ export const cardMutationKey = () => `card-web:${crypto.randomUUID()}`;
 export type CardQuestionAnswerRequest = { mode: "choice"; option: string } | { mode: "text"; answer: string };
 export const cardQuestionChoiceAnswer = (option: string): CardQuestionAnswerRequest => ({ mode: "choice", option });
 export const cardQuestionTextAnswer = (answer: string): CardQuestionAnswerRequest => ({ mode: "text", answer });
-export function confirmCardItem(cardId: string, itemId: number, confirmed: boolean, t?:CardTranslate): Promise<{card:CardRow}> {
-  return cardRequest<{card:CardRow}>(`${cardPath(cardId)}/items/${encodeURIComponent(String(itemId))}/confirm`, "POST", {confirmed}, undefined, t);
+export function confirmCardItem(cardId: string, itemId: number, confirmed: boolean, t?:CardTranslate, idempotencyKey?: string): Promise<{card:CardRow}> {
+  return cardRequest<{card:CardRow}>(`${cardPath(cardId)}/items/${encodeURIComponent(String(itemId))}/confirm`, "POST", {confirmed, ...(idempotencyKey === undefined ? {} : {idempotencyKey})}, undefined, t);
 }
 export async function fetchCards(folderId: string, t?:CardTranslate): Promise<CardRow[]> {
   return (await cardRequest<{cards: CardRow[]}>(`/api/cards?${new URLSearchParams({folderId})}`, "GET", undefined, undefined, t)).cards;

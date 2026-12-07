@@ -10,10 +10,10 @@ import { ChatStoreScopeProvider } from "../stores/chat-store-scope";
 import type { ChatUiComposerHandle } from "./chat-ui/chat-ui-composer";
 import type { UseChatInputSendArgs } from "./chat/useChatInputSend";
 
-const sendState = vi.hoisted(() => ({ sending: false, send: vi.fn(), args: null as UseChatInputSendArgs | null }));
+const sendState = vi.hoisted(() => ({ send: vi.fn(), args: null as UseChatInputSendArgs | null }));
 vi.mock("./chat/useChatInputSend", () => ({ useChatInputSend: (args: UseChatInputSendArgs) => {
   sendState.args = args;
-  return { sending: sendState.sending, send: sendState.send, retry: vi.fn(), reset: vi.fn(), error: null };
+  return { send: sendState.send, retry: vi.fn(), reset: vi.fn(), error: null };
 } }));
 vi.mock("../hooks/useFileUpload", () => ({ useFileUpload: () => ({
   files: [{ id: "file-a", file: new File(["note"], "메모.pdf"), status: "done", path: "/fixture/note.pdf" }],
@@ -38,7 +38,7 @@ async function edit(text: string) {
 }
 beforeEach(async () => {
   useDashboardStore.getState().reset();
-  scope = createChatSessionStore("s1"); handle = null; sendState.sending = false; sendState.send.mockClear();
+  scope = createChatSessionStore("s1"); handle = null; sendState.send.mockClear();
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   await render();
 });
@@ -77,11 +77,9 @@ it("clears undo at the existing send and session boundaries", async () => {
   expect(editor().value).toBe(""); expect(undo()).toBeUndefined();
   await act(async () => scope.store.getState().setActiveSession("s1")); expect(undo()).toBeUndefined();
 });
-it("returns unavailable for a different session or disabled editor and sending for an active request", async () => {
+it("returns unavailable for a different session or disabled editor", async () => {
   expect(handle!.appendGeneratedText("s2", "생성")).toEqual({ ok: false, reason: "unavailable" });
   await render(true); expect(handle!.appendGeneratedText("s1", "생성")).toEqual({ ok: false, reason: "unavailable" });
-  sendState.sending = true; await render();
-  expect(handle!.appendGeneratedText("s1", "생성")).toEqual({ ok: false, reason: "sending" }); expect(editor().value).toBe("");
 });
 
 it("releases the report link immediately when appending onto a draft or editing the reply", async () => {

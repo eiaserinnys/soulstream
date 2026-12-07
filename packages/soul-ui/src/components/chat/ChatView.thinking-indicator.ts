@@ -44,11 +44,11 @@ export function buildChatTimelineItems(
   grouped: MessageOrGroup[],
   messages: ChatMessage[],
   sessionStatus: string | undefined,
-  pending?: PendingChatSend,
+  pending: readonly PendingChatSend[] = [],
   suppressStreaming = false,
 ): ChatTimelineItem[] {
   const showThinking = !suppressStreaming && shouldShowChatThinkingIndicator(sessionStatus, messages);
-  if (!showThinking && !pending) return grouped;
+  if (!showThinking && pending.length === 0) return grouped;
   const visibleItems = showThinking
     ? grouped.filter(
         (item) => item.type !== "single" || !isEmptyStreamingAssistantText(item.msg),
@@ -56,7 +56,7 @@ export function buildChatTimelineItems(
     : grouped;
   return [
     ...visibleItems,
-    ...(pending ? [{ type: "pending-message" as const, pending }] : []),
+    ...pending.map((send) => ({ type: "pending-message" as const, pending: send })),
     ...(showThinking ? [THINKING_INDICATOR_ITEM] : []),
   ];
 }

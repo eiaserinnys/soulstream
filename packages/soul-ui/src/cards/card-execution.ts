@@ -6,7 +6,7 @@ import type {CardRow} from "./card-types";
 export interface CardExecutionResult {card:CardRow;execution:{requestId:string;sessionId:string;state:"started"|"already_running"|"pending"}}
 export interface CardExecutionSettings {folderId:string;nodeId:string|null;agentId:string|null;modelPreset:string|null}
 export type CardExecutionScreen=[t:CardTranslate,language:Language]|[];
-type Attempt={key:string;version:number;screen:CardExecutionScreen;requestId?:string;timer?:ReturnType<typeof setTimeout>;deadline?:number;timeout?:ReturnType<typeof setTimeout>;onResult?:(result:CardExecutionResult)=>void};
+type Attempt={key:string;screen:CardExecutionScreen;requestId?:string;timer?:ReturnType<typeof setTimeout>;deadline?:number;timeout?:ReturnType<typeof setTimeout>;onResult?:(result:CardExecutionResult)=>void};
 const attempts=new Map<string,Attempt>();
 const states=new Map<string,CardExecutionState>();
 const writes=new Map<string,Promise<CardExecutionResult>>();
@@ -39,7 +39,7 @@ async function request(id:string,attempt:Attempt,scope:number):Promise<CardExecu
     try{
       const result=await (attempt.requestId
         ?cardRequest<CardExecutionResult>(cardPath(id)+"/execution?"+new URLSearchParams({requestId:attempt.requestId}))
-        :cardRequest<CardExecutionResult>(cardPath(id)+"/execute","POST",{expectedVersion:attempt.version,idempotencyKey:attempt.key}));
+        :cardRequest<CardExecutionResult>(cardPath(id)+"/execute","POST",{idempotencyKey:attempt.key}));
       if(generation!==scope)throw new Error(attempt.screen[0]?.("cards.executionCheckCancelled")??"카드 시작 확인이 취소되었습니다."); // i18n-ignore: 공용 실행 오류의 한국어 기본값.
       attempt.requestId=result.execution.requestId;attempt.onResult?.(result);
       if(result.execution.state==='pending'){
@@ -69,9 +69,9 @@ async function request(id:string,attempt:Attempt,scope:number):Promise<CardExecu
   writes.set(id,work);notify();
   try{return await work;}finally{if(writes.get(id)===work)writes.delete(id);notify();}
 }
-export function executeCard(id:string,version:number,onResult?:(result:CardExecutionResult)=>void,...screen:CardExecutionScreen):Promise<CardExecutionResult>{
+export function executeCard(id:string,_version:number,onResult?:(result:CardExecutionResult)=>void,...screen:CardExecutionScreen):Promise<CardExecutionResult>{
   const existing=writes.get(id);if(existing)return existing;
-  const attempt=attempts.get(id)??{key:cardMutationKey(),version,screen};
+  const attempt=attempts.get(id)??{key:cardMutationKey(),screen};
   clearTimeout(attempt.timer);clearTimeout(attempt.timeout);attempt.deadline=undefined;attempt.screen=screen;attempt.onResult=onResult??attempt.onResult;attempts.set(id,attempt);
   states.set(id,{phase:"pending",message:starting(screen[0])});
   return request(id,attempt,generation);

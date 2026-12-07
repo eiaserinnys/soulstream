@@ -53,7 +53,7 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
         }
         if(!options.cardExecutionServiceProvider)throw Object.assign(new Error("Card execution unavailable"),{statusCode:503});
         const executor=await options.cardExecutionServiceProvider();
-        const result=operation==='execute'?await executor.execute({...mutation.parse(input),...actor,cardId:request.params.id})
+        const result=operation==='execute'?await executor.execute({...mutation.partial({expectedVersion:true}).parse(input),...actor,cardId:request.params.id})
           :await executor.observe(request.params.id,z.string().min(1).parse(request.query.requestId),actor);
         const allowedIds=await cardAllowedFolderIds(options,()=>options.accessProvider.resolveAccess(request));
         const card=allowedIds===null?result.card:(await service.projectCards([result.card],allowedIds))[0]!;
