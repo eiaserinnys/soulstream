@@ -8,6 +8,10 @@
     {
       "id": "002_u03a_performance_indexes.sql",
       "sha256": "dbd49c0a2880a23dfa8c99cf82ae26e2ee2085530bfe90ba77eb929a3f6c6226"
+    },
+    {
+      "id": "003_u03b_async_event_search_outbox.sql",
+      "sha256": "6baf263c8eae743d44ed8fc4204344e0fb3bf9e2814e93ff61cc08d0ae6e8903"
     }
   ]
 }

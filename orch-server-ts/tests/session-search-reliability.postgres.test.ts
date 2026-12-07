@@ -175,6 +175,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       INSERT INTO events (session_id, id, event_type, searchable_text)
       VALUES ('df-lifecycle-b', 1, 'assistant_message', 'shared gamma')
     `;
+    await drainEventSearchOutbox(sql);
     await expect(sql`
       SELECT document_count FROM event_search_term_document_frequency WHERE term = 'shared'
     `).resolves.toEqual([{ document_count: "2" }]);
@@ -194,6 +195,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       UPDATE events SET searchable_text = 'shared beta beta'
       WHERE session_id = 'df-lifecycle-a' AND id = 1
     `;
+    await drainEventSearchOutbox(sql);
     await expect(sql`
       SELECT document_count FROM event_search_term_document_frequency WHERE term = 'shared'
     `).resolves.toEqual([{ document_count: "2" }]);
@@ -203,6 +205,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       UPDATE events SET searchable_text = 'renamed beta beta'
       WHERE session_id = 'df-lifecycle-a' AND id = 1
     `;
+    await drainEventSearchOutbox(sql);
     await expect(sql`
       SELECT term, document_count FROM event_search_term_document_frequency
       WHERE term IN ('shared', 'renamed') ORDER BY term
@@ -221,6 +224,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     }).catch((error: unknown) => {
       expect(error).toMatchObject({ message: "rollback the event and its term statistics" });
     });
+    await drainEventSearchOutbox(sql);
     await expectTermDocumentFrequenciesMatchPostings(sql);
     await expect(sql`
       SELECT count(*)::integer AS count FROM events
@@ -228,12 +232,14 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     `).resolves.toEqual([{ count: 0 }]);
 
     await sql`DELETE FROM events WHERE session_id = 'df-lifecycle-a' AND id = 1`;
+    await drainEventSearchOutbox(sql);
     await expect(sql`
       SELECT document_count FROM event_search_term_document_frequency WHERE term = 'shared'
     `).resolves.toEqual([{ document_count: "1" }]);
     await expectTermDocumentFrequenciesMatchPostings(sql);
 
     await sql`DELETE FROM sessions WHERE session_id = 'df-lifecycle-b'`;
+    await drainEventSearchOutbox(sql);
     await expect(sql`
       SELECT term, document_count FROM event_search_term_document_frequency
       WHERE term IN ('gamma', 'shared') ORDER BY term
@@ -325,6 +331,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       FROM generate_series(1, 5) AS g
     `;
 
+    await drainEventSearchOutbox(sql);
     const commonRows = await sql`
       SELECT session_id, id FROM event_search(
         ${commonText}, NULL, 5000, ARRAY['assistant_message']::text[]
@@ -375,6 +382,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
         ('actual-work-session', 51, 'assistant_message', '디스크위생 기록', NOW())
     `;
 
+    await drainEventSearchOutbox(sql);
     expect(canonicalIndex.map((row) => row.name)).toEqual(["event_search_dictionary_korean_prefix"]);
     const prefixPlan = await sql.begin(async (tx) => {
       await tx`SET LOCAL enable_seqscan = off`;
@@ -418,6 +426,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       await sql`INSERT INTO events (session_id, id, event_type, searchable_text)
         VALUES ('actual-work-session', ${id}, 'tool_result', 'heavy_verify')`;
     }
+    await drainEventSearchOutbox(sql);
     const overfetchArgs = {
       ...commonArgs, query: "heavy_verify", sessionIds: ["actual-work-session"],
       eventTypes: ["tool_start", "tool_result"], limit: 23,
@@ -474,6 +483,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     await sql`INSERT INTO events (session_id, id, event_type, searchable_text)
       VALUES ('actual-work-session', 52, 'assistant_message', '가_나머지'),
              ('actual-work-session', 53, 'assistant_message', '가X나머지')`;
+    await drainEventSearchOutbox(sql);
     const underscore = await runSearchFunction(sql, {
       ...prefixArgs, query: "가_나검색", sessionIds: ["actual-work-session"],
     });
@@ -567,6 +577,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
           ${[...longTokens, boundaryToken, ordinaryTerm].join(" ")}
         )`;
 
+      await drainEventSearchOutbox(sql);
       const mirroredTerms = await sql<Array<{
         term: string;
         term_freq: number;
@@ -616,6 +627,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
         'diagnostic-session', 50, 'text_delta', ${query}, NOW()
       )
     `;
+    await drainEventSearchOutbox(sql);
     const repository = new SessionHistorySearchRepository(
       createLiveSearchDbConnectionFactory({ databaseUrl }),
       new EventReadRepository(sql as unknown as SqlClient),
@@ -1123,6 +1135,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
         ${new Date(Date.now() - 3_600_000)})
     `;
 
+    await drainEventSearchOutbox(sql);
     const provider = createLiveCogitoSearchProvider({
       searchDbConnectionFactory: createLiveSearchDbConnectionFactory({ databaseUrl }),
     });
@@ -1216,6 +1229,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       `;
     }
 
+    await drainEventSearchOutbox(sql);
     const unfilteredEventIds = await sql`
       SELECT session_id FROM event_search(
         ${"filterphrase"}, NULL, 5, ARRAY['user_message']::text[],
@@ -1805,6 +1819,15 @@ async function seedSearchFixtures(sql: ReturnType<typeof postgres>): Promise<voi
     UPDATE sessions SET card_id = 'source-item'
     WHERE session_id = 'source-item-session'
   `;
+  await drainEventSearchOutbox(sql);
+}
+
+async function drainEventSearchOutbox(sql: ReturnType<typeof postgres>): Promise<void> {
+  let processed = 1;
+  while (processed > 0) {
+    const rows = await sql`SELECT process_event_search_outbox_batch(500) AS processed`;
+    processed = Number(rows[0]?.processed);
+  }
 }
 
 async function insertEvent(

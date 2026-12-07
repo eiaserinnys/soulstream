@@ -68,7 +68,9 @@ describePostgres("omit inline image data backfill", () => {
                (${SESSION_ID}, 3, 'tool_start', ${harness.sql.json(initialPayloads[2]!)}, 'indexed truncated row')
       `;
       const originalSearchableText = await readSearchableText(harness);
+      await harness.sql`SELECT process_event_search_outbox_batch(500)`;
       const originalTerms = await readEventSearchTerms(harness);
+      expect(originalTerms.length).toBeGreaterThan(0);
 
       const dryFirst = runScript(harness, serviceConfigDirectory, dryCheckpoint,
         "--dry-run", "--batch", "1", "--max-seconds", "0");
@@ -136,6 +138,7 @@ describePostgres("omit inline image data backfill", () => {
         { id: 3, payload_type: "object" },
       ]);
       expect(await readSearchableText(harness)).toEqual(originalSearchableText);
+      await harness.sql`SELECT process_event_search_outbox_batch(500)`;
       expect(await readEventSearchTerms(harness)).toEqual(originalTerms);
     } finally {
       rmSync(directory, { recursive: true, force: true });
