@@ -1,5 +1,7 @@
 import type { CardStatus } from "@soulstream/wire-schema";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
+import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
+import { SessionDeliveryLookupRepository } from "../control_plane/repositories/session_delivery_lookup_repository.js";
 import { registerSessionDelivery } from "../control_plane/repositories/session_delivery_relation_repository.js";
 import type { SqlClient as DeliverySqlClient } from "../control_plane/control_plane_types.js";
 import { readCardBoardSessions } from "../session/card_board_connections.js";
@@ -30,6 +32,27 @@ export type CardNoticeChange = {
 };
 type PlannedNotice = Omit<RegisteredCardNotice, "delivery"> & { delivery: CardChangeDelivery };
 type QuestionRow = { id: string; session_id: string | null; text: string; title: string | null; answer: string | null; selected_option: string | null };
+
+export async function registerCardCreatedNoticeTx(sql: RepositorySql,
+  card: Pick<CardRow, "id" | "number" | "title">, creatorSessionId: string | null) {
+  const deliverySql = sql as unknown as DeliverySqlClient;
+  const targetSessionId = await new SessionDeliveryLookupRepository(deliverySql).coordinatorSessionId();
+  if (!targetSessionId || creatorSessionId === targetSessionId) return;
+  if (creatorSessionId) {
+    const [linked] = await sql`SELECT 1 FROM cards c JOIN card_links l
+      ON l.from_card_id=c.id OR l.to_card_id=c.id WHERE c.assignee_session_id=${creatorSessionId} LIMIT 1`;
+    if (linked) return;
+  }
+
+  const deliveryId = `card:${card.id}:created`;
+  const source = "card_created";
+  const text = `[카드 생성] #${card.number ?? card.id} ${card.title}\n상세 내용은 get_card에서 확인하세요.`;
+  await registerSessionDelivery(deliverySql, {
+    deliveryId, targetSessionId, intent: "durable_next_turn", source, producerKind: "card", producerId: card.id,
+    relationKey: deliveryId, completionId: deliveryId,
+    ...buildCanonicalDeliveryPayload({ text, user: "system", source, completionId: deliveryId, relationKey: deliveryId }),
+  });
+}
 
 /** Writes this mutation's card notices into the delivery ledger in the mutation's own transaction. */
 export async function registerCardNoticesTx(sql: RepositorySql, change: CardNoticeChange) {

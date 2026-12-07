@@ -22,7 +22,7 @@ describe("cards storage, HTTP and planner", () => {
   const agent = { actorKind: "agent" as const, actorSessionId: "card-agent" };
   const key = () => `card-test:${++sequence}`;
   beforeAll(async () => {
-    h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h); await h.sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS metadata JSONB`;
+    h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h);
     await h.sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS model_preset TEXT`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('cards-a','A'),('cards-b','B')`;
     await h.sql`INSERT INTO sessions(session_id,folder_id,status) VALUES ('card-agent','cards-a','running')`;

@@ -47,7 +47,7 @@ import { randomUUID } from "node:crypto";
 import { cardPositionTx } from "./card_position.js";
 import { CardRepository } from "./control_plane/card_repository.js";
 import { readCardLinks, replaceCardLinks, type CardLinkInput, type CardLinkQueueTarget } from "./card_links.js";
-import { registerCardNoticesTx, type RegisteredCardNotice } from "./card_notice_registration.js";
+import { registerCardCreatedNoticeTx, registerCardNoticesTx, type RegisteredCardNotice } from "./card_notice_registration.js";
 import { CardMaintenanceService, type BulkSetCardStatusInput, type CardMaintenanceChange, type MergeCardsInput, type MergeCardsResult, type UpdateUnstartedFields, type UpdateUnstartedResult, type AuthorizeFolder } from "./card_maintenance_service.js";
 import { dependentCards, replaceCardDependencies } from "./card_dependencies.js";
 import type {
@@ -298,13 +298,14 @@ export class CardControlPlaneService {
           [...collectCardAttachmentRefs({request:params.request,attachments:params.attachments ?? [],items:[],previousRefs:[],previousItems:[]}),
             ...(prepared?.refs ?? [])],
           legacyRefs);
-        await sql`INSERT INTO cards(id,folder_id,position_key,queue_position_key,title,request,brief,attachments,attachment_refs,status,
+        const [card]=await sql<Pick<CardRow, "id" | "number" | "title">[]>`INSERT INTO cards(id,folder_id,position_key,queue_position_key,title,request,brief,attachments,attachment_refs,status,
           assignee_kind,assignee_agent_id,assignee_session_id,assignee_user_id,node_id,model_preset,
           created_session_id,created_event_id,updated_session_id,updated_event_id,close_when)
           VALUES(${id},${params.folderId},${position},${queuePosition},${params.title},${params.request},${params.brief ?? ""},${sql.json(params.attachments ?? [])},${sql.json(refs)},${initial.status},
           ${initial.assignee_kind},${initial.assignee_agent_id},${initial.assignee_session_id},${initial.assignee_user_id},${params.nodeId ?? null},${params.modelPreset ?? null},
-          ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"})`;
+          ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"}) RETURNING id,number,title`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
+        await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
       } };
   }
   updateUnstartedCard(params:CardMutationParams & UpdateUnstartedFields & {idempotencyKey:string;allowedFolderIds?:readonly string[] | null}, authorizeFolder:AuthorizeFolder):Promise<UpdateUnstartedResult> {

@@ -41,6 +41,7 @@ describe("card notices are written to the delivery ledger in the card transactio
   beforeEach(async () => {
     changes = [];
     nodeSend.mockClear();
+    await sql`DELETE FROM system_settings WHERE setting_key='coordinator'`;
     await sql`DELETE FROM session_deliveries`;
     await sql`DELETE FROM folder_operations`;
     await sql`DELETE FROM cards`;
@@ -56,6 +57,76 @@ describe("card notices are written to the delivery ledger in the card transactio
     await sql`UPDATE cards SET assignee_session_id='owner',assignee_kind='session' WHERE id=${cardId}`;
     return cardId;
   }
+
+  async function configureCoordinator() {
+    await sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,status,metadata) VALUES
+      ('coordinator','notice-folder','node-a','worker','running','[{"type":"persistent_session"}]')`;
+    await sql`INSERT INTO system_settings(setting_key,value,updated_by)
+      VALUES('coordinator','{"session_id":"coordinator"}','test')`;
+  }
+
+  const createInput = () => ({ ...human, folderId: "notice-folder", title: "새 카드", request: "", idempotencyKey: key() });
+
+  it("stores one card-created notice with the card and rolls both back together", async () => {
+    await configureCoordinator();
+    const input = createInput();
+    const created = await cards.createCard(input);
+    await cards.createCard(input);
+    const notices = await ledger(created.operation.target_id);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ source: "card_created", target_session_id: "coordinator", state: "pending",
+      producer_id: created.operation.target_id, payload: { text: expect.stringContaining(input.title) } });
+
+    const cardId = "rolled-back-card";
+    const rollback = new Error("rollback");
+    await expect(createFolderContentSqlAdapter(sql as never).begin(async tx => {
+      await cards.createCardTx(tx, { ...createInput(), cardId });
+      expect(await tx`SELECT 1 FROM session_deliveries WHERE delivery_id=${`card:${cardId}:created`}`).toHaveLength(1);
+      throw rollback;
+    })).rejects.toBe(rollback);
+    expect(await sql`SELECT 1 FROM cards WHERE id=${cardId}`).toHaveLength(0);
+    expect(await ledger(cardId)).toEqual([]);
+  });
+
+  it("skips coordinator-created cards and creators with incoming or outgoing links", async () => {
+    const own = await ownedCard("담당 카드");
+    const peer = (await cards.createCard(createInput())).operation.target_id;
+    await configureCoordinator();
+    const createAs = async (actorSessionId: string) =>
+      (await cards.createCard({ ...createInput(), actorKind: "agent", actorSessionId, actorUserId: null })).operation.target_id;
+
+    expect(await ledger(await createAs("coordinator"))).toEqual([]);
+    expect(await ledger(await createAs("owner"))).toHaveLength(1);
+    for (const [from, to] of [[own, peer], [peer, own]] as const) {
+      await sql`INSERT INTO card_links(id,from_card_id,to_card_id,on_status) VALUES('test-link',${from},${to},'done')`;
+      expect(await ledger(await createAs("owner"))).toEqual([]);
+      await sql`DELETE FROM card_links WHERE id='test-link'`;
+    }
+  });
+
+  it("creates a card without a notice when the coordinator is unset", async () => {
+    expect(await ledger((await cards.createCard(createInput())).operation.target_id)).toEqual([]);
+  });
+
+  it("replays pending card-created notices after orchestrator and node restarts", async () => {
+    await configureCoordinator();
+    const warn = vi.fn();
+    const replay = (connectionId: string, attemptTokenPrefix?: "maintenance") => replayPendingImmediateDeliveriesForNode({
+      nodeId: "node-a", connectionId, deliveries: new SessionDeliveryRepository(sql as never), warn,
+      ...(attemptTokenPrefix ? { attemptTokenPrefix } : {}),
+      sessionRouter: { routeExistingSessionPendingCommand: async (payload: unknown) => payload } as never,
+      sessionBridge: { sendPendingCommand: nodeSend } as never,
+    });
+    const first = (await cards.createCard(createInput())).operation.target_id;
+    await replay("connection-1", "maintenance");
+    const second = (await cards.createCard(createInput())).operation.target_id;
+    await replay("connection-2");
+
+    expect(nodeSend.mock.calls.map(([sent]) => sent.delivery_id)).toEqual([`card:${first}:created`, `card:${second}:created`]);
+    expect((await ledger(first))[0]).toMatchObject({ state: "queued" });
+    expect((await ledger(second))[0]).toMatchObject({ state: "queued" });
+    expect(warn).not.toHaveBeenCalled();
+  });
 
   it("registers a user comment notice as pending before the hook and the hook sends that row once", async () => {
     const cardId = await ownedCard("커멘트 알림");

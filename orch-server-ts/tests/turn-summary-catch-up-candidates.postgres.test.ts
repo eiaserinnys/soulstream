@@ -25,7 +25,6 @@ describe("TurnSummaryCatchUpRepository candidates (PostgreSQL)", () => {
     await sql.unsafe(
       "ALTER TABLE events ADD COLUMN parent_event_id INTEGER",
     );
-    await sql.unsafe("ALTER TABLE sessions ADD COLUMN metadata JSONB");
 
     const insertSession = async (
       sessionId: string,
