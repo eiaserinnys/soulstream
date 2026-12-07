@@ -50,7 +50,7 @@ export async function routeShotSessions(page: Page, options: {
   const { displayName = "새마음", modelPreset = "claude-sigma", effort = "xhigh", profileNodes = shotNodes } = options;
   const settings = {
     default_model: { model_preset: modelPreset, reasoning_effort: effort }, fallback_models: [], show_generation_separator: true,
-    show_character: true, animate_character: true, show_jev_candidates: true, show_work_details: false, turn_usage_mode: "collapsed", show_turn_usage: true,
+    show_character: true, animate_character: true, show_jev_candidates: true, show_work_details: false, notify_node_connected: true, turn_usage_mode: "collapsed", show_turn_usage: true,
   };
   const session = {
     session_id: "pas-1", display_name: displayName, node_id: shotNodes[0], folder_id: "folder-amber", agent_id: "agent-s", agent_name: "새마음",

@@ -41,7 +41,7 @@ it("saves one display field immediately and publishes only the returned settings
   await mountTab(request, resource);
   expect(calls.some((call) => call.path === "/api/persistent-sessions/sample-pas/instructions" && call.method === "GET")).toBe(true);
   expect([...document.body.querySelectorAll<HTMLButtonElement>("[role=switch]")].map((control) => control.getAttribute("aria-label"))).toEqual([
-    "캐릭터 표시", "캐릭터 움직임", "세대 구분선 표시", "Jev 후보 표시", "작업 세부 표시",
+    "캐릭터 표시", "캐릭터 움직임", "세대 구분선 표시", "Jev 후보 표시", "작업 세부 표시", "노드 연결 알림",
   ]);
   const switchControl = switchFor("캐릭터 표시");
   expect(switchControl?.getAttribute("aria-checked")).toBe("true");
@@ -84,6 +84,31 @@ it("keeps the persisted switch value when an immediate update fails", async () =
   expect(section("표시와 모션").textContent).toContain("저장하지 못했습니다. 다시 눌러 주세요.");
   expect(section("계정과 모델").textContent).not.toContain("저장하지 못했습니다. 다시 눌러 주세요.");
   expect(document.body.textContent?.split("저장하지 못했습니다. 다시 눌러 주세요.").length).toBe(2);
+});
+
+it("shows node connect notice on without a stored key and saves only that key when turned off", async () => {
+  let resource = makeSession();
+  const calls: unknown[] = [];
+  const request: typeof fetch = async (input, init) => {
+    const url = new URL(String(input), "https://sample.invalid");
+    if (init?.method === "PUT") {
+      const body = JSON.parse(String(init.body));
+      calls.push(body);
+      resource = { ...resource, settings: { ...resource.settings, ...body.settings } };
+      return Response.json({ session: resource, model_change: "none" });
+    }
+    if (url.pathname === "/api/persistent-sessions/sample-pas/instructions") return Response.json({ instructions: [] });
+    throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url.pathname}`);
+  };
+
+  await act(async () => root.render(<PersistentSessionsTab request={listed(request, resource)} assignment={assignment} initialPersistentSessionId="sample-pas" />));
+  await settle();
+  expect(switchFor("노드 연결 알림")?.getAttribute("aria-checked")).toBe("true");
+
+  await act(async () => switchFor("노드 연결 알림")?.click());
+  await settle();
+  expect(calls).toEqual([{ settings: { notify_node_connected: false } }]);
+  expect(switchFor("노드 연결 알림")?.getAttribute("aria-checked")).toBe("false");
 });
 
 it.each([
@@ -261,7 +286,7 @@ it("opens the requested session and draws all five sections in the settings dial
   expect(section("지속 지시").textContent).toContain("T195");
   expect(section("계정과 모델").textContent).toContain("세션 이름");
   expect(section("계정과 모델").textContent).toContain("변경 저장");
-  expect([...section("표시와 모션").querySelectorAll("[role=switch]")]).toHaveLength(5);
+  expect([...section("표시와 모션").querySelectorAll("[role=switch]")]).toHaveLength(6);
   expect(section("세션 스토리").textContent).toContain("부분 줄거리");
   expect(storyRequests).toBe(1);
   expect(document.body.textContent).not.toContain("세션 추가");

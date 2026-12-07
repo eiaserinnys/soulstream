@@ -36,6 +36,7 @@ export type PersistentSessionDetailsDraft = {
   showGenerationSeparator: boolean;
   showJevCandidates: boolean;
   showWorkDetails: boolean;
+  notifyNodeConnected: boolean;
   turnUsageMode: PersistentTurnUsageMode;
 };
 
@@ -49,6 +50,7 @@ const DISPLAY_SETTING: Record<DisplayField, keyof PersistentSession["settings"]>
   showGenerationSeparator: "show_generation_separator",
   showJevCandidates: "show_jev_candidates",
   showWorkDetails: "show_work_details",
+  notifyNodeConnected: "notify_node_connected",
 };
 
 type Translate = ReturnType<typeof useTranslation>["t"];
@@ -64,6 +66,7 @@ export function persistentSessionDetailsDraft(session: PersistentSession): Persi
     showGenerationSeparator: session.settings.show_generation_separator,
     showJevCandidates: session.settings.show_jev_candidates,
     showWorkDetails: session.settings.show_work_details === true,
+    notifyNodeConnected: session.settings.notify_node_connected !== false,
     turnUsageMode: session.settings.turn_usage_mode,
   };
 }
@@ -189,8 +192,9 @@ export function usePersistentSessionDetailsController({
       ...(pinned ? { node_id: draft.modelNode } : {}),
     };
     const settings: Record<string, unknown> = { default_model: defaultModel };
+    const stored = { ...resource.settings, notify_node_connected: resource.settings.notify_node_connected !== false };
     for (const [field, key] of Object.entries(DISPLAY_SETTING) as Array<[DisplayField, string]>) {
-      if (draft[field] !== resource.settings[key as keyof PersistentSession["settings"]]) {
+      if (draft[field] !== stored[key as keyof PersistentSession["settings"]]) {
         settings[key] = draft[field];
       }
     }
@@ -350,6 +354,7 @@ export function PersistentSessionDetails({
         <DisplayToggle field="showGenerationSeparator" label={t("jobs.persistent.showGenerationSeparator")} value={draft.showGenerationSeparator} resourceValue={resource.settings.show_generation_separator} pending={pending} saving={pending && savingDisplayField === "showGenerationSeparator"} immediate={immediateDisplaySave} disabled={nodeUnknown} onChange={onFieldChange} />
         <DisplayToggle field="showJevCandidates" label={t("jobs.persistent.showJevCandidates")} value={draft.showJevCandidates} resourceValue={resource.settings.show_jev_candidates} pending={pending} saving={pending && savingDisplayField === "showJevCandidates"} immediate={immediateDisplaySave} disabled={nodeUnknown} onChange={onFieldChange} />
         <DisplayToggle field="showWorkDetails" label={t("jobs.persistent.showWorkDetails")} description={t("jobs.persistent.workDetailsHelp")} value={draft.showWorkDetails} resourceValue={resource.settings.show_work_details === true} pending={pending} saving={pending && savingDisplayField === "showWorkDetails"} immediate={immediateDisplaySave} disabled={nodeUnknown} onChange={onFieldChange} />
+        <DisplayToggle field="notifyNodeConnected" label={t("jobs.persistent.notifyNodeConnected")} description={t("jobs.persistent.notifyNodeConnectedHelp")} value={draft.notifyNodeConnected} resourceValue={resource.settings.notify_node_connected !== false} pending={pending} saving={pending && savingDisplayField === "notifyNodeConnected"} immediate={immediateDisplaySave} disabled={nodeUnknown} onChange={onFieldChange} />
         <TurnUsageModeField value={draft.turnUsageMode} resourceValue={resource.settings.turn_usage_mode} pending={pending} saving={pending && savingDisplayField === "turnUsageMode"} immediate={immediateDisplaySave} disabled={nodeUnknown} onChange={onFieldChange} />
       </> : null}
     </div>
@@ -480,5 +485,5 @@ function sameModel(a: ModelSelection, b: ModelSelection) {
 function errorMessage(value: unknown) { return value instanceof Error ? value.message : String(value); }
 
 function emptyDetailsDraft(): PersistentSessionDetailsDraft {
-  return { displayName: "", modelPreset: "", modelEffort: null, modelNode: "", showCharacter: true, animateCharacter: true, showGenerationSeparator: true, showJevCandidates: true, showWorkDetails: false, turnUsageMode: "collapsed" };
+  return { displayName: "", modelPreset: "", modelEffort: null, modelNode: "", showCharacter: true, animateCharacter: true, showGenerationSeparator: true, showJevCandidates: true, showWorkDetails: false, notifyNodeConnected: true, turnUsageMode: "collapsed" };
 }

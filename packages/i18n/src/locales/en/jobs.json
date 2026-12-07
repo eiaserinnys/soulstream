@@ -210,6 +210,8 @@
     "showJevCandidates": "Show Jev candidates",
     "showWorkDetails": "Show work details",
     "workDetailsHelp": "Shows summaries and tool activity.",
+    "notifyNodeConnected": "Node connection alerts",
+    "notifyNodeConnectedHelp": "Notifies this session when a node connects.",
     "collapsed": "Collapsed",
     "expanded": "Expanded",
     "hidden": "Hidden",

@@ -24,6 +24,7 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
     show_character: true,
     show_jev_candidates: true,
     show_work_details: false,
+    notify_node_connected: true,
     animate_character: true,
     turn_usage_mode: "collapsed" as const,
     show_turn_usage: true,
@@ -156,7 +157,7 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
     if (method === "GET") return reply({ session: structuredClone(session) });
     if (method === "PUT") {
       const displaySettings = body.settings as Record<string, unknown> | undefined;
-      if (displaySettings && Object.keys(displaySettings).some((key) => ["show_character", "animate_character", "show_generation_separator", "show_jev_candidates", "show_work_details", "turn_usage_mode", "show_turn_usage"].includes(key))) {
+      if (displaySettings && Object.keys(displaySettings).some((key) => ["show_character", "animate_character", "show_generation_separator", "show_jev_candidates", "show_work_details", "notify_node_connected", "turn_usage_mode", "show_turn_usage"].includes(key))) {
         if (scenario === "display-save-failure" && !displaySaveFailed) {
           displaySaveFailed = true;
           return fail(503, "NODE_UNAVAILABLE", "예시: 표시 설정을 저장하지 못했습니다.");
@@ -167,7 +168,7 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
       if (body.enabled === true) session.persistent = true;
       else if (!session.persistent) return fail(409, "NOT_PERSISTENT", "이미 영구 세션이 아닙니다. 목록을 다시 읽습니다.");
       if (typeof body.display_name === "string") session.display_name = body.display_name;
-      for (const key of ["show_character", "animate_character", "show_generation_separator", "show_jev_candidates", "show_work_details"] as const) {
+      for (const key of ["show_character", "animate_character", "show_generation_separator", "show_jev_candidates", "show_work_details", "notify_node_connected"] as const) {
         const value = body.settings?.[key];
         if (typeof value === "boolean") session.settings[key] = value;
       }

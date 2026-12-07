@@ -18,6 +18,7 @@ describe("persistent sessions review fixture", () => {
       "animate_character",
       "default_model",
       "fallback_models",
+      "notify_node_connected",
       "show_character",
       "show_generation_separator",
       "show_jev_candidates",
