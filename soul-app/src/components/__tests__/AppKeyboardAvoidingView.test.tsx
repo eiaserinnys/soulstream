@@ -86,6 +86,7 @@ function renderAvoider(behavior: 'height' | 'padding') {
 }
 
 type Avoider = Parameters<typeof fireEvent>[0];
+const SHRUNK_STYLE = expect.objectContaining({ height: 400, flex: 0 });
 
 function layoutAvoider(avoider: Avoider, y = 100, height = 700) {
   fireEvent(avoider, 'layout', {
@@ -109,12 +110,6 @@ function hideKeyboard() {
   act(() => {
     emitKeyboard('keyboardWillHide', keyboardEvent(800, 0));
   });
-}
-
-function expectShrunkHeight(avoider: { props: { style?: any } }) {
-  expect(StyleSheet.flatten(avoider.props.style)).toEqual(
-    expect.objectContaining({ height: 400, flex: 0 }),
-  );
 }
 
 function deferMeasurements() {
@@ -258,7 +253,7 @@ describe('AppKeyboardAvoidingView', () => {
     const avoider = renderLaidOutAvoider('height');
 
     showKeyboard();
-    expectShrunkHeight(avoider);
+    expect(StyleSheet.flatten(avoider.props.style)).toEqual(SHRUNK_STYLE);
 
     hideKeyboard();
     expect(StyleSheet.flatten(avoider.props.style)?.height).toBeUndefined();
@@ -274,14 +269,14 @@ describe('AppKeyboardAvoidingView', () => {
     layoutAvoider(avoider, 100, measuredHeight);
 
     showKeyboard();
-    expectShrunkHeight(avoider);
+    expect(StyleSheet.flatten(avoider.props.style)).toEqual(SHRUNK_STYLE);
 
     measuredHeight = 400;
     act(() => {
       layoutAvoider(avoider, 100, measuredHeight);
     });
 
-    expectShrunkHeight(avoider);
+    expect(StyleSheet.flatten(avoider.props.style)).toEqual(SHRUNK_STYLE);
   });
 
   test('height show 측정이 비동기로 끝나기 전에 frame이 축소되어도 inset을 잃지 않는다', () => {
@@ -292,13 +287,13 @@ describe('AppKeyboardAvoidingView', () => {
     });
 
     showKeyboard();
-    expectShrunkHeight(avoider);
+    expect(StyleSheet.flatten(avoider.props.style)).toEqual(SHRUNK_STYLE);
 
     act(() => {
       pendingMeasurements.shift()?.(0, 100, 700, 400);
     });
 
-    expectShrunkHeight(avoider);
+    expect(StyleSheet.flatten(avoider.props.style)).toEqual(SHRUNK_STYLE);
   });
 
   test('화면 좌표 측정 전에는 부모 상대 layout 좌표로 inset을 선적용하지 않는다', () => {
