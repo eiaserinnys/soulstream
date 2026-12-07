@@ -335,6 +335,13 @@ def scenario(probe):
         require(focus_in_composer(page), f"입력창으로 뒤 초점: {focus_name(page)}")
         require(composer(page).locator("textarea").first.input_value().startswith("두 번째"), "입력창 복원 실패")
 
+    def op14_focus_after_retry(page, ctx):
+        failed_pair(page, ctx)
+        server_of(page).writes["intervene"] = "hold"
+        chat_root(page).get_by_role("button", name="다시 보내기", exact=True).first.click()
+        page.wait_for_timeout(300)
+        require(focus_in_composer(page), f"다시 보내기 뒤 초점: {focus_name(page)}")
+
     def op14_focus_after_status(page, ctx):
         open_inbox(page, ctx)
         server_of(page).writes["status"] = "hold"
@@ -352,6 +359,18 @@ def scenario(probe):
             page.keyboard.press("Tab")
             order.append(page.evaluate("() => document.activeElement?.textContent?.trim()"))
         require(order == ["다시 보내기", "입력창으로", "닫기"], f"Tab 순서: {order}")
+
+    def op15_picker_escape(page, ctx):
+        open_inbox(page, ctx)
+        trigger = status_trigger(page, "card-running")
+        trigger.focus()
+        page.keyboard.press("Enter")
+        page.locator("[data-card-status-picker]").wait_for()
+        require(page.evaluate("() => Boolean(document.activeElement?.closest('[data-card-status-picker]'))"),
+                f"상태 고르기를 연 뒤 초점: {focus_name(page)}")
+        page.keyboard.press("Escape")
+        page.locator("[data-card-status-picker]").wait_for(state="detached")
+        require(trigger.evaluate("node => node === document.activeElement"), f"Esc 뒤 초점: {focus_name(page)}")
 
     def op16_narrow(page, ctx):
         failed_pair(page, ctx)
@@ -418,6 +437,8 @@ def scenario(probe):
     probe.state("chat-failed", chat_failed, allow=CHAT + REJECTED)
     probe.state("folder-star-pending", folder_star_pending, allow=SHELL)
     probe.state("op14-focus-after-chat-actions", op14_focus_after_actions, allow=CHAT + REJECTED, **both)
+    probe.state("op14-focus-after-retry", op14_focus_after_retry, allow=CHAT + REJECTED, **both)
+    probe.state("op15-picker-escape", op15_picker_escape, allow=SHELL, widths=[1440], themes=["light"])
     probe.state("op14-focus-after-status", op14_focus_after_status, allow=SHELL, **both)
     probe.state("op15-tab-order", op15_tab_and_escape, allow=CHAT + REJECTED, widths=[1440], themes=["light"])
     probe.state("op16-narrow", op16_narrow, allow=CHAT + REJECTED, widths=[360], themes=["light", "dark"])
