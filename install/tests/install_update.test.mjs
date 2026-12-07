@@ -27,12 +27,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { completeLanguages } from '../seed/locales/languages.mjs';
-import { createFakeCommands, runBash } from './support/fake_commands.mjs';
+import { bashRunner, createFakeCommands } from './support/fake_commands.mjs';
 import { copyCommonFiles } from './support/common_files.mjs';
+import { readIfExists, tempDir, withFixture, writeCommands } from './support/fixtures.mjs';
 
 const script = resolve('install/install.sh');
 const fixtures = resolve('install/tests/fixtures/stage1');
@@ -96,7 +96,7 @@ exec 3>>"$FAKE_DIR/fd3.log"
 const PRINT_REPOS = `for name in soulstream atom; do printf '%s %s previous=%s target=%s mode=%s\\n' "$name" "\${REPO_PATH[$name]-}" "\${REPO_PREVIOUS[$name]-}" "\${REPO_TARGET[$name]-}" "\${REPO_MODE[$name]-}"; done\n`;
 
 function setup({ units = true } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'install-update-'));
+  const { dir, cleanup } = tempDir('install-update-');
   const home = join(dir, 'home'), root = join(home, 'soulstream'), atomRoot = join(home, 'atom'), unitDir = join(dir, 'units');
   mkdirSync(home); mkdirSync(unitDir);
   if (units) for (const unit of UNITS) writeFileSync(join(unitDir, unit), '[Unit]\n');
@@ -104,19 +104,17 @@ function setup({ units = true } = {}) {
   const fake = createFakeCommands(dir);
   const installerCopy = join(dir, 'running-install.sh');
   writeFileSync(installerCopy, FAKE_INSTALLER);
-  const run = async (body, extra = {}) => {
-    const result = await runBash(PRELUDE + body, [], { env: fake.env({ ...GIT_ENV, INSTALL_SH: script, INSTALLER_COPY: installerCopy, HOME_DIR: home, ROOT: root, ATOM_ROOT: atomRoot, UNITS: unitDir, S_URL: soul.origin, A_URL: atom.origin, ...extra }) });
-    fake.assertNoProtectedRequests();
-    return result;
-  };
+  const run = bashRunner(fake, PRELUDE, { ...GIT_ENV, INSTALL_SH: script, INSTALLER_COPY: installerCopy, HOME_DIR: home, ROOT: root, ATOM_ROOT: atomRoot, UNITS: unitDir, S_URL: soul.origin, A_URL: atom.origin });
+  const cloneBoth = () => { git('clone', '-q', soul.origin, root); git('clone', '-q', atom.origin, atomRoot); };
   const head = (path) => git('-C', path, 'rev-parse', 'HEAD');
   const branch = (path) => git('-C', path, 'rev-parse', '--abbrev-ref', 'HEAD');
-  const fd3 = () => (existsSync(join(dir, 'fd3.log')) ? readFileSync(join(dir, 'fd3.log'), 'utf8') : '');
+  const fd3 = () => readIfExists(join(dir, 'fd3.log'));
   const statePath = join(root, '.local', 'install-state.json');
   const state = () => JSON.parse(readFileSync(statePath, 'utf8'));
   const systemctl = () => fake.argv().includes('== systemctl\n');
-  return { dir, home, root, atomRoot, unitDir, soul, atom, fake, run, head, branch, fd3, statePath, state, systemctl, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, home, root, atomRoot, unitDir, soul, atom, fake, run, cloneBoth, head, branch, fd3, statePath, state, systemctl, cleanup };
 }
+const newServer = () => setup({ units: false });
 const repos = (stdout) => Object.fromEntries(stdout.split('\n').filter((line) => /^(soulstream|atom) /.test(line)).map((line) => {
   const [name, path, ...fields] = line.split(' ');
   return [name, { path, ...Object.fromEntries(fields.map((field) => field.split('='))) }];
@@ -125,173 +123,143 @@ const CHECK = `parse_args "$@"\ncheck_repositories "$ROOT" "$ATOM_ROOT"\n${PRINT
 const check = (t, ...args) => t.run(`set -- ${args.map((arg) => `'${arg}'`).join(' ')}\n${CHECK}`);
 const checkAndCheckout = (t, ...args) => t.run(`set -- ${args.map((arg) => `'${arg}'`).join(' ')}\n${CHECK}checkout_revisions\n`);
 
-test('a missing atom checkout is cloned while checking, with no previous commit and no service stopped', async () => {
-  const t = setup();
-  try {
-    const s1 = t.soul.commit(SEED), a1 = t.atom.commit();
-    git('clone', '-q', t.soul.origin, t.root);
-    const result = await check(t);
-    assert.equal(result.status, 0, result.stderr);
-    const r = repos(result.stdout);
-    assert.ok(existsSync(join(t.atomRoot, '.git')));
-    assert.deepEqual(r.atom, { path: t.atomRoot, previous: '', target: a1, mode: 'branch' });
-    assert.deepEqual(r.soulstream, { path: t.root, previous: s1, target: s1, mode: 'branch' });
-    assert.equal(t.systemctl(), false);
-  } finally { t.cleanup(); }
-});
+test('a missing atom checkout is cloned while checking, with no previous commit and no service stopped', () => withFixture(setup, async (t) => {
+  const s1 = t.soul.commit(SEED), a1 = t.atom.commit();
+  git('clone', '-q', t.soul.origin, t.root);
+  const result = await check(t);
+  assert.equal(result.status, 0, result.stderr);
+  const r = repos(result.stdout);
+  assert.ok(existsSync(join(t.atomRoot, '.git')));
+  assert.deepEqual(r.atom, { path: t.atomRoot, previous: '', target: a1, mode: 'branch' });
+  assert.deepEqual(r.soulstream, { path: t.root, previous: s1, target: s1, mode: 'branch' });
+  assert.equal(t.systemctl(), false);
+}));
 
-test('a repository path that is not a git checkout stops the check and is left alone', async () => {
-  const t = setup();
-  try {
-    t.soul.commit(SEED); t.atom.commit();
-    git('clone', '-q', t.soul.origin, t.root);
-    mkdirSync(t.atomRoot);
-    writeFileSync(join(t.atomRoot, 'notes.txt'), 'keep\n');
-    const result = await check(t);
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, new RegExp(`${t.atomRoot}: Exists and is not a git checkout\\.`));
-    assert.deepEqual(readdirSync(t.atomRoot), ['notes.txt']);
-    assert.equal(readFileSync(join(t.atomRoot, 'notes.txt'), 'utf8'), 'keep\n');
-    assert.equal(t.systemctl(), false);
-  } finally { t.cleanup(); }
-});
+test('a repository path that is not a git checkout stops the check and is left alone', () => withFixture(setup, async (t) => {
+  t.soul.commit(SEED); t.atom.commit();
+  git('clone', '-q', t.soul.origin, t.root);
+  mkdirSync(t.atomRoot);
+  writeFileSync(join(t.atomRoot, 'notes.txt'), 'keep\n');
+  const result = await check(t);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, new RegExp(`${t.atomRoot}: Exists and is not a git checkout\\.`));
+  assert.deepEqual(readdirSync(t.atomRoot), ['notes.txt']);
+  assert.equal(readFileSync(join(t.atomRoot, 'notes.txt'), 'utf8'), 'keep\n');
+  assert.equal(t.systemctl(), false);
+}));
 
-test('tracked changes stop the check and untracked installer files do not', async () => {
-  const t = setup();
-  try {
-    t.soul.commit(SEED); t.atom.commit();
-    git('clone', '-q', t.soul.origin, t.root);
-    git('clone', '-q', t.atom.origin, t.atomRoot);
-    writeFileSync(join(t.root, 'soulstream.txt'), 'edited\n');
-    const dirty = await check(t);
-    assert.notEqual(dirty.status, 0);
-    assert.match(dirty.stderr, new RegExp(`${t.root}: Repository has uncommitted changes\\.`));
-    assert.equal(t.systemctl(), false);
-    git('-C', t.root, 'checkout', '--', 'soulstream.txt');
-    mkdirSync(join(t.root, 'config'));
-    for (const file of ['config/agents.yaml', '.env.orch', '.admin-password']) writeFileSync(join(t.root, file), `${file}\n`);
-    writeFileSync(join(t.atomRoot, '.env'), 'API_PORT=4200\n');
-    const clean = await check(t);
-    assert.equal(clean.status, 0, clean.stderr);
-  } finally { t.cleanup(); }
-});
+test('tracked changes stop the check and untracked installer files do not', () => withFixture(setup, async (t) => {
+  t.soul.commit(SEED); t.atom.commit();
+  t.cloneBoth();
+  writeFileSync(join(t.root, 'soulstream.txt'), 'edited\n');
+  const dirty = await check(t);
+  assert.notEqual(dirty.status, 0);
+  assert.match(dirty.stderr, new RegExp(`${t.root}: Repository has uncommitted changes\\.`));
+  assert.equal(t.systemctl(), false);
+  git('-C', t.root, 'checkout', '--', 'soulstream.txt');
+  mkdirSync(join(t.root, 'config'));
+  for (const file of ['config/agents.yaml', '.env.orch', '.admin-password']) writeFileSync(join(t.root, file), `${file}\n`);
+  writeFileSync(join(t.atomRoot, '.env'), 'API_PORT=4200\n');
+  const clean = await check(t);
+  assert.equal(clean.status, 0, clean.stderr);
+}));
 
-test('a revision that cannot be resolved stops the check', async () => {
-  const t = setup();
-  try {
-    t.soul.commit(SEED); t.atom.commit();
-    git('clone', '-q', t.soul.origin, t.root);
-    git('clone', '-q', t.atom.origin, t.atomRoot);
-    const soulRef = await check(t, '--ref', 'no-such-ref');
-    assert.notEqual(soulRef.status, 0);
-    assert.match(soulRef.stderr, new RegExp(`${t.root}: Cannot resolve revision no-such-ref\\.`));
-    const atomRef = await check(t, '--atom-ref', 'no-such-atom-ref');
-    assert.notEqual(atomRef.status, 0);
-    assert.match(atomRef.stderr, new RegExp(`${t.atomRoot}: Cannot resolve revision no-such-atom-ref\\.`));
-    assert.equal(t.systemctl(), false);
-  } finally { t.cleanup(); }
-});
+test('a revision that cannot be resolved stops the check', () => withFixture(setup, async (t) => {
+  t.soul.commit(SEED); t.atom.commit();
+  t.cloneBoth();
+  const soulRef = await check(t, '--ref', 'no-such-ref');
+  assert.notEqual(soulRef.status, 0);
+  assert.match(soulRef.stderr, new RegExp(`${t.root}: Cannot resolve revision no-such-ref\\.`));
+  const atomRef = await check(t, '--atom-ref', 'no-such-atom-ref');
+  assert.notEqual(atomRef.status, 0);
+  assert.match(atomRef.stderr, new RegExp(`${t.atomRoot}: Cannot resolve revision no-such-atom-ref\\.`));
+  assert.equal(t.systemctl(), false);
+}));
 
-test('without a ref both repositories move to the newest origin beta', async () => {
-  const t = setup();
-  try {
-    const s1 = t.soul.commit(SEED), a1 = t.atom.commit();
-    git('clone', '-q', t.soul.origin, t.root);
-    git('clone', '-q', t.atom.origin, t.atomRoot);
-    const s2 = t.soul.commit(), a2 = t.atom.commit();
-    const result = await checkAndCheckout(t);
-    assert.equal(result.status, 0, result.stderr);
-    const r = repos(result.stdout);
-    assert.deepEqual([r.soulstream.previous, r.soulstream.target, r.atom.previous, r.atom.target], [s1, s2, a1, a2]);
-    assert.deepEqual([t.head(t.root), t.branch(t.root), t.head(t.atomRoot), t.branch(t.atomRoot)], [s2, 'beta', a2, 'beta']);
-  } finally { t.cleanup(); }
-});
+test('without a ref both repositories move to the newest origin beta', () => withFixture(setup, async (t) => {
+  const s1 = t.soul.commit(SEED), a1 = t.atom.commit();
+  t.cloneBoth();
+  const s2 = t.soul.commit(), a2 = t.atom.commit();
+  const result = await checkAndCheckout(t);
+  assert.equal(result.status, 0, result.stderr);
+  const r = repos(result.stdout);
+  assert.deepEqual([r.soulstream.previous, r.soulstream.target, r.atom.previous, r.atom.target], [s1, s2, a1, a2]);
+  assert.deepEqual([t.head(t.root), t.branch(t.root), t.head(t.atomRoot), t.branch(t.atomRoot)], [s2, 'beta', a2, 'beta']);
+}));
 
-test('a branch ref checks out the branch; tag and commit refs detach at their commit', async () => {
-  const t = setup();
-  try {
-    const s1 = t.soul.commit(SEED), s2 = t.soul.commit(), s3 = t.soul.commit();
-    const a1 = t.atom.commit(), a2 = t.atom.commit();
-    const feature = t.soul.commit({}, 'feature');
-    t.soul.tag('v1', s1);
-    git('clone', '-q', t.soul.origin, t.root);
-    assert.equal(t.head(t.root), s3);
+test('a branch ref checks out the branch; tag and commit refs detach at their commit', () => withFixture(setup, async (t) => {
+  const s1 = t.soul.commit(SEED), s2 = t.soul.commit(), s3 = t.soul.commit();
+  const a1 = t.atom.commit(), a2 = t.atom.commit();
+  const feature = t.soul.commit({}, 'feature');
+  t.soul.tag('v1', s1);
+  git('clone', '-q', t.soul.origin, t.root);
+  assert.equal(t.head(t.root), s3);
 
-    const onBranch = await checkAndCheckout(t, '--ref', 'feature');
-    assert.equal(onBranch.status, 0, onBranch.stderr);
-    assert.equal(repos(onBranch.stdout).soulstream.mode, 'branch');
-    assert.deepEqual([t.head(t.root), t.branch(t.root)], [feature, 'feature']);
-    assert.deepEqual([t.head(t.atomRoot), t.branch(t.atomRoot)], [a2, 'beta']);
+  const onBranch = await checkAndCheckout(t, '--ref', 'feature');
+  assert.equal(onBranch.status, 0, onBranch.stderr);
+  assert.equal(repos(onBranch.stdout).soulstream.mode, 'branch');
+  assert.deepEqual([t.head(t.root), t.branch(t.root)], [feature, 'feature']);
+  assert.deepEqual([t.head(t.atomRoot), t.branch(t.atomRoot)], [a2, 'beta']);
 
-    const onTag = await checkAndCheckout(t, '--ref', 'v1');
-    assert.equal(onTag.status, 0, onTag.stderr);
-    assert.deepEqual([repos(onTag.stdout).soulstream.target, repos(onTag.stdout).soulstream.mode], [s1, 'detach']);
-    assert.deepEqual([t.head(t.root), t.branch(t.root)], [s1, 'HEAD']);
+  const onTag = await checkAndCheckout(t, '--ref', 'v1');
+  assert.equal(onTag.status, 0, onTag.stderr);
+  assert.deepEqual([repos(onTag.stdout).soulstream.target, repos(onTag.stdout).soulstream.mode], [s1, 'detach']);
+  assert.deepEqual([t.head(t.root), t.branch(t.root)], [s1, 'HEAD']);
 
-    const onCommit = await checkAndCheckout(t, '--ref', s2, '--atom-ref', a1);
-    assert.equal(onCommit.status, 0, onCommit.stderr);
-    assert.deepEqual([t.head(t.root), t.branch(t.root), t.head(t.atomRoot), t.branch(t.atomRoot)], [s2, 'HEAD', a1, 'HEAD']);
-    assert.equal(t.systemctl(), false);
-  } finally { t.cleanup(); }
-});
+  const onCommit = await checkAndCheckout(t, '--ref', s2, '--atom-ref', a1);
+  assert.equal(onCommit.status, 0, onCommit.stderr);
+  assert.deepEqual([t.head(t.root), t.branch(t.root), t.head(t.atomRoot), t.branch(t.atomRoot)], [s2, 'HEAD', a1, 'HEAD']);
+  assert.equal(t.systemctl(), false);
+}));
 
-test('a first-stage checkout updates when the target has atom support, and an older target stops', async () => {
-  const t = setup();
-  try {
-    const stageOne = t.soul.commit();
-    t.atom.commit();
-    git('clone', '-q', t.soul.origin, t.root);
-    const withAtom = t.soul.commit(SEED);
+test('a first-stage checkout updates when the target has atom support, and an older target stops', () => withFixture(setup, async (t) => {
+  const stageOne = t.soul.commit();
+  t.atom.commit();
+  git('clone', '-q', t.soul.origin, t.root);
+  const withAtom = t.soul.commit(SEED);
 
-    const old = await check(t, '--ref', stageOne);
-    assert.notEqual(old.status, 0);
-    assert.match(old.stderr, /The selected Soulstream revision predates atom support\./);
-    assert.ok(!existsSync(t.atomRoot));
-    assert.equal(t.head(t.root), stageOne);
-    assert.equal(t.systemctl(), false);
+  const old = await check(t, '--ref', stageOne);
+  assert.notEqual(old.status, 0);
+  assert.match(old.stderr, /The selected Soulstream revision predates atom support\./);
+  assert.ok(!existsSync(t.atomRoot));
+  assert.equal(t.head(t.root), stageOne);
+  assert.equal(t.systemctl(), false);
 
-    const promoted = await checkAndCheckout(t);
-    assert.equal(promoted.status, 0, promoted.stderr);
-    assert.ok(existsSync(join(t.atomRoot, '.git')));
-    assert.deepEqual([t.head(t.root), t.branch(t.root)], [withAtom, 'beta']);
-  } finally { t.cleanup(); }
-});
+  const promoted = await checkAndCheckout(t);
+  assert.equal(promoted.status, 0, promoted.stderr);
+  assert.ok(existsSync(join(t.atomRoot, '.git')));
+  assert.deepEqual([t.head(t.root), t.branch(t.root)], [withAtom, 'beta']);
+}));
 
-test('local commits that are not on origin stop the check', async () => {
-  const t = setup();
-  try {
-    t.soul.commit(SEED); t.atom.commit();
-    git('clone', '-q', '--branch', 'beta', t.soul.origin, t.root);
-    git('clone', '-q', t.atom.origin, t.atomRoot);
-    git('-C', t.root, 'commit', '-q', '--allow-empty', '-m', 'local only');
-    const local = t.head(t.root);
-    const result = await check(t);
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, new RegExp(`${t.root}: Local branch beta has commits that are not on origin\\.`));
-    assert.equal(t.head(t.root), local);
-    assert.equal(t.systemctl(), false);
-    // An explicit ref keeps the same protection on its own branch.
-    const onMain = await check(t, '--ref', 'main');
-    assert.equal(onMain.status, 0, onMain.stderr);
-    git('-C', t.root, 'checkout', '-q', '-B', 'main', 'origin/main');
-    git('-C', t.root, 'commit', '-q', '--allow-empty', '-m', 'local only on main');
-    const explicit = await check(t, '--ref', 'main');
-    assert.notEqual(explicit.status, 0);
-    assert.match(explicit.stderr, new RegExp(`${t.root}: Local branch main has commits that are not on origin\\.`));
-  } finally { t.cleanup(); }
-});
+test('local commits that are not on origin stop the check', () => withFixture(setup, async (t) => {
+  t.soul.commit(SEED); t.atom.commit();
+  git('clone', '-q', '--branch', 'beta', t.soul.origin, t.root);
+  git('clone', '-q', t.atom.origin, t.atomRoot);
+  git('-C', t.root, 'commit', '-q', '--allow-empty', '-m', 'local only');
+  const local = t.head(t.root);
+  const result = await check(t);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, new RegExp(`${t.root}: Local branch beta has commits that are not on origin\\.`));
+  assert.equal(t.head(t.root), local);
+  assert.equal(t.systemctl(), false);
+  // An explicit ref keeps the same protection on its own branch.
+  const onMain = await check(t, '--ref', 'main');
+  assert.equal(onMain.status, 0, onMain.stderr);
+  git('-C', t.root, 'checkout', '-q', '-B', 'main', 'origin/main');
+  git('-C', t.root, 'commit', '-q', '--allow-empty', '-m', 'local only on main');
+  const explicit = await check(t, '--ref', 'main');
+  assert.notEqual(explicit.status, 0);
+  assert.match(explicit.stderr, new RegExp(`${t.root}: Local branch main has commits that are not on origin\\.`));
+}));
 
-test('a failed clone leaves no directory behind', async () => {
-  const t = setup();
-  try {
-    t.soul.commit(SEED);
-    git('clone', '-q', t.soul.origin, t.root);
-    const result = await t.run(CHECK, { A_URL: join(t.dir, 'missing.git') });
-    assert.notEqual(result.status, 0);
-    assert.ok(!existsSync(t.atomRoot));
-    assert.equal(t.systemctl(), false);
-  } finally { t.cleanup(); }
-});
+test('a failed clone leaves no directory behind', () => withFixture(setup, async (t) => {
+  t.soul.commit(SEED);
+  git('clone', '-q', t.soul.origin, t.root);
+  const result = await t.run(CHECK, { A_URL: join(t.dir, 'missing.git') });
+  assert.notEqual(result.status, 0);
+  assert.ok(!existsSync(t.atomRoot));
+  assert.equal(t.systemctl(), false);
+}));
 
 // run_install with every heavy step replaced by a fake that records its name; the repository
 // checks, the maintenance stop, the state file and on_error are the real functions.
@@ -309,8 +277,7 @@ const stepAt = (argv, name) => argv.indexOf(`== step\n${name}\n`);
 // Clones both repositories and moves both origins one commit ahead.
 function installed(t) {
   const s1 = t.soul.commit(SEED), a1 = t.atom.commit();
-  git('clone', '-q', t.soul.origin, t.root);
-  git('clone', '-q', t.atom.origin, t.atomRoot);
+  t.cloneBoth();
   return { s1, a1, s2: t.soul.commit(), a2: t.atom.commit() };
 }
 function assertStoppedAfterFailure(t, result, fakeName, step, shas) {
@@ -332,103 +299,80 @@ Fix the cause, then run the same command again.
 `), t.fd3());
 }
 
-test('an unavailable install language stops the update before stopping services', async () => {
-  const t = setup();
-  try {
-    installed(t);
-    const result = await t.run(FLOW.replace('\nparse_args\n', '\nparse_args --lang xx\n'));
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /Unknown installation language "xx"/);
-    assert.equal(t.systemctl(), false);
-  } finally {
-    t.cleanup();
-  }
-});
+test('an unavailable install language stops the update before stopping services', () => withFixture(setup, async (t) => {
+  installed(t);
+  const result = await t.run(FLOW.replace('\nparse_args\n', '\nparse_args --lang xx\n'));
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Unknown installation language "xx"/);
+  assert.equal(t.systemctl(), false);
+}));
 
-test('an update stops the services before changing anything and ends completed', async () => {
-  const t = setup();
-  try {
-    const shas = installed(t);
-    const result = await t.run(FLOW);
-    assert.equal(result.status, 0, t.fd3());
-    const argv = t.fake.argv();
-    const stops = UNITS.map((unit) => stopAt(argv, unit));
-    assert.ok(stops[0] >= 0 && stops[0] < stops[1] && stops[1] < stops[2] && stops[2] < stepAt(argv, 'setup_secrets'), argv);
-    assert.deepEqual([...argv.matchAll(/== step\n(.+)\n/g)].map((m) => m[1]), FAKE_STEPS.filter((name) => name !== 'setup_tailscale_serve'));
-    const state = t.state();
-    assert.equal(state.status, 'completed');
-    assert.equal(state.step, 'Checking services and workspace');
-    assert.match(state.updated_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
-    assert.deepEqual(state.repositories.soulstream, { path: t.root, previous_sha: shas.s1, target_sha: shas.s2, current_sha: shas.s2 });
-    assert.deepEqual(state.repositories.atom, { path: t.atomRoot, previous_sha: shas.a1, target_sha: shas.a2, current_sha: shas.a2 });
-    assert.equal(state.units, undefined);
-    assert.equal(statSync(t.statePath).mode & 0o777, 0o600);
-    assert.ok(result.stdout.includes(`\nSoulstream revision: ${shas.s1.slice(0, 12)} -> ${shas.s2.slice(0, 12)}\nAtom revision: ${shas.a1.slice(0, 12)} -> ${shas.a2.slice(0, 12)}\n`), result.stdout);
-  } finally { t.cleanup(); }
-});
+test('an update stops the services before changing anything and ends completed', () => withFixture(setup, async (t) => {
+  const shas = installed(t);
+  const result = await t.run(FLOW);
+  assert.equal(result.status, 0, t.fd3());
+  const argv = t.fake.argv();
+  const stops = UNITS.map((unit) => stopAt(argv, unit));
+  assert.ok(stops[0] >= 0 && stops[0] < stops[1] && stops[1] < stops[2] && stops[2] < stepAt(argv, 'setup_secrets'), argv);
+  assert.deepEqual([...argv.matchAll(/== step\n(.+)\n/g)].map((m) => m[1]), FAKE_STEPS.filter((name) => name !== 'setup_tailscale_serve'));
+  const state = t.state();
+  assert.equal(state.status, 'completed');
+  assert.equal(state.step, 'Checking services and workspace');
+  assert.match(state.updated_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  assert.deepEqual(state.repositories.soulstream, { path: t.root, previous_sha: shas.s1, target_sha: shas.s2, current_sha: shas.s2 });
+  assert.deepEqual(state.repositories.atom, { path: t.atomRoot, previous_sha: shas.a1, target_sha: shas.a2, current_sha: shas.a2 });
+  assert.equal(state.units, undefined);
+  assert.equal(statSync(t.statePath).mode & 0o777, 0o600);
+  assert.ok(result.stdout.includes(`\nSoulstream revision: ${shas.s1.slice(0, 12)} -> ${shas.s2.slice(0, 12)}\nAtom revision: ${shas.a1.slice(0, 12)} -> ${shas.a2.slice(0, 12)}\n`), result.stdout);
+}));
 
-test('a build failure after atom started stops all three services and records the failure', async () => {
-  const t = setup();
-  try {
-    const shas = installed(t);
-    assertStoppedAfterFailure(t, await t.run(FLOW, { FAIL_STEP: 'build_project' }), 'build_project', 'Building Soulstream', shas);
-  } finally { t.cleanup(); }
-});
+test('a build failure after atom started stops all three services and records the failure', () => withFixture(setup, async (t) => {
+  const shas = installed(t);
+  assertStoppedAfterFailure(t, await t.run(FLOW, { FAIL_STEP: 'build_project' }), 'build_project', 'Building Soulstream', shas);
+}));
 
-test('a failed final health check stops all three services and records the failure', async () => {
-  const t = setup();
-  try {
-    const shas = installed(t);
-    const result = await t.run(FLOW, { FAIL_STEP: 'wait_and_create_workspace' });
-    assert.ok(stepAt(t.fake.argv(), 'install_units') >= 0);
-    assertStoppedAfterFailure(t, result, 'wait_and_create_workspace', 'Checking services and workspace', shas);
-  } finally { t.cleanup(); }
-});
+test('a failed final health check stops all three services and records the failure', () => withFixture(setup, async (t) => {
+  const shas = installed(t);
+  const result = await t.run(FLOW, { FAIL_STEP: 'wait_and_create_workspace' });
+  assert.ok(stepAt(t.fake.argv(), 'install_units') >= 0);
+  assertStoppedAfterFailure(t, result, 'wait_and_create_workspace', 'Checking services and workspace', shas);
+}));
 
-test('running the same command again after fixing the cause completes', async () => {
-  const t = setup();
-  try {
-    const shas = installed(t);
-    assert.equal((await t.run(FLOW, { FAIL_STEP: 'build_project' })).status, 1);
-    assert.equal(t.state().status, 'failed');
-    const rerun = await t.run(FLOW);
-    assert.equal(rerun.status, 0, t.fd3());
-    const state = t.state();
-    assert.equal(state.status, 'completed');
-    assert.equal(state.units, undefined);
-    assert.deepEqual(state.repositories.soulstream, { path: t.root, previous_sha: shas.s2, target_sha: shas.s2, current_sha: shas.s2 });
-  } finally { t.cleanup(); }
-});
+test('running the same command again after fixing the cause completes', () => withFixture(setup, async (t) => {
+  const shas = installed(t);
+  assert.equal((await t.run(FLOW, { FAIL_STEP: 'build_project' })).status, 1);
+  assert.equal(t.state().status, 'failed');
+  const rerun = await t.run(FLOW);
+  assert.equal(rerun.status, 0, t.fd3());
+  const state = t.state();
+  assert.equal(state.status, 'completed');
+  assert.equal(state.units, undefined);
+  assert.deepEqual(state.repositories.soulstream, { path: t.root, previous_sha: shas.s2, target_sha: shas.s2, current_sha: shas.s2 });
+}));
 
-test('a failed repository check stops no service and writes no state file', async () => {
-  const t = setup();
-  try {
-    installed(t);
-    writeFileSync(join(t.root, 'soulstream.txt'), 'edited\n');
-    const result = await t.run(FLOW);
-    assert.equal(result.status, 1);
-    assert.ok(t.fd3().includes('Installation failed at: Checking repositories\n'));
-    assert.ok(!t.fd3().includes('Services stopped:'));
-    assert.equal(t.systemctl(), false);
-    assert.ok(!existsSync(t.statePath));
-    assert.equal(stepAt(t.fake.argv(), 'setup_secrets'), -1);
-  } finally { t.cleanup(); }
-});
+test('a failed repository check stops no service and writes no state file', () => withFixture(setup, async (t) => {
+  installed(t);
+  writeFileSync(join(t.root, 'soulstream.txt'), 'edited\n');
+  const result = await t.run(FLOW);
+  assert.equal(result.status, 1);
+  assert.ok(t.fd3().includes('Installation failed at: Checking repositories\n'));
+  assert.ok(!t.fd3().includes('Services stopped:'));
+  assert.equal(t.systemctl(), false);
+  assert.ok(!existsSync(t.statePath));
+  assert.equal(stepAt(t.fake.argv(), 'setup_secrets'), -1);
+}));
 
-test('a first installation without unit files stops nothing and still writes the state file', async () => {
-  const t = setup({ units: false });
-  try {
-    const s1 = t.soul.commit(SEED), a1 = t.atom.commit();
-    const result = await t.run(FLOW);
-    assert.equal(result.status, 0, t.fd3());
-    assert.equal(t.systemctl(), false);
-    const state = t.state();
-    assert.equal(state.status, 'completed');
-    assert.deepEqual(state.repositories.soulstream, { path: t.root, previous_sha: null, target_sha: s1, current_sha: s1 });
-    assert.deepEqual(state.repositories.atom, { path: t.atomRoot, previous_sha: null, target_sha: a1, current_sha: a1 });
-    assert.ok(result.stdout.includes(`\nSoulstream revision: none -> ${s1.slice(0, 12)}\nAtom revision: none -> ${a1.slice(0, 12)}\n`), result.stdout);
-  } finally { t.cleanup(); }
-});
+test('a first installation without unit files stops nothing and still writes the state file', () => withFixture(newServer, async (t) => {
+  const s1 = t.soul.commit(SEED), a1 = t.atom.commit();
+  const result = await t.run(FLOW);
+  assert.equal(result.status, 0, t.fd3());
+  assert.equal(t.systemctl(), false);
+  const state = t.state();
+  assert.equal(state.status, 'completed');
+  assert.deepEqual(state.repositories.soulstream, { path: t.root, previous_sha: null, target_sha: s1, current_sha: s1 });
+  assert.deepEqual(state.repositories.atom, { path: t.atomRoot, previous_sha: null, target_sha: a1, current_sha: a1 });
+  assert.ok(result.stdout.includes(`\nSoulstream revision: none -> ${s1.slice(0, 12)}\nAtom revision: none -> ${a1.slice(0, 12)}\n`), result.stdout);
+}));
 
 // The default channel: without --ref and --atom-ref both repositories follow origin/beta.
 const EXPLICIT_MAIN = FLOW.replace('parse_args\n', 'parse_args --ref main --atom-ref main\n');
@@ -442,106 +386,88 @@ const didNotStart = (t) => {
   assert.ok(!existsSync(t.statePath));
 };
 
-test('with main ahead of beta, no arguments check out origin/beta and --ref main --atom-ref main check out origin/main', async () => {
-  const t = setup();
-  try {
-    t.soul.commit(SEED); t.atom.commit();
-    git('clone', '-q', t.soul.origin, t.root);
-    git('clone', '-q', t.atom.origin, t.atomRoot);
-    const s2 = t.soul.commit(), a2 = t.atom.commit();
-    const s3 = t.soul.commit({}, 'main', { beta: false }), a3 = t.atom.commit({}, 'main', { beta: false });
-    const channel = await checkAndCheckout(t);
-    assert.equal(channel.status, 0, channel.stderr);
-    assert.deepEqual([t.head(t.root), t.branch(t.root), t.head(t.atomRoot), t.branch(t.atomRoot)], [s2, 'beta', a2, 'beta']);
-    const latest = await checkAndCheckout(t, '--ref', 'main', '--atom-ref', 'main');
-    assert.equal(latest.status, 0, latest.stderr);
-    assert.deepEqual([t.head(t.root), t.branch(t.root), t.head(t.atomRoot), t.branch(t.atomRoot)], [s3, 'main', a3, 'main']);
-    assert.equal(t.systemctl(), false);
-  } finally { t.cleanup(); }
-});
+test('with main ahead of beta, no arguments check out origin/beta and --ref main --atom-ref main check out origin/main', () => withFixture(setup, async (t) => {
+  t.soul.commit(SEED); t.atom.commit();
+  t.cloneBoth();
+  const s2 = t.soul.commit(), a2 = t.atom.commit();
+  const s3 = t.soul.commit({}, 'main', { beta: false }), a3 = t.atom.commit({}, 'main', { beta: false });
+  const channel = await checkAndCheckout(t);
+  assert.equal(channel.status, 0, channel.stderr);
+  assert.deepEqual([t.head(t.root), t.branch(t.root), t.head(t.atomRoot), t.branch(t.atomRoot)], [s2, 'beta', a2, 'beta']);
+  const latest = await checkAndCheckout(t, '--ref', 'main', '--atom-ref', 'main');
+  assert.equal(latest.status, 0, latest.stderr);
+  assert.deepEqual([t.head(t.root), t.branch(t.root), t.head(t.atomRoot), t.branch(t.atomRoot)], [s3, 'main', a3, 'main']);
+  assert.equal(t.systemctl(), false);
+}));
 
 for (const side of ['soulstream', 'atom']) {
-  test(`a ${side} checkout on main ahead of beta stops with no systemctl call and before Node.js is touched`, async () => {
-    const t = setup();
-    try {
-      const s1 = t.soul.commit(SEED), a1 = t.atom.commit();
-      git('clone', '-q', t.soul.origin, t.root);
-      git('clone', '-q', t.atom.origin, t.atomRoot);
-      const aheadOf = side === 'soulstream' ? { dir: t.root, beta: s1, ahead: t.soul.commit({}, 'main', { beta: false }) } : { dir: t.atomRoot, beta: a1, ahead: t.atom.commit({}, 'main', { beta: false }) };
-      git('-C', aheadOf.dir, 'pull', '-q', '--ff-only', 'origin', 'main');
-      const message = notAncestor(aheadOf.dir, aheadOf.ahead, aheadOf.beta);
+  test(`a ${side} checkout on main ahead of beta stops with no systemctl call and before Node.js is touched`, () => withFixture(setup, async (t) => {
+    const s1 = t.soul.commit(SEED), a1 = t.atom.commit();
+    t.cloneBoth();
+    const aheadOf = side === 'soulstream' ? { dir: t.root, beta: s1, ahead: t.soul.commit({}, 'main', { beta: false }) } : { dir: t.atomRoot, beta: a1, ahead: t.atom.commit({}, 'main', { beta: false }) };
+    git('-C', aheadOf.dir, 'pull', '-q', '--ff-only', 'origin', 'main');
+    const message = notAncestor(aheadOf.dir, aheadOf.ahead, aheadOf.beta);
 
-      const direct = await check(t);
-      assert.notEqual(direct.status, 0);
-      assert.ok(direct.stderr.includes(message), direct.stderr);
-      assert.equal(t.systemctl(), false);
+    const direct = await check(t);
+    assert.notEqual(direct.status, 0);
+    assert.ok(direct.stderr.includes(message), direct.stderr);
+    assert.equal(t.systemctl(), false);
 
-      // Both checkouts exist, so the check runs before the first step: no package, Node.js or CLI step is reached.
-      const result = await t.run(FLOW);
-      assert.equal(result.status, 1);
-      assert.ok(t.fd3().includes('Installation failed at: Checking repositories\n'), t.fd3());
-      assert.ok(t.fd3().includes(message), t.fd3());
-      assert.ok(!t.fd3().includes('Services stopped:'));
-      didNotStart(t);
-      assert.equal(t.head(aheadOf.dir), aheadOf.ahead);
+    // Both checkouts exist, so the check runs before the first step: no package, Node.js or CLI step is reached.
+    const result = await t.run(FLOW);
+    assert.equal(result.status, 1);
+    assert.ok(t.fd3().includes('Installation failed at: Checking repositories\n'), t.fd3());
+    assert.ok(t.fd3().includes(message), t.fd3());
+    assert.ok(!t.fd3().includes('Services stopped:'));
+    didNotStart(t);
+    assert.equal(t.head(aheadOf.dir), aheadOf.ahead);
 
-      // --ref main --atom-ref main keeps tracking main and is not blocked.
-      const tracking = await t.run(EXPLICIT_MAIN);
-      assert.equal(tracking.status, 0, t.fd3());
-      assert.equal(t.state().status, 'completed');
-    } finally { t.cleanup(); }
-  });
+    // --ref main --atom-ref main keeps tracking main and is not blocked.
+    const tracking = await t.run(EXPLICIT_MAIN);
+    assert.equal(tracking.status, 0, t.fd3());
+    assert.equal(t.state().status, 'completed');
+  }));
 }
 
-test('a main checkout that is behind beta moves forward to beta', async () => {
-  const t = setup();
-  try {
-    const s1 = t.soul.commit(SEED), a1 = t.atom.commit();
-    git('clone', '-q', t.soul.origin, t.root);
-    git('clone', '-q', t.atom.origin, t.atomRoot);
-    const s2 = t.soul.commit(), a2 = t.atom.commit();
-    t.soul.commit({}, 'main', { beta: false });
-    const result = await t.run(FLOW);
-    assert.equal(result.status, 0, t.fd3());
-    assert.deepEqual([t.head(t.root), t.branch(t.root), t.head(t.atomRoot), t.branch(t.atomRoot)], [s2, 'beta', a2, 'beta']);
-    assert.deepEqual([t.state().repositories.soulstream.previous_sha, t.state().repositories.atom.previous_sha], [s1, a1]);
-  } finally { t.cleanup(); }
-});
+test('a main checkout that is behind beta moves forward to beta', () => withFixture(setup, async (t) => {
+  const s1 = t.soul.commit(SEED), a1 = t.atom.commit();
+  t.cloneBoth();
+  const s2 = t.soul.commit(), a2 = t.atom.commit();
+  t.soul.commit({}, 'main', { beta: false });
+  const result = await t.run(FLOW);
+  assert.equal(result.status, 0, t.fd3());
+  assert.deepEqual([t.head(t.root), t.branch(t.root), t.head(t.atomRoot), t.branch(t.atomRoot)], [s2, 'beta', a2, 'beta']);
+  assert.deepEqual([t.state().repositories.soulstream.previous_sha, t.state().repositories.atom.previous_sha], [s1, a1]);
+}));
 
-test('a running installer that differs from install/install.sh of the target stops a default run before anything changes', async () => {
-  const t = setup();
-  try {
-    installed(t);
-    const older = join(t.dir, 'older-install.sh');
-    writeFileSync(older, '#!/usr/bin/env bash\n# an older installer\n');
-    for (const copy of [older, join(t.dir, 'does-not-exist.sh')]) {
-      const result = await t.run(FLOW, { INSTALLER_COPY: copy });
-      assert.equal(result.status, 1);
-      assert.ok(t.fd3().includes(DOWNLOAD), t.fd3());
-      didNotStart(t);
-    }
-    // The same stop in the repository check of a new server, which has no checkout to look at first.
-    const fresh = setup({ units: false });
-    try {
-      fresh.soul.commit(SEED); fresh.atom.commit();
-      const result = await fresh.run(FLOW, { INSTALLER_COPY: older });
-      assert.equal(result.status, 1);
-      assert.ok(fresh.fd3().includes(DOWNLOAD), fresh.fd3());
-      assert.equal(fresh.systemctl(), false);
-      assert.ok(!existsSync(fresh.atomRoot));
-    } finally { fresh.cleanup(); }
-    // An explicit --ref is the administrator's choice: neither this check nor the ancestor check applies.
-    const explicit = await t.run(EXPLICIT_MAIN, { INSTALLER_COPY: older });
-    assert.equal(explicit.status, 0, t.fd3());
-  } finally { t.cleanup(); }
-});
+test('a running installer that differs from install/install.sh of the target stops a default run before anything changes', () => withFixture(setup, async (t) => {
+  installed(t);
+  const older = join(t.dir, 'older-install.sh');
+  writeFileSync(older, '#!/usr/bin/env bash\n# an older installer\n');
+  for (const copy of [older, join(t.dir, 'does-not-exist.sh')]) {
+    const result = await t.run(FLOW, { INSTALLER_COPY: copy });
+    assert.equal(result.status, 1);
+    assert.ok(t.fd3().includes(DOWNLOAD), t.fd3());
+    didNotStart(t);
+  }
+  // The same stop in the repository check of a new server, which has no checkout to look at first.
+  await withFixture(newServer, async (fresh) => {
+    fresh.soul.commit(SEED); fresh.atom.commit();
+    const result = await fresh.run(FLOW, { INSTALLER_COPY: older });
+    assert.equal(result.status, 1);
+    assert.ok(fresh.fd3().includes(DOWNLOAD), fresh.fd3());
+    assert.equal(fresh.systemctl(), false);
+    assert.ok(!existsSync(fresh.atomRoot));
+  });
+  // An explicit --ref is the administrator's choice: neither this check nor the ancestor check applies.
+  const explicit = await t.run(EXPLICIT_MAIN, { INSTALLER_COPY: older });
+  assert.equal(explicit.status, 0, t.fd3());
+}));
 
 test('without origin/beta a run ends with Cannot resolve revision origin/beta. and does not fall back to main', async () => {
-  const t = setup();
-  try {
+  await withFixture(setup, async (t) => {
     t.soul.commit(SEED, 'main', { beta: false }); t.atom.commit({}, 'main', { beta: false });
-    git('clone', '-q', t.soul.origin, t.root);
-    git('clone', '-q', t.atom.origin, t.atomRoot);
+    t.cloneBoth();
     const direct = await check(t);
     assert.notEqual(direct.status, 0);
     assert.match(direct.stderr, new RegExp(`${t.root}: Cannot resolve revision origin/beta\\.`));
@@ -550,47 +476,41 @@ test('without origin/beta a run ends with Cannot resolve revision origin/beta. a
     assert.equal(result.status, 1);
     assert.ok(t.fd3().includes(`${t.root}: Cannot resolve revision origin/beta.`), t.fd3());
     didNotStart(t);
-  } finally { t.cleanup(); }
+  });
   // A new server: the clone of the missing branch fails and leaves no directory.
-  const fresh = setup({ units: false });
-  try {
+  await withFixture(newServer, async (fresh) => {
     fresh.soul.commit(SEED, 'main', { beta: false }); fresh.atom.commit({}, 'main', { beta: false });
     const result = await fresh.run(FLOW);
     assert.equal(result.status, 1);
     assert.ok(!existsSync(fresh.root));
     assert.ok(!existsSync(fresh.atomRoot));
     assert.equal(fresh.systemctl(), false);
-  } finally { fresh.cleanup(); }
+  });
 });
 
-test('after a new server fails before the services stop, the same command runs again without being blocked', async () => {
-  const t = setup({ units: false });
-  try {
-    const s1 = t.soul.commit(SEED);
-    // main is ahead of beta: a clone that kept the end of main would be refused on the next run.
-    t.soul.commit({}, 'main', { beta: false });
-    const failed = await t.run(FLOW, { A_URL: join(t.dir, 'missing-atom.git') });
-    assert.equal(failed.status, 1);
-    assert.deepEqual([t.head(t.root), t.branch(t.root)], [s1, 'beta']);
-    assert.ok(!existsSync(t.atomRoot));
-    assert.equal(t.systemctl(), false);
-    const a1 = t.atom.commit();
-    const rerun = await t.run(FLOW);
-    assert.equal(rerun.status, 0, t.fd3());
-    assert.equal(t.state().status, 'completed');
-    assert.deepEqual([t.state().repositories.soulstream.target_sha, t.state().repositories.atom.target_sha], [s1, a1]);
-  } finally { t.cleanup(); }
-});
+test('after a new server fails before the services stop, the same command runs again without being blocked', () => withFixture(newServer, async (t) => {
+  const s1 = t.soul.commit(SEED);
+  // main is ahead of beta: a clone that kept the end of main would be refused on the next run.
+  t.soul.commit({}, 'main', { beta: false });
+  const failed = await t.run(FLOW, { A_URL: join(t.dir, 'missing-atom.git') });
+  assert.equal(failed.status, 1);
+  assert.deepEqual([t.head(t.root), t.branch(t.root)], [s1, 'beta']);
+  assert.ok(!existsSync(t.atomRoot));
+  assert.equal(t.systemctl(), false);
+  const a1 = t.atom.commit();
+  const rerun = await t.run(FLOW);
+  assert.equal(rerun.status, 0, t.fd3());
+  assert.equal(t.state().status, 'completed');
+  assert.deepEqual([t.state().repositories.soulstream.target_sha, t.state().repositories.atom.target_sha], [s1, a1]);
+}));
 
-test('the running installer is found through a relative path after the directory changes', async () => {
-  const t = setup();
-  try {
-    const installer = readFileSync(script, 'utf8');
-    t.soul.commit({ ...SEED, 'install/install.sh': installer }); t.atom.commit();
-    const work = join(t.dir, 'work');
-    mkdirSync(join(work, 'install'), { recursive: true });
-    writeFileSync(join(work, 'install', 'install.sh'), installer);
-    const result = await t.run(`cd "$WORK"
+test('the running installer is found through a relative path after the directory changes', () => withFixture(setup, async (t) => {
+  const installer = readFileSync(script, 'utf8');
+  t.soul.commit({ ...SEED, 'install/install.sh': installer }); t.atom.commit();
+  const work = join(t.dir, 'work');
+  mkdirSync(join(work, 'install'), { recursive: true });
+  writeFileSync(join(work, 'install', 'install.sh'), installer);
+  const result = await t.run(`cd "$WORK"
 source install/install.sh
 as_soul() { "$@"; }
 SOULSTREAM_REPO_URL=$S_URL; ATOM_REPO_URL=$A_URL; SYSTEMD_DIR=$UNITS
@@ -600,11 +520,11 @@ printf 'cwd=%s\\npinned=%s\\n' "$PWD" "$RUNNING_INSTALLER"
 parse_args
 check_repositories "$ROOT" "$ATOM_ROOT"
 `, { WORK: work });
-    assert.equal(result.status, 0, result.stderr);
-    assert.ok(result.stdout.includes(`cwd=/\npinned=${join(work, 'install', 'install.sh')}\n`), result.stdout);
-    // A different file under the same relative name is refused.
-    writeFileSync(join(work, 'install', 'install.sh'), `${installer}# edited\n`);
-    const edited = await t.run(`cd "$WORK"
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes(`cwd=/\npinned=${join(work, 'install', 'install.sh')}\n`), result.stdout);
+  // A different file under the same relative name is refused.
+  writeFileSync(join(work, 'install', 'install.sh'), `${installer}# edited\n`);
+  const edited = await t.run(`cd "$WORK"
 source install/install.sh
 as_soul() { "$@"; }
 SOULSTREAM_REPO_URL=$S_URL; ATOM_REPO_URL=$A_URL; SYSTEMD_DIR=$UNITS
@@ -613,10 +533,9 @@ prepare_install_cwd
 parse_args
 check_repositories "$ROOT" "$ATOM_ROOT"
 `, { WORK: work });
-    assert.notEqual(edited.status, 0);
-    assert.ok(edited.stderr.includes(DOWNLOAD), edited.stderr);
-  } finally { t.cleanup(); }
-});
+  assert.notEqual(edited.status, 0);
+  assert.ok(edited.stderr.includes(DOWNLOAD), edited.stderr);
+}));
 
 const API_KEY = 'test-atom-key_0123456789abcdef';
 const MAP = { common_rules: '00000000-aaaa-4bbb-8ccc-000000000001', agent_a_rules: '00000000-aaaa-4bbb-8ccc-000000000002' };
@@ -652,7 +571,7 @@ const KINDS = { 'mcp-registry': 'mcp-registry.yaml', 'mcp-profiles': 'mcp-profil
 const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
 function configSetup() {
-  const dir = mkdtempSync(join(tmpdir(), 'install-managed-'));
+  const { dir, cleanup } = tempDir('install-managed-');
   const home = join(dir, 'home'), root = join(home, 'soulstream'), atomRoot = join(home, 'atom');
   mkdirSync(join(root, 'config'), { recursive: true });
   mkdirSync(atomRoot);
@@ -666,9 +585,10 @@ function configSetup() {
     'mcp-profiles': join(root, 'config', 'mcp-profiles.yaml'), 'agents-md': join(home, 'workspace', 'AGENTS.md'),
   };
   const record = join(root, 'config', '.installer-managed.sha256');
+  const bash = bashRunner(fake, '', { INSTALL_SH: script, HOME_DIR: home, ROOT: root, ATOM_ROOT: atomRoot });
   const agentsFile = join(root, 'config', 'agents.yaml');
   const render = async (backends, tail = '', expectFailure = false) => {
-    const result = await runBash(`set -Eeuo pipefail
+    const result = await bash(`set -Eeuo pipefail
 source "$INSTALL_SH"
 as_soul() { if [[ "$1" == git ]]; then printf abc; else "$@"; fi; }
 exec 3>&2
@@ -676,8 +596,7 @@ parse_args --backends ${backends}
 setup_secrets "$ROOT" "$ATOM_ROOT"
 render_config "$HOME_DIR" "$ROOT"
 printf 'WARNINGS<%s>\\n' "$MANAGED_CONFIG_WARNINGS"
-${tail}`, [], { env: fake.env({ INSTALL_SH: script, HOME_DIR: home, ROOT: root, ATOM_ROOT: atomRoot }) });
-    fake.assertNoProtectedRequests();
+${tail}`);
     if (expectFailure) {
       assert.notEqual(result.status, 0, result.stderr);
       return result;
@@ -698,160 +617,136 @@ ${tail}`, [], { env: fake.env({ INSTALL_SH: script, HOME_DIR: home, ROOT: root, 
     writeFileSync(join(root, '.env.soul-server-ts'), `SOULSTREAM_BACKENDS=${backends}\n`);
   };
   const kept = (file) => `Kept your ${file}; the installer's version is in ${file}.installer-new.`;
-  return { dir, home, root, files, agentsFile, record, render, recorded, verifyRecord, read, placeStage1, kept, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, home, root, files, agentsFile, record, render, recorded, verifyRecord, read, placeStage1, kept, cleanup };
 }
 
-test('a first render writes the three files and a record that sha256sum accepts, and no agents.yaml', async () => {
-  const t = configSetup();
-  try {
-    const result = await t.render('claude,codex');
-    assert.equal(result.warnings, '');
-    for (const file of Object.values(t.files)) assert.ok(statSync(file).isFile(), file);
-    assert.ok(!existsSync(t.agentsFile));
-    assert.equal(statSync(t.record).mode & 0o777, 0o644);
-    assert.deepEqual(Object.keys(t.recorded()), Object.values(t.files));
-    assert.equal(t.verifyRecord().split('\n').filter((line) => line.endsWith(': OK')).length, 3);
-    assert.equal(readlinkSync(join(t.home, 'workspace', 'CLAUDE.md')), 'AGENTS.md');
-  } finally { t.cleanup(); }
-});
+test('a first render writes the three files and a record that sha256sum accepts, and no agents.yaml', () => withFixture(configSetup, async (t) => {
+  const result = await t.render('claude,codex');
+  assert.equal(result.warnings, '');
+  for (const file of Object.values(t.files)) assert.ok(statSync(file).isFile(), file);
+  assert.ok(!existsSync(t.agentsFile));
+  assert.equal(statSync(t.record).mode & 0o777, 0o644);
+  assert.deepEqual(Object.keys(t.recorded()), Object.values(t.files));
+  assert.equal(t.verifyRecord().split('\n').filter((line) => line.endsWith(': OK')).length, 3);
+  assert.equal(readlinkSync(join(t.home, 'workspace', 'CLAUDE.md')), 'AGENTS.md');
+}));
 
 const writeEarlierProfiles = (t) => {
   writeFileSync(t.files['mcp-profiles'], 'profiles:\n  - id: default\n    name: Default\n    mcp_servers: [soulstream]\n');
   writeFileSync(t.record, readFileSync(t.record, 'utf8').replace(/^[0-9a-f]{64}(?=  .*mcp-profiles\.yaml$)/m, sha256(t.files['mcp-profiles'])));
 };
 
-test('a file the installer wrote earlier is updated and its record line changes', async () => {
-  const t = configSetup();
-  try {
-    await t.render('claude,codex');
-    writeEarlierProfiles(t);
-    const before = t.recorded();
-    const result = await t.render('codex');
-    assert.equal(result.warnings, '');
-    assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
-    const after = t.recorded();
-    assert.notEqual(after[t.files['mcp-profiles']], before[t.files['mcp-profiles']]);
-    assert.equal(after[t.files['mcp-profiles']], sha256(t.files['mcp-profiles']));
-    t.verifyRecord();
-    assert.ok(!existsSync(`${t.files['mcp-profiles']}.installer-new`));
-  } finally { t.cleanup(); }
-});
+test('a file the installer wrote earlier is updated and its record line changes', () => withFixture(configSetup, async (t) => {
+  await t.render('claude,codex');
+  writeEarlierProfiles(t);
+  const before = t.recorded();
+  const result = await t.render('codex');
+  assert.equal(result.warnings, '');
+  assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
+  const after = t.recorded();
+  assert.notEqual(after[t.files['mcp-profiles']], before[t.files['mcp-profiles']]);
+  assert.equal(after[t.files['mcp-profiles']], sha256(t.files['mcp-profiles']));
+  t.verifyRecord();
+  assert.ok(!existsSync(`${t.files['mcp-profiles']}.installer-new`));
+}));
 
-test('an edited mcp-registry.yaml is kept, the new version goes beside it, and its record line stays', async () => {
-  const t = configSetup();
-  try {
-    await t.render('claude,codex');
-    const registry = t.files['mcp-registry'];
-    appendFileSync(registry, '# my own server\n');
-    const edited = readFileSync(registry);
-    writeEarlierProfiles(t);
-    const before = t.recorded();
-    const result = await t.render('codex', 'finish_message "$ROOT"\n');
-    assert.ok(readFileSync(registry).equals(edited));
-    assert.equal(readFileSync(`${registry}.installer-new`, 'utf8'), EXPECTED_REGISTRY);
-    assert.equal(result.warnings, `${t.kept(registry)}\n`);
-    assert.ok(result.stdout.includes(`\nConfiguration:\n  ${t.kept(registry)}\n`), result.stdout);
-    const after = t.recorded();
-    assert.equal(after[registry], before[registry]);
-    assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
-    assert.equal(t.read('agents-md'), EXPECTED_AGENTS_MD);
-    for (const kind of ['mcp-profiles', 'agents-md']) assert.equal(after[t.files[kind]], sha256(t.files[kind]), kind);
+test('an edited mcp-registry.yaml is kept, the new version goes beside it, and its record line stays', () => withFixture(configSetup, async (t) => {
+  await t.render('claude,codex');
+  const registry = t.files['mcp-registry'];
+  appendFileSync(registry, '# my own server\n');
+  const edited = readFileSync(registry);
+  writeEarlierProfiles(t);
+  const before = t.recorded();
+  const result = await t.render('codex', 'finish_message "$ROOT"\n');
+  assert.ok(readFileSync(registry).equals(edited));
+  assert.equal(readFileSync(`${registry}.installer-new`, 'utf8'), EXPECTED_REGISTRY);
+  assert.equal(result.warnings, `${t.kept(registry)}\n`);
+  assert.ok(result.stdout.includes(`\nConfiguration:\n  ${t.kept(registry)}\n`), result.stdout);
+  const after = t.recorded();
+  assert.equal(after[registry], before[registry]);
+  assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
+  assert.equal(t.read('agents-md'), EXPECTED_AGENTS_MD);
+  for (const kind of ['mcp-profiles', 'agents-md']) assert.equal(after[t.files[kind]], sha256(t.files[kind]), kind);
 
-    const again = await t.render('codex');
-    assert.ok(readFileSync(registry).equals(edited));
-    assert.equal(again.warnings, `${t.kept(registry)}\n`);
-    assert.equal(t.recorded()[registry], before[registry]);
-  } finally { t.cleanup(); }
-});
+  const again = await t.render('codex');
+  assert.ok(readFileSync(registry).equals(edited));
+  assert.equal(again.warnings, `${t.kept(registry)}\n`);
+  assert.equal(t.recorded()[registry], before[registry]);
+}));
 
-test('the unedited first-stage files are replaced and an existing agents.yaml stays', async () => {
-  const t = configSetup();
-  try {
-    t.placeStage1('claude,codex');
-    const agents = readFileSync(t.agentsFile);
-    const result = await t.render('codex');
-    assert.equal(result.warnings, '');
-    assert.ok(readFileSync(t.agentsFile).equals(agents));
-    assert.ok(!existsSync(`${t.agentsFile}.installer-new`));
-    assert.equal(t.read('mcp-registry'), EXPECTED_REGISTRY);
-    assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
-    assert.equal(t.read('agents-md'), EXPECTED_AGENTS_MD);
-    assert.ok(lstatSync(join(t.home, 'workspace', 'CLAUDE.md')).isSymbolicLink());
-    assert.equal(readlinkSync(join(t.home, 'workspace', 'CLAUDE.md')), 'AGENTS.md');
-    t.verifyRecord();
-  } finally { t.cleanup(); }
-});
+test('the unedited first-stage files are replaced and an existing agents.yaml stays', () => withFixture(configSetup, async (t) => {
+  t.placeStage1('claude,codex');
+  const agents = readFileSync(t.agentsFile);
+  const result = await t.render('codex');
+  assert.equal(result.warnings, '');
+  assert.ok(readFileSync(t.agentsFile).equals(agents));
+  assert.ok(!existsSync(`${t.agentsFile}.installer-new`));
+  assert.equal(t.read('mcp-registry'), EXPECTED_REGISTRY);
+  assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
+  assert.equal(t.read('agents-md'), EXPECTED_AGENTS_MD);
+  assert.ok(lstatSync(join(t.home, 'workspace', 'CLAUDE.md')).isSymbolicLink());
+  assert.equal(readlinkSync(join(t.home, 'workspace', 'CLAUDE.md')), 'AGENTS.md');
+  t.verifyRecord();
+}));
 
-test('an edited first-stage AGENTS.md is kept while the other two are replaced', async () => {
-  const t = configSetup();
-  try {
-    t.placeStage1('claude,codex');
-    appendFileSync(t.files['agents-md'], 'Always answer in Korean.\n');
-    const edited = readFileSync(t.files['agents-md']);
-    const result = await t.render('claude,codex');
-    assert.ok(readFileSync(t.files['agents-md']).equals(edited));
-    assert.equal(readFileSync(`${t.files['agents-md']}.installer-new`, 'utf8'), EXPECTED_AGENTS_MD);
-    assert.equal(result.warnings, `${t.kept(t.files['agents-md'])}\n`);
-    assert.equal(t.read('mcp-registry'), EXPECTED_REGISTRY);
-    assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
-    assert.deepEqual(Object.keys(t.recorded()), [t.files['mcp-registry'], t.files['mcp-profiles']]);
-  } finally { t.cleanup(); }
-});
+test('an edited first-stage AGENTS.md is kept while the other two are replaced', () => withFixture(configSetup, async (t) => {
+  t.placeStage1('claude,codex');
+  appendFileSync(t.files['agents-md'], 'Always answer in Korean.\n');
+  const edited = readFileSync(t.files['agents-md']);
+  const result = await t.render('claude,codex');
+  assert.ok(readFileSync(t.files['agents-md']).equals(edited));
+  assert.equal(readFileSync(`${t.files['agents-md']}.installer-new`, 'utf8'), EXPECTED_AGENTS_MD);
+  assert.equal(result.warnings, `${t.kept(t.files['agents-md'])}\n`);
+  assert.equal(t.read('mcp-registry'), EXPECTED_REGISTRY);
+  assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
+  assert.deepEqual(Object.keys(t.recorded()), [t.files['mcp-registry'], t.files['mcp-profiles']]);
+}));
 
-test('files that already match the current output are left as they are and get a record', async () => {
-  const t = configSetup();
-  try {
-    await t.render('claude,codex');
-    unlinkSync(t.record);
-    const before = Object.values(t.files).map((file) => [readFileSync(file), statSync(file).mtimeMs]);
-    const result = await t.render('claude,codex');
-    assert.equal(result.warnings, '');
-    Object.values(t.files).forEach((file, i) => {
-      assert.ok(readFileSync(file).equals(before[i][0]), file);
-      assert.equal(statSync(file).mtimeMs, before[i][1], file);
-      assert.ok(!existsSync(`${file}.installer-new`), file);
-    });
-    assert.deepEqual(Object.keys(t.recorded()), Object.values(t.files));
-    t.verifyRecord();
-  } finally { t.cleanup(); }
-});
+test('files that already match the current output are left as they are and get a record', () => withFixture(configSetup, async (t) => {
+  await t.render('claude,codex');
+  unlinkSync(t.record);
+  const before = Object.values(t.files).map((file) => [readFileSync(file), statSync(file).mtimeMs]);
+  const result = await t.render('claude,codex');
+  assert.equal(result.warnings, '');
+  Object.values(t.files).forEach((file, i) => {
+    assert.ok(readFileSync(file).equals(before[i][0]), file);
+    assert.equal(statSync(file).mtimeMs, before[i][1], file);
+    assert.ok(!existsSync(`${file}.installer-new`), file);
+  });
+  assert.deepEqual(Object.keys(t.recorded()), Object.values(t.files));
+  t.verifyRecord();
+}));
 
-test('a regular CLAUDE.md file is kept', async () => {
-  const t = configSetup();
-  try {
-    await t.render('claude,codex');
-    const claude = join(t.home, 'workspace', 'CLAUDE.md');
-    unlinkSync(claude);
-    writeFileSync(claude, 'my Claude notes\n');
-    const result = await t.render('claude,codex');
-    assert.ok(!lstatSync(claude).isSymbolicLink());
-    assert.equal(readFileSync(claude, 'utf8'), 'my Claude notes\n');
-    assert.equal(result.warnings, `Kept your ${claude}.\n`);
-  } finally { t.cleanup(); }
-});
+test('a regular CLAUDE.md file is kept', () => withFixture(configSetup, async (t) => {
+  await t.render('claude,codex');
+  const claude = join(t.home, 'workspace', 'CLAUDE.md');
+  unlinkSync(claude);
+  writeFileSync(claude, 'my Claude notes\n');
+  const result = await t.render('claude,codex');
+  assert.ok(!lstatSync(claude).isSymbolicLink());
+  assert.equal(readFileSync(claude, 'utf8'), 'my Claude notes\n');
+  assert.equal(result.warnings, `Kept your ${claude}.\n`);
+}));
 
-test('edited mcp-registry.yaml and mcp-profiles.yaml and a CLAUDE.md link to another file survive a rerun', async () => {
-  const t = configSetup();
-  try {
-    await t.render('claude,codex');
-    appendFileSync(t.files['mcp-registry'], '# my own server\n');
-    appendFileSync(t.files['mcp-profiles'], '# my own profile\n');
-    const claude = join(t.home, 'workspace', 'CLAUDE.md');
-    unlinkSync(claude);
-    symlinkSync('my-notes.md', claude);
-    const edited = { registry: readFileSync(t.files['mcp-registry']), profiles: readFileSync(t.files['mcp-profiles']) };
-    const before = t.recorded();
-    const result = await t.render('claude,codex');
-    assert.ok(readFileSync(t.files['mcp-registry']).equals(edited.registry));
-    assert.ok(readFileSync(t.files['mcp-profiles']).equals(edited.profiles));
-    assert.equal(readFileSync(`${t.files['mcp-registry']}.installer-new`, 'utf8'), EXPECTED_REGISTRY);
-    assert.equal(readFileSync(`${t.files['mcp-profiles']}.installer-new`, 'utf8'), EXPECTED_PROFILES);
-    assert.equal(readlinkSync(claude), 'my-notes.md');
-    assert.equal(result.warnings, `${t.kept(t.files['mcp-registry'])}\n${t.kept(t.files['mcp-profiles'])}\nKept your ${claude}.\n`);
-    const after = t.recorded();
-    for (const kind of ['mcp-registry', 'mcp-profiles']) assert.equal(after[t.files[kind]], before[t.files[kind]], kind);
-  } finally { t.cleanup(); }
-});
+test('edited mcp-registry.yaml and mcp-profiles.yaml and a CLAUDE.md link to another file survive a rerun', () => withFixture(configSetup, async (t) => {
+  await t.render('claude,codex');
+  appendFileSync(t.files['mcp-registry'], '# my own server\n');
+  appendFileSync(t.files['mcp-profiles'], '# my own profile\n');
+  const claude = join(t.home, 'workspace', 'CLAUDE.md');
+  unlinkSync(claude);
+  symlinkSync('my-notes.md', claude);
+  const edited = { registry: readFileSync(t.files['mcp-registry']), profiles: readFileSync(t.files['mcp-profiles']) };
+  const before = t.recorded();
+  const result = await t.render('claude,codex');
+  assert.ok(readFileSync(t.files['mcp-registry']).equals(edited.registry));
+  assert.ok(readFileSync(t.files['mcp-profiles']).equals(edited.profiles));
+  assert.equal(readFileSync(`${t.files['mcp-registry']}.installer-new`, 'utf8'), EXPECTED_REGISTRY);
+  assert.equal(readFileSync(`${t.files['mcp-profiles']}.installer-new`, 'utf8'), EXPECTED_PROFILES);
+  assert.equal(readlinkSync(claude), 'my-notes.md');
+  assert.equal(result.warnings, `${t.kept(t.files['mcp-registry'])}\n${t.kept(t.files['mcp-profiles'])}\nKept your ${claude}.\n`);
+  const after = t.recorded();
+  for (const kind of ['mcp-registry', 'mcp-profiles']) assert.equal(after[t.files[kind]], before[t.files[kind]], kind);
+}));
 
 test('the first-stage output function matches the files the first-stage installer wrote', () => {
   for (const backends of ['claude,codex', 'codex', 'claude,codex,antigravity']) {
@@ -906,27 +801,21 @@ REPO_PREVIOUS[atom]=\${PREVIOUS-}; REPO_TARGET[atom]=$TARGET
 const PREVIOUS = '1234567890abcdef1234567890abcdef12345678';
 
 function schemaSetup() {
-  const dir = mkdtempSync(join(tmpdir(), 'install-schema-'));
+  const { dir, cleanup } = tempDir('install-schema-');
   const root = join(dir, 'soulstream'), atomRoot = join(dir, 'atom'), bin = join(dir, 'schema-bin');
-  mkdirSync(root); mkdirSync(atomRoot); mkdirSync(bin);
+  mkdirSync(root); mkdirSync(atomRoot);
   git('init', '-q', '--initial-branch=main', root);
   git('-C', root, 'commit', '-q', '--allow-empty', '-m', 'target');
   const head = git('-C', root, 'rev-parse', 'HEAD');
   const fake = createFakeCommands(dir);
-  for (const [name, body] of Object.entries(SCHEMA_FAKES)) writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
-  const run = async (body, extra = {}) => {
-    const result = await runBash(SCHEMA_PRELUDE + body, [], {
-      env: fake.env({ ...GIT_ENV, INSTALL_SH: script, ROOT: root, ATOM_ROOT: atomRoot, TARGET: head, PREVIOUS, PATH: `${bin}:${fake.bin}:${process.env.PATH}`, ...extra }),
-    });
-    fake.assertNoProtectedRequests();
-    return result;
-  };
+  writeCommands(bin, SCHEMA_FAKES);
+  const run = bashRunner(fake, SCHEMA_PRELUDE, { ...GIT_ENV, INSTALL_SH: script, ROOT: root, ATOM_ROOT: atomRoot, TARGET: head, PREVIOUS, PATH: `${bin}:${fake.bin}:${process.env.PATH}` });
   const backups = join(root, '.local', 'backups');
   const dumps = (db = 'soulstream') => (existsSync(backups) ? readdirSync(backups).filter((name) => name.startsWith(`${db}-`)).sort() : []);
-  const releaseLog = () => (existsSync(join(dir, 'release.log')) ? readFileSync(join(dir, 'release.log'), 'utf8') : '');
-  const fd3 = () => (existsSync(join(dir, 'fd3.log')) ? readFileSync(join(dir, 'fd3.log'), 'utf8') : '');
+  const releaseLog = () => readIfExists(join(dir, 'release.log'));
+  const fd3 = () => readIfExists(join(dir, 'fd3.log'));
   const state = () => JSON.parse(readFileSync(join(root, '.local', 'install-state.json'), 'utf8'));
-  return { dir, root, head, fake, run, backups, dumps, releaseLog, fd3, state, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, root, head, fake, run, backups, dumps, releaseLog, fd3, state, cleanup };
 }
 const preflightResult = (operation, status, pending, additive) => JSON.stringify({ ok: true, phase: 'preflight', operation, status, pending_count: pending, pending_additive_only: additive });
 const dumpName = (db, n, head, previous = PREVIOUS.slice(0, 12)) => `${db}-20261124T0000${String(n).padStart(2, '0')}Z-${previous}-to-${head.slice(0, 12)}.pgdump`;
@@ -944,9 +833,8 @@ test('the schema step dumps soulstream only before an uncommitted non-additive u
     ['fresh_install', 'preflight_complete', 173, false, false],
   ];
   for (const [operation, status, pending, additive, dumped] of rows) {
-    const t = schemaSetup();
     const label = `${operation} ${status} ${pending} additive=${additive}`;
-    try {
+    await withFixture(schemaSetup, async (t) => {
       const result = await t.run('setup_schema "$ROOT"\n', { FAKE_PREFLIGHT: preflightResult(operation, status, pending, additive) });
       assert.equal(result.status, 0, `${label}\n${result.stderr}`);
       assert.deepEqual(t.dumps(), dumped ? [dumpName('soulstream', 1, t.head)] : [], label);
@@ -958,57 +846,51 @@ test('the schema step dumps soulstream only before an uncommitted non-additive u
       const argv = t.fake.argv();
       if (dumped) assert.ok(argv.indexOf('== pg_dump\n') < argv.indexOf('== node\npackages/db-schema/scripts/release-executor.mjs\napply\n'), label);
       else assert.ok(!argv.includes('== pg_dump\n'), label);
-    } finally { t.cleanup(); }
+    });
   }
 });
 
-test('a failed dump stops the schema step before apply, and a failed phase reports its error code', async () => {
-  const t = schemaSetup();
-  try {
-    const nonAdditive = preflightResult('upgrade', 'preflight_complete', 2, false);
-    const dump = await t.run('setup_schema "$ROOT"\n', { FAKE_PREFLIGHT: nonAdditive, FAKE_PG_DUMP_FAIL: '1' });
-    assert.notEqual(dump.status, 0);
-    assert.equal(t.releaseLog().split('\n')[0].split(' ')[0], 'preflight');
-    assert.ok(!t.releaseLog().includes('\napply '), t.releaseLog());
-    assert.deepEqual(readdirSync(t.backups), []);
-    assert.match(dump.stderr, /Backup of database soulstream failed\./);
+test('a failed dump stops the schema step before apply, and a failed phase reports its error code', () => withFixture(schemaSetup, async (t) => {
+  const nonAdditive = preflightResult('upgrade', 'preflight_complete', 2, false);
+  const dump = await t.run('setup_schema "$ROOT"\n', { FAKE_PREFLIGHT: nonAdditive, FAKE_PG_DUMP_FAIL: '1' });
+  assert.notEqual(dump.status, 0);
+  assert.equal(t.releaseLog().split('\n')[0].split(' ')[0], 'preflight');
+  assert.ok(!t.releaseLog().includes('\napply '), t.releaseLog());
+  assert.deepEqual(readdirSync(t.backups), []);
+  assert.match(dump.stderr, /Backup of database soulstream failed\./);
 
-    const apply = await t.run('setup_schema "$ROOT"\n', { FAKE_PREFLIGHT: nonAdditive, FAKE_RELEASE_FAIL: 'apply' });
-    assert.notEqual(apply.status, 0);
-    assert.match(apply.stderr, /\nDatabase release apply failed: APPLY_FAILED\n/);
-    assert.ok(!t.releaseLog().includes('\nverify '), t.releaseLog());
-    assert.deepEqual(t.dumps(), [dumpName('soulstream', 1, t.head)]);
+  const apply = await t.run('setup_schema "$ROOT"\n', { FAKE_PREFLIGHT: nonAdditive, FAKE_RELEASE_FAIL: 'apply' });
+  assert.notEqual(apply.status, 0);
+  assert.match(apply.stderr, /\nDatabase release apply failed: APPLY_FAILED\n/);
+  assert.ok(!t.releaseLog().includes('\nverify '), t.releaseLog());
+  assert.deepEqual(t.dumps(), [dumpName('soulstream', 1, t.head)]);
 
-    const preflight = await t.run('setup_schema "$ROOT"\n', { FAKE_PREFLIGHT: '{"ok":true,"operation":"upgrade"}' });
-    assert.notEqual(preflight.status, 0);
-    assert.match(preflight.stderr, /Database release preflight returned an unexpected result\./);
-  } finally { t.cleanup(); }
-});
+  const preflight = await t.run('setup_schema "$ROOT"\n', { FAKE_PREFLIGHT: '{"ok":true,"operation":"upgrade"}' });
+  assert.notEqual(preflight.status, 0);
+  assert.match(preflight.stderr, /Database release preflight returned an unexpected result\./);
+}));
 
-test('backups keep the newest three per database, and a failed dump leaves the existing ones', async () => {
-  const t = schemaSetup();
-  try {
-    const three = await t.run('for i in 1 2 3; do backup_database "$ROOT" soulstream; done\nbackup_database "$ROOT" atom\n');
-    assert.equal(three.status, 0, three.stderr);
-    const first = [1, 2, 3].map((n) => dumpName('soulstream', n, t.head));
-    assert.deepEqual(t.dumps(), first);
-    assert.equal(statSync(t.backups).mode & 0o777, 0o700);
-    for (const name of readdirSync(t.backups)) assert.equal(statSync(join(t.backups, name)).mode & 0o777, 0o600, name);
-    assert.match(t.fake.argv(), /== pg_dump\n--format=custom\n--no-password\n-d\nsoulstream\n/);
-    assert.ok(t.fake.argv().includes(`== chown\nsoulstream:soulstream\n${t.backups}\n`));
+test('backups keep the newest three per database, and a failed dump leaves the existing ones', () => withFixture(schemaSetup, async (t) => {
+  const three = await t.run('for i in 1 2 3; do backup_database "$ROOT" soulstream; done\nbackup_database "$ROOT" atom\n');
+  assert.equal(three.status, 0, three.stderr);
+  const first = [1, 2, 3].map((n) => dumpName('soulstream', n, t.head));
+  assert.deepEqual(t.dumps(), first);
+  assert.equal(statSync(t.backups).mode & 0o777, 0o700);
+  for (const name of readdirSync(t.backups)) assert.equal(statSync(join(t.backups, name)).mode & 0o777, 0o600, name);
+  assert.match(t.fake.argv(), /== pg_dump\n--format=custom\n--no-password\n-d\nsoulstream\n/);
+  assert.ok(t.fake.argv().includes(`== chown\nsoulstream:soulstream\n${t.backups}\n`));
 
-    const failed = await t.run('backup_database "$ROOT" soulstream\n', { FAKE_PG_DUMP_FAIL: '1' });
-    assert.notEqual(failed.status, 0);
-    assert.deepEqual(readdirSync(t.backups).sort(), [dumpName('atom', 4, t.head), ...first]);
+  const failed = await t.run('backup_database "$ROOT" soulstream\n', { FAKE_PG_DUMP_FAIL: '1' });
+  assert.notEqual(failed.status, 0);
+  assert.deepEqual(readdirSync(t.backups).sort(), [dumpName('atom', 4, t.head), ...first]);
 
-    const fourth = await t.run('backup_database "$ROOT" soulstream\nprintf "path=%s\\n" "${BACKUP_PATHS[soulstream]}"\n', { PREVIOUS: '' });
-    assert.equal(fourth.status, 0, fourth.stderr);
-    const latest = dumpName('soulstream', 5, t.head, 'none');
-    assert.deepEqual(t.dumps(), [...first.slice(1), latest]);
-    assert.deepEqual(t.dumps('atom'), [dumpName('atom', 4, t.head)]);
-    assert.ok(fourth.stdout.includes(`path=${join(t.backups, latest)}\n`), fourth.stdout);
-  } finally { t.cleanup(); }
-});
+  const fourth = await t.run('backup_database "$ROOT" soulstream\nprintf "path=%s\\n" "${BACKUP_PATHS[soulstream]}"\n', { PREVIOUS: '' });
+  assert.equal(fourth.status, 0, fourth.stderr);
+  const latest = dumpName('soulstream', 5, t.head, 'none');
+  assert.deepEqual(t.dumps(), [...first.slice(1), latest]);
+  assert.deepEqual(t.dumps('atom'), [dumpName('atom', 4, t.head)]);
+  assert.ok(fourth.stdout.includes(`path=${join(t.backups, latest)}\n`), fourth.stdout);
+}));
 
 test('a failure after a dump reports its path and restore command; without a dump there is no such line', async () => {
   const body = `MAINTENANCE_ENTERED=true; SYSTEMD_DIR=$FAKE_DIR/units; STEP='Initializing schema'
@@ -1016,8 +898,7 @@ trap on_error ERR
 if [[ "$WITH_BACKUP" == 1 ]]; then backup_database "$ROOT" soulstream; fi
 false
 `;
-  const t = schemaSetup();
-  try {
+  await withFixture(schemaSetup, async (t) => {
     const result = await t.run(body, { WITH_BACKUP: '1' });
     assert.equal(result.status, 1);
     const path = join(t.backups, dumpName('soulstream', 1, t.head));
@@ -1028,21 +909,19 @@ Fix the cause, then run the same command again.
 `), t.fd3());
     assert.deepEqual(t.state().backups, { soulstream: { path, restore_command: restoreLine(path) } });
     assert.equal(t.state().status, 'failed');
-  } finally { t.cleanup(); }
-  const none = schemaSetup();
-  try {
+  });
+  await withFixture(schemaSetup, async (none) => {
     const result = await none.run(body, { WITH_BACKUP: '0' });
     assert.equal(result.status, 1);
     assert.ok(!none.fd3().includes('Database backup'), none.fd3());
     assert.ok(none.fd3().endsWith(`State: ${none.root}/.local/install-state.json\nFix the cause, then run the same command again.\n`), none.fd3());
     assert.deepEqual(none.state().backups, {});
-  } finally { none.cleanup(); }
+  });
 });
 
 test('a non-empty atom database is dumped right before migrate, and an empty one is not', async () => {
   for (const populated of ['t', 'f']) {
-    const t = schemaSetup();
-    try {
+    await withFixture(schemaSetup, async (t) => {
       const result = await t.run('setup_secrets "$ROOT" "$ATOM_ROOT"\ninit_atom "$ATOM_ROOT"\n', { FAKE_ATOM_POPULATED: populated });
       assert.equal(result.status, 0, result.stderr);
       const argv = t.fake.argv(), migrate = argv.indexOf('== npm\n--prefix\n');
@@ -1054,7 +933,7 @@ test('a non-empty atom database is dumped right before migrate, and an empty one
         assert.ok(!argv.includes('== pg_dump\n'), argv);
         assert.deepEqual(t.dumps('atom'), []);
       }
-    } finally { t.cleanup(); }
+    });
   }
 });
 
@@ -1082,64 +961,52 @@ write_install_state "$ROOT" ${status} 'Building Soulstream'
   return atomPath(result);
 }
 
-test('retrying a failed update keeps its first atom dump and takes no new one', async () => {
-  const t = schemaSetup();
-  try {
-    const first = await firstAttempt(t);
-    assert.equal(t.state().backups.atom.path, first);
-    for (let i = 0; i < 3; i++) {
-      const retry = await t.run(RERUN('failed'), { FAKE_ATOM_POPULATED: 't', PREVIOUS: t.head });
-      assert.equal(retry.status, 0, retry.stderr);
-      assert.deepEqual(t.dumps('atom'), [dumpName('atom', 1, t.head)]);
-      assert.equal(atomPath(retry), first);
-      assert.deepEqual(t.state().backups.atom, { path: first, restore_command: restoreLine(first) });
-      assert.ok(retry.stdout.includes(`Keeping the first atom backup of this update: ${first}`), retry.stdout);
-    }
-    assert.equal((t.fake.argv().match(/== pg_dump\n/g) ?? []).length, 1);
-  } finally { t.cleanup(); }
-});
+test('retrying a failed update keeps its first atom dump and takes no new one', () => withFixture(schemaSetup, async (t) => {
+  const first = await firstAttempt(t);
+  assert.equal(t.state().backups.atom.path, first);
+  for (let i = 0; i < 3; i++) {
+    const retry = await t.run(RERUN('failed'), { FAKE_ATOM_POPULATED: 't', PREVIOUS: t.head });
+    assert.equal(retry.status, 0, retry.stderr);
+    assert.deepEqual(t.dumps('atom'), [dumpName('atom', 1, t.head)]);
+    assert.equal(atomPath(retry), first);
+    assert.deepEqual(t.state().backups.atom, { path: first, restore_command: restoreLine(first) });
+    assert.ok(retry.stdout.includes(`Keeping the first atom backup of this update: ${first}`), retry.stdout);
+  }
+  assert.equal((t.fake.argv().match(/== pg_dump\n/g) ?? []).length, 1);
+}));
 
-test('a run after a completed update dumps atom again', async () => {
-  const t = schemaSetup();
-  try {
-    const first = await firstAttempt(t, 'completed');
-    const next = await t.run(RERUN('completed'), { FAKE_ATOM_POPULATED: 't', PREVIOUS: t.head });
-    assert.equal(next.status, 0, next.stderr);
-    assert.deepEqual(t.dumps('atom'), [dumpName('atom', 1, t.head), dumpName('atom', 2, t.head, t.head.slice(0, 12))]);
-    assert.notEqual(atomPath(next), first);
-  } finally { t.cleanup(); }
-});
+test('a run after a completed update dumps atom again', () => withFixture(schemaSetup, async (t) => {
+  const first = await firstAttempt(t, 'completed');
+  const next = await t.run(RERUN('completed'), { FAKE_ATOM_POPULATED: 't', PREVIOUS: t.head });
+  assert.equal(next.status, 0, next.stderr);
+  assert.deepEqual(t.dumps('atom'), [dumpName('atom', 1, t.head), dumpName('atom', 2, t.head, t.head.slice(0, 12))]);
+  assert.notEqual(atomPath(next), first);
+}));
 
-test('a run after the protected dump was deleted dumps atom again', async () => {
-  const t = schemaSetup();
-  try {
-    const first = await firstAttempt(t);
-    rmSync(first);
-    const next = await t.run(RERUN('failed'), { FAKE_ATOM_POPULATED: 't', PREVIOUS: t.head });
-    assert.equal(next.status, 0, next.stderr);
-    assert.deepEqual(t.dumps('atom'), [dumpName('atom', 2, t.head, t.head.slice(0, 12))]);
-    assert.equal(atomPath(next), join(t.backups, dumpName('atom', 2, t.head, t.head.slice(0, 12))));
-    assert.ok(!next.stdout.includes('Keeping the first atom backup'), next.stdout);
-  } finally { t.cleanup(); }
-});
+test('a run after the protected dump was deleted dumps atom again', () => withFixture(schemaSetup, async (t) => {
+  const first = await firstAttempt(t);
+  rmSync(first);
+  const next = await t.run(RERUN('failed'), { FAKE_ATOM_POPULATED: 't', PREVIOUS: t.head });
+  assert.equal(next.status, 0, next.stderr);
+  assert.deepEqual(t.dumps('atom'), [dumpName('atom', 2, t.head, t.head.slice(0, 12))]);
+  assert.equal(atomPath(next), join(t.backups, dumpName('atom', 2, t.head, t.head.slice(0, 12))));
+  assert.ok(!next.stdout.includes('Keeping the first atom backup'), next.stdout);
+}));
 
-test('the protected atom dump reaches the state file and the failure notice even when a step before atom fails', async () => {
-  const t = setup();
-  try {
-    installed(t);
-    const dump = join(t.root, '.local', 'backups', 'atom-20261124T000001Z-aaaaaaaaaaaa-to-bbbbbbbbbbbb.pgdump');
-    mkdirSync(dirname(dump), { recursive: true });
-    writeFileSync(dump, 'PGDMP\n');
-    writeFileSync(t.statePath, JSON.stringify({ status: 'failed', step: 'Building Soulstream', backups: { atom: { path: dump, restore_command: 'x' } } }));
-    const result = await t.run(`parse_args
+test('the protected atom dump reaches the state file and the failure notice even when a step before atom fails', () => withFixture(setup, async (t) => {
+  installed(t);
+  const dump = join(t.root, '.local', 'backups', 'atom-20261124T000001Z-aaaaaaaaaaaa-to-bbbbbbbbbbbb.pgdump');
+  mkdirSync(dirname(dump), { recursive: true });
+  writeFileSync(dump, 'PGDMP\n');
+  writeFileSync(t.statePath, JSON.stringify({ status: 'failed', step: 'Building Soulstream', backups: { atom: { path: dump, restore_command: 'x' } } }));
+  const result = await t.run(`parse_args
 INSTALL_ROOT=$ROOT; STEP='Stopping services'
 check_repositories "$ROOT" "$ATOM_ROOT"
 stop_services "$ROOT"
 printf 'atom=%s\\n' "\${BACKUP_PATHS[atom]-}"
 `);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(atomPath(result), dump);
-    assert.equal(t.state().status, 'updating');
-    assert.equal(t.state().backups.atom.path, dump);
-  } finally { t.cleanup(); }
-});
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(atomPath(result), dump);
+  assert.equal(t.state().status, 'updating');
+  assert.equal(t.state().backups.atom.path, dump);
+}));
