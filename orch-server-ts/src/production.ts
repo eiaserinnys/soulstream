@@ -2245,6 +2245,7 @@ export function buildProductionRouteOptions({
         }),
     userBackgroundRoutes: providers.userBackgroundRoutes,
     userPreferencesRoutes: providers.userPreferencesRoutes,
+    bootstrapRoutes: true,
     usageSummaryRoutes: providers.usageSummaryRoutes,
     sessionStatisticsRoutes: providers.sessionStatisticsRoutes,
     uiEventRoutes: providers.uiEventRoutes,

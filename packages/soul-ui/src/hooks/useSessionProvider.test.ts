@@ -424,7 +424,7 @@ describe("useSessionProvider", () => {
     expect(provider.subscribeCalls[1].options?.lastEventId).toBe(21);
   });
 
-  it("hydrates A, B, then A from REST even when each detail stream resumes a cached cursor", async () => {
+  it("restores A after B from the tree cache and resumes its detail stream without another REST read", async () => {
     reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
     vi.useFakeTimers();
     const provider = new FakeSessionProvider();
@@ -432,8 +432,7 @@ describe("useSessionProvider", () => {
     provider.commitCursor("sess-b", 20);
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(timelinePage(101, "A first hydration"))
-      .mockResolvedValueOnce(timelinePage(201, "B hydration"))
-      .mockResolvedValueOnce(timelinePage(102, "A return hydration"));
+      .mockResolvedValueOnce(timelinePage(201, "B hydration"));
     vi.stubGlobal("fetch", fetchMock);
 
     await renderHistoryProbe(provider, "sess-a");
@@ -451,9 +450,9 @@ describe("useSessionProvider", () => {
     await renderHistoryProbe(provider, "sess-a");
     await synchronize(provider, 10);
     expect(provider.subscribeCalls.map((call) => call.options?.lastEventId)).toEqual([10, 20, 10]);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(treeContents()).toEqual([
-      "A return hydration",
+      "A first hydration",
     ]);
   });
 

@@ -2,9 +2,9 @@ import {executeCard,resetCardExecutions,type CardExecutionResult,type CardExecut
 import { create } from "zustand";
 import { retainEqualValue } from "../lib/structural-sharing";
 import { cardRequest, cardPath, cardMutationKey, confirmCardItem, fetchCards, type CardTranslate } from "./card-api";
-import type { CardComment, CardDetail, CardRow } from "./card-types";
+import type { CardCheckItem, CardComment, CardDetail, CardRow } from "./card-types";
 import { toSessionSummary } from "../shared/mappers";
-import type { SessionCreatedStreamEvent, SessionUpdatedStreamEvent } from "../shared/stream-events";
+import type { CardUpdatedStreamEvent, SessionCreatedStreamEvent, SessionUpdatedStreamEvent } from "../shared/stream-events";
 import type { CardProgress } from "../lib/pas-report-thread-core";
 const openCards=new Map<string,number>();
 const sessionRefreshTimers=new Map<string,ReturnType<typeof setTimeout>>();
@@ -17,6 +17,25 @@ let rowClock=0;
 const rowSequences=new Map<string,number>();
 let globalMembership:{ids:Set<string>;scopeRevision:number}|null=null;
 const markRow=(id:string)=>{rowSequences.set(id,++rowClock);};
+type ListedCardItem=Pick<CardCheckItem,"id"|"title"|"display"|"state"|"confirmed">;
+export type ListedCard=Omit<CardRow,"brief"|"items">&{items?:ListedCardItem[]};
+export const restoreOmittedCardFields=(listed:ListedCard,stored?:CardRow):CardRow=>({
+  ...listed,
+  brief:stored?.brief??"",
+  request:stored?.request?.startsWith(listed.request)?stored.request:listed.request,
+  items:listed.items?.map(item=>({
+    result:null,evidence:[],caveat:null,rev:0,fixOpen:0,reopened:null,from:null,createdAt:"",reportedAt:null,
+    ...stored?.items?.find(known=>known.id===item.id),
+    ...item,
+  })),
+});
+type CardUpdate=Omit<CardUpdatedStreamEvent,"type">;
+const appliedDeltas=new WeakSet<object>();
+/** True when the store already reflects the event, so lists need no re-read. */
+export const wasCardDeltaApplied=(event:object)=>appliedDeltas.has(event);
+const ASSIGNEE_KEYS=["assigneeKind","assigneeAgentId","assigneeSessionId","nodeId","modelPreset"] as const;
+const placeInFolder=(folderIds:Record<string,string[]>,cardId:string,folderId:string)=>retainEqualValue(folderIds,Object.fromEntries(
+  Object.entries(folderIds).map(([id,ids])=>[id,id===folderId?[...new Set([...ids,cardId])]:ids.filter(known=>known!==cardId)])));
 interface CardState {
   byId: Record<string, CardRow>; details: Record<string, CardDetail>; errors: Record<string, string>;
   pendingItemConfirmations: Record<string, Record<number, boolean>>;
@@ -36,7 +55,7 @@ interface CardState {
   watchCard(id: string): () => void;
   handleSessionUpdated(event: SessionUpdatedStreamEvent): void;
   handleSessionCreated(event: SessionCreatedStreamEvent): void;
-  handleCardUpdated(event: {cardId: string; folderId: string}): Promise<CardDetail | undefined>;
+  handleCardUpdated(event: CardUpdate): Promise<CardDetail | undefined>;
   registerGlobalList(): () => void;
   reconcileGlobalList(cards: readonly CardRow[], options?: { startedUpdateSeq?: number; scopeRevision?: number }): void;
   isCardCurrent(id: string): boolean;
@@ -53,6 +72,7 @@ export const useCardStore = create<CardState>((set,get) => ({
       const current=byId[card.id];
       if(current!==undefined&&current.version>card.version)continue;
       const rowSequence = rowSequences.get(card.id) ?? 0;
+      if (current === undefined && rowSequence > startedAt) continue;
       if (current?.version === card.version && rowSequence > startedAt) continue;
       rowSequences.set(card.id, Math.max(rowSequence, startedAt));
       const retained=retainEqualValue(current,card);
@@ -207,6 +227,45 @@ export const useCardStore = create<CardState>((set,get) => ({
   },
   async handleCardUpdated(event) {
     const revision=++updateSequence;
+    const {cardId,folderId}=event;
+    const open=openCards.has(cardId);
+    const current=get().byId[cardId],detail=get().details[cardId];
+    if(event.removedFromScope||event.changeScopes?.includes("deleted")){
+      appliedDeltas.add(event);
+      const gone=!current||(current.folderId===folderId&&current.version<=(event.version??current.version));
+      set(state=>{
+        const byId={...state.byId},details={...state.details};
+        if(gone&&!open){delete byId[cardId];delete details[cardId];}
+        const ids=state.folderIds[folderId];
+        return {byId,details,folderIds:ids?{...state.folderIds,[folderId]:ids.filter(id=>id!==cardId)}:state.folderIds};
+      });
+      if(gone){markRow(cardId);globalMembership?.ids.delete(cardId);}
+      staleCards.delete(cardId);pendingListUpdates.delete(cardId);
+      return open?get().loadCard(cardId):undefined;
+    }
+    const patch=event.card as ListedCard|undefined;
+    if(patch){
+      const stale=current!==undefined&&current.version>patch.version;
+      const sameAssignee=current?ASSIGNEE_KEYS.every(key=>(current[key]??null)===(patch[key]??null)):!patch.assigneeKind;
+      const newerDetail=(event.changeScopes?.includes("detail")??true)&&detail!==undefined&&patch.version>detail.card.version;
+      const reload=open&&(!detail||newerDetail||!sameAssignee||event.actorKind==="agent"
+        ||patch.latestActivity?.createdAt!==detail.card.latestActivity?.createdAt);
+      if(stale||sameAssignee)appliedDeltas.add(event);
+      if(!stale){
+        const known=current&&detail&&current.version<=detail.card.version?detail.card:current;
+        const merged=restoreOmittedCardFields(patch,known);
+        if(sameAssignee&&current?.assigneeAgent!==undefined)merged.assigneeAgent=current.assigneeAgent;
+        markRow(cardId);
+        set(state=>{
+          const card=retainEqualValue(state.byId[cardId],merged);
+          return {byId:{...state.byId,[cardId]:card},folderIds:placeInFolder(state.folderIds,cardId,card.folderId),
+            details:open&&state.details[cardId]?{...state.details,[cardId]:{...state.details[cardId],card}}:state.details};
+        });
+        if(merged.archived||merged.status==="done")globalMembership?.ids.delete(cardId);else globalMembership?.ids.add(cardId);
+        staleCards.delete(cardId);pendingListUpdates.delete(cardId);
+      }
+      return reload?get().loadCard(cardId):undefined;
+    }
     globalMembership=null;
     staleCards.set(event.cardId,revision);
     // Only a mounted global list can reconcile every affected card. Scoped
@@ -215,10 +274,10 @@ export const useCardStore = create<CardState>((set,get) => ({
       pendingListUpdates.set(event.cardId,revision);return;
     }
     pendingListUpdates.delete(event.cardId);
-    const detail=await get().loadCard(event.cardId);
+    const reloaded=await get().loadCard(event.cardId);
     if(staleCards.get(event.cardId)===revision)staleCards.delete(event.cardId);
-    set(s=>{const folderIds=retainEqualValue(s.folderIds,Object.fromEntries(Object.entries(s.folderIds).map(([id,ids])=>[id,id===detail.card.folderId ? [...new Set([...ids,event.cardId])] : ids.filter(c=>c!==event.cardId)])));return folderIds===s.folderIds?s:{folderIds};});
-    return detail;
+    set(s=>{const folderIds=placeInFolder(s.folderIds,event.cardId,reloaded.card.folderId);return folderIds===s.folderIds?s:{folderIds};});
+    return reloaded;
   },
   registerGlobalList(){
     globalLists++;

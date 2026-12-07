@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { SessionStreamEvent } from "@seosoyoung/soul-ui";
+import { wasCardDeltaApplied } from "@seosoyoung/soul-ui/cards/card-store";
 
 export type V3InvalidationSource =
   | "session_created"
@@ -8,6 +9,7 @@ export type V3InvalidationSource =
   | "catalog"
   | "folder"
   | "card"
+  | "card_stale"
   | "custom_view"
   | "starred_page"
   | "replay";
@@ -24,11 +26,14 @@ const SOURCE_NAMES: readonly V3InvalidationSource[] = [
   "catalog",
   "folder",
   "card",
+  "card_stale",
   "custom_view",
   "starred_page",
   "replay",
 ];
 const listeners = new Set<() => void>();
+type CardUpdate = Extract<SessionStreamEvent, { type: "card_updated" }>;
+const cardUpdateListeners = new Set<(event: CardUpdate) => void>();
 const pageListeners = new Map<string, Set<() => void>>();
 const pageRevisions = new Map<string, number>();
 let snapshot = createSnapshot();
@@ -62,8 +67,9 @@ export function acceptV3SessionStreamEvent(event: SessionStreamEvent): void {
       invalidateV3("folder");
       break;
     case "card_updated":
-      // The event contains no permission, archive or deletion snapshot.
       invalidateV3("card");
+      if (!wasCardDeltaApplied(event)) invalidateV3("card_stale");
+      for (const listener of cardUpdateListeners) listener(event);
       break;
     case "custom_view_updated":
       invalidateV3("custom_view");
@@ -79,6 +85,11 @@ export function acceptV3SessionStreamEvent(event: SessionStreamEvent): void {
     case "stream_meta":
       break;
   }
+}
+
+export function subscribeV3CardUpdates(listener: (event: CardUpdate) => void): () => void {
+  cardUpdateListeners.add(listener);
+  return () => cardUpdateListeners.delete(listener);
 }
 
 export interface V3PlannerInvalidationKeys {
