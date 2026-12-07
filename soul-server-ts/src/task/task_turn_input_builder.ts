@@ -177,13 +177,23 @@ export class TaskTurnInputBuilder {
     const inputUuid = task.executionRegistration
       ? buildDeliveryInputUuid(task.executionRegistration.executionCommandId)
       : undefined;
+    const buildStartedAt = performance.now();
     const ctx = await this.buildContext(task, agent, inputUuid);
+    const publishStartedAt = performance.now();
     this.observeInitialContextSources(task, ctx);
     if (inputUuid) {
       await this.deps.initialMessagePublisher.publishInitialMessages(task, ctx, inputUuid);
     } else {
       await this.deps.initialMessagePublisher.publishInitialMessages(task, ctx);
     }
+    this.deps.logger.info(
+      {
+        sessionId: task.agentSessionId,
+        buildContextMs: Math.round(publishStartedAt - buildStartedAt),
+        publishInitialMessagesMs: Math.round(performance.now() - publishStartedAt),
+      },
+      "initial turn input stage timing",
+    );
     this.recordInitialContextInjection(task, ctx);
 
     const attachmentSource = createTaskAttachmentSource(task);

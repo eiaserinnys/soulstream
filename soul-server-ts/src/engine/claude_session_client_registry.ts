@@ -83,7 +83,7 @@ export class ClaudeSessionClientRegistry implements ClaudeSessionRuntimeControl 
     this.idleTtlMs = options.idleTtlMs;
     this.maxEntries = options.maxEntries;
     this.now = options.now ?? Date.now;
-    this.bindTimeoutMs = options.bindTimeoutMs ?? 5_000;
+    this.bindTimeoutMs = options.bindTimeoutMs ?? 20_000;
     this.logger = options.logger;
     this.onClientClosed = options.onClientClosed;
     if (this.idleTtlMs <= 0) throw new Error("Claude registry idleTtlMs must be positive");

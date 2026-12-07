@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
 
 import type { OrchProxyConfig } from "../mcp/runtime.js";
+import { keepAliveFetch } from "./keep_alive_fetch.js";
 
 export type HostClientConfig = { orch: OrchProxyConfig; logger: Logger };
 
@@ -26,7 +27,7 @@ export async function fetchOrchResponse(
   const timeoutSignal = AbortSignal.timeout(
     options.timeoutMs ?? ORCH_HOST_REQUEST_TIMEOUT_MS,
   );
-  return await (options.fetchImpl ?? fetch)(`${orch.baseUrl}${path}`, {
+  return await (options.fetchImpl ?? keepAliveFetch)(`${orch.baseUrl}${path}`, {
     method,
     headers: {
       ...orch.headers,
