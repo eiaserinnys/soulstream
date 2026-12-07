@@ -28,7 +28,7 @@ Linuxの1行インストーラーによるインストール、更新、Tailscal
 bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
 ```
 
-`--backends`には、`claude`、`codex`、`antigravity`から使うバックエンドをカンマ区切りで指定します（既定値は`claude,codex`）。先頭のバックエンドの既定のエージェントは、既定の常駐セッションのエージェントにもなります。`--ref`と`--atom-ref`を省略すると、Soulstreamとatomはいずれも検証済みの`origin/beta`ブランチからインストールされます。最新の開発コミットを使うには、`beta`の代わりに`main`から`install.sh`をダウンロードし、`--ref main --atom-ref main`を指定してください。Soulstreamには`--ref <ref>`、atomには`--atom-ref <ref>`を指定して、ブランチ、タグ、コミットを固定できます。
+`--backends`には、`claude`、`codex`、`antigravity`から使うバックエンドをカンマ区切りで指定します（既定値は`claude,codex`）。既定の常駐セッションのエージェントは、既定のエージェントセットのPASエージェントであるソ・ソヨン(PAS)（`seosoyoung-pas`）です。`--ref`と`--atom-ref`を省略すると、Soulstreamとatomはいずれも検証済みの`origin/beta`ブランチからインストールされます。最新の開発コミットを使うには、`beta`の代わりに`main`から`install.sh`をダウンロードし、`--ref main --atom-ref main`を指定してください。Soulstreamには`--ref <ref>`、atomには`--atom-ref <ref>`を指定して、ブランチ、タグ、コミットを固定できます。
 
 `--worker-port <port>`（1024～65534、既定値は`4205`）は、ワーカーのループバックポートを変更します。MCPポートはその次の番号（既定では`4206`）になります。WSLなど、同じコンピューター上の別のSoulstreamワーカーがすでに`4205`を使っている場合に指定してください。このオプションを省略して再実行すると、前回のポートを維持します。
 
@@ -47,7 +47,7 @@ Soulstreamダッシュボードとatomは、同じ管理者パスワードを使
 - Soulstreamのダッシュボード、オーケストレーター、ワーカー。
 - 指示とスキルを保存する知識ツリーatom（`/home/soulstream/atom`、ループバックポート`4200`）、専用のPostgreSQLデータベース、APIキー。
 - atomの初期指示とスキル。
-- 選択したバックエンドごとの既定のエージェント（`claude-default`、`codex-default`、`antigravity-default`）。ダッシュボードの設定で編集できる中央エージェントプロファイルとして作成します。再実行しても既存のプロファイルは変更せず、古いローカルプロファイルファイルの有無にかかわらず中央プロファイルを作成します。
+- 選択したバックエンドごとの既定のエージェント（`claude-default`、`codex-default`、`antigravity-default`）。ダッシュボードの設定で編集できる中央エージェントプロファイルとして作成します。再実行しても既存のプロファイルは変更せず、古いローカルプロファイルファイルの有無にかかわらず中央プロファイルを作成します。これに加えて、既定の指示と一式になった既定のエージェントセットも作成します。一覧と条件は[Default agents created by the installers](configuration.md#default-agents-created-by-the-installers)を参照してください。
 - インストール時に有効化して起動する3つのsystemdサービス（`soulstream-atom.service`、`soulstream-orch.service`、`soulstream-worker.service`）。
 
 インストーラーは必要なパッケージをインストールし、`soulstream`ユーザーを作成します。Node.js、選択したCLI、PostgreSQLを準備し、Soulstreamとatomをクローンします。atomをビルドして起動した後、APIキーを発行して初期指示を読み込みます。次にSoulstreamを設定してビルドし、スキーマを初期化してsystemdで起動します。ローカルのワークスペースフォルダーを作成し、サービスの接続と認証を確認します。ログは`/var/log/soulstream-install.log`にあります。
@@ -79,7 +79,7 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 Soulstreamを`http://127.0.0.1:5200`、atomを`http://127.0.0.1:4200`で開き、同じ管理者パスワードを使ってログインしてください。インストール中に入力したか、生成後に一度だけ端末に表示されたパスワードを使います。非対話でインストールした場合や後で確認する場合は、サーバー上で`sudo cat /home/soulstream/soulstream/.admin-password`を実行してください。ダッシュボードのツールバーで**atomを開く**を選ぶと、atom（`ATOM_PUBLIC_URL`）が新しいタブで開きます。
 
-新しいブラウザーでは、ダッシュボードは既定でアシスタント用の常駐セッション画面（`/persistent`）を開きます。**設定 → 画面と文字**で変更できます。インストーラーは`PERSISTENT_SESSION_BOOTSTRAP=true`を設定するので、最初のコーディングエージェントを接続すると、ダッシュボードが先頭のバックエンドの既定のエージェント（`<backend>-default`）で既定の常駐セッションを1つ作成して開きます。
+新しいブラウザーでは、ダッシュボードは既定でアシスタント用の常駐セッション画面（`/persistent`）を開きます。**設定 → 画面と文字**で変更できます。インストーラーは`PERSISTENT_SESSION_BOOTSTRAP=true`を設定するので、最初のコーディングエージェントを接続すると、ダッシュボードが既定のエージェントセットのPASエージェントであるソ・ソヨン(PAS)（`seosoyoung-pas`）で既定の常駐セッションを1つ作成して開きます。
 
 <a id="updating"></a>
 ### 更新
