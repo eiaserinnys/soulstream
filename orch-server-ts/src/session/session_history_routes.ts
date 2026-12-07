@@ -87,6 +87,7 @@ type QueryParseError = { ok: false; field: string; message: string };
 const DEFAULT_LIMIT = 50;
 const MIN_LIMIT = 1;
 const MAX_LIMIT = 200;
+const MAX_VIEWPORT_ROWS = 500;
 const DEFAULT_KEEPALIVE_MS = 30_000;
 
 export function registerSessionHistoryRoutes(
@@ -115,6 +116,9 @@ export function registerSessionHistoryRoutes(
     if (!yMin.ok) return sendInvalidQuery(reply, yMin);
     const yMax = requiredPositiveIntegerQuery(request.query, "y_max");
     if (!yMax.ok) return sendInvalidQuery(reply, yMax);
+    if (yMax.value - yMin.value + 1 > MAX_VIEWPORT_ROWS) {
+      return sendInvalidQuery(reply, { ok: false, field: "y_max", message: `Invalid viewport range: at most ${MAX_VIEWPORT_ROWS} rows` });
+    }
 
     if (!(await ensureSessionAccess(options, request, reply))) return;
     return service.readViewport(sessionParams(request).session_id, yMin.value, yMax.value);

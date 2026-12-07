@@ -24,6 +24,9 @@ import { buildSessionStatisticsMaterial } from "./session_statistics_material.js
 import { buildSessionStatisticsOptions } from "./session_statistics_options.js";
 import { withSessionStatisticsSubagentRows } from "./session_statistics_subagent_rows.js";
 
+const RESPONSE_CACHE_TTL_MS = 15_000;
+const RESPONSE_CACHE_MAX_ENTRIES = 32;
+
 type Read = SessionStatisticsReadResult;
 type ModelTarget = {
   provider: UsageStatsProvider;
@@ -358,21 +361,53 @@ function directView(read: Read, catalog: ModelCatalogConfig): SessionStatisticsV
 }
 
 export class SessionStatisticsService {
+  private readonly responses = new Map<string, { asOf: number; value: Promise<unknown> }>();
+
   constructor(
     private readonly repositoryProvider: () => Promise<SessionStatisticsRepositoryPort>,
     protected readonly modelCatalog: ModelCatalogSource,
   ) {}
 
-  async getOverview(input: SessionStatisticsReadRequest): Promise<UsageStatsOverview> {
+  getOverview(input: SessionStatisticsReadRequest): Promise<UsageStatsOverview> {
+    return this.cachedResponse("overview", input, () => this.loadOverview(input));
+  }
+
+  getDay(input: SessionStatisticsReadRequest & { day: string }): Promise<UsageStatsDayDetail> {
+    return this.cachedResponse("day", input, () => this.loadDay(input));
+  }
+
+  clearCache(): void {
+    this.responses.clear();
+  }
+
+  protected async loadOverview(input: SessionStatisticsReadRequest): Promise<UsageStatsOverview> {
     const repository = await this.repositoryProvider();
     const read = await repository.read(input);
     // One snapshot per response keeps labels and the policy version consistent within it.
     return buildOverview(read, this.modelCatalog.snapshot());
   }
 
-  async getDay(input: SessionStatisticsReadRequest & { day: string }): Promise<UsageStatsDayDetail> {
+  protected async loadDay(input: SessionStatisticsReadRequest & { day: string }): Promise<UsageStatsDayDetail> {
     const repository = await this.repositoryProvider();
     const read = await repository.read(input);
     return buildDay(read, input.day, this.modelCatalog.snapshot());
+  }
+
+  private cachedResponse<T>(kind: "overview" | "day", input: SessionStatisticsReadRequest, load: () => Promise<T>): Promise<T> {
+    const { asOf, ...scope } = input;
+    const key = JSON.stringify([kind, scope]);
+    const requestedAt = Date.parse(asOf);
+    const cached = this.responses.get(key);
+    if (cached !== undefined && Math.abs(requestedAt - cached.asOf) < RESPONSE_CACHE_TTL_MS) {
+      return cached.value as Promise<T>;
+    }
+    const entry = { asOf: requestedAt, value: load() };
+    this.responses.delete(key);
+    this.responses.set(key, entry);
+    if (this.responses.size > RESPONSE_CACHE_MAX_ENTRIES) this.responses.delete(this.responses.keys().next().value!);
+    entry.value.catch(() => {
+      if (this.responses.get(key) === entry) this.responses.delete(key);
+    });
+    return entry.value;
   }
 }

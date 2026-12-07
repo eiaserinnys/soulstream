@@ -177,6 +177,8 @@ export class CardControlPlaneService {
     ]);
     return { card:(await this.repo.projectCards([card],allowedFolderIds))[0]!,reports,questions,comments,sessions,descendantSessions,notes,nowHistory,statusHistory };
   }
+  getCardAccessMeta(cardId: string) { return this.repo.getCardAccessMeta(cardId); }
+  getCardPrimarySession(cardId: string) { return this.repo.getCardPrimarySession(cardId); }
   async getCardSessionMessages(cardId: string, query?: CardSessionMessagesQuery) {
     const detail=await this.getCard(cardId);
     return detail ? await readCardSessionMessages(this.repoSql, detail, query) : null;

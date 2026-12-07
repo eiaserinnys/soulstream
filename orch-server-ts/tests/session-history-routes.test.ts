@@ -316,6 +316,22 @@ describe("session history/read-only route harness", () => {
     expect(provider.readViewport).not.toHaveBeenCalled();
   });
 
+  it("rejects a viewport wider than 500 rows before calling the provider", async () => {
+    const provider = createProvider();
+    const { app } = createHarness(provider);
+
+    const widest = await get(app, "/api/sessions/sess-1/events/viewport?y_min=2&y_max=501");
+    const tooWide = await get(app, "/api/sessions/sess-1/events/viewport?y_min=1&y_max=501");
+
+    expect(widest.statusCode).toBe(200);
+    expect(tooWide.statusCode).toBe(400);
+    expect(tooWide.json()).toMatchObject({
+      error: { code: "INVALID_QUERY", message: expect.stringContaining("Invalid viewport range") },
+    });
+    expect(provider.readViewport).toHaveBeenCalledTimes(1);
+    expect(provider.readViewport).toHaveBeenCalledWith("sess-1", 2, 501);
+  });
+
   it("maps messages and timeline pages to Python-compatible next_cursor responses", async () => {
     const provider = createProvider({
       readMessages: vi.fn(async () => [

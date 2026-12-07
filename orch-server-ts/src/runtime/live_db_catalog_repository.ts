@@ -84,6 +84,8 @@ import {
 } from "../session/session_feed_state_repository.js";
 import { coercedNumberOrUndefined, nonEmptyStringOrNull } from "../http/input_helpers.js";
 
+const SESSION_CARD_EVENT_LIMIT = 500;
+
 export type LiveDbCatalogRepository = {
   readonly agentProfileRepository: AgentProfileRepository;
   readonly agentPortraitRepository: AgentPortraitRepository;
@@ -414,12 +416,14 @@ export function createLiveDbCatalogRepository(
     );
     if (filters === null) return { sessions: [], total: 0 };
     const filtersJson = sql.json(filters);
-    const countRows = await sql`
-      SELECT session_count(${filtersJson}::jsonb) AS count
-    `;
-    const sessionRows = await sql`
-      SELECT * FROM session_get_all(${filtersJson}::jsonb, ${limit}, ${offset})
-    `;
+    const [countRows, sessionRows] = await Promise.all([
+      sql`
+        SELECT session_count(${filtersJson}::jsonb) AS count
+      `,
+      sql`
+        SELECT * FROM session_get_all(${filtersJson}::jsonb, ${limit}, ${offset})
+      `,
+    ]);
     return {
       sessions: await serializeSessionRows(
         sql,
@@ -686,7 +690,12 @@ function createSessionCatalogProvider(
     async getSessionCards(sessionId) {
       const sql = await sqlResolver.resolveSql();
       const rows = await sql`
-        SELECT * FROM event_read(${sessionId}, ${0}, ${null}, ${null})
+        SELECT * FROM (
+          SELECT id, event_type, payload, created_at FROM events
+          WHERE session_id = ${sessionId}
+          ORDER BY id DESC LIMIT ${SESSION_CARD_EVENT_LIMIT}
+        ) recent
+        ORDER BY id
       `;
       return [...rows];
     },

@@ -5,6 +5,9 @@ import { completedCardCursor, pagedCardCursor, type CompletedCardQuery, type Pag
 import { projectCardAttachmentRows, projectCardQuestionRows } from "../card_attachment_projection.js";
 import { readCardDependencies } from "../card_dependencies.js";
 
+export type CardAccessMeta = Pick<CardRow, "id" | "folder_id" | "assignee_session_id" | "node_id">;
+export type CardPrimarySession = { session_id: string; node_id: string | null };
+
 export class CardRepositoryRead {
   constructor(
     protected readonly sql: SqlClient,
@@ -105,13 +108,19 @@ export class CardRepositoryRead {
   async getCard(cardId: string): Promise<CardRow | null> {
     return (await this.sql<CardRow[]>`SELECT * FROM cards WHERE id=${cardId}`)[0] ?? null;
   }
+  async getCardAccessMeta(cardId: string): Promise<CardAccessMeta | null> {
+    return (await this.sql<CardAccessMeta[]>`SELECT id,folder_id,assignee_session_id,node_id FROM cards WHERE id=${cardId}`)[0] ?? null;
+  }
   async projectCards(cards: readonly CardRow[], allowedFolderIds: readonly string[] | null = null) {
-    const withActivity = await projectCardActivity(this.sql, cards);
-    const projected = await projectCardAttachmentRows(this.sql, withActivity, undefined, this.corsAllowedOrigins);
-    const dependencies = await readCardDependencies(this.sql, cards.map(card => card.id), allowedFolderIds);
-    return projected.map(card => {
+    const [withActivity, projected, dependencies] = await Promise.all([
+      projectCardActivity(this.sql, cards),
+      projectCardAttachmentRows(this.sql, cards, undefined, this.corsAllowedOrigins),
+      readCardDependencies(this.sql, cards.map(card => card.id), allowedFolderIds),
+    ]);
+    return projected.map((card, index) => {
       const { dependsOn: _previous, ...rest } = card;
-      return { ...rest, ...(dependencies.has(card.id) ? { dependsOn: dependencies.get(card.id)! } : {}) } as typeof card;
+      return { ...rest, latest_activity: withActivity[index]!.latest_activity,
+        ...(dependencies.has(card.id) ? { dependsOn: dependencies.get(card.id)! } : {}) } as (typeof withActivity)[number];
     });
   }
   async listReports(cardId: string) {
@@ -189,18 +198,35 @@ export class CardRepositoryRead {
     return rows.length > 0;
   }
   async listSessions(cardId: string) {
-    return await this.sql<Record<string, unknown>[]>`SELECT s.session_id,s.card_id,s.display_name,s.node_id,s.agent_id,s.status,s.created_at,s.caller_session_id,s.updated_at
-      FROM sessions s JOIN cards c ON c.id=${cardId}
-      WHERE s.card_id=c.id OR (c.assignee_kind='session' AND c.assignee_session_id=s.session_id)
-      ORDER BY s.created_at,s.session_id`;
+    return await this.sql<Record<string, unknown>[]>`WITH target AS (SELECT ${cardId}::text AS card_id)
+      SELECT s.session_id,s.card_id,s.display_name,s.node_id,s.agent_id,s.status,s.created_at,s.caller_session_id,s.updated_at
+      FROM sessions s WHERE s.card_id=(SELECT card_id FROM target)
+      UNION
+      SELECT s.session_id,s.card_id,s.display_name,s.node_id,s.agent_id,s.status,s.created_at,s.caller_session_id,s.updated_at
+      FROM cards c JOIN sessions s ON s.session_id=c.assignee_session_id
+      WHERE c.id=(SELECT card_id FROM target) AND c.assignee_kind='session'
+      ORDER BY created_at,session_id`;
+  }
+  async getCardPrimarySession(cardId: string): Promise<CardPrimarySession | null> {
+    return (await this.sql<CardPrimarySession[]>`WITH target AS (SELECT ${cardId}::text AS card_id)
+      SELECT session_id,node_id FROM (
+        SELECT s.session_id,s.node_id,s.created_at FROM sessions s WHERE s.card_id=(SELECT card_id FROM target)
+        UNION
+        SELECT s.session_id,s.node_id,s.created_at FROM cards c JOIN sessions s ON s.session_id=c.assignee_session_id
+        WHERE c.id=(SELECT card_id FROM target) AND c.assignee_kind='session'
+      ) linked
+      ORDER BY created_at,session_id LIMIT 1`)[0] ?? null;
   }
   async listDescendantSessions(cardId: string) {
-    return await this.sql<Record<string, unknown>[]>`WITH RECURSIVE tree AS (
+    return await this.sql<Record<string, unknown>[]>`WITH RECURSIVE seed AS (
+      SELECT s.session_id FROM sessions s WHERE s.card_id=${cardId}
+      UNION
+      SELECT s.session_id FROM cards c JOIN sessions s ON s.session_id=c.assignee_session_id
+      WHERE c.id=${cardId} AND c.assignee_kind='session' AND s.card_id IS NULL
+    ), tree AS (
       SELECT s.session_id, 0 AS depth, ARRAY[s.session_id] AS visited
-      FROM sessions s WHERE (s.card_id=${cardId} OR (s.card_id IS NULL AND EXISTS (
-        SELECT 1 FROM cards c WHERE c.id=${cardId} AND c.assignee_kind='session' AND c.assignee_session_id=s.session_id
-      )))
-        AND NOT EXISTS (SELECT 1 FROM cards other WHERE other.assignee_session_id=s.session_id AND other.id<>${cardId})
+      FROM seed s
+      WHERE NOT EXISTS (SELECT 1 FROM cards other WHERE other.assignee_session_id=s.session_id AND other.id<>${cardId})
       UNION ALL
       SELECT child.session_id, parent.depth + 1, parent.visited || child.session_id
       FROM tree parent JOIN sessions child ON child.caller_session_id=parent.session_id

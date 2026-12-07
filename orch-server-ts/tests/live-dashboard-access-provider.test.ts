@@ -15,7 +15,7 @@ import {
 describe("live dashboard DB access provider", () => {
   it("resolves the permitted Serve user through the users repository", async () => {
     const repository = { findUserByEmail: vi.fn(async (email: string) => email === "owner@example.com" ? { email, isAdmin: true, allowedFolderIds: [] } : null) };
-    const provider = createLiveDashboardAccessProvider({ nodeCredentials: null, repository,
+    const provider = createLiveDashboardAccessProvider({ nodeCredentials: null, repository, cacheTtlMs: 0,
       jwt: { issueToken: async () => "", verifyToken: async () => null },
       configProvider: configWith({ auth_bearer_token: "service-token", environment: "production", google_client_id: "", tailscale_auth_enabled: true, tailscale_allowed_login: "owner@example.com" }),
     });
