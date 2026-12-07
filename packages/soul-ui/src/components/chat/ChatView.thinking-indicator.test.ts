@@ -91,7 +91,7 @@ describe("buildChatTimelineItems", () => {
       mode: "intervention",
     };
 
-    const items = buildChatTimelineItems(grouped, [message], "running", pending);
+    const items = buildChatTimelineItems(grouped, [message], "running", [pending]);
 
     expect(items.map((item) => item.type)).toEqual([
       "single",

@@ -532,7 +532,7 @@ def install_page(context, theme: str) -> None:
         "**/api/sessions/stream*",
         lambda route: route.fulfill(status=200, content_type="text/event-stream", body=""),
     )
-    load_json(context, "**/api/folders", FOLDERS)
+    load_json(context, "**/api/folders*", FOLDERS)
     load_json(context, "**/api/nodes/*/agents", {"agents": []})
     load_json(context, "**/api/nodes/*/agents/default/portrait", "")
     load_json(context, "**/api/config/settings", {"categories": [], "values": {}})

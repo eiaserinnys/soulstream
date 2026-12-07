@@ -1,18 +1,8 @@
-/**
- * ChatInput 의 세션 상태별 UI 문구/색상을 한 곳에 모은 헬퍼.
- *
- * 입력: 세션이 완료된 상태(isFinished)인지, 전송 중(sending)인지.
- * 출력: 플레이스홀더, 버튼 라벨, 모드 아이콘/라벨, focus 테두리 색, 버튼 variant.
- *
- * 순수 함수 — React 의존 없음.
- */
-
 import type { useTranslation } from "react-i18next";
 import type { ButtonVariant } from "../ui/button";
 
 export interface ChatInputModeInput {
   isFinished: boolean;
-  sending: boolean;
 }
 
 export interface ChatInputModeView {
@@ -25,10 +15,10 @@ export interface ChatInputModeView {
 }
 
 export function resolveChatInputMode(input: ChatInputModeInput, t: ReturnType<typeof useTranslation>["t"]): ChatInputModeView {
-  const { isFinished, sending } = input;
+  const { isFinished } = input;
 
   const placeholder = isFinished ? t("ui.chat.continuePlaceholder") : t("ui.chat.messagePlaceholder");
-  const buttonLabel = sending ? "..." : isFinished ? t("ui.chat.send") : t("ui.chat.intervention");
+  const buttonLabel = isFinished ? t("ui.chat.send") : t("ui.chat.intervention");
   const modeIcon = isFinished ? "\u{1F4AC}" : "\u270B";
   const modeLabel = isFinished ? t("ui.chat.continue") : t("ui.chat.intervention");
 

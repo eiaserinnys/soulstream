@@ -1,9 +1,9 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import type { QueryClient } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 
 import { createDashboardSession } from "./session-create";
 
-const queryClient = {} as QueryClient;
+const queryClient = new QueryClient();
 
 function okJson(body: unknown): Response {
   return new Response(JSON.stringify(body), {

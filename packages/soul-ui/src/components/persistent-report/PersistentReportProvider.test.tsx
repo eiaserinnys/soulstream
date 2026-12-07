@@ -153,7 +153,7 @@ it('answers immediately, rolls back on failure, retries, retains a delivered ans
   expect(controller.answer(one)).toBeUndefined();
   await act(async () => useDashboardStore.getState().setPendingChatSend('a', { ...pending }));
   expect(controller.answer(one)).toBe('응');
-  await act(async () => useDashboardStore.getState().setPendingChatSend('a', null));
+  await act(async () => useDashboardStore.getState().removePendingChatSend('a', pending.id));
   expect(controller.answer(one)).toBe('응');
   const reopened = { ...one, updated_at: 'new', title: '다시 연 장' };
   await render([reopened, two]); expect(controller.answer(reopened)).toBeUndefined();

@@ -41,7 +41,7 @@ describe("manuscript review isolation", () => {
         useDashboardStore.getState().setDraft("unrelated", "keep this");
         (Array.from(host.querySelectorAll("button")).find(button => button.textContent === "전송 실패")!).click();
       });
-      expect(useDashboardStore.getState().pendingChatSends["components-review-manuscript"]?.status).toBe("failed");
+      expect(useDashboardStore.getState().pendingChatSends["components-review-manuscript"]?.[0]?.status).toBe("failed");
       act(() => (Array.from(host.querySelectorAll("button")).find(button => button.textContent === "숨김")!).click());
       expect(useDashboardStore.getState().persistentSessionDisplaySettings?.turnUsageMode).toBe("hidden");
       expect(useDashboardStore.getState().persistentSessionDisplaySettings?.showJevCandidates).toBe(true);

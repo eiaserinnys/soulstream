@@ -104,6 +104,7 @@ export const UserMessage = memo(function UserMessage({ msg, llmContext, header, 
             manuscript={manuscript}
             onRetry={deliveryFailure.onRetry}
             onRestore={deliveryFailure.onRestore}
+            onDismiss={deliveryFailure.onDismiss}
           />
         )}
       </div>

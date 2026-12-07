@@ -55,7 +55,8 @@ const seenBoards = new Map<string, string[]>();
 
 /** Owns only report selection, a reply receipt and the answered question sheet this screen sent. */
 export function PersistentReportProvider({ sessionId, entries, children }: PropsWithChildren<{ sessionId: string; entries: PersistentReportEntry[] }>) {
-  const pending = useDashboardStore(state => state.pendingChatSends[sessionId]);
+  const sends = useDashboardStore(state => state.pendingChatSends[sessionId]);
+  const pending = sends?.findLast(send => send.persistentReportOperation || send.persistentReportSource) ?? sends?.at(-1);
   const [scope, setScope] = useState(() => ({ sessionId, entries, key: (entries[0]?.key ?? null) as string | null, receipt: null as ReportReplyReceipt | null,
     pending: undefined as typeof pending | undefined, operations: [] as OperationReceipt[], optimistic: [] as { source: PersistentReportEntry; id: string; option: string }[],
     held: null as HeldPanel | null }));
@@ -76,8 +77,9 @@ export function PersistentReportProvider({ sessionId, entries, children }: Props
     // drops the answered question, until the board publishes another sheet for the same card
     // or the reader moves to another sheet.
     const previous = scope.pending;
+    const previousNow = sends?.find(send => send.id === previous?.id);
     const acknowledged = Boolean(previous?.status === 'sending' && previous.persistentReportOperation?.kind === 'reply'
-      && (pending?.id !== previous.id || pending?.persistentReportOperation?.acknowledged === true));
+      && (!previousNow || previousNow.persistentReportOperation?.acknowledged === true));
     if (acknowledged && held?.provisional && previous!.persistentReportOperation!.key === held.entry.key && replyOption(previous!) === held.answer) {
       held = { ...held, provisional: false };
     }
@@ -87,12 +89,12 @@ export function PersistentReportProvider({ sessionId, entries, children }: Props
     }
     // Operation receipts follow the pending slot, including the chat's ordinary retry.
     // Keep acknowledged publications after the echoed chat event clears the slot.
-    let operations = scope.sessionId === sessionId ? scope.operations.filter(receipt => entries.some(entry => samePublication(entry, receipt.operation)) && (receipt.status !== 'failed' || receipt.id === pending?.id)) : [];
+    let operations = scope.sessionId === sessionId ? scope.operations.filter(receipt => entries.some(entry => samePublication(entry, receipt.operation)) && (receipt.status !== 'failed' || sends?.some(send => send.id === receipt.id))) : [];
     const remember = (operation: ReportSendOperation, id: string, status: OperationReceipt['status']) => {
       if (!entries.some(entry => samePublication(entry, operation))) return;
       operations = [...operations.filter(receipt => receipt.operation.kind !== operation.kind || receipt.operation.key !== operation.key), { operation, id, status }];
     };
-    if (scope.sessionId === sessionId && scope.pending?.status === 'sending' && scope.pending.persistentReportOperation && !pending) remember(scope.pending.persistentReportOperation, scope.pending.id, 'acknowledged');
+    if (scope.sessionId === sessionId && scope.pending?.status === 'sending' && scope.pending.persistentReportOperation && !previousNow) remember(scope.pending.persistentReportOperation, scope.pending.id, 'acknowledged');
     if (pending?.persistentReportOperation) remember(pending.persistentReportOperation, pending.id, pending.status === 'failed' ? 'failed' : pending.persistentReportOperation.acknowledged ? 'acknowledged' : 'sending');
     setScope({ sessionId, entries, operations, held, key: sameSession ? selectReportKey(mergeHeld(scope.entries, scope.held), mergeHeld(entries, held), scope.key) : mergeHeld(entries, held)[0]?.key ?? null,
       receipt: sameSession ? scope.receipt : null, pending, optimistic });

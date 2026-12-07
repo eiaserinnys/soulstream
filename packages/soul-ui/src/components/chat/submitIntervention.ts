@@ -16,6 +16,7 @@ export interface SubmitInterventionContext {
   signal?: AbortSignal;
   language?: Language;
   contextItems?: ReportContextItem[];
+  deliveryId?: string;
 }
 
 export interface SubmitInterventionResult {
@@ -51,6 +52,7 @@ export async function submitIntervention(
       body: JSON.stringify({
         text: messageText,
         user: "dashboard",
+        ...(ctx.deliveryId ? { delivery_id: ctx.deliveryId, ack_mode: "durable" } : {}),
         ...(ctx.contextItems?.length ? { context_items: ctx.contextItems } : {}),
         ...(attachmentPaths && attachmentPaths.length > 0
           ? { attachmentPaths }

@@ -19,6 +19,7 @@
  * - 본 파일은 슬라이스 합성 + reset + persist 설정만 담당
  */
 
+import { resetChatOutbox } from "./chat-outbox";
 import { create, type StateCreator } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import {
@@ -122,6 +123,7 @@ function createDashboardStateCreator(options: {
     return {
       ...slices,
       reset: () => {
+        if (!options.composerStore) resetChatOutbox();
         set({
           ...initialStateSnapshot,
           processingCtx: createProcessingContext(),

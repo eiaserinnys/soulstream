@@ -17,6 +17,7 @@ import {
 } from "@tanstack/react-query";
 import { retainEqualValue } from "../lib/structural-sharing";
 import { useDashboardStore } from "../stores/dashboard-store";
+import { failChatDelivery } from "../stores/chat-outbox";
 import { toSessionSummary } from "../shared/mappers";
 import type { PersistentReportEntry, PersistentReportMachineClosed } from "@soulstream/wire-schema/persistent-report";
 import type {
@@ -424,6 +425,9 @@ export function useSessionStreamCacheSync(
       if (event.lastEventId) onEventIdAdvance?.(event.lastEventId);
       // 열려 있는 채팅이 스스로 자기 세션 몫만 다시 읽는다. 다른 세션의 신호는
       // 그 채팅을 열 때 첫 조회가 덮으므로 여기서는 횟수만 올린다.
+      if (event.delivery_id) {
+        failChatDelivery(event.agent_session_id, event.delivery_id, event.reason ?? "");
+      }
       useDashboardStore.getState().requestDeliveryFailureRefresh(event.agent_session_id);
     },
     [onEventIdAdvance],

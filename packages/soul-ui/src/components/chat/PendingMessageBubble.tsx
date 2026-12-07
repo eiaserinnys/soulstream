@@ -10,12 +10,14 @@ export const PendingMessageBubble = memo(function PendingMessageBubble({
   presentation = "default",
   onRetry,
   onRestore,
+  onDismiss,
 }: {
   sessionId: string;
   pending: PendingChatSend;
   presentation?: "default" | "manuscript";
   onRetry: (sessionId: string, pending: PendingChatSend) => void;
   onRestore: (sessionId: string, pending: PendingChatSend) => void;
+  onDismiss?: (sessionId: string, pending: PendingChatSend) => void;
 }) {
   const { t } = useTranslation();
   const isSending = pending.status === "sending";
@@ -45,6 +47,7 @@ export const PendingMessageBubble = memo(function PendingMessageBubble({
             manuscript={manuscript}
             onRetry={() => onRetry(sessionId, pending)}
             onRestore={() => onRestore(sessionId, pending)}
+            onDismiss={onDismiss && (() => onDismiss(sessionId, pending))}
           />
         )}
       </div>

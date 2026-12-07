@@ -23,10 +23,10 @@ function restoreFields(card: CardRow): RestoreFields {
 
 async function transitionCard(cardId: string, status: CardStatus, expectedStatus: CardStatus, fields: RestoreFields) {
   const store = useCardStore.getState();
-  const detail = await store.loadCard(cardId);
-  if (detail.card.status !== expectedStatus) throw new CardStatusChangedError();
-  await store.mutate(cardId, '/status', { status, ...fields, expectedVersion: detail.card.version });
-  return restoreFields(detail.card);
+  const card = store.byId[cardId] ?? (await store.loadCard(cardId)).card;
+  if (card.status !== expectedStatus) throw new CardStatusChangedError();
+  await store.mutate(cardId, '/status', { status, ...fields });
+  return restoreFields(card);
 }
 
 export function usePersistentCardCompletion(notify: (text: string) => void, cardTransition?: CardTransition) {

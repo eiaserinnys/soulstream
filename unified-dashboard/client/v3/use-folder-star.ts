@@ -30,7 +30,8 @@ export function useFolderStar(page: PageDto) {
       starred: nextStarred,
     });
     try {
-      await setFolderStarred(api, page.id, nextStarred);
+      const saved = await setFolderStarred(api, page, nextStarred);
+      publishFolderStarChange({ page: saved, starred: nextStarred });
     } catch (cause) {
       clearFolderStarChange(page.id, mutationId);
       setFailure({ cause });
