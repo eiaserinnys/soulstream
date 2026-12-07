@@ -195,6 +195,26 @@ describe("session snapshot route harness", () => {
     await app.close();
   });
 
+  it("omits the duplicated legacy sessionList only when omitLegacySessionList is requested", async () => {
+    const { app, registry } = createHarness(() => 1_700_000_000_000);
+    const connectionId = registerNode(registry, "node-a");
+    registry.receiveNodeMessage(
+      { nodeId: "node-a", connectionId },
+      { type: "sessions_update", sessions: [{ agentSessionId: "sess-1", status: "running" }] },
+    );
+
+    const legacy = (await app.inject({ method: "GET", url: "/api/sessions" })).json();
+    const lean = (await app.inject({
+      method: "GET",
+      url: "/api/sessions?omitLegacySessionList=true",
+    })).json();
+
+    expect(legacy.sessionList).toEqual(legacy.sessions);
+    expect(lean).not.toHaveProperty("sessionList");
+    expect(lean).toMatchObject({ sessions: legacy.sessions, total: 1, hasMore: false });
+    await app.close();
+  });
+
   it("projects cached node sessions with Python-compatible list shape", async () => {
     const { app, registry } = createHarness(() => 1_700_000_000_000);
     const connectionId = registerNode(registry, "node-a");

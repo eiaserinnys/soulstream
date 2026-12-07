@@ -38,13 +38,16 @@ export function registerSessionSnapshotRoutes(
         detail: `session_id must contain at most ${SESSION_SNAPSHOT_MAX_TARGET_IDS} values`,
       });
     }
-    return options.snapshotService.listSessions(
+    const response = await options.snapshotService.listSessions(
       {
         ...query,
         session_ids: resolveSessionSnapshotIds(query.session_ids),
       },
       request,
     );
+    if (booleanQuery(request.query, "omitLegacySessionList") !== true) return response;
+    const { sessionList: _legacySessionList, ...leanResponse } = response;
+    return leanResponse;
   });
 }
 

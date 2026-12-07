@@ -166,7 +166,7 @@ for (const width of [1440, 390, 320]) test(`handoff chips stay on one line ${wid
   });
   await installV3VisualQaRoutes(page, { unifiedFolderView: true });
   let longNames = false;
-  await page.route("**/api/folders", route => route.fulfill({json:{folders:[{
+  await page.route("**/api/folders?sessions=false", route => route.fulfill({json:{folders:[{
     id:"folder-amber",name:longNames ? "아주 긴 폴더 이름을 사용하는 작업 공간 ".repeat(3) : "가상 프로젝트",
     parentFolderId:null,positionKey:"a",archived:false,projectPageId:"project-amber",
   }],sessions:{}}}));
