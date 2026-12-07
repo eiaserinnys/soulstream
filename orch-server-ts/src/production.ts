@@ -435,8 +435,10 @@ export async function createLiveProductionApplication(
     },
     onCardsMoveCommitted: async (cards) => {
       for (const card of cards) {
-        runtimeServices.sessionBroadcaster.append({ type: "card_updated", cardId: card.cardId, folderId: card.sourceFolderId });
-        runtimeServices.sessionBroadcaster.append({ type: "card_updated", cardId: card.cardId, folderId: card.folderId });
+        runtimeServices.sessionBroadcaster.append({ type: "card_updated", cardId: card.cardId, folderId: card.sourceFolderId,
+          actorKind: "system", changeScopes: ["deleted"], removedFromScope: true });
+        runtimeServices.sessionBroadcaster.append({ type: "card_updated", cardId: card.cardId, folderId: card.folderId,
+          actorKind: "system", sourceFolderId: card.sourceFolderId, changeScopes: ["summary", "detail"] });
       }
     },
   });

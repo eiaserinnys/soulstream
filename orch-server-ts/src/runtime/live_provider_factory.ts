@@ -684,12 +684,10 @@ export function createLiveOrchestratorProviderBundle(
           access,
           feedOnly: queryBool(request.query, "feed_only"),
           feedDisplay,
-          ...(feedDisplay
-            ? {
-                limit: resolveSessionSnapshotLimit(requestedLimit ?? 30),
-                offset: 0,
-              }
+          ...(feedDisplay || requestedLimit !== undefined
+            ? { limit: resolveSessionSnapshotLimit(requestedLimit ?? 30) }
             : {}),
+          ...(feedDisplay ? { offset: 0 } : {}),
         });
       },
       attachmentInputAdmission?.forRequest,

@@ -186,6 +186,7 @@ export class AutoResumeTransition {
             inputId: message.deliveryId
               ? buildDeliveryInputUuid(message.deliveryId)
               : undefined,
+            deliveryId: message.deliveryId,
             dedupeKey,
             user: message.user,
             callerInfo: message.callerInfo ?? task.callerInfo,

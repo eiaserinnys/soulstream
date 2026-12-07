@@ -545,6 +545,7 @@ export interface SSEEventInterventionSent {
   attachments?: string[];
   purpose?: unknown;
   input_id?: string;
+  delivery_id?: string;
   caller_info?: CallerInfo;
   context?: ContextItem[];
   [k: string]: unknown;
@@ -604,6 +605,7 @@ export interface SSEEventUserMessage {
   text?: string;
   purpose?: "cache_keepalive" | "card_orchestration";
   input_id?: string;
+  delivery_id?: string;
   caller_info?: CallerInfo;
   attachments?: string[];
   context?: ContextItem[];

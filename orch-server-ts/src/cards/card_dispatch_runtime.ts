@@ -39,7 +39,7 @@ import type {
 } from "../sse/replay_broadcaster.js";
 import { CardDispatcher } from "./card_dispatcher.js";
 import { CardDispatchRepository } from "./card_dispatch_repository.js";
-import { createCardControlPlaneServiceProvider } from "./card_control_plane_runtime.js";
+import { appendCardUpdated, createCardControlPlaneServiceProvider } from "./card_control_plane_runtime.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
 import { resolveCardOwnerEmail } from "./card_question_board.js";
 import {
@@ -620,7 +620,7 @@ export async function createCardDispatchRuntime(options: {
       authorizeFolder,
       sendDelivery: sendWorkDelivery,
       emitCardUpdated: async (cardId, folderId) => {
-        options.broadcaster.append({ type: "card_updated", cardId, folderId });
+        await appendCardUpdated(options, await serviceProvider(), cardId, folderId, { actorKind: "agent" });
       },
       warn: options.warn,
     });
