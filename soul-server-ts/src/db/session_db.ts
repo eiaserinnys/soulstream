@@ -6,6 +6,7 @@ import type {
   SessionReadOptions,
   SessionReadOrder,
   SessionResumeContext,
+  SessionStartBundle,
   SessionTurnExcerptResult,
 } from "../control_plane/session_data_host_client.js";
 import type {
@@ -383,6 +384,10 @@ export class SessionDB {
     limit: number,
   ): Promise<SessionResumeContext> {
     return await this.requireSessionDataHost().getResumeContext(sessionId, limit);
+  }
+
+  async getSessionStartBundle(sessionId: string, limit: number): Promise<SessionStartBundle | null> {
+    return await this.requireSessionDataHost().getSessionStartBundle?.(sessionId, limit) ?? null;
   }
 
   async getGenerationCheckpointMaterial(

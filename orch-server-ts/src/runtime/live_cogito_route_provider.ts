@@ -1,4 +1,4 @@
-import { type CogitoBriefCollector, type CogitoNode, type CogitoNodeProvider, type CogitoSearchProvider, CogitoBriefTimeoutError, CogitoBriefUnavailableError } from "../cogito/cogito_routes.js";
+import { type CogitoBriefAggregate, type CogitoBriefCache, type CogitoBriefCollector, type CogitoNode, type CogitoNodeProvider, type CogitoSearchProvider, CogitoBriefTimeoutError, CogitoBriefUnavailableError } from "../cogito/cogito_routes.js";
 import {
   PendingNodeCommandRejectedError,
   PendingNodeCommandTimeoutError,
@@ -43,8 +43,30 @@ export type LiveCogitoRouteProviderBundle = {
     readonly provider: CogitoNodeProvider;
     readonly searchProvider: CogitoSearchProvider;
     readonly briefCollector: CogitoBriefCollector;
+    readonly briefCache: CogitoBriefCache;
   };
 };
+
+const COGITO_BRIEF_CACHE_TTL_MS = 30_000;
+
+export function createCogitoBriefCache(
+  options: { readonly ttlMs?: number; readonly nowMs?: () => number } = {},
+): CogitoBriefCache {
+  const ttlMs = options.ttlMs ?? COGITO_BRIEF_CACHE_TTL_MS;
+  const nowMs = options.nowMs ?? (() => Date.now());
+  const entries = new Map<string, { result: Promise<CogitoBriefAggregate>; expiresAtMs: number }>();
+  return (key, collect, { refresh }) => {
+    const cached = entries.get(key);
+    if (!refresh && cached && nowMs() < cached.expiresAtMs) return cached.result;
+    const entry = { result: collect(), expiresAtMs: Number.POSITIVE_INFINITY };
+    entries.set(key, entry);
+    void entry.result.then(
+      () => { entry.expiresAtMs = nowMs() + ttlMs; },
+      () => { if (entries.get(key) === entry) entries.delete(key); },
+    );
+    return entry.result;
+  };
+}
 
 export function createLiveCogitoRouteProvider(
   options: CreateLiveCogitoRouteProviderOptions,
@@ -62,6 +84,7 @@ export function createLiveCogitoRouteProviders(
       provider: createLiveCogitoRouteProvider(options),
       searchProvider: options.searchProvider,
       briefCollector: createLiveCogitoBriefCollector(options),
+      briefCache: createCogitoBriefCache(),
     },
   };
 }

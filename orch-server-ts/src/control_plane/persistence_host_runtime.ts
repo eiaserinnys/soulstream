@@ -10,7 +10,7 @@ import { SessionReadRepository } from "./repositories/session_read_repository.js
 import { EventReadRepository } from "./repositories/event_read_repository.js";
 import { SessionStoryReadRepository } from "./repositories/session_story_read_repository.js";
 import { SessionHistorySearchRepository } from "./repositories/session_history_search_repository.js";
-import { SessionReadCompositeRepository } from "./repositories/session_read_composite.js";
+import { createSessionStartSources, SessionReadCompositeRepository } from "./repositories/session_read_composite.js";
 import type { SessionDeletionPort } from "../session/session_deletion_service.js";
 import { WorktreeRepository } from "./repositories/worktree_repository.js";
 import { PersistentReportService, type PublishPersistentReports } from "../session/persistent_report_service.js";
@@ -75,6 +75,7 @@ export function createPersistenceHostRepositoryProvider(
         sessionReads,
         eventReads,
         storyReads,
+        createSessionStartSources(boardYjsSql),
       ),
     };
     return repositories;

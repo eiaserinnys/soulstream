@@ -1,12 +1,18 @@
 import { type as getOsType } from "node:os";
 
 import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY } from "@anthropic-ai/claude-agent-sdk";
+import { asRecord } from "@soulstream/wire-schema/json-record";
 import type { Logger } from "pino";
+import {
+  isSessionDataHostError,
+  type SessionStartBundle,
+} from "../control_plane/session_data_host_client.js";
 import type { CallerInfo, Task } from "../task/task_models.js";
 import { effectiveTaskBackend } from "../task/task_model_preset.js";
 import type { AgentRegistry } from "../agent_registry.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
-import type { SessionDB } from "../db/session_db.js";
+import type { FolderRow, SessionDB } from "../db/session_db.js";
+import type { SessionRow } from "../db/session_db_types.js";
 import type { InputMaterialPartV1, ContextItem } from "@soulstream/wire-schema";
 
 import {
@@ -247,6 +253,7 @@ export async function resolveContextFilterContext(args: {
   agent: AgentProfile;
   nodeId: string;
   folderId?: string;
+  bundle?: SessionStartBundle;
 }): Promise<{
   primaryFolder: PrimarySessionFolderContext | null;
   filterParameters: ContextFilterParameters;
@@ -256,11 +263,116 @@ export async function resolveContextFilterContext(args: {
     args.logger,
     args.task.agentSessionId,
     args.folderId,
+    args.bundle,
   );
   return {
     primaryFolder,
     filterParameters: buildContextFilterParameters({ ...args, primaryFolder }),
   };
+}
+
+export interface ResolvedSessionFolder {
+  folderId?: string;
+  folderName?: string;
+  folderPrompt?: string;
+  atomContextSpecs?: AtomContextSpec[];
+  projectPageIds?: string[];
+}
+
+export async function resolveSessionFolder(args: {
+  db: SessionDB;
+  logger: Logger;
+  sessionId: string;
+  preloadedSession?: SessionRow | null;
+  preloadedFolders?: readonly FolderRow[];
+}): Promise<ResolvedSessionFolder> {
+  const { db, logger, sessionId, preloadedSession, preloadedFolders } = args;
+  let sessionRow = preloadedSession;
+  if (preloadedSession === undefined) {
+    try {
+      sessionRow = await db.getSession(sessionId);
+    } catch (err) {
+      if (isSessionDataHostError(err)) throw err;
+      logger.warn({ err, sessionId }, "resolveSessionFolder: getSession failed");
+      return {};
+    }
+  }
+  if (!sessionRow || !sessionRow.folder_id) return {};
+  const folderId = sessionRow.folder_id;
+
+  let folderRow;
+  try {
+    folderRow = preloadedFolders
+      ? preloadedFolders.find((folder) => folder.id === folderId) ?? null
+      : await db.getFolderById(folderId);
+  } catch (err) {
+    logger.warn({ err, folderId }, "resolveSessionFolder: getFolderById failed");
+    return {};
+  }
+  if (!folderRow) return {};
+
+  const chain = await resolveFolderChain(
+    db, logger, folderRow, preloadedFolders?.filter((folder) => !folder.archived),
+  );
+  return {
+    folderId: folderRow.id,
+    folderName: folderRow.name,
+    folderPrompt: composeFolderPromptChain(chain),
+    atomContextSpecs: extractFolderAtomContextSpecs(chain),
+    projectPageIds: extractFolderProjectPageIds(chain),
+  };
+}
+
+async function resolveFolderChain(
+  db: SessionDB,
+  logger: Logger,
+  folderRow: {
+    id: string;
+    parent_folder_id?: string | null;
+    project_page_id?: string | null;
+    settings?: Record<string, unknown>;
+  },
+  preloadedFolders?: readonly FolderRow[],
+): Promise<FolderChainEntry[]> {
+  const fallback: FolderChainEntry[] = [
+    {
+      id: folderRow.id,
+      parentFolderId: folderRow.parent_folder_id ?? null,
+      projectPageId: folderRow.project_page_id ?? null,
+      settings: asRecord(folderRow.settings) ?? {},
+    },
+  ];
+  const getAllFolders = (db as unknown as {
+    getAllFolders?: SessionDB["getAllFolders"];
+  }).getAllFolders;
+  if (!preloadedFolders && typeof getAllFolders !== "function") return fallback;
+
+  try {
+    const folders = preloadedFolders ?? await getAllFolders!.call(db);
+    const byId = new Map(
+      folders.map((folder) => [
+        folder.id,
+        {
+          id: folder.id,
+          parentFolderId: folder.parent_folder_id,
+          projectPageId: folder.project_page_id ?? null,
+          settings: asRecord(folder.settings) ?? {},
+        },
+      ]),
+    );
+    const path: FolderChainEntry[] = [];
+    const seen = new Set<string>();
+    let current = byId.get(folderRow.id) ?? fallback[0];
+    while (current && !seen.has(current.id)) {
+      path.push(current);
+      seen.add(current.id);
+      current = current.parentFolderId ? byId.get(current.parentFolderId) : undefined;
+    }
+    return path.length > 0 ? path.reverse() : fallback;
+  } catch (err) {
+    logger.warn({ err, folderId: folderRow.id }, "resolveFolderChain: getAllFolders failed");
+    return fallback;
+  }
 }
 
 export async function compileAtomContext(

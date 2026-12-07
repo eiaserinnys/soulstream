@@ -29,6 +29,7 @@ const operations = new Set([
   "get_supervised_card_context",
   "resolve_card_references",
   "get_folder",
+  "get_folder_row",
   "get_all",
   "get_catalog",
   "get_session_assignments",
@@ -76,7 +77,7 @@ export async function executeFolderHostOperation(
   body: Record<string, unknown>,
 ): Promise<unknown> {
   const service = await options.serviceProvider();
-  return ["assign_session", "get_default", "get_all", "get_catalog", "get_session_assignments"].includes(operation)
+  return ["assign_session", "get_default", "get_folder_row", "get_all", "get_catalog", "get_session_assignments"].includes(operation)
     ? await dispatch(service, operation, body)
     : await dispatchWorkspace(options, operation, body);
 }
@@ -90,6 +91,7 @@ async function dispatch(
     case "assign_session":
       return await service.assignSessionToFolder(requiredControlPlaneString(body, "session_id"), nullableString(body, "folder_id"));
     case "get_default": return await service.getDefaultFolder(requiredControlPlaneString(body, "name"));
+    case "get_folder_row": return await service.getFolderById(requiredControlPlaneString(body, "folder_id"));
     case "get_all": return await service.getAllFolders();
     case "get_catalog": return await service.getCatalog();
     case "get_session_assignments":
