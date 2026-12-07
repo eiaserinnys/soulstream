@@ -195,6 +195,8 @@ export class TaskInterventionRoute {
       ? ensureHumanDeliveryIdentity(params)
       : params;
     // Every session-directed message enters through the same delivery admission check.
+    // Producer intent affects durable identity and notification projection only,
+    // never whether an active conversation hears the message.
     const task = await this.resolveTask(params.agentSessionId);
     const admission = this.deps.deliveryLedgerGate
       ? await this.deps.deliveryLedgerGate.admit(request)
@@ -318,7 +320,7 @@ export class TaskInterventionRoute {
       } else if (isRunning && ensureOnly) {
         result = {suppressed:true,deliveryId:request.deliveryId ?? "",reason:"already_running"};
       } else if (isRunning) {
-        result = heldHumanRetry || message.source === "coordinator_request"
+        result = heldHumanRetry
           ? await this.deps.runningInterventionTransition.queueOnly(task, message)
           : await this.deps.runningInterventionTransition.deliver(task, message, {
               queueIfUndelivered: request.queueIfRunning ?? true,

@@ -29,6 +29,7 @@ import { registerCardOrchestrationRoutes, type CardOrchestrationRouteOptions } f
 import { registerCardOrchestrationDecisionRoutes, type CardOrchestrationDecisionRouteOptions } from "./cards/card_orchestration_decision_routes.js";
 import { registerR2SettingsRoutes, type R2SettingsProvider } from "./admin/r2_settings_routes.js";
 import Fastify, { type FastifyInstance } from "fastify";
+import { registerCoordinatorSettingsRoutes, type CoordinatorSettingsRouteOptions } from "./session/coordinator_settings_routes.js";
 import { registerCardDispatchSettingsRoutes, type CardDispatchSettingsRouteOptions } from "./cards/card_dispatch_settings_routes.js";
 import { registerPersistentContextHostRoutes, type PersistentContextHostRouteOptions } from "./persistent-context/persistent_context_host_routes.js";
 
@@ -251,6 +252,7 @@ export type CreateAppOptions = {
   defaultExecutionNodeRoutes?: DefaultExecutionNodeRoutes;
   installationSettingsRoutes?: InstallationSettingsRoutes;
   summarySettingsRoutes?: SummarySettingsRoutes;
+  coordinatorSettingsRoutes?: CoordinatorSettingsRouteOptions;
   cardDispatchSettingsRoutes?:CardDispatchSettingsRouteOptions;
   cardOrchestrationRoutes?:CardOrchestrationRouteOptions;
   cardOrchestrationDecisionRoutes?:CardOrchestrationDecisionRouteOptions;
@@ -518,6 +520,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.defaultExecutionNodeRoutes) registerDefaultExecutionNodeRoutes(app, options.defaultExecutionNodeRoutes);
   if (options.installationSettingsRoutes) registerInstallationSettingsRoutes(app, options.installationSettingsRoutes);
   if (options.summarySettingsRoutes) registerSummarySettingsRoutes(app, options.summarySettingsRoutes);
+  if (options.coordinatorSettingsRoutes) registerCoordinatorSettingsRoutes(app, options.coordinatorSettingsRoutes);
   if (options.cardDispatchSettingsRoutes) registerCardDispatchSettingsRoutes(app,options.cardDispatchSettingsRoutes);
   if (options.cardOrchestrationRoutes) registerCardOrchestrationRoutes(app,options.cardOrchestrationRoutes);
   if (options.cardOrchestrationDecisionRoutes) registerCardOrchestrationDecisionRoutes(app,options.cardOrchestrationDecisionRoutes);

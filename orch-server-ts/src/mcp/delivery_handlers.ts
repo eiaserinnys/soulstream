@@ -28,10 +28,15 @@ export const deliveryHandlers = {
 
     const deliveryId = randomUUID();
     const source = "coordinator_request";
+    const callerInfo = { ...context.callerInfo, source: "agent", session_id: context.callerSessionId };
     const canonical = buildCanonicalDeliveryPayload({
       text: String(args.text), user: "agent", source,
       completionId: deliveryId, relationKey: deliveryId,
-      callerInfo: { source: "agent", session_id: context.callerSessionId },
+      callerInfo,
+      context: [{
+        key: "coordinator_request",
+        content: { delivery_id: deliveryId, card_id: args.card_id ?? null, sender: callerInfo.session_id },
+      }],
     });
     const repository = await dispatch.deliveryRepositoryProvider();
     const { row, conflict } = await repository.register({

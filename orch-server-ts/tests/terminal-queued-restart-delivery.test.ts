@@ -339,6 +339,12 @@ describe("terminal queued delivery across node restart", () => {
       );
     expect(modelInputs).toHaveLength(1);
     expect(modelInputs[0]?.prompt).toContain(interventionBody(DELIVERY_ID).text);
+    if (source === "coordinator_request") {
+      expect(modelInputs[0]?.prompt).toContain("<coordinator_request>");
+      expect(modelInputs[0]?.prompt).toContain(JSON.stringify(DELIVERY_ID));
+      expect(modelInputs[0]?.prompt).toContain('"card_id": "example-card"');
+      expect(modelInputs[0]?.prompt).toContain('"sender": "request-sender"');
+    }
     expect(persistedEventTypes.filter((type) => type === "assistant_message"))
       .toHaveLength(1);
     expect(persistedEventTypes.filter((type) => type === "complete")).toHaveLength(1);
@@ -374,6 +380,10 @@ class RestartDeliveryLedger {
       source,
       completionId: String(body.completion_id),
       relationKey: String(body.relation_key),
+      context: source === "coordinator_request" ? [{
+        key: source,
+        content: { delivery_id: DELIVERY_ID, card_id: "example-card", sender: "request-sender" },
+      }] : undefined,
     });
     this.row = {
       ...makeDeliveryRow({

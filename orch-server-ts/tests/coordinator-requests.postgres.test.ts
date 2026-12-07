@@ -1,3 +1,5 @@
+import Fastify from "fastify";
+import { registerCoordinatorSettingsRoutes } from "../src/session/coordinator_settings_routes.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
@@ -19,7 +21,9 @@ describe("coordinator requests", () => {
     database = await createFullSchemaPostgresHarness();
     await database.sql`
       INSERT INTO sessions (session_id, node_id, metadata)
-      VALUES (${coordinator}, 'fake-node', '[{"type":"persistent_session"}]'), (${agent}, 'fake-node', '[]')
+      VALUES (${coordinator}, 'fake-node', '[{"type":"persistent_session","value":{"enabled":true}}]'),
+        (${agent}, 'fake-node', '[]'),
+        ('disabled', 'fake-node', '[{"type":"persistent_session","value":{"enabled":false}}]')
     `;
   }, 60_000);
 
@@ -27,7 +31,7 @@ describe("coordinator requests", () => {
     await database?.cleanup();
   });
 
-  it("stores requests before sending their bodies, retains them on restart, and closes only eligible requests", async () => {
+  it("stores requests before sending their bodies, retains them across reconnects, and closes only eligible requests", async () => {
     const sql = database.sql as unknown as SqlClient;
     const ledger = new SessionDeliveryRepository(sql);
     const firstNode = createActionHarness();
@@ -48,21 +52,48 @@ describe("coordinator requests", () => {
       call("send_message_to_coordinator", { text, card_id }, agent);
     const close = (delivery_id: string) => call("close_request", { delivery_id, outcome: "handled" });
 
+    const settingsApp = Fastify();
+    registerCoordinatorSettingsRoutes(settingsApp, {
+      resolveSql: async () => sql,
+      currentEmail: request => typeof request.headers["x-test-email"] === "string"
+        ? request.headers["x-test-email"] : null,
+      isAdminEmail: email => email === "admin@example.com",
+    });
+    const url = "/api/settings/coordinator";
+    const headers = { "x-test-email": "admin@example.com" };
+    const setCoordinator = (session_id: string | null, expectedVersion: number) =>
+      settingsApp.inject({ method: "PUT", url, headers, payload: { session_id, expectedVersion } });
+
     try {
       expect(await send("설정 없음")).toMatchObject({ isError: true, content: [expect.objectContaining({
         text: expect.stringContaining("coordinator_setting_missing"),
       })] });
       expect(await database.sql`SELECT delivery_id FROM session_deliveries`).toEqual([]);
-      await database.sql`
-        INSERT INTO system_settings (setting_key, value, updated_by)
-        VALUES ('coordinator', ${database.sql.json({ session_id: coordinator })}, 'test')
-      `;
+      expect((await settingsApp.inject({ method: "GET", url })).statusCode).toBe(401);
+      expect((await settingsApp.inject({
+        method: "PUT", url, headers: { "x-test-email": "member@example.com" },
+        payload: { session_id: coordinator, expectedVersion: 0 },
+      })).statusCode).toBe(403);
+      expect((await settingsApp.inject({ method: "GET", url, headers })).json()).toMatchObject({
+        settings: { session_id: null, version: 0 },
+      });
+      for (const session of ["missing", agent, "disabled"]) {
+        expect((await setCoordinator(session, 0)).statusCode).toBe(422);
+      }
+      expect((await setCoordinator(coordinator, 0)).json()).toMatchObject({
+        settings: { session_id: coordinator, version: 1 },
+      });
+      expect((await setCoordinator(coordinator, 0)).statusCode).toBe(409);
+      expect((await settingsApp.inject({ method: "GET", url, headers })).json()).toMatchObject({
+        settings: { session_id: coordinator, version: 1 },
+      });
 
       const sent = await send("요청 본문", "example-card");
       expect(sent.structuredContent).toMatchObject({ ok: true, delivery_id: expect.any(String) });
       const id = sent.structuredContent!.delivery_id as string;
       expect(firstNode.sent).toEqual([expect.objectContaining({
         agentSessionId: coordinator, text: "요청 본문", delivery_intent: "durable_next_turn", delivery_id: id,
+        extra_context_items: [{ key: "coordinator_request", content: { delivery_id: id, card_id: "example-card", sender: agent } }],
       })]);
       expect(await database.sql`SELECT source, source_session_id, target_session_id FROM session_deliveries`).toEqual([
         { source: "coordinator_request", source_session_id: agent, target_session_id: coordinator },
@@ -74,6 +105,9 @@ describe("coordinator requests", () => {
       expect(await call("close_request", { delivery_id: id }, agent)).toMatchObject({ isError: true });
       const second = await send("다음 요청");
       const openId = second.structuredContent!.delivery_id as string;
+      expect(firstNode.sent[1]).toMatchObject({
+        extra_context_items: [{ key: "coordinator_request", content: { delivery_id: openId, card_id: null, sender: agent } }],
+      });
       await ledger.register({
         deliveryId: "notice", relationKey: "notice", targetSessionId: coordinator,
         intent: "durable_next_turn", source: "card_change", payloadHash: "notice", payload: { text: "notice" },
@@ -122,7 +156,11 @@ describe("coordinator requests", () => {
       } finally {
         await newConnection.end();
       }
+      expect((await setCoordinator(null, 1)).json()).toMatchObject({ settings: { session_id: null, version: 2 } });
+      expect((await setCoordinator(coordinator, 1)).statusCode).toBe(409);
+      expect(await lookup.coordinatorSessionId()).toBeUndefined();
     } finally {
+      await settingsApp.close();
       await node.app.close();
     }
   });

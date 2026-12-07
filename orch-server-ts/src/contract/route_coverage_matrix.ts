@@ -20,6 +20,7 @@ import { cardOrchestrationRouteAuthRequirements } from "../cards/card_orchestrat
 import { cardOrchestrationDecisionRouteAuthRequirements } from "../cards/card_orchestration_decision_routes.js";
 import { r2SettingsRouteAuthRequirements } from "../admin/r2_settings_routes.js";
 import { adminUsersRouteAuthRequirements } from "../admin/admin_users_routes.js";
+import { coordinatorSettingsRouteAuthRequirements } from "../session/coordinator_settings_routes.js";
 import { cardDispatchSettingsRouteAuthRequirements } from "../cards/card_dispatch_settings_routes.js";
 import { atomRouteAuthRequirements } from "../atom/atom_routes.js";
 import { attachmentRouteAuthRequirements } from "../attachments/attachment_routes.js";
@@ -94,6 +95,7 @@ export const routeCoverageOwners = [
   {owner:"admin.installation-settings",authRequirements:installationSettingsRouteAuthRequirements},
   {owner:"admin.default-execution-node",authRequirements:defaultExecutionNodeRouteAuthRequirements},
   {owner:"admin.summary-settings",authRequirements:summarySettingsRouteAuthRequirements},
+  {owner:"coordinator.settings",authRequirements:coordinatorSettingsRouteAuthRequirements},
   {owner:"cards.settings",authRequirements:cardDispatchSettingsRouteAuthRequirements},
   {owner:"cards.orchestration",authRequirements:{...cardOrchestrationRouteAuthRequirements,...cardOrchestrationDecisionRouteAuthRequirements}},
   { owner: "admin.users", authRequirements: { ...adminUsersRouteAuthRequirements, ...r2SettingsRouteAuthRequirements } },

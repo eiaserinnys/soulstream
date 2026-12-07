@@ -1292,6 +1292,7 @@ export async function createLiveProductionApplication(
     defaultExecutionNodeRoutes: { ...adminAccess, service: defaultExecutionNode },
     installationSettingsRoutes: { ...adminAccess, service: installationSettings },
     summarySettingsRoutes: { ...adminAccess, service: summarySettings },
+    coordinatorSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
     cardOrchestrationRoutes: {
       ...cardDispatchRuntime.orchestrationSettingsRoutes,
