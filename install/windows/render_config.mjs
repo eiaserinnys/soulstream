@@ -8,7 +8,13 @@ import { posix, win32 } from 'node:path';
 import { readEnvValue } from './lib.mjs';
 
 export const ATOM_API_KEY_RE = /^[A-Za-z0-9._~+/=-]+$/;
-const ATOM_SEED_NAMES = 'skill_catalog domain_catalog common_rules common_rules_extra codex_rules claude_common_rules coding_common_rules coding_common_rules_extra'.split(' ');
+// The agents a new install creates beside the backend agents, and which of them is the default PAS.
+export const DEFAULT_AGENT_SET = JSON.parse(readFileSync(new URL('../seed/default-agents.json', import.meta.url), 'utf8'));
+const ATOM_SEED_NAMES = [...new Set([
+  ...'skill_catalog domain_catalog common_rules common_rules_extra codex_rules claude_common_rules coding_common_rules coding_common_rules_extra'.split(' '),
+  ...DEFAULT_AGENT_SET.agents.flatMap((agent) => [...(agent.requires_seed ?? []),
+    ...agent.atom_contexts.filter((item) => item !== '{backend_rules}').map((item) => item.split(':')[0])]),
+])];
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 const ORCH_KEYS = 'ENVIRONMENT HOST PORT DEFAULT_EXECUTION_NODE_ID DEFAULT_PAS_AGENT_ID PERSISTENT_SESSION_BOOTSTRAP SOULSTREAM_INSTALL_LANGUAGE DATABASE_URL DASHBOARD_DIR SOULSTREAM_PUBLIC_URL CORS_ALLOWED_ORIGINS AUTH_BEARER_TOKEN JWT_SECRET DASHBOARD_ADMIN_PASSWORD TAILSCALE_AUTH_ENABLED TAILSCALE_ALLOWED_LOGIN ATOM_ENABLED ATOM_SERVER_URL ATOM_PUBLIC_URL ATOM_API_KEY SKILL_CATALOG_NODE_ID DOMAIN_CATALOG_NODE_ID AGY_CLI_PATH'.split(' ');
@@ -28,6 +34,9 @@ Find skills with \`search_skills\` and read them with \`load_skill\`. Read any o
 const MCP_PROFILES = `profiles:
   - id: default
     name: Default
+    mcp_servers: [soulstream, atom]
+  - id: pas
+    name: PAS
     mcp_servers: [soulstream, atom]
 `;
 
@@ -68,7 +77,7 @@ export function renderEnvFiles(o) {
     'HOST=127.0.0.1',
     `PORT=${ports.orch}`,
     'DEFAULT_EXECUTION_NODE_ID=local',
-    `DEFAULT_PAS_AGENT_ID=${backends[0]}-default`,
+    `DEFAULT_PAS_AGENT_ID=${DEFAULT_AGENT_SET.default_pas_agent_id}`,
     'PERSISTENT_SESSION_BOOTSTRAP=true',
     `SOULSTREAM_INSTALL_LANGUAGE=${o.lang ?? 'ko'}`,
     `DATABASE_URL=postgresql://soulstream:${secrets.dbPassword}@127.0.0.1:${ports.postgres}/soulstream`,

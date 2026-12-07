@@ -49,6 +49,7 @@ const localeFiles = ['installer-language.mjs', 'languages.mjs', 'languages.json'
 const SEED = {
   'install/seed/load_atom_seed.mjs': '// atom seed loader\n',
   'install/install.sh': FAKE_INSTALLER,
+  'install/seed/default-agents.json': readFileSync('install/seed/default-agents.json'),
   ...Object.fromEntries(localeFiles.map((file) => [file, readFileSync(file)])),
 };
 const UNITS = ['soulstream-worker.service', 'soulstream-orch.service', 'soulstream-atom.service'];
