@@ -75,6 +75,16 @@
 !/packages/soul-ui/src/shared
 /packages/soul-ui/src/shared/*
 !/packages/soul-ui/src/shared/exhaustive.ts
+!/packages/soul-ui/src/shared/optimistic
+/packages/soul-ui/src/shared/optimistic/*
+!/packages/soul-ui/src/shared/optimistic/index.ts
+!/packages/soul-ui/src/shared/optimistic/types.ts
+!/packages/soul-ui/src/shared/optimistic/structural-equal.ts
+!/packages/soul-ui/src/shared/optimistic/timer-scheduler.ts
+!/packages/soul-ui/src/shared/optimistic/reconcile-engine.ts
+!/packages/soul-ui/src/shared/optimistic/entity-lane-scheduler.ts
+!/packages/soul-ui/src/shared/optimistic/chat-outbox-queue.ts
+!/packages/soul-ui/src/shared/optimistic/swr-cache-store.ts
 !/packages/wire-schema
 /packages/wire-schema/*
 !/packages/wire-schema/generated
