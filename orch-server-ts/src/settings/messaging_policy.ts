@@ -30,8 +30,10 @@ export async function assertMessageRecipient(
         WHERE session_id = ${recipient} AND metadata @> '[{"type":"persistent_session"}]'::jsonb
       ) OR EXISTS (
         SELECT 1 FROM sessions sender
-        JOIN card_links link ON sender.card_id IN (link.from_card_id, link.to_card_id)
-        JOIN cards target ON target.id = CASE WHEN sender.card_id = link.from_card_id
+        JOIN cards source ON source.id = sender.card_id
+          OR (source.assignee_kind = 'session' AND source.assignee_session_id = sender.session_id)
+        JOIN card_links link ON source.id IN (link.from_card_id, link.to_card_id)
+        JOIN cards target ON target.id = CASE WHEN source.id = link.from_card_id
           THEN link.to_card_id ELSE link.from_card_id END
         WHERE sender.session_id = ${sender}
           AND target.assignee_kind = 'session' AND target.assignee_session_id = ${recipient}

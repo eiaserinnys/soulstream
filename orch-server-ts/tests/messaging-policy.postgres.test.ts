@@ -76,7 +76,6 @@ it("keeps open sends, checks connected recipients and link editors, and persists
   })).operation.target_id;
   const source = await makeCard("Source", "sender");
   const target = await makeCard("Linked", "linked");
-  await db.sql`UPDATE sessions SET card_id=${source} WHERE session_id='sender'`;
   const links = [{ to_card_id: target, on_status: "done" as const }];
   const request = { cardId: source, links, idempotencyKey: randomUUID() };
   await cards.setCardLinks({ ...request, ...worker });
@@ -97,9 +96,14 @@ it("keeps open sends, checks connected recipients and link editors, and persists
       method: "PUT", url: `/api/cards/${source}/links`, payload: { links, idempotencyKey: randomUUID() },
     });
     expect(updated.statusCode, updated.body).toBe(200);
+    expect(await db.sql`SELECT card_id FROM sessions WHERE session_id='sender'`).toEqual([{ card_id: null }]);
     for (const recipient of ["parent", "child", "linked", "coordinator", "persistent"]) {
       await expect(send(node, recipient, true)).resolves.toMatchObject({ inserted: true });
     }
+    // A registered card member retains the same permission without an assignment.
+    await db.sql`UPDATE sessions SET card_id=${source} WHERE session_id='sender'`;
+    await db.sql`UPDATE cards SET assignee_kind=NULL,assignee_session_id=NULL WHERE id=${source}`;
+    await expect(send(node, "linked")).resolves.toMatchObject({ inserted: true });
     await expect(send(node, "unrelated")).rejects.toMatchObject({ status: 403, code: "MCP_POLICY_DENIED" });
     await expect(sendMessageToSession({
       nodeId: "node-a", ownerLookup: { getSessionOwnerNode: async () => ({ node_id: "node-b" }) },
