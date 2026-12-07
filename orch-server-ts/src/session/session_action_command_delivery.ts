@@ -19,7 +19,7 @@ import type { SessionDeliveryRepository } from
   "../control_plane/repositories/session_delivery_repository.js";
 import type { NodeCommandResponse } from "../node/pending_commands.js";
 import type { InterveneNodeCommandPayload } from "./session_action_command_payloads.js";
-import { SessionCommandRouteError, type SessionCommandRouter } from "./session_command_router.js";
+import type { SessionCommandRouter } from "./session_command_router.js";
 
 export type SessionActionDeliveryRepository =
   Pick<SessionDeliveryRepository, "register">
@@ -191,7 +191,8 @@ export async function admitDurableHumanIntervention(
 
 /**
  * 노드가 끊긴 동안에는 claim하지 않는다. 잡아 두면 임대 만료가 시도 횟수를 올려,
- * 노드가 돌아온 뒤 그 글이 재시도로 보류되고 이어 실행되지 않는다.
+ * 노드가 돌아온 뒤 그 글이 재시도로 보류되고 이어 실행되지 않는다. 연결 확인이 실패해도
+ * 요청은 막지 않는다. 실제 오류는 이어지는 전달이 알린다.
  */
 async function claimForConnectedNode(
   router: Pick<SessionCommandRouter, "requireNodeForExistingSession">,
@@ -204,9 +205,8 @@ async function claimForConnectedNode(
   }
   try {
     await router.requireNodeForExistingSession(agentSessionId);
-  } catch (error) {
-    if (error instanceof SessionCommandRouteError) return null;
-    throw error;
+  } catch {
+    return null;
   }
   const attemptToken = `orch:${randomUUID()}`;
   const row = await repository.claimAttemptForTarget(
