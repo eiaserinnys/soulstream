@@ -15,6 +15,8 @@ vi.mock("@seosoyoung/soul-ui", async () => {
   return {
     useDashboardStore,
     ChatAttachmentLoaderProvider,
+    NoticeInputLinesProvider: ({ children }: { children: unknown }) => children,
+    ReportTimelineRowProvider: ({ children }: { children: unknown }) => children,
     ChatView: (props: { presentation: string }) => createElement("div", { "data-presentation": props.presentation }),
   };
 });

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from playwright.sync_api import Page
 
+from ipad_parity_pas_notice import capture_pas_notice_input
 from parity_harness import (
     EDGE_TOLERANCE, FRAMES, NARROW, TABLET_FRAMES, Run, capture_area, compose_rows, compose_tiles,
     ensure_sidebar, pull_refresh, visible,
@@ -140,6 +141,7 @@ def capture_all(run: Run) -> None:
             run.check(f"pas/{frame} 알림과 보고 장 없음", visible(page, page.get_by_test_id("persistent-session-screen"))
                       and not visible(page, page.get_by_test_id("persistent-card-notice")) and page.get_by_test_id("report-deck").count() == 0, {})
     capture_area(run, "pas", FRAMES, check_pas, section=PAS_SCREEN)
+    capture_pas_notice_input(run, PAS_SCREEN)
     capture_notice(run)
     capture_card_desk(run)
     capture_starred_retry(run)

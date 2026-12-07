@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, type RefObject } from "react";
-import { ChatView, ReportTimelineRowProvider, useDashboardStore, type ChatSessionStoreScope, type ReportTimelineAlignmentInset } from "@seosoyoung/soul-ui";
+import { ChatView, NoticeInputLinesProvider, ReportTimelineRowProvider, useDashboardStore, type ChatSessionStoreScope, type ReportTimelineAlignmentInset } from "@seosoyoung/soul-ui";
 import type { ReportTimelineRowLine } from '../../../packages/wire-schema/src/persistent_report';
 import { createPersistentSessionsApi } from "../lib/persistent-sessions";
 import { ReportTimelineRow } from './ReportTimelineRow';
@@ -11,9 +11,10 @@ type PersistentSessionChatViewProps = {
   composerAnchorRef?: RefObject<HTMLDivElement | null>;
   storeScope?: ChatSessionStoreScope;
   loadDisplaySettings?: boolean;
+  noticeInputLines?: boolean;
 } & Omit<NonNullable<Parameters<typeof ChatView>[0]>, "presentation" | "composerAnchorRef">;
 
-export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySettings = true, ...props }: PersistentSessionChatViewProps) {
+export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySettings = true, noticeInputLines = false, ...props }: PersistentSessionChatViewProps) {
   const { i18n } = useTranslation();
   const api = useMemo(() => createPersistentSessionsApi(fetch, i18n.t), [i18n]);
   const renderReportTimelineRow = useCallback(
@@ -39,6 +40,8 @@ export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySe
     return () => { active = false; };
   }, [api, loadDisplaySettings, sessionId, setDisplaySettings, storeScope]);
   return <ReportTimelineRowProvider render={renderReportTimelineRow}>
-    <ChatView {...props} storeScope={storeScope} />
+    <NoticeInputLinesProvider enabled={noticeInputLines}>
+      <ChatView {...props} storeScope={storeScope} />
+    </NoticeInputLinesProvider>
   </ReportTimelineRowProvider>;
 }

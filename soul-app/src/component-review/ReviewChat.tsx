@@ -31,6 +31,7 @@ import { ThinkingEvent } from '../components/events/ThinkingEvent';
 import { TypingIndicator } from '../components/chat/TypingIndicator';
 import type { PersistentTurnUsageMode } from '../../../packages/wire-schema/src/persistent_session_settings';
 import { appendAttachmentPathNotes } from '../../../packages/wire-schema/src/attachment_path_notes';
+import { ReviewNoticeInput } from './ReviewNoticeInput';
 
 const reviewImageUris = [
   Asset.fromModule(require('../../assets/icon.png')).uri,
@@ -575,6 +576,9 @@ export function ReviewChat() {
       <View testID="review-chat-composer-surface-none" style={{ padding: t.uiSpacing.md }}>
         <TodayCardComposer api={composerApi} />
       </View>
+    </ReviewSection>
+    <ReviewSection title="PAS 알림 입력 한 줄">
+      <ReviewNoticeInput />
     </ReviewSection>
     <ReviewSection title="외부 발신자 기본과 원고">
       <ExternalSenderSamples presentation="default" /><ExternalSenderSamples presentation="manuscript" />

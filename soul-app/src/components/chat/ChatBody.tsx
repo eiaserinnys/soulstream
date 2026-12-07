@@ -28,6 +28,7 @@ import { PERSISTENT_HISTORY_EVENT_TYPES } from '../../api/persistentHistoryEvent
 import { useChatBottomFollow } from './useChatBottomFollow';
 import { usePersistentChatDisplaySettings } from './usePersistentChatDisplaySettings';
 import { useTokens } from '../../theme';
+import { ChatScrollAnchorContext } from './ChatScrollAnchor';
 import { ChatEventList } from './ChatEventList';
 import { useChatRenderItems } from './useChatRenderItems';
 import { useChatSseStream } from './useChatSseStream';
@@ -416,6 +417,7 @@ export function ChatBody({
     requestBottomFollow,
     showNewMessage,
     suspendBottomFollow,
+    holdReadingPosition,
     onScrollBeginDrag,
     onScrollOffsetChange,
     onContentSizeChange,
@@ -543,35 +545,37 @@ export function ChatBody({
         </Text>
       ) : null}
 
-      <ChatEventList
-        flatListRef={flatListRef}
-        items={reversedItems}
-        onRetryPending={handleRetryPending}
-        onRestorePending={handleRestorePending}
-        onRetryFailedDelivery={handleRetryFailedDelivery}
-        onRestoreFailedDelivery={handleRestoreFailedDelivery}
-        session={messageSession}
-        sessionId={sessionId}
-        api={api}
-        styles={styles}
-        accentColor={t.colors.accent}
-        requestOlder={requestOlder}
-        onScroll={handleListScroll}
-        onScrollBeginDrag={onScrollBeginDrag}
-        historyLoading={historyLoading}
-        reachedTop={reachedTop}
-        hasFetchError={hasFetchError}
-        retryFromError={retryFromError}
-        mvcpEnabled={mvcpEnabled}
-        highlightedItemKey={highlightedItemKey}
-        onContentSizeChange={onContentSizeChange}
-        onLayout={onListLayout}
-        onScrollToIndexFailed={handleScrollToIndexFailed}
-        presentation={presentation}
-        showNewMessage={showNewMessage}
-        onPressNewMessage={requestBottomFollow}
-        onOpenReportCard={onOpenReportCard}
-      />
+      <ChatScrollAnchorContext.Provider value={holdReadingPosition}>
+        <ChatEventList
+          flatListRef={flatListRef}
+          items={reversedItems}
+          onRetryPending={handleRetryPending}
+          onRestorePending={handleRestorePending}
+          onRetryFailedDelivery={handleRetryFailedDelivery}
+          onRestoreFailedDelivery={handleRestoreFailedDelivery}
+          session={messageSession}
+          sessionId={sessionId}
+          api={api}
+          styles={styles}
+          accentColor={t.colors.accent}
+          requestOlder={requestOlder}
+          onScroll={handleListScroll}
+          onScrollBeginDrag={onScrollBeginDrag}
+          historyLoading={historyLoading}
+          reachedTop={reachedTop}
+          hasFetchError={hasFetchError}
+          retryFromError={retryFromError}
+          mvcpEnabled={mvcpEnabled}
+          highlightedItemKey={highlightedItemKey}
+          onContentSizeChange={onContentSizeChange}
+          onLayout={onListLayout}
+          onScrollToIndexFailed={handleScrollToIndexFailed}
+          presentation={presentation}
+          showNewMessage={showNewMessage}
+          onPressNewMessage={requestBottomFollow}
+          onOpenReportCard={onOpenReportCard}
+        />
+      </ChatScrollAnchorContext.Provider>
 
       <FailedMessageList messages={outbox.failed} session={messageSession} presentation={presentation}
         onRetry={handleRetryPending} onRestore={handleRestorePending} onRemove={handleRemovePending} />
