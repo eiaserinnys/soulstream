@@ -63,7 +63,7 @@ function routeReader(app: FastifyInstance, request: FastifyRequest) {
       });
       return response.statusCode === 200 ? response.json() : null;
     } catch (error) {
-      request.log.warn({ error, url }, "bootstrap section read failed");
+      request.log.warn({ err: error, url }, "bootstrap section read failed");
       return null;
     }
   };
