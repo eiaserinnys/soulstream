@@ -46,6 +46,9 @@
     "bulk_set_card_status": {
       "category": "deny"
     },
+    "close_request": {
+      "category": "allow"
+    },
     "create_agent_session": {
       "category": "inherit",
       "guard": "create-local-session"
@@ -364,6 +367,9 @@
       "category": "allow"
     },
     "search_skills": {
+      "category": "allow"
+    },
+    "send_message_to_coordinator": {
       "category": "allow"
     },
     "send_message_to_session": {

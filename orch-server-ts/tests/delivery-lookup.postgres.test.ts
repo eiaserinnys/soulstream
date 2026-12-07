@@ -106,7 +106,7 @@ describe("delivery lookup over PostgreSQL", () => {
       const all = await callTool(host, "list_deliveries", { source_session_id: "source-1" }) as typeof body;
       expect(all.deliveries.map(delivery => delivery.status).sort()).toEqual(["consumed", "failed", "pending"]);
 
-      const invalid = await app.inject({ method: "GET", url: "/api/sessions/target-1/deliveries?status=closed" });
+      const invalid = await app.inject({ method: "GET", url: "/api/sessions/target-1/deliveries?status=invalid" });
       expect(invalid.statusCode).toBe(400);
     } finally {
       await app.close();

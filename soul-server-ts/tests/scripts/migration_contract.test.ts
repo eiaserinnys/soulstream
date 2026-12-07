@@ -322,12 +322,12 @@ describe("versioned migration contract", () => {
     expect(buildMigrationPlan(migrations, legacyV1Ledger, current)).toMatchObject({
       state: "current",
       bootstrap: [],
-      pending: [{ id: "001_baseline.sql" }],
+      pending: migrations,
       rebase: true,
     });
-    const appended = [...migrations, { ...migrations[0]!, id: "002_next.sql", ordinal: 2 }];
+    const appended = [...migrations, { ...migrations[0]!, id: "999_next.sql", ordinal: migrations.length + 1 }];
     expect(buildMigrationPlan(appended, legacyV1Ledger, current).pending.map((item) => item.id))
-      .toEqual(["001_baseline.sql", "002_next.sql"]);
+      .toEqual([...migrations.map((item) => item.id), "999_next.sql"]);
   });
 
   it("stops on any other, partial or missing ledger and names the pinned v1 commit", async () => {
@@ -346,7 +346,7 @@ describe("versioned migration contract", () => {
 
   it("plans an empty database and a baseline ledger without rebasing", async () => {
     const migrations = await loadMigrationManifest();
-    const appended = [...migrations, { ...migrations[0]!, id: "002_next.sql", ordinal: migrations.length + 1 }];
+    const appended = [...migrations, { ...migrations[0]!, id: "999_next.sql", ordinal: migrations.length + 1 }];
 
     expect(buildMigrationPlan(migrations, [], empty))
       .toEqual({ state: "empty", bootstrap: [], pending: migrations });

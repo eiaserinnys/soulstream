@@ -158,6 +158,24 @@ function makeDeliveryGate(admission: ReturnType<typeof admitted>) {
 }
 
 describe("TaskInterventionRoute.addIntervention", () => {
+  it("queues the coordinator request body for the next turn of an active session", async () => {
+    const task = makeTask({ status: "running", persistent: true });
+    const { route, runningInterventionTransition } = makeSubject([task]);
+    const result = await route.addIntervention({
+      agentSessionId: task.agentSessionId,
+      text: "요청 본문",
+      user: "agent",
+      source: "coordinator_request",
+      deliveryIntent: "durable_next_turn",
+    }, vi.fn());
+
+    expect(result).toMatchObject({ queued: true, consumeWhen: "next_turn" });
+    expect(runningInterventionTransition.queueOnly).toHaveBeenCalledWith(
+      task, expect.objectContaining({ text: "요청 본문" }),
+    );
+    expect(runningInterventionTransition.deliver).not.toHaveBeenCalled();
+  });
+
   it.each(["running", "completed"] as const)(
     "delivers stored Slack messages with an empty user to %s sessions",
     async (status) => {

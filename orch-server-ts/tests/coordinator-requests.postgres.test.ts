@@ -1,0 +1,129 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { SqlClient } from "../src/control_plane/control_plane_types.js";
+import { SessionDeliveryLookupRepository } from "../src/control_plane/repositories/session_delivery_lookup_repository.js";
+import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
+import type { DeliveryLookupHostOptions } from "../src/mcp/delivery_handlers.js";
+import { executeMcpTool } from "../src/mcp/tool_executor.js";
+import type { McpHostOptions } from "../src/mcp/types.js";
+import type { CallToolResult, McpToolName } from "@soulstream/mcp-contract";
+import { createFullSchemaPostgresHarness, type FullSchemaPostgresHarness } from "./board_yjs_postgres_harness.js";
+import { createActionHarness } from "./session-action-command-test-helpers.js";
+
+describe("coordinator requests", () => {
+  let database: FullSchemaPostgresHarness;
+  const coordinator = "sess-contract";
+  const agent = "request-sender";
+
+  beforeAll(async () => {
+    database = await createFullSchemaPostgresHarness();
+    await database.sql`
+      INSERT INTO sessions (session_id, node_id, metadata)
+      VALUES (${coordinator}, 'fake-node', '[{"type":"persistent_session"}]'), (${agent}, 'fake-node', '[]')
+    `;
+  }, 60_000);
+
+  afterAll(async () => {
+    await database?.cleanup();
+  });
+
+  it("stores requests before sending their bodies, retains them on restart, and closes only eligible requests", async () => {
+    const sql = database.sql as unknown as SqlClient;
+    const ledger = new SessionDeliveryRepository(sql);
+    const firstNode = createActionHarness();
+    let node = firstNode;
+    const lookup = new SessionDeliveryLookupRepository(sql);
+    const makeHost = (deliveryLookup: SessionDeliveryLookupRepository) => ({
+      deliveries: deliveryLookup,
+      sessionMessages: {
+        router: node.router,
+        bridge: node.bridge,
+        deliveryRepositoryProvider: async () => ledger,
+      },
+    }) as unknown as McpHostOptions & DeliveryLookupHostOptions;
+    let host = makeHost(lookup);
+    const call = (name: McpToolName, args: Record<string, unknown>, callerSessionId = coordinator): Promise<CallToolResult> =>
+      executeMcpTool(host, name, args, { principal: "internal", callerSessionId, nodeId: "fake-node" });
+    const send = (text: string, card_id?: string) =>
+      call("send_message_to_coordinator", { text, card_id }, agent);
+    const close = (delivery_id: string) => call("close_request", { delivery_id, outcome: "handled" });
+
+    try {
+      expect(await send("설정 없음")).toMatchObject({ isError: true, content: [expect.objectContaining({
+        text: expect.stringContaining("coordinator_setting_missing"),
+      })] });
+      expect(await database.sql`SELECT delivery_id FROM session_deliveries`).toEqual([]);
+      await database.sql`
+        INSERT INTO system_settings (setting_key, value, updated_by)
+        VALUES ('coordinator', ${database.sql.json({ session_id: coordinator })}, 'test')
+      `;
+
+      const sent = await send("요청 본문", "example-card");
+      expect(sent.structuredContent).toMatchObject({ ok: true, delivery_id: expect.any(String) });
+      const id = sent.structuredContent!.delivery_id as string;
+      expect(firstNode.sent).toEqual([expect.objectContaining({
+        agentSessionId: coordinator, text: "요청 본문", delivery_intent: "durable_next_turn", delivery_id: id,
+      })]);
+      expect(await database.sql`SELECT source, source_session_id, target_session_id FROM session_deliveries`).toEqual([
+        { source: "coordinator_request", source_session_id: agent, target_session_id: coordinator },
+      ]);
+      expect(await close(id)).toMatchObject({ isError: true });
+      expect(await call("list_deliveries", { open_requests: true }, agent)).toMatchObject({ isError: true });
+
+      await ledger.markUncertain(id, undefined, "interrupted before model input");
+      expect(await call("close_request", { delivery_id: id }, agent)).toMatchObject({ isError: true });
+      const second = await send("다음 요청");
+      const openId = second.structuredContent!.delivery_id as string;
+      await ledger.register({
+        deliveryId: "notice", relationKey: "notice", targetSessionId: coordinator,
+        intent: "durable_next_turn", source: "card_change", payloadHash: "notice", payload: { text: "notice" },
+      });
+      await ledger.markUncertain("notice", undefined, "notice interrupted");
+      expect(await close("notice")).toMatchObject({ isError: true });
+
+      await ledger.register({
+        deliveryId: "unbound", relationKey: "unbound", targetSessionId: coordinator,
+        intent: "durable_next_turn", source: "card_link_unbound", payloadHash: "unbound", payload: { text: "unbound" },
+      });
+      await database.sql`
+        UPDATE session_deliveries SET state = 'consumed', aggregate_state = 'consumed', consumed_at = NOW()
+        WHERE delivery_id = 'unbound'
+      `;
+      expect(await close("unbound")).toMatchObject({ structuredContent: { ok: true } });
+
+      const open = async () => (await call("list_deliveries", { open_requests: true })).structuredContent;
+      const before = await open();
+      expect(before).toEqual({ deliveries: [
+        expect.objectContaining({ delivery_id: openId, text: "다음 요청" }),
+        expect.objectContaining({ delivery_id: id, status: "failed", text: "요청 본문", card_id: "example-card" }),
+      ] });
+
+      const newConnection = database.connect();
+      try {
+        host = makeHost(new SessionDeliveryLookupRepository(newConnection as unknown as SqlClient));
+        expect(await open()).toEqual(before);
+        await firstNode.app.close();
+        node = createActionHarness();
+        host = makeHost(new SessionDeliveryLookupRepository(newConnection as unknown as SqlClient));
+        expect(await open()).toEqual(before);
+
+        expect(await close(id)).toMatchObject({ structuredContent: { ok: true } });
+        expect((await call("get_delivery", { delivery_id: id })).structuredContent).toMatchObject({
+          status: "closed", state: "uncertain", reason: "interrupted before model input", close_outcome: "handled",
+        });
+        expect((await call("list_deliveries", { target_session_id: coordinator, status: "failed" })).structuredContent)
+          .toEqual({ deliveries: [expect.objectContaining({ delivery_id: "notice" })] });
+        expect((await call("list_deliveries", { target_session_id: coordinator, status: "closed" })).structuredContent)
+          .toEqual({ deliveries: [
+            expect.objectContaining({ delivery_id: "unbound", state: "consumed" }),
+            expect.objectContaining({ delivery_id: id, state: "uncertain" }),
+          ] });
+        expect(await open()).toEqual({ deliveries: [expect.objectContaining({ delivery_id: openId })] });
+      } finally {
+        await newConnection.end();
+      }
+    } finally {
+      await node.app.close();
+    }
+  });
+});

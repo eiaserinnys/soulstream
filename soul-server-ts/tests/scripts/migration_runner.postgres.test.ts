@@ -148,6 +148,7 @@ describe.sequential("versioned migration runner", () => {
       expect(eventTypeIndex).toMatchObject({ indisvalid: true, indisready: true, indnkeyatts: 1, indnatts: 4 });
       expect(eventTypeIndex!.definition).toContain("INCLUDE (session_id, id, created_at)");
 
+      await sql`ALTER TABLE session_deliveries DROP COLUMN closed_at, DROP COLUMN close_outcome`;
       await seedLegacyV1Ledger(sql);
       const ledgerRows = async () => [...await sql<MigrationLedgerRow[]>`
         SELECT ordinal, migration_id, checksum, release_id, applied_at::text AS applied_at, applied_kind
@@ -203,20 +204,27 @@ describe.sequential("versioned migration runner", () => {
         expectNoSecret(result);
         return JSON.parse(result.stdout.trim().split("\n").at(-1)!) as Record<string, unknown>;
       };
-      expect(phase("preflight")).toMatchObject({ pending_count: 1, pending_additive_only: false });
+      expect(phase("preflight")).toMatchObject({ pending_count: migrationManifest.migrations.length, pending_additive_only: false });
       expect(phase("apply")).toMatchObject({ status: "applied" });
       expect(phase("verify")).toMatchObject({ status: "verified" });
 
-      const [baseline] = migrationManifest.migrations;
       expect([...await sql`
-        SELECT ordinal, migration_id, checksum, release_id, applied_kind FROM schema_migrations
-      `].map((row) => ({ ...row }))).toEqual([{
-        ordinal: 1,
-        migration_id: "001_baseline.sql",
-        checksum: baseline!.sha256,
+        SELECT ordinal, migration_id, checksum, release_id, applied_kind FROM schema_migrations ORDER BY ordinal
+      `].map((row) => ({ ...row }))).toEqual(migrationManifest.migrations.map((migration, index) => ({
+        ordinal: index + 1,
+        migration_id: migration.id,
+        checksum: migration.sha256,
         release_id: "baseline-rebase-test",
-        applied_kind: "bootstrap",
-      }]);
+        applied_kind: index === 0 ? "bootstrap" : "migration",
+      })));
+      expect([...await sql`
+        SELECT column_name, data_type, character_maximum_length FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'session_deliveries'
+          AND column_name IN ('closed_at', 'close_outcome') ORDER BY column_name
+      `]).toEqual([
+        { column_name: "close_outcome", data_type: "character varying", character_maximum_length: 24 },
+        { column_name: "closed_at", data_type: "timestamp with time zone", character_maximum_length: null },
+      ]);
 
       const backups = readdirSync(backupDirectory)
         .filter((name) => /^schema-migrations-v1-backup-.+\.tsv$/.test(name));

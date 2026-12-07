@@ -1,6 +1,6 @@
 import type { DeliveryAggregateState, DeliveryState } from "@soulstream/wire-schema/session-delivery";
 
-export const DELIVERY_VISIBLE_STATUSES = ["pending", "queued", "consumed", "failed", "superseded"] as const;
+export const DELIVERY_VISIBLE_STATUSES = ["pending", "queued", "consumed", "closed", "failed", "superseded"] as const;
 
 export type DeliveryVisibleStatus = (typeof DELIVERY_VISIBLE_STATUSES)[number];
 
@@ -18,7 +18,9 @@ const VISIBLE_BY_STATE: Record<DeliveryState, DeliveryVisibleStatus> = {
 export function deliveryVisibleStatus(row: {
   state: DeliveryState;
   aggregate_state: DeliveryAggregateState;
+  closed_at?: Date | null;
 }): DeliveryVisibleStatus {
+  if (row.closed_at) return "closed";
   if (row.aggregate_state === "dead_letter") return "failed";
   return VISIBLE_BY_STATE[row.state];
 }
