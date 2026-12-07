@@ -4,12 +4,24 @@ import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import { useShallow } from "zustand/react/shallow";
 import { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
-import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import type { CardCheckItem, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { getV3InvalidationSnapshot, selectV3InvalidationKey, useV3InvalidationKey } from "./v3-live-invalidation-plane";
 import { errorText } from "./v3-dashboard-utils";
 const immediateSources=["folder","catalog","replay"] as const;
 const RECENT_DONE_MS=24*60*60*1000;
 const currentImmediateRevision=()=>selectV3InvalidationKey(getV3InvalidationSnapshot(),immediateSources);
+type ListedCardItem=Pick<CardCheckItem,"id"|"title"|"display"|"state"|"confirmed">;
+type ListedCard=Omit<CardRow,"brief"|"items">&{items?:ListedCardItem[]};
+const restoreOmittedCardFields=(listed:ListedCard,stored?:CardRow):CardRow=>({
+  ...listed,
+  brief:stored?.brief??"",
+  request:stored?.request.startsWith(listed.request)?stored.request:listed.request,
+  items:listed.items?.map(item=>({
+    result:null,evidence:[],caveat:null,rev:0,fixOpen:0,reopened:null,from:null,createdAt:"",reportedAt:null,
+    ...stored?.items?.find(known=>known.id===item.id),
+    ...item,
+  })),
+});
 
 /** Authorized list membership is local to the web scope, independent of cached details. */
 export function useCardMembership(folderId?:string,createdIds:readonly string[]=[],enabled=true,includeRecentDone=false) {
@@ -45,12 +57,11 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
         const startedRow = nextRequestSequence();
         const startedUpdateSeq = getListUpdateSequence();
         try {
-          const path=`/api/cards?${new URLSearchParams({includeCompleted:"false",...(folderId?{folderId}:{})})}`;
+          const path=`/api/cards?${new URLSearchParams({includeCompleted:"false",view:"summary",...(folderId?{folderId}:{})})}`;
           const [{cards},recent]=await Promise.all([
-            cardRequest<{cards:CardRow[]}>(path,"GET",undefined,undefined,t),
-            includeRecentDone ? cardRequest<{cards:CardRow[]}>(`/api/cards?${new URLSearchParams({status:"done",completedFrom:new Date(Date.now()-RECENT_DONE_MS).toISOString(),limit:"100",...(folderId?{folderId}:{})})}`,"GET",undefined,undefined,t) : {cards:[] as CardRow[]},
+            cardRequest<{cards:ListedCard[]}>(path,"GET",undefined,undefined,t),
+            includeRecentDone ? cardRequest<{cards:ListedCard[]}>(`/api/cards?${new URLSearchParams({status:"done",view:"summary",completedFrom:new Date(Date.now()-RECENT_DONE_MS).toISOString(),limit:"100",...(folderId?{folderId}:{})})}`,"GET",undefined,undefined,t) : {cards:[] as ListedCard[]},
           ]);
-          const listed=[...cards,...recent.cards];
           if(!active)break;
           // Card events schedule a follow-up; structural changes invalidate this scope.
           if(startedImmediate!==currentImmediateRevision()){
@@ -58,10 +69,13 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
             dirty=true;continue;
           }
           const store=useCardStore.getState();
+          const restore=(card:ListedCard)=>restoreOmittedCardFields(card,store.byId[card.id]);
+          const unfinished=cards.map(restore);
+          const listed=[...unfinished,...recent.cards.map(restore)];
           store.putCards(listed,startedRow);
           if (!folderId) {
             const isSynced = startedCard === getV3InvalidationSnapshot().sources.card && startedLocal === store.localRevision;
-            store.reconcileGlobalList(cards, {
+            store.reconcileGlobalList(unfinished, {
               startedUpdateSeq,
               scopeRevision: isSynced ? startedImmediate : undefined,
             });

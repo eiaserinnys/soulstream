@@ -256,6 +256,22 @@ it("adds the last day's done cards only when the caller asks for them", async ()
  requests.length = 0;
  await act(async () => root.render(<Probe recent/>));
  const done = requests.find(query => query.get("status") === "done");
- expect(Object.fromEntries(done ?? [])).toEqual({ status: "done", completedFrom: "2026-12-02T12:00:00.000Z", limit: "100" });
+ expect(Object.fromEntries(done ?? [])).toEqual({ status: "done", view: "summary", completedFrom: "2026-12-02T12:00:00.000Z", limit: "100" });
  expect(element.textContent).toBe("open,stray,closed");
+});
+
+it("asks for summary rows and keeps the detail fields a card already has in the store",async()=>{
+ const items=reviewCard.items??[{id:1,title:"확인 항목",state:"done" as const,result:"결과",evidence:[],caveat:null,rev:1,confirmed:null,fixOpen:0,reopened:null,from:null,createdAt:reviewCard.createdAt,reportedAt:reviewCard.createdAt,display:"reported" as const}];
+ const full={...row("loaded"),request:"요".repeat(260),brief:"인계",items};
+ const listedItems=items.map(({id,title,display,state,confirmed})=>({id,title,display,state,confirmed}));
+ const summary=(card:CardRow)=>{const {brief:_brief,...rest}=card;return {...rest,request:rest.request.slice(0,200),items:listedItems};};
+ const fetch=vi.fn(async(_url:string)=>new Response(JSON.stringify({cards:[summary(full),summary({...full,id:"unopened"})]}),{status:200}));
+ vi.stubGlobal("fetch",fetch);
+ useCardStore.getState().putCards([full]);
+ const Probe=()=>{useCardMembership(undefined,[],true,true);return null;};
+ await act(async()=>root.render(<Probe/>));
+ expect(fetch.mock.calls.map(([url])=>new URL(url,"http://test").searchParams.get("view"))).toEqual(["summary","summary"]);
+ expect(useCardStore.getState().byId.loaded).toMatchObject({request:full.request,brief:"인계",items});
+ expect(useCardStore.getState().byId.unopened).toMatchObject({request:full.request.slice(0,200),brief:""});
+ expect(useCardStore.getState().byId.unopened.items?.map(item=>item.evidence)).toEqual(listedItems.map(()=>[]));
 });

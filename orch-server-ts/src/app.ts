@@ -31,6 +31,7 @@ import { registerR2SettingsRoutes, type R2SettingsProvider } from "./admin/r2_se
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerCardDispatchSettingsRoutes, type CardDispatchSettingsRouteOptions } from "./cards/card_dispatch_settings_routes.js";
 import { registerPersistentContextHostRoutes, type PersistentContextHostRouteOptions } from "./persistent-context/persistent_context_host_routes.js";
+import { registerResponseCompression } from "./http/response_compression.js";
 
 import {
   registerAdminUsersRoutes,
@@ -322,6 +323,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   });
   const owners = options.routeOwners ?? routeOwnerManifest;
   registerProductionLogging(app, options.config.environment);
+  registerResponseCompression(app);
   if (options.corsAllowedOrigins !== undefined) {
     registerCorsBoundary(app, options.corsAllowedOrigins);
   }

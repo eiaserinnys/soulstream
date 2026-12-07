@@ -22,7 +22,7 @@ it("opens the global board with its own permission-filtered list including draft
   useCardStore.getState().putCards([{...reviewCard,id:"stale-unlisted"}]);
   await act(()=>root.render(<CardInbox folders={[]}/>));expect(fetch).not.toHaveBeenCalled();
   await act(async()=>{button("보드").click();await Promise.resolve();});
-  expect(fetch.mock.calls[0][0]).toBe("/api/cards?includeCompleted=false");
+  expect(fetch.mock.calls[0][0]).toBe("/api/cards?includeCompleted=false&view=summary");
   expect(element.querySelectorAll('[data-board-column]')).toHaveLength(1);
   expect(element.querySelector('[data-card-id="draft"]')).not.toBeNull();expect(element.querySelector('[data-board-column="done"]')).toBeNull();
   expect(element.querySelector('[data-card-id="stale-unlisted"]')).toBeNull();
@@ -33,7 +33,7 @@ it("opens the global board with its own permission-filtered list including draft
 it("shares the folder completion option between grid and board without mutating a card",async()=>{
   const fetch=vi.fn(async(url:string)=>new Response(JSON.stringify(url.includes("status=done")?{cards:rows.filter(c=>c.status==="done"),nextCursor:null}:{cards:rows.filter(c=>c.status!=="done")}),{status:200}));vi.stubGlobal("fetch",fetch);
   await act(async()=>{root.render(<FolderCardSection folderId={reviewCard.folderId}/>);await Promise.resolve();});
-  expect(fetch.mock.calls[0][0]).toBe(`/api/cards?includeCompleted=false&folderId=${reviewCard.folderId}`);
+  expect(fetch.mock.calls[0][0]).toBe(`/api/cards?includeCompleted=false&view=summary&folderId=${reviewCard.folderId}`);
   expect(element.querySelector('[data-card-id="complete"]')).toBeNull();
   expect(element.querySelectorAll('[data-board-column]')).toHaveLength(1);
   const show=element.querySelector<HTMLButtonElement>('[role="switch"]')!;
