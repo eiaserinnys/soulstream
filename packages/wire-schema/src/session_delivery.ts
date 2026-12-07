@@ -21,6 +21,9 @@ export type DeliveryMetadataWireFields = Pick<
   | "caller_turn_id"
   | "created_at"
   | "delivery_attempt_token"
+  | "delivery_pre_dispatched"
+  | "delivery_payload_hash"
+  | "delivery_attempt_count"
   | "rate_limit_type"
   | "resets_at"
 >;

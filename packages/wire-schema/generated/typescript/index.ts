@@ -2077,6 +2077,10 @@ export interface InterveneAck {
   retryWhen?: "engine_available" | "terminal_state";
   deliveryId?: string;
   reason?: string;
+  /**
+   * The node skipped its delivery ledger calls for a pre-dispatched intervene; the orchestrator records the result.
+   */
+  deliveryLedgerDeferred?: boolean;
   [k: string]: unknown;
 }
 /**
@@ -2451,6 +2455,18 @@ export interface Intervene {
    * Opaque attempt token fencing one delivery attempt.
    */
   delivery_attempt_token?: string;
+  /**
+   * The orchestrator already registered and claimed this delivery; the node may skip its ledger calls and answer with deliveryLedgerDeferred.
+   */
+  delivery_pre_dispatched?: boolean;
+  /**
+   * Canonical payload hash the orchestrator registered.
+   */
+  delivery_payload_hash?: string;
+  /**
+   * Attempt count of the claimed delivery row.
+   */
+  delivery_attempt_count?: number;
   rate_limit_type?: string;
   resets_at?: string;
   [k: string]: unknown;

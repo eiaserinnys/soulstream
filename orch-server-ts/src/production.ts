@@ -160,6 +160,7 @@ import type { CardDispatcher } from "./cards/card_dispatcher.js";
 import { createScheduleRepositoryProvider } from "./schedule/schedule_host_runtime.js";
 import { createFolderControlPlaneServiceProvider } from "./folders/folder_control_plane_runtime.js";
 import { createPersistenceHostRepositoryProvider } from "./control_plane/persistence_host_runtime.js";
+import type { SessionDeliveryFailure } from "./control_plane/persistence_host_routes.js";
 import { resetSessionStatisticsTimezone } from "./usage/session_statistics_daily_service.js";
 import { SessionStoryReadRepository } from "./control_plane/repositories/session_story_read_repository.js";
 import { SessionDeliveryLookupRepository } from "./control_plane/repositories/session_delivery_lookup_repository.js";
@@ -1357,6 +1358,7 @@ export async function createLiveProductionApplication(
         ...providers.runtime.sessionActionCommandRoutes,
         deliveryRepositoryProvider: async () =>
           (await persistenceRepositoryProvider()).deliveries,
+        onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtimeServices.sessionBroadcaster),
       },
       SERVICE_CALLER,
       delivery.callerSessionId,
@@ -1796,6 +1798,19 @@ export function createCardWorkErrorIngressCommitter(
   };
 }
 
+function sessionDeliveryFailedBroadcaster(
+  broadcaster: OrchestratorRuntimeServices["sessionBroadcaster"],
+): (failure: SessionDeliveryFailure) => void {
+  return ({ agentSessionId, deliveryId, reason }) => {
+    broadcaster.append({
+      type: "session_delivery_failed",
+      agent_session_id: agentSessionId,
+      ...(deliveryId ? { delivery_id: deliveryId } : {}),
+      ...(reason != null ? { reason } : {}),
+    });
+  };
+}
+
 function warningMessage(message: string, error: unknown): string {
   if (error instanceof Error && error.message) return `${message}: ${error.message}`;
   return error === undefined ? message : `${message}: ${String(error)}`;
@@ -1947,6 +1962,7 @@ export function buildProductionRouteOptions({
   const conversationPorts = conversationSql ? createConversationMessagePorts(conversationSql, providers.attachmentRoutes, {
     ...providers.runtime.sessionActionCommandRoutes,
     deliveryRepositoryProvider: async () => (await persistenceRepositoryProvider()).deliveries,
+    onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtime.sessionBroadcaster),
   }) : undefined;
   const uploadInlineAttachment: SessionActionInlineAttachmentUpload | undefined = conversationPorts === undefined
     ? undefined
@@ -2133,12 +2149,7 @@ export function buildProductionRouteOptions({
       nodeCredentials,
       nodeConnectedAtMs: (nodeId) =>
         runtime.registry.getConnectedNode(nodeId)?.connectedAtMs,
-      onSessionDeliveryFailed: (sessionId) => {
-        runtime.sessionBroadcaster.append({
-          type: "session_delivery_failed",
-          agent_session_id: sessionId,
-        });
-      },
+      onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtime.sessionBroadcaster),
     },
     sessionActionCommandRoutes: {
       ...providers.runtime.sessionActionCommandRoutes,
@@ -2189,6 +2200,7 @@ export function buildProductionRouteOptions({
       },
       deliveryRepositoryProvider: async () =>
         (await persistenceRepositoryProvider()).deliveries,
+      onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtime.sessionBroadcaster),
     },
     sessionBackgroundScheduleRoutes: {
       ...providers.runtime.sessionBackgroundScheduleRoutes,

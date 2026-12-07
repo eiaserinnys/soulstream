@@ -15,6 +15,7 @@ import {
   sessionActionCommandRouteAuthRequirements,
   type SessionStreamEvent,
 } from "../src/index.js";
+import { PendingNodeCommandRejectedError } from "../src/node/pending_commands.js";
 import { isDirectHumanSessionInput } from "../src/session/session_action_command_routes.js";
 import {
   createActionHarness,
@@ -1050,4 +1051,131 @@ it.each([
   [{ source: 'browser', user_id: '' }, false],
 ])('classifies direct input %j as %s', (callerInfo, expected) => {
   expect(isDirectHumanSessionInput(callerInfo)).toBe(expected);
+});
+
+describe("pre-claimed intervention delivery", () => {
+  const deliveryId = "55555555-5555-4555-8555-555555555555";
+  const resumeRejected = () =>
+    new PendingNodeCommandRejectedError({
+      commandType: "intervene",
+      requestId: "req-1",
+      message: "resume unavailable",
+      response: {
+        type: "error", status: "error", code: "RESUME_REJECTED", message: "resume unavailable",
+      } as never,
+    });
+
+  function makeApp(nodeResponse: () => Promise<unknown>) {
+    const { router, bridge } = createHarnessCore();
+    const commands: Array<Record<string, unknown>> = [];
+    vi.spyOn(router, "requireNodeForExistingSession").mockResolvedValue({} as never);
+    vi.spyOn(router, "routeExistingSessionPendingCommand").mockImplementation(
+      async (payload: unknown) => {
+        commands.push(payload as Record<string, unknown>);
+        return payload as never;
+      },
+    );
+    vi.spyOn(bridge, "sendPendingCommand").mockImplementation(nodeResponse as never);
+    const repository = {
+      register: vi.fn(async (params: { deliveryId: string }) => ({
+        inserted: true,
+        conflict: false,
+        row: { delivery_id: params.deliveryId, state: "pending", aggregate_state: "pending" },
+      })),
+      claimAttemptForTarget: vi.fn(async (id: string, _target: string, token: string) => ({
+        delivery_id: id, state: "claimed", attempt_token: token,
+        payload_hash: "hash-1", attempt_count: 0,
+      })),
+      beginDispatch: vi.fn(async () => ({ state: "dispatching" })),
+      markQueued: vi.fn(async () => ({ state: "queued" })),
+      markRunnerHandoff: vi.fn(async () => 1),
+      markUncertain: vi.fn(async () => null),
+    };
+    const onSessionDeliveryFailed = vi.fn();
+    const app = createApp({ config });
+    registerSessionActionCommandRoutes(app, {
+      router,
+      bridge,
+      deliveryRepositoryProvider: async () => repository,
+      onSessionDeliveryFailed,
+    } as never);
+    const intervene = (extra: Record<string, unknown> = {}) => app.inject({
+      method: "POST",
+      url: "/api/sessions/sess-pre/intervene",
+      payload: { text: "steer", user: "operator", delivery_id: deliveryId, ...extra },
+    });
+    return { app, repository, commands, onSessionDeliveryFailed, intervene };
+  }
+
+  it("sends the claim with the command and records the deferred ledger result", async () => {
+    const { app, repository, commands, intervene } = makeApp(async () => ({
+      type: "intervene_ack", status: "ok", outcome: "delivered", delivered: true,
+      deliveryLedgerDeferred: true,
+    }));
+
+    const response = await intervene();
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      type: "intervene_ack", status: "ok", outcome: "delivered", delivered: true, deliveryId,
+    });
+    const token = repository.claimAttemptForTarget.mock.calls[0]![2];
+    expect(token).toMatch(/^orch:/);
+    expect(commands[0]).toMatchObject({
+      delivery_pre_dispatched: true,
+      delivery_attempt_token: token,
+      delivery_payload_hash: "hash-1",
+      delivery_attempt_count: 0,
+    });
+    expect(commands[0]).not.toHaveProperty("ack_mode");
+    expect(repository.beginDispatch).toHaveBeenCalledWith(deliveryId, token);
+    expect(repository.markQueued).toHaveBeenCalledWith(deliveryId, token);
+    expect(repository.markRunnerHandoff).toHaveBeenCalledWith([deliveryId]);
+    await app.close();
+  });
+
+  it("answers a durable ack before the node does and reports a later resume rejection", async () => {
+    let rejectNode!: (error: Error) => void;
+    const { app, repository, onSessionDeliveryFailed, intervene } = makeApp(
+      () => new Promise((_resolve, reject) => { rejectNode = reject; }),
+    );
+
+    const response = await intervene({ ack_mode: "durable" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      type: "intervene_ack", status: "ok", outcome: "queued", agentSessionId: "sess-pre",
+      deliveryId, delivered: false, consumeWhen: "next_turn", reason: "durable_accepted",
+    });
+    expect(onSessionDeliveryFailed).not.toHaveBeenCalled();
+
+    await vi.waitFor(() => expect(rejectNode).toBeTypeOf("function"));
+    rejectNode(resumeRejected());
+
+    await vi.waitFor(() => expect(onSessionDeliveryFailed).toHaveBeenCalledTimes(1));
+    expect(onSessionDeliveryFailed).toHaveBeenCalledWith({
+      agentSessionId: "sess-pre",
+      deliveryId,
+      reason: "RESUME_REJECTED: resume unavailable",
+    });
+    expect(repository.markUncertain).toHaveBeenCalledWith(
+      deliveryId,
+      repository.claimAttemptForTarget.mock.calls[0]![2],
+      "RESUME_REJECTED: resume unavailable",
+    );
+    await app.close();
+  });
+
+  it("keeps the synchronous 422 for a resume rejection without ack_mode", async () => {
+    const { app, repository, intervene } = makeApp(async () => { throw resumeRejected(); });
+
+    const response = await intervene();
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toEqual({
+      error: { code: "RESUME_REJECTED", message: "resume unavailable" },
+    });
+    expect(repository.markUncertain).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
 });

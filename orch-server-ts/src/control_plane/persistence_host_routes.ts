@@ -19,10 +19,16 @@ export interface PersistenceHostRouteOptions {
   nodeConnectedAtMs?: (nodeId: string) => number | undefined;
   /**
    * 사람이 보낸 글(human_live_steer)이 전달 장부에서 dead_letter로 닫혔을 때
-   * 세션마다 한 번 부른다. 클라이언트는 그 세션의 실패 목록을 다시 읽는다.
+   * 글마다 한 번 부른다. 클라이언트는 그 세션의 실패 목록을 다시 읽는다.
    */
-  onSessionDeliveryFailed?: (sessionId: string) => void;
+  onSessionDeliveryFailed?: (failure: SessionDeliveryFailure) => void;
 }
+
+export type SessionDeliveryFailure = {
+  agentSessionId: string;
+  deliveryId?: string;
+  reason?: string | null;
+};
 
 type RepositoryKey = keyof PersistenceHostRepositories;
 type OperationTarget = readonly [RepositoryKey, string | null, string];
@@ -217,7 +223,7 @@ function registerDomain(
         ? withRestartClaimCutoff(args, options.nodeConnectedAtMs)
         : args;
       // 사람이 보낸 글이 dead_letter로 닫히면 그 세션을 열고 있는 클라이언트가
-      // 바로 알아야 한다. 커밋이 끝난 뒤(호출 반환 뒤) 세션마다 한 번 알린다.
+      // 바로 알아야 한다. 커밋이 끝난 뒤(호출 반환 뒤) 글마다 한 번 알린다.
       const deliveryFailureCollector = options.onSessionDeliveryFailed !== undefined
         && domain === "session-deliveries"
         && DELIVERY_FAILURE_OPERATIONS.has(request.params.operation)
@@ -428,16 +434,16 @@ type DeliveryFailureCollector = {
 };
 
 function createDeliveryFailureCollector(
-  onSessionDeliveryFailed: (sessionId: string) => void,
+  onSessionDeliveryFailed: (failure: SessionDeliveryFailure) => void,
 ): DeliveryFailureCollector {
-  const sessionIds = new Set<string>();
+  const failures = new Map<string, SessionDeliveryFailure>();
   return {
     observe: (row) => {
-      const sessionId = humanDeadLetterSessionId(row);
-      if (sessionId !== null) sessionIds.add(sessionId);
+      const failure = humanDeadLetterFailure(row);
+      if (failure !== null) failures.set(`${failure.agentSessionId} ${failure.deliveryId}`, failure);
     },
     notifyAll: () => {
-      for (const sessionId of sessionIds) onSessionDeliveryFailed(sessionId);
+      for (const failure of failures.values()) onSessionDeliveryFailed(failure);
     },
   };
 }
@@ -447,7 +453,7 @@ function createDeliveryFailureCollector(
  * 에이전트 발신(caller_info.source=agent)은 사람 화면에 실패로 보이면 안 되므로
  * 뺀다. 대상 세션이 비어 있으면(삭제로 target이 비워진 줄) 알릴 곳이 없다.
  */
-function humanDeadLetterSessionId(row: unknown): string | null {
+export function humanDeadLetterFailure(row: unknown): SessionDeliveryFailure | null {
   if (!row || typeof row !== "object" || Array.isArray(row)) return null;
   const record = row as Record<string, unknown>;
   if (record.intent !== "human_live_steer") return null;
@@ -461,7 +467,13 @@ function humanDeadLetterSessionId(row: unknown): string | null {
   const source = callerInfo !== null && typeof callerInfo === "object" && !Array.isArray(callerInfo)
     ? (callerInfo as Record<string, unknown>).source
     : undefined;
-  return source === "agent" ? null : sessionId;
+  if (source === "agent") return null;
+  const reason = record.dead_letter_reason ?? record.last_error;
+  return {
+    agentSessionId: sessionId,
+    ...(typeof record.delivery_id === "string" ? { deliveryId: record.delivery_id } : {}),
+    reason: typeof reason === "string" ? reason : null,
+  };
 }
 
 function deliveryResultRows(result: unknown): unknown[] {

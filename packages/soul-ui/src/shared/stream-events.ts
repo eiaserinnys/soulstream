@@ -150,6 +150,8 @@ export interface CardUpdatedStreamEvent { type: "card_updated"; cardId: string; 
 export interface SessionDeliveryFailedStreamEvent {
   type: "session_delivery_failed";
   agent_session_id: string;
+  delivery_id?: string;
+  reason?: string | null;
   /** broadcaster가 부여한 SSE event_id */
   lastEventId?: string;
 }
