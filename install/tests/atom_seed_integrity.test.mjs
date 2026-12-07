@@ -23,16 +23,11 @@ import { completeLanguages } from '../seed/locales/languages.mjs';
 import { readLocalizedSeed } from '../seed/locales/seed.mjs';
 import { forbiddenSeedText } from '../seed/locales/text.mjs';
 import { compareLinkBlocks, extractLinkBlocks, parseLinkBlockBody } from './support/seed_link_blocks.mjs';
+import { DEFINITION, DEFINITION_SEED_NAMES, LEAD, REVIEWER } from './support/default_agents.mjs';
 
 const SEED_PATH = fileURLToPath(new URL('../seed/atom-seed.json', import.meta.url));
-const PORTRAIT_PATHS = {
-  seosoyoung: fileURLToPath(new URL('../assets/portraits/seosoyoung.png', import.meta.url)),
-  'seosoyoung-pas': fileURLToPath(new URL('../assets/portraits/seosoyoung-pas.png', import.meta.url)),
-  'card-lead': fileURLToPath(new URL('../assets/portraits/card-lead.png', import.meta.url)),
-  researcher: fileURLToPath(new URL('../assets/portraits/researcher.png', import.meta.url)),
-  builder: fileURLToPath(new URL('../assets/portraits/builder.png', import.meta.url)),
-  delivery: fileURLToPath(new URL('../assets/portraits/delivery.png', import.meta.url)),
-};
+const PORTRAIT_PATHS = Object.fromEntries(DEFINITION.agents.filter((agent) => agent.portrait)
+  .map((agent) => [agent.agent_id, fileURLToPath(new URL(`../${agent.portrait}`, import.meta.url))]));
 
 const SEED = JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
 const CARDS = SEED.entries.filter((entry) => entry.entry_kind === 'card');
@@ -61,12 +56,12 @@ test('seed shape: schema and roots', () => {
   assert.deepEqual(roots, ['에이전트', '프로젝트', '실수 사례']);
 });
 
-test('the seed exports the delegation rules, agent roots and installer seed names', () => {
-  const delegationNames = ['delegation_shared_rules', 'card_lead_root', 'researcher_root', 'builder_root', 'delivery_root'];
+test('the seed exports every name the default agent definition and the installer call', () => {
+  assert.ok(DEFINITION_SEED_NAMES.length > 0);
   const installerPath = new URL('../install.sh', import.meta.url);
   const installer = fs.readFileSync(installerPath, 'utf8');
   const [, names] = /^ATOM_SEED_NAMES='([^']+)'$/m.exec(installer);
-  for (const name of new Set([...delegationNames, ...names.split(/\s+/)])) {
+  for (const name of new Set([...DEFINITION_SEED_NAMES, ...names.split(/\s+/)])) {
     assert.ok(Object.hasOwn(SEED.exported_keys, name), `missing seed export: ${name}`);
   }
 });
@@ -167,8 +162,7 @@ function seedStringFields(seed) {
 // --- install profile arguments ---------------------------------------------
 
 test('agent_id / profile / mcp_profile arguments match the install profile set', () => {
-  const agentIds = new Set(['seosoyoung', 'seosoyoung-pas', 'card-orchestrator', 'card-lead', 'researcher', 'builder', 'delivery',
-    'claude-default', 'codex-default', 'antigravity-default']);
+  const agentIds = new Set([...DEFINITION.agents.map((agent) => agent.agent_id), 'claude-default', 'codex-default', 'antigravity-default']);
   const allowed = {
     agent_id: agentIds,
     agentId: agentIds,
@@ -195,13 +189,14 @@ test('agent_id / profile / mcp_profile arguments match the install profile set',
 
 // --- first request path -----------------------------------------------------
 
-test('first request path: the PAS prefers card-lead for code cards and card-work links documents by relative url', () => {
+test('first request path: the PAS prefers the card lead for code cards and card-work links documents by relative url', () => {
   const content = (key) => SEED.entries.find((entry) => entry.key === key)?.content ?? '';
   const pasRole = content('seosoyoung.rules_pas.pas_role');
   assert.ok(pasRole.includes('run=true'), 'pas_role must tell the PAS to run the card it creates');
-  assert.match(pasRole, /코드를 고치는 카드[^\n]*`list_local_agents`[^\n]*`card-lead`[^\n]*agent_id: "card-lead"/);
-  assert.match(pasRole, /코드 카드[^\n]*`card-lead`[^\n]*없거나[^\n]*코드를 고치지 않는 카드[^\n]*agent_id: "seosoyoung"/);
-  assert.match(pasRole, /`available: true`[^\n]*`card-lead`의 `model_preset`은 Claude의 가용 프리셋/);
+  const lead = LEAD.agent_id;
+  assert.match(pasRole, new RegExp(`코드를 고치는 카드[^\\n]*\`list_local_agents\`[^\\n]*\`${lead}\`[^\\n]*agent_id: "${lead}"`));
+  assert.match(pasRole, new RegExp(`코드 카드[^\\n]*\`${lead}\`[^\\n]*없거나[^\\n]*코드를 고치지 않는 카드[^\\n]*agent_id: "${REVIEWER.agent_id}"`));
+  assert.match(pasRole, new RegExp(`\`available: true\`[^\\n]*\`${lead}\`의 \`model_preset\`은 Claude의 가용 프리셋`));
   const cardWork = content('skill.card_work.body');
   assert.ok(cardWork.includes('/?document='), 'card-work must show the relative document link form');
   assert.ok(cardWork.includes('document.id'), 'card-work must name the document id to use');

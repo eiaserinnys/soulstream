@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { createFakeCommands, runBash } from './support/fake_commands.mjs';
 import { startFakeAtom } from './support/fake_atom_server.mjs';
 import { copyCommonFiles } from './support/common_files.mjs';
+import { PAS } from './support/default_agents.mjs';
 
 const script = resolve('install/install.sh');
 const NAMES = ['skill_catalog', 'domain_catalog', 'common_rules', 'common_rules_extra', 'common_rules_templates', 'codex_rules',
@@ -63,6 +64,9 @@ const EXPECTED_PROFILES = `profiles:
   - id: default
     name: Default
     mcp_servers: [soulstream, atom]
+  - id: pas
+    name: PAS
+    mcp_servers: [soulstream, atom]
 `;
 const EXPECTED_AGENTS_MD = `# Soulstream workspace
 
@@ -74,14 +78,14 @@ The \`atom\` MCP server holds your instructions and skills. Rules live under \`ì
 Find skills with \`search_skills\` and read them with \`load_skill\`. Read any other atom node with \`compile_subtree\`.
 `;
 
-test('rendering needs no model catalog, writes no agents.yaml and points the PAS at the first backend', async () => {
+test('rendering needs no model catalog, writes no agents.yaml and points at the default PAS', async () => {
   for (const backends of ['claude,codex', 'antigravity,claude']) {
     const t = setup();
     try {
       rmSync(join(t.root, 'packages'), { recursive: true, force: true });
       const result = await t.run(renderBody(backends));
       assert.equal(result.status, 0, result.stderr);
-      assert.equal(env(join(t.root, '.env.orch')).DEFAULT_PAS_AGENT_ID, `${backends.split(',')[0]}-default`);
+      assert.equal(env(join(t.root, '.env.orch')).DEFAULT_PAS_AGENT_ID, PAS.agent_id);
       assert.equal(env(join(t.root, '.env.soul-server-ts')).AGENTS_CONFIG_PATH, join(t.root, 'config', 'agents.yaml'));
       assert.ok(!existsSync(join(t.root, 'config', 'agents.yaml')));
     } finally { t.cleanup(); }
@@ -97,7 +101,7 @@ test('a full seed map renders atom env lines, profiles, MCP files and AGENTS.md'
       const orch = env(join(t.root, '.env.orch')), worker = env(join(t.root, '.env.soul-server-ts'));
       assert.deepEqual(
         ['ATOM_ENABLED', 'ATOM_SERVER_URL', 'ATOM_API_KEY', 'SKILL_CATALOG_NODE_ID', 'DOMAIN_CATALOG_NODE_ID', 'DEFAULT_PAS_AGENT_ID'].map((k) => orch[k]),
-        ['true', 'http://127.0.0.1:4200', API_KEY, U.skill_catalog, U.domain_catalog, `${backends.split(',')[0]}-default`]);
+        ['true', 'http://127.0.0.1:4200', API_KEY, U.skill_catalog, U.domain_catalog, PAS.agent_id]);
       assert.deepEqual(['ATOM_ENABLED', 'ATOM_SERVER_URL', 'ATOM_API_KEY'].map((k) => worker[k]), ['true', 'http://127.0.0.1:4200', API_KEY]);
       assert.equal(t.read(t.root, 'config', 'mcp-registry.yaml'), EXPECTED_REGISTRY);
       assert.equal(t.read(t.root, 'config', 'mcp-profiles.yaml'), EXPECTED_PROFILES);
@@ -183,7 +187,7 @@ test('user lines survive in .env.orch and atom/.env while managed keys change an
     const orch = env(join(t.root, '.env.orch')), atom = env(join(t.atomRoot, '.env'));
     assert.equal(orch.GOOGLE_CLIENT_ID, 'x');
     assert.equal(orch.ATOM_ENABLED, 'true');
-    assert.equal(orch.DEFAULT_PAS_AGENT_ID, 'claude-default');
+    assert.equal(orch.DEFAULT_PAS_AGENT_ID, PAS.agent_id);
     assert.equal(atom.CUSTOM_SETTING, 'kept');
     assert.equal(atom.API_PORT, '4200');
     assert.equal(atom.JWT_SECRET, 'existing-atom-jwt');

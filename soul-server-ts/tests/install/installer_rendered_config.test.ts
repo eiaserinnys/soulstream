@@ -43,11 +43,15 @@ describe("installer configuration", () => {
       expect(existsSync(agentsPath)).toBe(false);
       const mcp = new McpConfigService({ agentsConfigPath: agentsPath, processEnv: raw });
       expect(mcp.readRegistry().servers.map((server) => server.id)).toEqual(["soulstream", "atom"]);
-      expect(mcp.readProfiles().profiles.map((profile) => profile.id)).toEqual(["default"]);
-      const servers = mcp.resolveMcpProfile({ id: "agent-a", name: "Agent A", backend: "claude", workspace_dir: home, mcp_profile: "default" })?.mcp_servers;
-      expect(servers).toHaveLength(2);
-      expect(servers?.[0]).toMatchObject({ type: "streamable_http", url: "http://127.0.0.1:4205/mcp", headers: { Authorization: raw.PORTABLE_LOCAL_MCP_AUTHORIZATION } });
-      expect(servers?.[1]).toMatchObject({ type: "streamable_http", url: "http://127.0.0.1:4200/mcp", headers: { "x-api-key": raw.ATOM_API_KEY } });
+      const definition = JSON.parse(readFileSync(resolve("../install/seed/default-agents.json"), "utf8"));
+      const profileIds = [...new Set<string>(definition.agents.flatMap((agent: { profile: { mcp_profile?: string } }) => agent.profile.mcp_profile ?? []))];
+      expect(mcp.readProfiles().profiles.map((profile) => profile.id)).toEqual(profileIds);
+      for (const mcp_profile of profileIds) {
+        const servers = mcp.resolveMcpProfile({ id: "agent-a", name: "Agent A", backend: "claude", workspace_dir: home, mcp_profile })?.mcp_servers;
+        expect(servers).toHaveLength(2);
+        expect(servers?.[0]).toMatchObject({ type: "streamable_http", url: "http://127.0.0.1:4205/mcp", headers: { Authorization: raw.PORTABLE_LOCAL_MCP_AUTHORIZATION } });
+        expect(servers?.[1]).toMatchObject({ type: "streamable_http", url: "http://127.0.0.1:4200/mcp", headers: { "x-api-key": raw.ATOM_API_KEY } });
+      }
       for (const executable of ["claude", "codex", "agy"]) writeFileSync(join(dir, executable), "#!/bin/sh\n", { mode: 0o755 });
       const pathEnv = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: home };
       expect(resolveClaudeExecutableFromPath(pathEnv, "linux")).toBe(join(dir, "claude"));

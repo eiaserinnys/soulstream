@@ -17,6 +17,7 @@ import { bashRunner, createFakeCommands, runBash } from './support/fake_commands
 import { startFakeAtom } from './support/fake_atom_server.mjs';
 import { copyCommonFiles } from './support/common_files.mjs';
 import { assertHostUntouched, snapshotHost } from './support/host_guard.mjs';
+import { DEFINITION, LEAD, PAS, atomContext, dailyReviewWrite, expectedAgentWrites, profilePath, seedNodes } from './support/default_agents.mjs';
 import { collectOutput, readIfExists, tempDir, withFixture, writeCommands } from './support/fixtures.mjs';
 
 const hostBefore = snapshotHost();
@@ -192,14 +193,12 @@ test('the value rule: allowed values are kept byte for byte, everything else is 
 }));
 
 // A fake Soulstream orchestrator on an ephemeral port. Only what wait_and_create_workspace calls.
-const PAS = JSON.parse(readFileSync(resolve('install/seed/default-pas-agent.json'), 'utf8'));
-const PAS_PATH = `/api/agent-profiles/${PAS.agent_id}`;
-
-async function startFakeOrch(password, { profileStatus, existing = [] } = {}) {
+async function startFakeOrch(password, { profileStatus, existing = [], jobStatuses = [] } = {}) {
   const requests = [];
   const COOKIE = 'soul_dashboard_auth=fake-orch-session';
   const folders = [];
   const profiles = new Map(existing.map((id) => [id, {}]));
+  const jobs = new Map();
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -226,12 +225,20 @@ async function startFakeOrch(password, { profileStatus, existing = [] } = {}) {
       const id = path.slice('/api/agent-profiles/'.length);
       if (profiles.has(id)) return send(409, { error: 'agent_profile_version_conflict' });
       profiles.set(id, JSON.parse(body));
-      return send(201, {});
+      return send(200, {});
+    }
+    if (path === '/api/recurring-jobs' && req.method === 'POST') {
+      if (req.headers.cookie !== COOKIE) return send(401, {});
+      const status = jobStatuses.shift() ?? 201;
+      if (status >= 300) return send(status, { error: 'refused' });
+      const job = JSON.parse(body);
+      if (!jobs.has(job.idempotencyKey)) jobs.set(job.idempotencyKey, job);
+      return send(status, { job: jobs.get(job.idempotencyKey) });
     }
     return send(404, {});
   });
   await new Promise((resolvePromise) => server.listen(0, '127.0.0.1', resolvePromise));
-  return { url: `http://127.0.0.1:${server.address().port}`, requests, profiles, close: () => new Promise((resolvePromise) => server.close(resolvePromise)) };
+  return { url: `http://127.0.0.1:${server.address().port}`, requests, profiles, jobs, close: () => new Promise((resolvePromise) => server.close(resolvePromise)) };
 }
 
 // The test servers listen on ephemeral ports; the installer's own URLs name the production ports, and the fake curl
@@ -275,6 +282,9 @@ printf 'orch=%s\\n' "$(read_env_value "$ROOT/.env.orch" DASHBOARD_ADMIN_PASSWORD
       same(JSON.parse(atomLogin.body).password, value, 'atom login body');
       const orchLogin = orch.requests.find((request) => request.path === '/api/auth/password-login');
       same(JSON.parse(orchLogin.body).password, value, 'dashboard login body');
+      const jobRequests = orch.requests.filter((request) => request.method === 'POST' && request.path === '/api/recurring-jobs');
+      assert.equal(jobRequests.length, 1, 'the paused daily review job is registered once');
+      assert.deepEqual(JSON.parse(jobRequests[0].body), dailyReviewWrite('folder-work-1').body);
       // The seed loader sends the password file's content in its own login.
       // Asynchronous, so this process can answer the loader's request.
       await runBash('exec node "$@"', [resolve('install/seed/load_atom_seed.mjs'), '--atom-url', atom.url, '--password-file', join(t.root, '.admin-password'), '--state-dir', join(t.dir, 'seed-state')], { env: t.env() });
@@ -285,51 +295,33 @@ printf 'orch=%s\\n' "$(read_env_value "$ROOT/.env.orch" DASHBOARD_ADMIN_PASSWORD
   }
 });
 
-const FINISH_NODES = { common_rules: '00000000-aaaa-4bbb-8ccc-000000000001', common_rules_extra: '00000000-aaaa-4bbb-8ccc-000000000002',
+const FINISH_NODES = seedNodes({ common_rules: '00000000-aaaa-4bbb-8ccc-000000000001', common_rules_extra: '00000000-aaaa-4bbb-8ccc-000000000002',
   coding_common_rules: '00000000-aaaa-4bbb-8ccc-000000000003', coding_common_rules_extra: '00000000-aaaa-4bbb-8ccc-000000000004',
-  claude_common_rules: '00000000-aaaa-4bbb-8ccc-000000000005', codex_rules: '00000000-aaaa-4bbb-8ccc-000000000006' };
-const BACKEND_RULES = '{backend_rules}';
-PAS.atom_contexts.filter((item) => item !== BACKEND_RULES).forEach((item, i) => {
-  FINISH_NODES[item.split(':')[0]] ??= `00000000-aaaa-4bbb-8ccc-0000000001${String(i).padStart(2, '0')}`;
-});
-const full = (name) => ({ node_id: FINISH_NODES[name], depth: 5, titles_only: false, include_ids: false });
-const index = (name) => ({ node_id: FINISH_NODES[name], depth: 1, titles_only: false, mode: 'index' });
-const pasWrites = (workspace_dir, backend, rules) => [{
-  method: 'PUT',
-  path: PAS_PATH,
-  body: {
-    expected_version: null, name: PAS.name.ko, backend, mcp_profile: PAS.mcp_profile, context_scope: PAS.context_scope,
-    claude_auto_memory_enabled: PAS.claude_auto_memory_enabled, disallowed_tools: PAS.disallowed_tools,
-    node_bindings: [{ node_id: 'local', workspace_dir }],
-    atom_contexts: PAS.atom_contexts.map((item) => {
-      const [name, depth] = (item === BACKEND_RULES ? `${rules}:5` : item).split(':');
-      return depth === 'index' ? index(name) : { ...full(name), depth: Number(depth) };
-    }),
-  },
-}, {
-  method: 'PUT',
-  path: `${PAS_PATH}/portrait`,
-  body: { data_base64: readFileSync(resolve('install', PAS.portrait.path)).toString('base64'), mime: PAS.portrait.mime },
-}];
-const REGISTERED = ['PUT /api/agent-profiles/claude-default', 'PUT /api/agent-profiles/codex-default', `PUT ${PAS_PATH}`];
+  claude_common_rules: '00000000-aaaa-4bbb-8ccc-000000000005', codex_rules: '00000000-aaaa-4bbb-8ccc-000000000006' });
+const full = (name) => atomContext(FINISH_NODES, name, 5);
+const index = (name) => atomContext(FINISH_NODES, name, 'index');
+const backendAgents = ['PUT /api/agent-profiles/claude-default', 'PUT /api/agent-profiles/codex-default'];
+const writeLine = (write) => `${write.method} ${write.path}`;
 
-async function finishInstall(orchOptions, { prepare, runs = 1 } = {}) {
+async function finishInstall(orchOptions, { prepare, runs = 1, backends = 'claude,codex', nodes = FINISH_NODES } = {}) {
   const t = setup();
   const orch = await startFakeOrch('Passw0rd-ok', orchOptions);
   const pwFile = t.passwordFile('Passw0rd-ok');
   writeFileSync(join(t.root, '.atom-api-key'), `${API_KEY}\n`);
-  writeFileSync(join(t.root, 'config', '.atom-seed-map.json'), JSON.stringify(FINISH_NODES));
+  writeFileSync(join(t.root, 'config', '.atom-seed-map.json'), JSON.stringify(nodes));
   prepare?.(t);
-  const result = await t.run(`parse_args --backends claude,codex --admin-password-file "$PW_FILE"
+  const result = await t.run(`parse_args --backends ${backends} --admin-password-file "$PW_FILE"
 setup_secrets "$ROOT" "$ATOM_ROOT"
 render_config "$HOME_DIR" "$ROOT"
 ${'wait_and_create_workspace "$ROOT"\n'.repeat(runs)}`, { PW_FILE: pwFile, ...orchEnv(t, orch) });
   const writes = orch.requests.filter((request) => request.method !== 'GET' && /^\/api\/(agent-profiles|recurring-jobs)/.test(request.path))
     .map((request) => ({ method: request.method, path: request.path, body: JSON.parse(request.body) }));
-  return { t, orch, result, writes, cleanup: async () => { await orch.close(); t.cleanup(); } };
+  const agentWrites = () => expectedAgentWrites({ platform: 'linux', backends: backends.split(','), nodes, workspace: join(t.home, 'workspace'), root: t.root });
+  return { t, orch, result, writes, agentWrites, cleanup: async () => { await orch.close(); t.cleanup(); } };
 }
+const profileWrites = (run) => [...backendAgents, ...run.agentWrites().filter((write) => !write.path.endsWith('/portrait')).map(writeLine)];
 
-test('an install against an empty orchestrator creates one default agent per backend and the default PAS with its portrait', () => withFixture(() => finishInstall({}), async (run) => {
+test('an install against an empty orchestrator creates the backend agents, the default agent set with portraits and the paused daily review job', () => withFixture(() => finishInstall({ jobStatuses: [404] }), async (run) => {
   assert.equal(run.result.status, 0, run.result.stderr);
   const workspace_dir = join(run.t.home, 'workspace');
   const expected = (backend, name, rules) => ({
@@ -341,38 +333,75 @@ test('an install against an empty orchestrator creates one default agent per bac
         { ...full('coding_common_rules_extra'), depth: 0 }, full(rules)],
     },
   });
+  assert.equal(run.agentWrites().filter((write) => !write.path.endsWith('/portrait')).length, DEFINITION.agents.length);
+  // The worker announces a new central profile after a short delay, so the first job request may answer 404.
+  const job = dailyReviewWrite('folder-work-1');
   assert.deepEqual(run.writes, [expected('claude', 'Claude', 'claude_common_rules'), expected('codex', 'Codex', 'codex_rules'),
-    ...pasWrites(workspace_dir, 'claude', 'claude_common_rules')]);
+    ...run.agentWrites(), job, job]);
+  assert.equal(run.orch.jobs.size, 1);
+  assert.equal(run.result.stderr.includes('Could not'), false, run.result.stderr);
 }));
+
+test('without the claude backend or a delegation root the agents that need them are left out', async () => {
+  const withoutRoot = { ...FINISH_NODES };
+  delete withoutRoot[LEAD.requires_seed.at(-1)];
+  for (const [backends, nodes] of [['codex', FINISH_NODES], ['claude', withoutRoot]]) {
+    await withFixture(() => finishInstall({}, { backends, nodes }), async (run) => {
+      assert.equal(run.result.status, 0, run.result.stderr);
+      assert.deepEqual(run.writes.slice(1, -1), run.agentWrites());
+      assert.ok(!run.writes.some((write) => write.path === profilePath(LEAD)));
+      assert.ok(run.writes.some((write) => write.path === profilePath(PAS)));
+    });
+  }
+});
 
 test('a rerun that meets existing agents succeeds without further writes, and another refusal only warns', async () => {
   for (const [profileStatus, warns] of [[409, false], [422, true]]) {
     await withFixture(() => finishInstall({ profileStatus }, { runs: 2 }), async (run) => {
       assert.equal(run.result.status, 0, run.result.stderr);
-      assert.deepEqual(run.writes.map((write) => `${write.method} ${write.path}`), Array(2).fill(REGISTERED).flat());
+      assert.deepEqual(run.writes.map(writeLine), Array(2).fill([...profileWrites(run), 'POST /api/recurring-jobs']).flat());
       assert.equal(/Could not create the default agent claude-default \(HTTP 422\)\. Create it in the dashboard settings\./.test(run.result.stderr), warns);
     });
   }
 });
 
-test('an installation that already has agents.yaml registers central agents and keeps the file', async () => {
-  const yaml = 'agents:\n  - id: agent-a\n    name: Agent A\n    backend: claude\n    workspace_dir: /srv/agent-a\n';
+test('a rerun sends the same job key again and a refused job only warns', async () => {
+  for (const jobStatuses of [[], [422, 422]]) {
+    const refused = jobStatuses.length > 0;
+    await withFixture(() => finishInstall({ jobStatuses: [...jobStatuses] }, { runs: 2 }), async (run) => {
+      assert.equal(run.result.status, 0, run.result.stderr);
+      const posts = run.writes.filter((write) => write.path === '/api/recurring-jobs');
+      assert.equal(posts.length, 2);
+      assert.equal(new Set(posts.map((write) => write.body.idempotencyKey)).size, 1);
+      assert.equal(run.orch.jobs.size, refused ? 0 : 1);
+      assert.equal(/Could not register the daily review recurring job \(HTTP 422\)/.test(run.result.stderr), refused);
+    });
+  }
+});
+
+test('an installation that already has agents.yaml registers central agents and leaves the file untouched', async () => {
   const agents = (t) => join(t.root, 'config', 'agents.yaml');
+  const yaml = 'agents:\n  - id: agent-a\n    name: Agent A\n    backend: claude\n    workspace_dir: /tmp/agent-a\n';
   await withFixture(() => finishInstall({}, { prepare: (t) => writeFileSync(agents(t), yaml), runs: 2 }), async (run) => {
     assert.equal(run.result.status, 0, run.result.stderr);
-    assert.deepEqual(run.writes.map((write) => `${write.method} ${write.path}`),
-      [...REGISTERED, `PUT ${PAS_PATH}/portrait`, ...REGISTERED]);
+    const first = [...backendAgents, ...run.agentWrites().map(writeLine), 'POST /api/recurring-jobs'];
+    assert.deepEqual(run.writes.map(writeLine), [...first, ...profileWrites(run), 'POST /api/recurring-jobs']);
     assert.equal(readFileSync(agents(run.t), 'utf8'), yaml);
     assert.ok(!existsSync(`${agents(run.t)}.installer-new`));
   });
 });
 
-test('an existing default PAS profile is left alone: no portrait upload and the install succeeds', () => withFixture(() => finishInstall({ existing: [PAS.agent_id] }), async (run) => {
-  assert.equal(run.result.status, 0, run.result.stderr);
-  assert.deepEqual(run.writes.map((write) => `${write.method} ${write.path}`), REGISTERED);
-  assert.deepEqual(run.orch.profiles.get(PAS.agent_id), {});
-  assert.ok(!run.result.stderr.includes(PAS.agent_id), run.result.stderr);
-}));
+test('existing profiles are left alone: no portrait upload or other write for them and the install succeeds', () => withFixture(
+  () => finishInstall({ existing: [PAS.agent_id, LEAD.agent_id] }), async (run) => {
+    assert.equal(run.result.status, 0, run.result.stderr);
+    const kept = [PAS, LEAD].map((agent) => `${profilePath(agent)}/portrait`);
+    assert.deepEqual(run.writes.map(writeLine), [...backendAgents,
+      ...run.agentWrites().filter((write) => !kept.includes(write.path)).map(writeLine), 'POST /api/recurring-jobs']);
+    for (const agent of [PAS, LEAD]) {
+      assert.deepEqual(run.orch.profiles.get(agent.agent_id), {});
+      assert.ok(!run.result.stderr.includes(agent.agent_id), run.result.stderr);
+    }
+  }));
 
 const seedFiles = (t, { admin, orch, atomEnv, token = true }) => {
   if (admin !== undefined) writeFileSync(join(t.root, '.admin-password'), admin);

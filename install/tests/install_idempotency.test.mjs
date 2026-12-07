@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createFakeCommands } from './support/fake_commands.mjs';
 import { copyCommonFiles } from './support/common_files.mjs';
+import { PAS } from './support/default_agents.mjs';
 const script = resolve('install/install.sh');
 const ATOM_KEY = 'test-atom-api-key';
-const PAS = JSON.parse(readFileSync(resolve('install/seed/default-pas-agent.json'), 'utf8'));
 // Files the earlier installation steps leave for render_config: the seed map and the atom API key.
 function prepareRoot(dir, root) {
  copyCommonFiles(root);

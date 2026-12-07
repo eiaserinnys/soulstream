@@ -6,6 +6,7 @@ import { parseEnv } from "node:util";
 import { describe, expect, it } from "vitest";
 import { resolveDashboardLoginMode } from "../src/auth/login_mode.js";
 import { loadOrchServerEnvironment, toOrchServerTsConfig } from "../src/config.js";
+import { parseAgentProfilePatch } from "../src/node/agent_profile_routes.js";
 
 // The installer reads the U10 seed map and the issued atom API key before it renders configuration.
 const SEED_NAMES = ["skill_catalog", "domain_catalog", "common_rules", "common_rules_extra", "common_rules_templates", "codex_rules",
@@ -30,6 +31,8 @@ function renderOrchEnv(prefix: string, backends: string, map: Record<string, str
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
+const definition = () => JSON.parse(readFileSync(resolve("../install/seed/default-agents.json"), "utf8"));
+
 describe("installer orchestrator configuration", () => {
   it("loads Tailscale installer configuration without a password", () => {
     const raw = renderOrchEnv("installer-tailscale-", "codex", FULL_MAP, "TAILSCALE=true; TAILSCALE_DNS=node.tailnet.ts.net; TAILSCALE_USER=owner@example.com; ");
@@ -42,8 +45,7 @@ describe("installer orchestrator configuration", () => {
     expect(toOrchServerTsConfig(env)).toBeDefined();
     expect(resolveDashboardLoginMode(env)).toBe("password");
     expect(env.default_execution_node_id).toBe("local");
-    const pas = JSON.parse(readFileSync(resolve("../install/seed/default-pas-agent.json"), "utf8"));
-    expect(env.default_pas_agent_id).toBe(pas.agent_id);
+    expect(env.default_pas_agent_id).toBe(definition().default_pas_agent_id);
     expect(env.atom_enabled).toBe(true);
     expect(env.atom_server_url).toBe("http://127.0.0.1:4200");
     expect(env.skill_catalog_node_id).toBe(FULL_MAP.skill_catalog);
@@ -54,5 +56,17 @@ describe("installer orchestrator configuration", () => {
     expect(toOrchServerTsConfig(env)).toBeDefined();
     expect(env.skill_catalog_node_id).toBe("");
     expect(env.domain_catalog_node_id).toBe("");
+  });
+});
+
+describe("installer default agent definition", () => {
+  it("every profile passes the central profile request parser", () => {
+    for (const agent of definition().agents) {
+      const parsed = parseAgentProfilePatch({
+        expected_version: null, name: agent.name.ko, backend: "claude", ...agent.profile,
+        node_bindings: [{ node_id: "local", workspace_dir: "/home/agent-a/workspace" }], atom_contexts: [],
+      });
+      expect(parsed, agent.agent_id).toMatchObject({ ok: true });
+    }
   });
 });

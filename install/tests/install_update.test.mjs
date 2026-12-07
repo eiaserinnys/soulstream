@@ -538,7 +538,7 @@ check_repositories "$ROOT" "$ATOM_ROOT"
 }));
 
 const API_KEY = 'test-atom-key_0123456789abcdef';
-const MAP = { common_rules: '00000000-aaaa-4bbb-8ccc-000000000001', seosoyoung_rules: '00000000-aaaa-4bbb-8ccc-000000000002' };
+const MAP = { common_rules: '00000000-aaaa-4bbb-8ccc-000000000001', agent_a_rules: '00000000-aaaa-4bbb-8ccc-000000000002' };
 const EXPECTED_REGISTRY = `servers:
   - id: soulstream
     type: streamable_http
