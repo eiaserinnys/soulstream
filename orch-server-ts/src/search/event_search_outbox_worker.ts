@@ -1,7 +1,7 @@
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 
 const DEFAULT_INTERVAL_MS = 1_000;
-const DEFAULT_BATCH_SIZE = 500;
+const DEFAULT_BATCH_SIZE = 100;
 const MAX_BACKOFF_MS = 30_000;
 
 export type EventSearchOutboxWorkerOptions = {

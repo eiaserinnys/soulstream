@@ -1240,7 +1240,7 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION process_event_search_outbox_batch(p_limit INTEGER DEFAULT 500)
+CREATE OR REPLACE FUNCTION process_event_search_outbox_batch(p_limit INTEGER DEFAULT 100)
 RETURNS INTEGER LANGUAGE plpgsql AS $$
 DECLARE
  v_outbox_ids BIGINT[];
@@ -1254,7 +1254,7 @@ DECLARE
 BEGIN
  PERFORM pg_advisory_xact_lock(hashtext('event_search_outbox_worker'));
  SELECT array_agg(batch.id) INTO v_outbox_ids FROM (
-  SELECT id FROM event_search_outbox ORDER BY id ASC LIMIT GREATEST(1, COALESCE(p_limit, 500))
+  SELECT id FROM event_search_outbox ORDER BY id ASC LIMIT GREATEST(1, COALESCE(p_limit, 100))
  ) batch;
  IF v_outbox_ids IS NULL THEN RETURN 0; END IF;
  FOR v_target IN

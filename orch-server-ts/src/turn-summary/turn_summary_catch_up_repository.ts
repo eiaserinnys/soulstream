@@ -44,15 +44,6 @@ implements TurnSummaryCatchUpRepositoryPort {
       SELECT c.session_id, c.id, s.node_id
       FROM events c
       JOIN sessions s ON s.session_id = c.session_id
-      LEFT JOIN LATERAL (
-        SELECT p.id AS prev_complete_id
-        FROM events p
-        WHERE p.session_id = c.session_id
-          AND p.event_type = 'complete'
-          AND p.id < c.id
-        ORDER BY p.id DESC
-        LIMIT 1
-      ) prev ON TRUE
       WHERE c.event_type = 'complete'
         AND (NOT ${input.persistentOnly ?? false} OR CASE WHEN jsonb_typeof(s.metadata) = 'array' THEN
           EXISTS (SELECT 1 FROM jsonb_array_elements(s.metadata) AS entry
@@ -112,7 +103,13 @@ implements TurnSummaryCatchUpRepositoryPort {
           WHERE t.session_id = c.session_id
             AND t.event_type = 'turn_summary'
             AND t.parent_event_id < c.id
-            AND t.parent_event_id > COALESCE(prev.prev_complete_id, 0)
+            AND t.parent_event_id > COALESCE((
+              SELECT max(p.id)
+              FROM events p
+              WHERE p.session_id = c.session_id
+                AND p.event_type = 'complete'
+                AND p.id < c.id
+            ), 0)
         )
       ORDER BY c.created_at ASC, c.id ASC
       LIMIT ${input.limit}

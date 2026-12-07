@@ -134,6 +134,7 @@ describePostgres("tool event PostgreSQL search integration", () => {
       searchableText: "mcp/atom/search_cards 침몰선 설계 카드를 찾았습니다 foundmarker",
       createdAt: new Date(),
     });
+    await harness!.sql`SELECT process_event_search_outbox_batch(500)`;
 
     const client = await createMcpClient();
     const starts = await client.callTool({
@@ -189,6 +190,7 @@ describePostgres("tool event PostgreSQL search integration", () => {
       searchableText: query,
       createdAt: new Date(),
     });
+    await harness!.sql`SELECT process_event_search_outbox_batch(500)`;
 
     const client = await createMcpClient();
     const result = await client.callTool({
