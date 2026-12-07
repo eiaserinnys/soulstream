@@ -7,17 +7,10 @@ import { useAuthStore } from '../../../store/authStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { SessionSuccessionSheet } from '../SessionSuccessionSheet';
 import { formatModelPresetLabel } from '../../sheets/newSessionSelection';
+import { affectedFolder } from '../../../test-support/succession-sheet';
 
 jest.mock('../../../hooks/useChatAttachments', () => ({
-  useChatAttachments: () => ({
-    attachments: [],
-    uploading: false,
-    attachmentsReady: true,
-    pickAttachment: jest.fn(),
-    uploadAttachment: jest.fn(),
-    removeAttachment: jest.fn(),
-    clearAttachments: jest.fn(),
-  }),
+  useChatAttachments: () => require('../../../test-support/succession-sheet').idleChatAttachments(),
 }));
 const mockCreateFolderSession = jest.fn();
 jest.mock('../../../hooks/usePlannerActions', () => ({
@@ -93,54 +86,11 @@ function makeApi(presets: unknown[]) {
   } as unknown as ApiClient;
 }
 
-function folder(): PlannerFolder {
-  return {
-    page: {
-      id: '1822c134-b7a7-403e-8d20-a9d87a0bbff7',
-      title: '소울앱 오동작 수정',
-      version: 1,
-      archived: false,
-      metadata: {},
-      createdAt: '', updatedAt: '',
-    },
-    blocks: [{
-      id: 'description',
-      pageId: '1822c134-b7a7-403e-8d20-a9d87a0bbff7',
-      parentId: null,
-      positionKey: 'V',
-      blockType: 'paragraph',
-      text: 'iPad에서 새 세션 시작 시 앱이 종료된다.',
-      properties: {},
-      collapsed: false,
-    }],
-    folderId: '1822c134-b7a7-403e-8d20-a9d87a0bbff7',
-    folderSummary: {
-      id: '1822c134-b7a7-403e-8d20-a9d87a0bbff7',
-      title: '소울앱 오동작 수정',
-      status: 'open',
-      archived: false,
-      version: 1,
-      itemCounts: {},
-      itemTotal: 0,
-      completedItemCount: 0,
-      assignee: 'agent-s-opus',
-    },
-    status: 'open',
-    assignee: 'agent-s-opus',
-    contextCount: 0,
-    progress: null,
-    projectPageId: null,
-    sessions: [],
-    sessionIds: [],
-
-  };
-}
-
 function renderSheet(api: ApiClient) {
   return render(
     <SessionSuccessionSheet
       api={api}
-      folder={folder()}
+      folder={affectedFolder()}
       predecessorSessionId={null}
       visible
       onClose={jest.fn()}
@@ -292,7 +242,7 @@ test('effort를 건드리지 않으면 payload에서 생략하여 노드가 pres
  */
 function renderInheritedUltra(reasoningEffort = 'ultra') {
   const withPredecessor = {
-    ...folder(),
+    ...affectedFolder(),
     sessions: [{
       agentSessionId: 'prev-1',
       folderId: null,
@@ -401,7 +351,7 @@ test('세션 생성 대기 중 연속 시작과 사용자 닫기를 막고 성�
   let resolveCreate!: (value: { agentSessionId: string }) => void;
   mockCreateFolderSession.mockImplementation(() => new Promise(resolve => { resolveCreate = resolve; }));
   const close = jest.fn(), created = jest.fn(), api = makeApi([OPUS]);
-  const screen = render(<SessionSuccessionSheet api={api} folder={folder()}
+  const screen = render(<SessionSuccessionSheet api={api} folder={affectedFolder()}
     predecessorSessionId={null} visible onClose={close} onCreated={created} />);
   await waitFor(() => expect(api.listModelPresets).toHaveBeenCalled());
   pickAgent(screen, 1);
