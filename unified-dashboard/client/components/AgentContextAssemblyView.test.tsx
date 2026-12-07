@@ -278,7 +278,6 @@ describe("documents가 있는 새 응답과 없는 옛 응답", () => {
     });
     const { host } = await mountView(assemblyPreviewDocuments);
     const [first] = sourceRows(host);
-    // 접힌 줄에는 단추가 없고, 오른쪽 글자 수 칸도 없다(글자 수는 메타 줄 앞에 있다).
     expect(host.querySelectorAll('button[aria-label$="본문 보기"]')).toHaveLength(0);
     expect(first!.querySelector(":scope > span.shrink-0.tabular-nums")).toBeNull();
     expect(first!.textContent).toMatch(/\d{1,3}(,\d{3})*자 · /);
