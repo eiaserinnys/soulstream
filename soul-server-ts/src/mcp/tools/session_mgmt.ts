@@ -1,5 +1,5 @@
 import { registerOrchestratorTools } from "../orchestrator_tools.js";
-import { sessionMessageTools, sessionTools, errorResult, errorResultFromError, jsonResult } from "@soulstream/mcp-contract";
+import { sessionMessageTools, sessionTools, errorResult, errorResultFromError, jsonResult, MESSAGE_RECIPIENT_DENIED } from "@soulstream/mcp-contract";
 /**
  * session_mgmt 도구 — Python `mcp_session_mgmt.py` 정합 (키 호환).
  */
@@ -26,6 +26,7 @@ import { resolveStructuralCallerSessionId } from "../../task/delegation_relation
 import { sendMessageToSession } from "../../task/session_message_sender.js";
 import type { McpRuntime } from "../runtime.js";
 import { resolveMcpCallerAttribution } from "./caller_session.js";
+import { getCurrentMcpPrincipal } from "../request_context.js";
 import { appendModelPresetLookupHint } from "./model_preset_hint.js";
 import {
   preflightModelPreset,
@@ -225,6 +226,8 @@ export function registerSessionMgmtTools(
     sessionMessageTools.send_message_to_session.config,
     async ({ target_session_id, message, caller_session_id }) => {
       const attribution = resolveMcpCallerAttribution(runtime, caller_session_id);
+      const principal = getCurrentMcpPrincipal();
+      const sender = principal.sessionId ?? attribution.callerSessionId;
 
       const result = await sendMessageToSession(
         {
@@ -238,9 +241,15 @@ export function registerSessionMgmtTools(
         {
           targetSessionId: target_session_id,
           message,
-          callerInfo: attribution.callerInfo,
+          callerInfo: attribution.callerInfo && {
+            ...attribution.callerInfo,
+            caller_session_id: sender,
+            ...(principal.tier === "restricted" && runtime.taskManager.getDeliveryConsumptionRecorder?.()
+              ? { restricted_messaging: true } : {}),
+          },
         },
       );
+      if (!result.ok && result.code) return errorResult(MESSAGE_RECIPIENT_DENIED, { code: result.code });
       return jsonResult(result);
     },
   );

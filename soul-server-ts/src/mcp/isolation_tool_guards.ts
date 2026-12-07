@@ -1,4 +1,4 @@
-import type { SessionExecutionChainRow } from "../db/session_db_types.js";
+import { isCallerChainRecipient, MESSAGE_RECIPIENT_DENIED } from "@soulstream/mcp-contract";
 import type { IsolationToolGuard } from "../security/session_isolation_contract.js";
 import type { McpRuntime } from "./runtime.js";
 
@@ -103,45 +103,12 @@ async function guardMessageRecipient(
 ): Promise<IsolationGuardDecision> {
   const recipient = args.target_session_id;
   if (typeof recipient !== "string" || recipient.length === 0) {
-    return { ok: false, message: "MCP_POLICY_DENIED: message-recipient" };
+    return { ok: false, message: MESSAGE_RECIPIENT_DENIED };
   }
-  const caller = context.principal.sessionId;
-  if (recipient === caller) return { ok: true, args };
-
-  const mine = await readCallerChain(context.runtime, caller);
-  if (!mine) return { ok: false, message: "MCP_POLICY_DENIED: message-recipient" };
-  if (mine.has(recipient)) return { ok: true, args };
-
-  const theirs = await readCallerChain(context.runtime, recipient);
-  if (!theirs) return { ok: false, message: "MCP_POLICY_DENIED: message-recipient" };
-  if (theirs.has(caller)) return { ok: true, args };
-  return { ok: false, message: "MCP_POLICY_DENIED: message-recipient" };
-}
-
-/**
- * 세션 자신을 포함한 호출자 사슬 집합. 행 누락·순환·깊이 상한 절단·host 오류는
- * 모두 null(입증 불가)이다.
- */
-async function readCallerChain(
-  runtime: McpRuntime,
-  sessionId: string,
-): Promise<Set<string> | null> {
-  try {
-    const chain = await runtime.db.getSessionCallerChain(sessionId);
-    if (!chain.root) return null;
-    const seen = new Set<string>([sessionId]);
-    let callerId = chain.root.caller_session_id;
-    let cursor = 0;
-    while (callerId !== null) {
-      const row: SessionExecutionChainRow | undefined = chain.ancestors[cursor];
-      if (!row || row.session_id !== callerId || seen.has(row.session_id)) return null;
-      seen.add(row.session_id);
-      callerId = row.caller_session_id;
-      cursor += 1;
-    }
-    if (cursor !== chain.ancestors.length) return null;
-    return seen;
-  } catch {
-    return null;
+  // Ledger-enabled sends inherit their recipient check from orchestrator admission.
+  if (context.runtime.taskManager?.getDeliveryConsumptionRecorder?.()
+    || await isCallerChainRecipient(id => context.runtime.db.getSessionCallerChain(id), context.principal.sessionId, recipient)) {
+    return { ok: true, args };
   }
+  return { ok: false, message: MESSAGE_RECIPIENT_DENIED };
 }

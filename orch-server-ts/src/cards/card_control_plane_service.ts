@@ -9,6 +9,9 @@ import { humanCardEvidence } from './state/card_human_evidence.js';
 import { assertCardCommandEntrance } from './state/card_command_entrance.js';
 import type { CardBindingValues } from './state/card_write_intent.js';
 import { patchCardTx } from "./control_plane/card_patch.js";
+import { isConnectedMessaging } from "../settings/messaging_policy.js";
+import type { SqlClient as DeliverySqlClient } from "../control_plane/control_plane_types.js";
+import { SessionDeliveryLookupRepository } from "../control_plane/repositories/session_delivery_lookup_repository.js";
 import { PersistentReportService, type PublishPersistentReports } from "../session/persistent_report_service.js";
 import { readCardBoardSessions } from "../session/card_board_connections.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
@@ -484,7 +487,16 @@ export class CardControlPlaneService {
   }
   async setCardLinks(params: CardMutationParams & { links: CardLinkInput[]; allowedFolderIds?: readonly string[] | null }) {
     return this.mutateCard(params,"set_card_links",{links:params.links},async(sql,card,eventId)=>{
-      assertAssignedCardSession(card,params);
+      const settingsSql = sql as unknown as DeliverySqlClient;
+      if (await isConnectedMessaging(settingsSql)) {
+        const coordinator = params.actorKind === "agent" && params.actorSessionId
+          ? await new SessionDeliveryLookupRepository(settingsSql).coordinatorSessionId() : undefined;
+        if (params.actorKind !== "user" && (!coordinator || coordinator !== params.actorSessionId)) {
+          throw Object.assign(new Error("Only the coordinator or a person may edit connected card links"), { statusCode: 403 });
+        }
+      } else {
+        assertAssignedCardSession(card,params);
+      }
       await replaceCardLinks(sql,card.id,params.links,params.actorSessionId,params.allowedFolderIds);
       await this.patch(sql,card,{brief:card.brief},params,eventId);
     });

@@ -217,3 +217,9 @@ The `enabled` and `preferred_model_presets` keys of `orch-server-ts/config/turn-
 - Store service tokens (`AUTH_BEARER_TOKEN`, `MCP_EXTERNAL_INGRESS_BEARER_TOKEN`), OAuth credentials, `DATABASE_URL`, and provider API keys in untracked `.env` files or your process manager's secret store. Never commit secrets to git.
 - Place MCP configuration files and `CLAUDE_AUTH_TOKEN_PATH` in a persistent shared directory outside the release checkout so code deployments do not overwrite node configuration or OAuth tokens.
 - Never forward `MCP_INTERNAL_PORT` through nginx or any public reverse proxy; it must remain bound to `127.0.0.1` for node-local agent runners.
+
+## Agent messaging policy
+
+The orchestrator reads `messaging_policy` in `system_settings`. Set its JSON value to `{"mode":"connected"}` to limit agent messages to the caller chain, the current assignees of linked cards, the coordinator, and persistent sessions. A missing setting or `{"mode":"open"}` retains the default behavior. With `connected`, people can edit links via `PUT /api/cards/:id/links` and the coordinator can use `set_card_links`.
+
+Enable the delivery ledger on every execution node before using `connected`. The orchestrator checks recipients at ledger admission. On nodes using emergency legacy mode (`CLAUDE_SESSION_RUNTIME_V2_ENABLED=false`), same-node sends bypass the ledger and therefore bypass the `connected` restriction.
