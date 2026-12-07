@@ -12,6 +12,7 @@ import { useCardMembership } from "./use-card-membership";
 import { V3_CARD_GAP_PX } from "./v3-layout-metrics";
 import "./v3-persistent-task-list.css";
 import { cardDependencyDisplay } from "../../../packages/wire-schema/src/card_dependency_display";
+import { VirtualRows } from "./SessionRunList";
 
 import { TASK_STATUSES, type TaskStatus } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 const TASK_GROUPS_STORAGE_KEY = "soulstream:pas-task-groups:v1";
@@ -214,9 +215,9 @@ function TaskListContent({cards,loading,error,retry,unreadIds,onOpenCard}: {
             <DisclosureActionIcon expanded={expanded} className="h-4 w-4"/>
           </button>
         </h3></div>
-        {expanded?<div className="v3-run-list">{group.cards.map(card=><CardRowComponent key={card.id} card={card} variant="summary" summaryNumberTemplate={summaryNumberTemplate} unread={unreadIds?.has(card.id)} onOpenCard={onOpenCard}
+        {expanded?<VirtualRows items={group.cards} itemKey={card=>card.id} className="v3-run-list">{card=><CardRowComponent card={card} variant="summary" summaryNumberTemplate={summaryNumberTemplate} unread={unreadIds?.has(card.id)} onOpenCard={onOpenCard}
           summaryRowWrapper={tooltipsEnabled ? (row,titleRef)=><PersistentTaskTooltip card={card} row={row} titleRef={titleRef}
-            openQuestionCardId={openQuestionCardId} updateOpenQuestionCard={updateOpenQuestionCard}/> : undefined}/>)}</div>:null}
+            openQuestionCardId={openQuestionCardId} updateOpenQuestionCard={updateOpenQuestionCard}/> : undefined}/>}</VirtualRows>:null}
       </section>;
     }):null}
   </div></Tooltip.Provider>;

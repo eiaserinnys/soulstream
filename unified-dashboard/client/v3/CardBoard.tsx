@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Fragment,useLayoutEffect,useRef,useState,type ReactNode } from "react";
+import { useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode } from "react";
 import type { CardStatus } from "../../../packages/wire-schema/generated/typescript/index";
 import type { CompletedGridSnapshot } from "@seosoyoung/soul-ui/cards/CompletedVirtualGrid";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
@@ -13,6 +13,9 @@ import { completedGridLayout } from "@seosoyoung/soul-ui/cards/completed-cards";
 import { CompletedCardGrid } from "./CompletedCardGrid";
 import type { CompletedBrowser } from "./use-completed-cards";
 import { exhaustiveList } from "@shared/exhaustive";
+import { VirtualRows } from "./SessionRunList";
+
+const virtualLaneStyle:CSSProperties={display:"flex",flexDirection:"column",gap:"var(--v3-space-6)"};
 
 export const boardColumns = exhaustiveList<CardStatus>()([
   "todo", "queued", "running", "blocked", "awaiting_verification", "review", "on_hold", "done", "cancelled",
@@ -47,7 +50,7 @@ export function CardBoard({cards, renderCard, completion, draftAction,completed,
       <div className="v3-detail-section-head"><h3>{statusLabel}</h3>{status!=="done"||!completed||completed.loaded?<span>{status==="done"?t("cards.shownCount",{count:column.length}):t("cards.count",{count:column.length})}</span>:null}{status==="todo"?draftAction:null}</div>
       {status==="done"&&completed?<CompletedCardGrid browser={completed} renderCard={card=>renderCard(card)} showControls={!hideEmptyLanes}
         snapshot={completedGridSnapshot} onSnapshotChange={onCompletedGridSnapshotChange}/>:<div className="v3-card-board-lane">
-        {sorted.length ? sorted.map(card=><Fragment key={card.id}>{renderCard(card)}</Fragment>)
+        {sorted.length ? <VirtualRows items={sorted} itemKey={card=>card.id} virtualStyle={virtualLaneStyle}>{card=>renderCard(card)}</VirtualRows>
         : <p className="v3-card-board-empty">{t("cards.boardEmpty")}</p>}
       </div>}
     </section>;
