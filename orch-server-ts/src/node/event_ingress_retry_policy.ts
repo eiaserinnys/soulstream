@@ -4,9 +4,12 @@ import type { EventIngressResult } from "./event_ingress_types.js";
 const DEFAULT_FAILURE_THRESHOLD = 5;
 const DEFAULT_RETRY_DELAYS_MS = [250, 500, 1_000, 2_000] as const;
 
-const TRANSIENT_SQLSTATE_CODES = new Set([
+const RETRYABLE_TRANSACTION_SQLSTATE_CODES = [
   "40P01", // deadlock_detected
   "40001", // serialization_failure
+];
+const TRANSIENT_SQLSTATE_CODES = new Set([
+  ...RETRYABLE_TRANSACTION_SQLSTATE_CODES,
   "55P03", // lock_not_available
   "57014", // query_canceled
   "57P01", // admin_shutdown
@@ -48,13 +51,9 @@ export function classifyEventIngressFailure(
 ): EventIngressFailureClass {
   const candidate =
     error && typeof error === "object"
-      ? (error as { code?: unknown; message?: unknown })
+      ? (error as { message?: unknown })
       : undefined;
-  const rawCode = candidate?.code;
-  const code =
-    typeof rawCode === "string" || typeof rawCode === "number"
-      ? String(rawCode)
-      : undefined;
+  const code = errorCodeOf(error);
   if (
     code !== undefined
     && (
@@ -69,6 +68,20 @@ export function classifyEventIngressFailure(
     && TRANSIENT_CONNECTION_MESSAGE_PATTERN.test(candidate.message)
     ? "transient"
     : "event";
+}
+
+export function isRetryableTransactionError(error: unknown): boolean {
+  const code = errorCodeOf(error);
+  return code !== undefined && RETRYABLE_TRANSACTION_SQLSTATE_CODES.includes(code);
+}
+
+function errorCodeOf(error: unknown): string | undefined {
+  const code = error && typeof error === "object"
+    ? (error as { code?: unknown }).code
+    : undefined;
+  return typeof code === "string" || typeof code === "number"
+    ? String(code)
+    : undefined;
 }
 
 export class EventIngressRetryPolicy {

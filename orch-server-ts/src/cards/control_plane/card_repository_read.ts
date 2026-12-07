@@ -4,16 +4,30 @@ import { projectCardActivity } from "../card_latest_activity.js";
 import { completedCardCursor, pagedCardCursor, type CompletedCardQuery, type PagedCardQuery } from "../completed_card_query.js";
 import { projectCardAttachmentRows, projectCardQuestionRows } from "../card_attachment_projection.js";
 import { readCardDependencies } from "../card_dependencies.js";
+import { setTimeout as sleep } from "node:timers/promises";
+import { isRetryableTransactionError } from "../../node/event_ingress_retry_policy.js";
 
 export type CardAccessMeta = Pick<CardRow, "id" | "folder_id" | "assignee_session_id" | "node_id">;
 export type CardPrimarySession = { session_id: string; node_id: string | null };
+
+const TRANSACTION_RETRY_DELAYS_MS = [25, 75, 150];
 
 export class CardRepositoryRead {
   constructor(
     protected readonly sql: SqlClient,
     private readonly corsAllowedOrigins: readonly string[] = [],
   ) {}
-  transaction<T>(callback: (sql: RepositorySql) => Promise<T>): Promise<T> { return this.sql.begin(callback); }
+  async transaction<T>(callback: (sql: RepositorySql) => Promise<T>): Promise<T> {
+    for (const delayMs of TRANSACTION_RETRY_DELAYS_MS) {
+      try {
+        return await this.sql.begin(callback);
+      } catch (error) {
+        if (!isRetryableTransactionError(error)) throw error;
+        await sleep(delayMs);
+      }
+    }
+    return await this.sql.begin(callback);
+  }
   async getFolder(folderId: string): Promise<FolderRow | null> {
     return (await this.sql<FolderRow[]>`SELECT * FROM folders WHERE id=${folderId}`)[0] ?? null;
   }
