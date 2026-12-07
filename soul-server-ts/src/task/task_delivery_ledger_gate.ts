@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
 
+import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import {
   isDeliveryIntent,
   type DeliveryIntent,
@@ -39,7 +40,7 @@ export type DeliveryLedgerAdmission =
   | { kind: "legacy" }
   | { kind: "suppressed"; deliveryId: string; reason: string }
   | { kind: "already_accepted"; deliveryId: string; reason: string }
-  | { kind: "admitted"; deliveryId: string; row: SessionDeliveryRow };
+  | { kind: "admitted"; deliveryId: string; row: SessionDeliveryRow; preDispatched?: boolean };
 
 const RESERVATION_CONFLICT_RETRY_MAX_DELAY_MS = 10_000;
 
@@ -73,6 +74,8 @@ export class TaskDeliveryLedgerGate {
     if (!this.enabled || !isLedgerControlled(params)) {
       return { kind: "legacy" };
     }
+    const preDispatched = preDispatchedAdmission(params);
+    if (preDispatched) return preDispatched;
     const repository = this.requireRepository();
     if (!params.deliveryId || !params.relationKey || !params.completionId) {
       throw new Error(
@@ -180,7 +183,7 @@ export class TaskDeliveryLedgerGate {
   async beginDispatch(
     admission: DeliveryLedgerAdmission,
   ): Promise<DeliveryLedgerAdmission> {
-    if (admission.kind !== "admitted") return admission;
+    if (admission.kind !== "admitted" || admission.preDispatched) return admission;
     const dispatching = await this.requireRepository().beginDispatch(
       admission.deliveryId,
       admission.row.attempt_token ?? undefined,
@@ -213,7 +216,7 @@ export class TaskDeliveryLedgerGate {
     admission: DeliveryLedgerAdmission,
     result: AddInterventionResult,
   ): Promise<void> {
-    if (admission.kind !== "admitted") return;
+    if (admission.kind !== "admitted" || admission.preDispatched) return;
     const repository = this.requireRepository();
     if ("queued" in result || "autoResumed" in result) {
       const disposition = "queued" in result ? "queued" : "auto_resume";
@@ -293,7 +296,7 @@ export class TaskDeliveryLedgerGate {
     admission: DeliveryLedgerAdmission,
     error?: unknown,
   ): Promise<void> {
-    if (admission.kind !== "admitted") return;
+    if (admission.kind !== "admitted" || admission.preDispatched) return;
     if (error instanceof ResumeRejectedError) {
       // 다시 보내도 같은 거절이 나므로 coordinator 재시도에 맡기지 않고 이 attempt를 닫는다.
       const attemptToken = admission.row.attempt_token;
@@ -512,6 +515,75 @@ export class TaskDeliveryLedgerGate {
     }
     return this.repository;
   }
+}
+
+function preDispatchedAdmission(
+  params: AddInterventionParams,
+): Extract<DeliveryLedgerAdmission, { kind: "admitted" }> | undefined {
+  const { deliveryId, relationKey, completionId, deliveryIntent, deliveryAttemptToken } = params;
+  if (
+    params.deliveryPreDispatched !== true || !deliveryId || !relationKey || !completionId
+    || !deliveryIntent || !deliveryAttemptToken || isNotificationDeliveryIntent(deliveryIntent)
+  ) {
+    return undefined;
+  }
+  const source = params.source ?? "user_message";
+  const createdAt = params.deliveryCreatedAt ? new Date(params.deliveryCreatedAt) : new Date();
+  const { payload } = buildCanonicalDeliveryPayload({
+    text: params.text,
+    conversationText: params.conversationText,
+    user: params.user,
+    source,
+    completionId,
+    relationKey,
+    attachmentPaths: params.attachmentPaths,
+    attachmentIds: params.attachmentIds,
+    attachmentBindings: params.attachmentBindings,
+    context: params.context,
+    callerInfo: params.callerInfo,
+  });
+  return {
+    kind: "admitted",
+    deliveryId,
+    preDispatched: true,
+    row: {
+      delivery_id: deliveryId,
+      target_session_id: params.agentSessionId,
+      source_session_id: null,
+      relation_key: relationKey,
+      completion_id: completionId,
+      intent: deliveryIntent,
+      source,
+      producer_kind: null,
+      producer_id: null,
+      producer_terminal_revision: params.producerTerminalRevision ?? null,
+      parent_delivery_id: params.parentDeliveryId ?? null,
+      caller_turn_id: params.callerTurnId ?? null,
+      payload_hash: params.deliveryPayloadHash ?? "",
+      payload,
+      state: "claimed",
+      aggregate_state: "pending",
+      created_at: createdAt,
+      updated_at: createdAt,
+      claimed_at: createdAt,
+      dispatching_at: null,
+      attempt_token: deliveryAttemptToken,
+      attempt_expires_at: null,
+      attempt_count: params.deliveryAttemptCount ?? 1,
+      next_attempt_at: createdAt,
+      last_error: null,
+      queued_at: null,
+      delivered_at: null,
+      consumed_at: null,
+      superseded_at: null,
+      superseded_terminal_revision: null,
+      target_receipt_id: null,
+      target_receipt_at: null,
+      consumed_reason: null,
+      dead_letter_reason: null,
+      dead_lettered_at: null,
+    },
+  };
 }
 
 function alreadyAccepted(

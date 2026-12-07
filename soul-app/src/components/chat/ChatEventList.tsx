@@ -171,11 +171,9 @@ export const ChatEventList = memo(function ChatEventList({
       onScroll={onScroll}
       onScrollBeginDrag={onScrollBeginDrag}
       scrollEventThrottle={16}
-      // F-D: 빠른 위로 스크롤 시 prepend된 cell이 가상화 윈도우 밖이라 mount + measure
-      // 사이클 첫 프레임 동안 빈 박스로 노출되는 회귀를 완화한다.
-      initialNumToRender={40}
+      initialNumToRender={15}
       maxToRenderPerBatch={20}
-      windowSize={31}
+      windowSize={11}
       removeClippedSubviews={false}
       // F-A: over-bounce 영역 진입 시 native MVCP `_firstVisibleView` 측정 race가
       // contentOffset jump을 일으키는 회귀를 양쪽 끝 항상 차단으로 구조적으로 제거한다.

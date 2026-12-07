@@ -308,9 +308,6 @@ export function classifyIsolatedAuth(
       ),
     };
   }
-  if (backend === "opencode") {
-    return { kind: "apikey-env" };
-  }
   if (backend === "claude") {
     if (hasAnthropicApiKeyEnv(input.presetEnv)) {
       return { kind: "apikey-env" };

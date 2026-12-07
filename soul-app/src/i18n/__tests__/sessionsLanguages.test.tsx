@@ -55,6 +55,7 @@ import { DEFAULT_SEARCH_FILTERS, useSearchStore } from '../../store/searchStore'
 import { useSessionStore } from '../../store/sessionStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { cardFixture } from '../../test-support/cards';
+import { applyMinCacheSchemaVersion, resetSwrCacheForTest } from '../../lib/optimistic/async-storage-adapter';
 
 let mockDevice = 'phone';
 const mockSearch = {
@@ -147,6 +148,10 @@ function fatalNotice() {
   return useAppNoticeStore.getState().notice;
 }
 
+afterEach(async () => {
+  await applyMinCacheSchemaVersion(Number.MAX_SAFE_INTEGER);
+  resetSwrCacheForTest();
+});
 beforeEach(async () => {
   mockDevice = 'phone';
   await useAuthStore.persist.rehydrate();

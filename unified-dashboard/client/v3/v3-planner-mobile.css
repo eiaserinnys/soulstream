@@ -73,6 +73,15 @@
   .v3-toast {
     bottom: 72px;
   }
+
+  [data-slot="toast-viewport"] {
+    bottom: 72px;
+  }
+
+  [data-slot="toast-viewport"],
+  [data-slot="toast-viewport"] * {
+    pointer-events: none;
+  }
 }
 
 .v3-mobile-tabs {

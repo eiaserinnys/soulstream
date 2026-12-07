@@ -216,6 +216,7 @@ export function createSessionEndpoints({
       text: string,
       attachmentPaths?: string[],
       contextItems?: MessageContextItem[],
+      deliveryId?: string,
     ): Promise<InterveneResponse> => {
       const profile = decodeAuthJwt(useAuthStore.getState().jwt);
       const caller_info = buildSoulAppCallerInfo(profile);
@@ -231,6 +232,7 @@ export function createSessionEndpoints({
           ...(attachmentPaths && attachmentPaths.length > 0
             ? { attachmentPaths }
             : {}),
+          ...(deliveryId ? { delivery_id: deliveryId, ack_mode: 'durable' } : {}),
         }),
       }).then((response) => readJson<InterveneResponse>(response, 'intervene'));
     },

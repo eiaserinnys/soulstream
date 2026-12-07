@@ -327,7 +327,7 @@ describe("versioned migration contract", () => {
     });
     const appended = [...migrations, { ...migrations[0]!, id: "999_next.sql", ordinal: migrations.length + 1 }];
     expect(buildMigrationPlan(appended, legacyV1Ledger, current).pending.map((item) => item.id))
-      .toEqual([...migrations.map((item) => item.id), "999_next.sql"]);
+      .toEqual(appended.map((item) => item.id));
   });
 
   it("stops on any other, partial or missing ledger and names the pinned v1 commit", async () => {

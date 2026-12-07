@@ -65,6 +65,7 @@
     "messagePlaceholder": "输入消息",
     "send": "发送",
     "continue": "继续对话",
+    "notice": "通知",
     "externalConnection": "外部集成",
     "webhook": "Webhook",
     "accessLink": "访问链接",

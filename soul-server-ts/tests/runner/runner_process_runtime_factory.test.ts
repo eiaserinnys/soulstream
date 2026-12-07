@@ -167,50 +167,24 @@ describe("createRunnerProcessRuntimeFactory", () => {
     }));
   });
 
-  it("forwards OPENCODE_CLI_PATH into only the OpenCode runner child config", async () => {
-    const spawn = vi.fn(async () => {
-      throw new Error("captured opencode spawn input");
-    });
-    const agent = {
-      id: "agent-opencode",
-      name: "OpenCode Agent",
-      backend: "claude",
-      workspace_dir: "/workspace/opencode",
-    } as AgentProfile;
+  it("rejects the retired OpenCode backend before spawning a runner", () => {
+    const spawn = vi.fn();
+    const resolveCurrentRelease = vi.fn();
     const factory = createRunnerProcessRuntimeFactory({
-      env: { ...runnerEnv(), OPENCODE_CLI_PATH: "/opt/opencode" },
+      env: runnerEnv(),
       logger: pino({ level: "silent" }),
       pumpMux: {} as never,
       mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
-      releasePool: {
-        resolveCurrentRelease: vi.fn(async () => ({
-          releaseId: "sha-opencode",
-          releaseRoot: "/release/sha-opencode",
-          runnerModuleRoot: "/release/sha-opencode/soul-server-ts",
-        })),
-        describe: vi.fn(),
-        ensureRelease: vi.fn(async () => undefined),
-      },
+      releasePool: { resolveCurrentRelease, describe: vi.fn(), ensureRelease: vi.fn() },
       buildChildProcessEnv: () => ({}),
       spawner: { adopt: vi.fn(), spawn },
     });
-    const task = {
-      agentSessionId: "session-opencode",
-      prompt: "start",
-      status: "initializing",
-      createdAt: new Date(),
-      lastEventId: 0,
-      lastReadEventId: 0,
-      interventionQueue: [],
-    } as Task;
-    const runtime = factory(task, agent, "opencode");
+    const agent = { id: "agent-a", name: "Agent A", backend: "claude", workspace_dir: "/workspace/agent-a" } as AgentProfile;
 
-    await expect(runtime.dispatcher.prepareSession("session-opencode"))
-      .rejects.toThrow("captured opencode spawn input");
-    expect(spawn).toHaveBeenCalledWith(expect.objectContaining({
-      backend: "opencode",
-      opencodeCliPath: "/opt/opencode",
-    }));
+    expect(() => factory({ agentSessionId: "session-a" } as Task, agent, "opencode"))
+      .toThrow('Agent agent-a: the OpenCode backend ("opencode") is no longer supported');
+    expect(resolveCurrentRelease).not.toHaveBeenCalled();
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it("passes the existing registration to recovery adoption without spawning", async () => {
@@ -376,7 +350,6 @@ function runnerEnv() {
     SOUL_RUNNER_LEASE_TIMEOUT_MS: 90_000,
     INCOMING_FILE_DIR: "/incoming",
     SOULSTREAM_NODE_ID: "node-test",
-    CODEX_ADAPTER_MODE: "sdk" as const,
     CLAUDE_SESSION_RUNTIME_V2_ENABLED: true,
     CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS: 300_000,
     CLAUDE_SESSION_RUNTIME_MAX_ENTRIES: 16,
@@ -388,7 +361,6 @@ function runnerEnv() {
     CODEX_APP_SERVER_STARTUP_TIMEOUT_MS: 135_000,
     MCP_INTERNAL_PORT: 4308,
     MCP_PATH: "/mcp",
-    OPENCODE_CLI_PATH: undefined,
   };
 }
 

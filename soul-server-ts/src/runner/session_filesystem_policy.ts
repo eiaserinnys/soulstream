@@ -6,7 +6,6 @@ import { IsolationPreparationPolicyError } from "./session_filesystem_errors.js"
 const KNOWN_BACKENDS: ReadonlySet<string> = new Set([
   "claude",
   "codex",
-  "opencode",
   "antigravity",
 ]);
 

@@ -232,6 +232,34 @@ describe("session statistics routes", () => {
     }
   });
 
+  it("answers an identical query from a 15 second cache with one repository read", async () => {
+    const repository = createScopedStatisticsRepository();
+    const harness = createHarness(new SessionStatisticsService(async () => repository, catalog));
+    const url = "/api/session-statistics?period=all&anchor=2026-10-20";
+    const headers = { cookie: `${AUTH_COOKIE_NAME}=restricted` };
+    const at = (time: string) => harness.now.mockReturnValue(new Date(time));
+    try {
+      const [first, concurrent] = await Promise.all([
+        harness.app.inject({ method: "GET", url, headers }),
+        harness.app.inject({ method: "GET", url, headers }),
+      ]);
+      at("2026-10-20T01:02:17.000Z");
+      const cached = await harness.app.inject({ method: "GET", url, headers });
+      expect([first.statusCode, concurrent.statusCode, cached.statusCode]).toEqual([200, 200, 200]);
+      expect(cached.json()).toEqual(first.json());
+      expect(repository.read).toHaveBeenCalledTimes(1);
+
+      await harness.app.inject({ method: "GET", url, headers: { cookie: `${AUTH_COOKIE_NAME}=dashboard-token` } });
+      expect(repository.read).toHaveBeenCalledTimes(2);
+
+      at("2026-10-20T01:02:19.000Z");
+      await harness.app.inject({ method: "GET", url, headers });
+      expect(repository.read).toHaveBeenCalledTimes(3);
+    } finally {
+      await harness.app.close();
+    }
+  });
+
   it("rejects restricted access with no visible folders before validating query or reading", async () => {
     const harness = createHarness();
     harness.listFolders.mockRejectedValueOnce(new Error("folder list should not be read"));

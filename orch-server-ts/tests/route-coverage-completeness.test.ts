@@ -45,6 +45,7 @@ const SELF_AUTHENTICATED_PUBLIC_ROUTE_KEYS = [
   "POST /api/node-pair/start",
   "POST /api/node-pair/poll",
   "WEBSOCKET /ws/node/control",
+  "GET /api/bootstrap",
 ];
 const EXPECTED_PUBLIC = [...EXPECTED_PUBLIC_ROUTE_KEYS, ...SELF_AUTHENTICATED_PUBLIC_ROUTE_KEYS];
 
@@ -288,6 +289,7 @@ function createAllOptInRouteApp() {
     systemConfigRoutes: inert,
     userBackgroundRoutes: inert,
     userPreferencesRoutes: inert,
+    bootstrapRoutes: true,
     usageSummaryRoutes: inert,
     sessionStatisticsRoutes: inert,
     uiEventRoutes: inert,

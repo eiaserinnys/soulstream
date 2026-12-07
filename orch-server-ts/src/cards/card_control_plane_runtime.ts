@@ -6,6 +6,29 @@ import type { InMemorySseReplayBroadcaster, SessionStreamEvent } from "../sse/re
 import { CardControlPlaneService, type CardMutationChange } from "./card_control_plane_service.js";
 import type { PublishPersistentReports } from "../session/persistent_report_service.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
+import { currentCardMutationMeta, type CardUpdatedMeta } from "./control_plane/card_models.js";
+
+export async function appendCardUpdated(
+  options: { broadcaster: InMemorySseReplayBroadcaster<SessionStreamEvent>; warn: (message: string) => void },
+  cards: Pick<CardControlPlaneService, "getCardSummary">,
+  cardId: string,
+  folderId: string,
+  meta: CardUpdatedMeta = {},
+): Promise<void> {
+  let delta: CardUpdatedMeta = {};
+  try {
+    const card = await cards.getCardSummary(cardId);
+    if (card) {
+      const version = Number(card.version);
+      delta = card.folderId === folderId
+        ? { version, changeScopes: ["summary", "detail"], card }
+        : { version, changeScopes: ["deleted"], removedFromScope: true };
+    }
+  } catch (error) {
+    options.warn(`카드 ${cardId} 변경 델타 조회 실패: ${String(error)}`);
+  }
+  options.broadcaster.append({ type: "card_updated", cardId, folderId, ...meta, ...currentCardMutationMeta(cardId), ...delta });
+}
 
 export function createCardControlPlaneServiceProvider(options: {
   sqlResolver: LiveDbSqlResolver;
@@ -34,11 +57,12 @@ export function createCardControlPlaneServiceProvider(options: {
       },
     }, {
       async emitFolderUpdated(folderId, _sessionId, headerChanged) {
+        if (headerChanged === false) return;
         if (headerChanged) await options.onFolderHeaderUpdated?.();
         options.broadcaster.append({ type: "folder_updated", folderId });
       },
       async emitCardUpdated(cardId, folderId) {
-        options.broadcaster.append({ type: "card_updated", cardId, folderId });
+        await appendCardUpdated(options, service!, cardId, folderId);
       },
     },options.onMutation,options.onReportsChanged,options.warn,options.corsAllowedOrigins,options.onQuestionAsked,options.appendTimeline,
       options.attachmentPreparation,{defaultExecutionNodeId:options.defaultExecutionNodeId,systemTimezone:options.systemTimezone});

@@ -28,9 +28,10 @@ export interface AssignedCardContextCapture {
 /** An input snapshot only: no writes, deliveries, scheduling, or wakeups. Null when the session has no assigned card. */
 export async function fetchAssignedCardContextItem(
   db: SessionDB, logger: Logger, sessionId: string, capture?: AssignedCardCapture,
+  preloaded?: AssignedCardContext,
 ): Promise<ContextItem | null> {
   try {
-    const snapshot = await db.getAssignedCardContext(sessionId);
+    const snapshot = preloaded ?? await db.getAssignedCardContext(sessionId);
     if (capture) {
       // Optional observation cannot block input preparation. A private copy also
       // keeps recorder mutations from changing the context that will be formatted.

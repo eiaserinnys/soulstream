@@ -41,6 +41,11 @@ export class FolderHostClient {
   getDefaultFolder(name: string): Promise<{ id: string; name: string } | null> { return this.request("get_default", { name }); }
   async getFolderById(folderId: string): Promise<FolderRow | null> {
     try {
+      return await this.request<FolderRow | null>("get_folder_row", { folder_id: folderId });
+    } catch (error) {
+      if ((error as { statusCode?: number }).statusCode !== 404) throw error;
+    }
+    try {
       const snapshot = await this.request<FolderSnapshot>("get_folder", { folder_id: folderId });
       return folderHostRowToDbRow(snapshot.folder);
     } catch (error) {

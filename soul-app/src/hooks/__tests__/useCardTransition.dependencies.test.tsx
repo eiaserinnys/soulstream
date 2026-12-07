@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import type { CardDependency } from '../../../../packages/wire-schema/src/card_dependency_display';
 import type { CardDto } from '../../api/cardTypes';
+import { useCardStore } from '../../store/cardStore';
 import { cardFixture } from '../../test-support/cards';
 import { useCardTransition } from '../useCardTransition';
 
@@ -59,10 +60,11 @@ test('지금 시작을 고르면 기존 실행 경로로 요청을 보낸다', a
   expect(api.executeCard).toHaveBeenCalledTimes(1);
 });
 
-test('확인에는 서버에서 막 읽은 카드의 선행을 쓴다', async () => {
+test('확인에는 저장소에 가장 최근 도착한 카드의 선행을 쓴다', async () => {
   const stale = fresh({ dependsOn: [dep({ status: 'done', met: true })] });
-  const latest = { ...stale, dependsOn: [dep({ number: 7, status: 'running' })] };
+  const latest = { ...stale, version: stale.version + 1, dependsOn: [dep({ number: 7, status: 'running' })] };
   const { api, hook } = setup(latest);
+  useCardStore.getState().putCard(latest);
   await act(async () => { void hook.result.current.transition(stale, 'running'); await Promise.resolve(); await Promise.resolve(); });
   expect(alert.mock.calls[0][1]).toBe('#7(실행 중)이 아직 충족되지 않았습니다. 기다리지 않고 지금 시작할까요?');
   expect(api.executeCard).not.toHaveBeenCalled();

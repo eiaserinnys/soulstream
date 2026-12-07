@@ -176,7 +176,7 @@ def install_page(context, theme: str) -> None:
         lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"agents": []})),
     )
     context.route(
-        "**/api/folders",
+        "**/api/folders*",
         lambda route: route.fulfill(
             status=200,
             content_type="application/json",

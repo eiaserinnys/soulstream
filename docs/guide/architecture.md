@@ -26,7 +26,7 @@ flowchart TB
     Worker["soul-server-ts Worker"]
     Outbox["Local Event Outbox (EVENT_OUTBOX_DIR)"]
     LoopbackMCP["Loopback MCP (127.0.0.1:MCP_INTERNAL_PORT)"]
-    Runners["Backend Runners (claude, codex, antigravity, opencode)"]
+    Runners["Backend Runners (claude, codex, antigravity)"]
     Worker --> Outbox
     Worker --> LoopbackMCP
     Worker --> Runners
@@ -61,12 +61,11 @@ flowchart TB
 
 ## Supported backends
 
-`packages/model-catalog` defines four execution backends:
+Workers run three execution backends:
 
 - `claude`: Anthropic Claude Code CLI and Claude Agent SDK runner.
-- `codex`: OpenAI Codex CLI (`codex app-server`) and Codex SDK runner.
+- `codex`: OpenAI Codex CLI (`codex app-server`).
 - `antigravity`: Antigravity CLI (`agy`) runner (for example, Gemini presets).
-- `opencode`: OpenCode CLI (`opencode`) runner.
 
 Each node advertises which backends and model presets are available based on its local CLI binaries, the central model catalog cached in the node data directory, authentication state, and resolved environment variables.
 

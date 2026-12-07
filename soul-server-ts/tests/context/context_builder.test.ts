@@ -67,6 +67,24 @@ it('injects the persisted report on initial PAS context rather than stale task m
   expect(result.combinedContextItems.filter(i=>i.key==='persistent_report')).toEqual([{key:'persistent_report',label:'지금의 보고',content:`지금의 보고 (1장)\n${JSON.stringify(board)}`}]);
 });
 
+it("records the elapsed milliseconds of every input preparation stage", async () => {
+  const info = vi.fn();
+  const logger = { info, warn: vi.fn(), debug: vi.fn() } as unknown as Logger;
+  const builder = makeBuilder({}, undefined, false, undefined, undefined, undefined, logger);
+
+  await builder.build(makeTask(), codexAgent);
+
+  const [fields] = info.mock.calls.find(([, message]) => message === "context build stage timing")!;
+  expect(fields).toMatchObject({ sessionId: "sess-1", generation: false });
+  expect(Object.keys(fields.timings).sort()).toEqual([
+    "assignedCardMs", "atomMs", "boardMs", "cogitoMs", "filterContextMs", "folderMs",
+    "pageContextMs", "parallelSourcesMs", "predecessorMs", "resumeContextMs", "totalMs",
+  ]);
+  for (const value of Object.values(fields.timings)) {
+    expect(Number.isInteger(value) && (value as number) >= 0).toBe(true);
+  }
+});
+
 it("injects node resources on initial, generation and non-full PAS follow-up contexts", async () => {
   const originalFetch = globalThis.fetch;
   const fetchMock = vi.fn().mockResolvedValue({

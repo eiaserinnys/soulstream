@@ -230,6 +230,24 @@ describe("ClaudeSessionClientRegistry", () => {
     }
   });
 
+  it("keeps an unbound reservation for twenty seconds by default", async () => {
+    vi.useFakeTimers();
+    try {
+      const registry = new ClaudeSessionClientRegistry(
+        () => ({ async *runPersistent() {} }),
+        { idleTtlMs: 60_000, maxEntries: 4 },
+      );
+
+      registry.reserve("slow-input-preparation");
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(registry.has("slow-input-preparation")).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(registry.has("slow-input-preparation")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["close", "ttl", "capacity"] as const)(
     "waits for the previous child exit before same-session reentry after %s",
     async (retirement) => {

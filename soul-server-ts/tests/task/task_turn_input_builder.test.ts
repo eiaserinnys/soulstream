@@ -153,7 +153,7 @@ function makeSubject(options: {
     publishContextManifestBestEffort: vi.fn().mockResolvedValue(undefined),
     ...options.initialMessagePublisher,
   };
-  const logger = { warn: vi.fn() } as unknown as Logger;
+  const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
   const builder = new TaskTurnInputBuilder({
     contextBuilder: contextBuilder as unknown as ExecutionContextBuilderPort,
     initialMessagePublisher: initialMessagePublisher as unknown as TaskInitialMessagePublisherPort,
@@ -296,7 +296,7 @@ describe("TaskTurnInputBuilder", () => {
     expect(contextBuilder.build).toHaveBeenCalledWith(task, claudeAgent);
   });
 
-  it.each(["claude", "antigravity", "opencode"] as const)("prepares a new %s turn by splitting systemPrompt from prompt text", async (backend) => {
+  it.each(["claude", "antigravity"] as const)("prepares a new %s turn by splitting systemPrompt from prompt text", async (backend) => {
     const agent = { ...claudeAgent, backend };
     const ctx = makeContext();
     const task = makeTask({
@@ -361,10 +361,10 @@ describe("TaskTurnInputBuilder", () => {
     expect(input.systemPrompt).toBe("system instructions");
   });
 
-  it.each(["antigravity", "claude", "opencode"] as const)("preserves the approved empty-instruction first turn for %s", async backend => {
+  it.each(["antigravity", "claude"] as const)("preserves the approved empty-instruction first turn for %s", async backend => {
     const { builder } = makeSubject({ contextBuilder: { build: vi.fn().mockResolvedValue({ ...makeContext(), effectiveSystemPrompt: undefined }) } });
     const input = await builder.prepareInitialTurnInput(makeTask(), { ...claudeAgent, backend });
-    expect(input.systemPrompt).toBe(backend === "antigravity" || backend === "opencode" ? "" : undefined);
+    expect(input.systemPrompt).toBe(backend === "antigravity" ? "" : undefined);
   });
 
   it("binds the initial public message, prepared context, and engine input to one registered input UUID", async () => {
@@ -435,7 +435,7 @@ describe("TaskTurnInputBuilder", () => {
     const manifestPublisher = new TaskInitialMessagePublisher({
       persistence: { enqueueEvent } as never,
       broadcaster: {} as never,
-      logger: { warn: vi.fn() } as unknown as Logger,
+      logger: { info: vi.fn(), warn: vi.fn() } as unknown as Logger,
     });
     const prepareAttachmentInput = vi.fn().mockResolvedValue({
       text: "이번 요청", attachmentPaths: ["/cache/generation.png"],
@@ -647,7 +647,7 @@ describe("TaskTurnInputBuilder", () => {
         cards: [],
       }),
     } as unknown as SessionDB;
-    const logger = { warn: vi.fn() } as unknown as Logger;
+    const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
     const contextBuilder = new ExecutionContextBuilder(
       db,
       new AgentRegistry([scopedAgent]),
@@ -810,6 +810,21 @@ describe("TaskTurnInputBuilder", () => {
     expect(initialMessagePublisher.publishInitialMessages).not.toHaveBeenCalled();
   });
 
+  it("records the elapsed milliseconds of context build and initial message publication", async () => {
+    const { builder, logger } = makeSubject();
+
+    await builder.prepareInitialTurnInput(makeTask(), claudeAgent);
+
+    expect(logger.info).toHaveBeenCalledWith(
+      {
+        sessionId: "sess-turn-input",
+        buildContextMs: expect.any(Number),
+        publishInitialMessagesMs: expect.any(Number),
+      },
+      "initial turn input stage timing",
+    );
+  });
+
   it("carries the first-turn system prompt on a Claude follow-up without re-injecting context", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockImplementation(async () =>
@@ -831,7 +846,7 @@ describe("TaskTurnInputBuilder", () => {
           id: "f-1", name: "folder", sort_order: 0, settings: { folderPrompt: "folder prompt" },
         }),
       } as unknown as SessionDB;
-      const logger = { warn: vi.fn() } as unknown as Logger;
+      const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
       const builder = new TaskTurnInputBuilder({
         contextBuilder: new ExecutionContextBuilder(
           db,
@@ -961,7 +976,7 @@ describe("TaskTurnInputBuilder", () => {
     const persistEvent = vi.fn().mockResolvedValue(88);
     const handleSideEffects = vi.fn().mockResolvedValue(undefined);
     const emitEventEnvelope = vi.fn().mockResolvedValue(undefined);
-    const logger = { warn: vi.fn() } as unknown as Logger;
+    const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
     const initialMessagePublisher = new TaskInitialMessagePublisher({
       broadcaster: { emitEventEnvelope } as never,
       logger,
@@ -1141,7 +1156,7 @@ describe("TaskTurnInputBuilder", () => {
         cards: [],
       }),
     } as unknown as SessionDB;
-    const logger = { warn: vi.fn() } as unknown as Logger;
+    const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
     const contextBuilder = new ExecutionContextBuilder(
       db,
       new AgentRegistry([codexAgent]),
@@ -1238,7 +1253,7 @@ describe("TaskTurnInputBuilder", () => {
         cards: [],
       }),
     } as unknown as SessionDB;
-    const logger = { warn: vi.fn() } as unknown as Logger;
+    const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
     const contextBuilder = new ExecutionContextBuilder(
       db,
       new AgentRegistry([codexAgent]),
@@ -1558,7 +1573,7 @@ describe("TaskTurnInputBuilder", () => {
     expect(logger.warn).toHaveBeenCalled();
   });
 
-  it.each(["claude", "opencode"] as const)("compact 후 %s 첫 후속 턴은 full context를 한 번만 재주입한다", async backend => {
+  it.each(["claude", "antigravity"] as const)("compact 후 %s 첫 후속 턴은 full context를 한 번만 재주입한다", async backend => {
     const task = makeTask({
       needsFullContextReinjection: true,
       interventionQueue: [{ text: "after compact", user: "u" }],

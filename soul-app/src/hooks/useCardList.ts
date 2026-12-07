@@ -11,7 +11,8 @@ import {
   createCardRefreshWindow,
   scheduleCardRefresh,
 } from '../lib/card-refresh-window';
-import { beginCardListRequest, mergeCardRows, useCardStore } from '../store/cardStore';
+import { appliedCardDeltaCount, beginCardListRequest, mergeCardRows, useCardStore } from '../store/cardStore';
+import { useCachedValue } from '../lib/optimistic/useCachedValue';
 import { usePlannerStore } from '../store/plannerStore';
 
 /** Board inventory is the authenticated list, independent of the daily feed. */
@@ -23,7 +24,7 @@ export function useCardList(api: ApiClient | null, folderId?: string, enabled = 
   const [state, setState] = useState<{ owner: string; cards: CardDto[]; snapshotSeq: number; hasSnapshot: boolean; loading: boolean; error: string | null }>({ owner, cards: [], snapshotSeq: 0, hasSnapshot: false, loading: !!api, error: null });
   // 폴더·재생 무효화는 즉시, 카드 갱신은 카드 목록 몫만 한 창으로 묶는다.
   const structuralInvalidation = usePlannerStore((s) => s.invalidation.folder + s.invalidation.replay);
-  const cardInvalidation = usePlannerStore((s) => s.invalidation.card);
+  const cardInvalidation = usePlannerStore((s) => s.invalidation.card - appliedCardDeltaCount());
   const mergedCards = useCardStore(useShallow((s) =>
     state.owner !== owner || !state.hasSnapshot ? []
       : mergeCardRows(state.cards, s.rows, { seq: state.snapshotSeq, rowSeq: s.rowSeq })
@@ -41,7 +42,7 @@ export function useCardList(api: ApiClient | null, folderId?: string, enabled = 
   const load = useCallback(() => {
     if (!api) return;
     if (!enabledRef.current) return;
-    previousCardInvalidation.current = usePlannerStore.getState().invalidation.card;
+    previousCardInvalidation.current = usePlannerStore.getState().invalidation.card - appliedCardDeltaCount();
     cancelCardRefresh(refreshWindowRef.current);
     queuedRef.current = false;
     const generation = ++generationRef.current;
@@ -52,9 +53,9 @@ export function useCardList(api: ApiClient | null, folderId?: string, enabled = 
         // 스냅숏 경계는 요청을 시작한 시점이다. 요청 전에 스토어에만 있던 행은 목록에 없으면 버리고,
         // 응답을 기다리는 동안 들어온 행은 경계 뒤로 남겨 목록에 없어도 보이게 한다.
         const { seq: snapshotSeq, ticket } = beginCardListRequest();
-        const listRequest = api.listCards(folderId,{includeCompleted:false});
+        const listRequest = api.listCards(folderId,{includeCompleted:false,view:'summary'});
         const [result, completed] = includeRecentDone
-          ? await Promise.all([listRequest, api.listCompletedCards({ completedFrom: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(), limit: 100, ...(folderId ? { folderId } : {}) })])
+          ? await Promise.all([listRequest, api.listCompletedCards({ completedFrom: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(), limit: 100, view: 'summary', ...(folderId ? { folderId } : {}) })])
           : [await listRequest, null] as const;
         const cards = completed ? [...new Map([...result.cards, ...completed.cards].map(card => [card.id, card])).values()] : result.cards;
         if (generationRef.current !== generation || captureAuthScope().generation !== scope) return;
@@ -128,6 +129,7 @@ export function useCardList(api: ApiClient | null, folderId?: string, enabled = 
         ? { ...card, latestActivity: inventory.get(card.id)?.latestActivity } : card);
     return previousCards.current = replaceEqualDeep(previousCards.current, next);
   }, [state.owner, state.hasSnapshot, state.cards, owner, mergedCards]);
-  return { cards, loading: state.owner !== owner || state.loading, error: state.owner === owner ? state.error : null,
+  const cached = useCachedValue(`list:${folderId ?? 'global'}:${includeRecentDone}`, scope, state.owner === owner && state.hasSnapshot ? cards : undefined);
+  return { cards: cached ?? cards, loading: state.owner !== owner || state.loading, error: state.owner === owner ? state.error : null,
     refresh: () => setRetry((value) => value + 1) };
 }

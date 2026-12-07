@@ -66,7 +66,7 @@ it("snoozes a review card for an hour from the decide bar menu", async () => {
   await act(async () => { option.click(); });
   await settle();
   expect(patches).toHaveLength(1);
-  expect(patches[0]).toEqual({ snoozedUntil: expect.any(String), expectedVersion: 3, idempotencyKey: expect.any(String) });
+  expect(patches[0]).toEqual({ snoozedUntil: expect.any(String), idempotencyKey: expect.any(String) });
   const until = Date.parse(patches[0]!.snoozedUntil as string);
   expect(until).toBeGreaterThanOrEqual(before + 3_600_000 - 5_000);
   expect(until).toBeLessThanOrEqual(Date.now() + 3_600_000);
@@ -80,7 +80,7 @@ it("shows the snoozed row for a future return time and releases it with a null p
   expect(barButton("미루기")).toBeUndefined();
   await act(async () => { barButton("미루기 해제")!.click(); });
   await settle();
-  expect(patches).toEqual([{ snoozedUntil: null, expectedVersion: 3, idempotencyKey: expect.any(String) }]);
+  expect(patches).toEqual([{ snoozedUntil: null, idempotencyKey: expect.any(String) }]);
   expect(bar().textContent).not.toContain("미뤄 둠");
   expect(barButton("미루기")).toBeDefined();
 });

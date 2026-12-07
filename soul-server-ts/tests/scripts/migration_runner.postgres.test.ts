@@ -204,19 +204,30 @@ describe.sequential("versioned migration runner", () => {
         expectNoSecret(result);
         return JSON.parse(result.stdout.trim().split("\n").at(-1)!) as Record<string, unknown>;
       };
-      expect(phase("preflight")).toMatchObject({ pending_count: migrationManifest.migrations.length, pending_additive_only: false });
+      expect(phase("preflight")).toMatchObject({
+        pending_count: migrationManifest.migrations.length,
+        pending_additive_only: false,
+      });
       expect(phase("apply")).toMatchObject({ status: "applied" });
       expect(phase("verify")).toMatchObject({ status: "verified" });
 
+      const [baseline, ...later] = migrationManifest.migrations;
       expect([...await sql`
-        SELECT ordinal, migration_id, checksum, release_id, applied_kind FROM schema_migrations ORDER BY ordinal
-      `].map((row) => ({ ...row }))).toEqual(migrationManifest.migrations.map((migration, index) => ({
-        ordinal: index + 1,
+        SELECT ordinal, migration_id, checksum, release_id, applied_kind FROM schema_migrations
+        ORDER BY ordinal
+      `].map((row) => ({ ...row }))).toEqual([{
+        ordinal: 1,
+        migration_id: "001_baseline.sql",
+        checksum: baseline!.sha256,
+        release_id: "baseline-rebase-test",
+        applied_kind: "bootstrap",
+      }, ...later.map((migration, index) => ({
+        ordinal: index + 2,
         migration_id: migration.id,
         checksum: migration.sha256,
         release_id: "baseline-rebase-test",
-        applied_kind: index === 0 ? "bootstrap" : "migration",
-      })));
+        applied_kind: "migration",
+      }))]);
       expect([...await sql`
         SELECT column_name, data_type, character_maximum_length FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'session_deliveries'

@@ -1,7 +1,7 @@
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { retainEqualValue } from "@seosoyoung/soul-ui";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { consumeBootstrapSection, peekBootstrapSection, retainEqualValue } from "@seosoyoung/soul-ui";
 import type { PageDto } from "../../../packages/page-model/src/types";
 import type { PageApiClient } from "@seosoyoung/soul-ui/page";
 
@@ -38,6 +38,12 @@ import {
 import { useStarredFolderReorder } from "./use-starred-folder-reorder";
 import { useV3PageInvalidationKey } from "./v3-live-invalidation-plane";
 
+const RECENT_FOLDER_LIMIT = 10;
+
+function bootSeededDependencies(dependencies: PlannerDataDependencies): PlannerDataDependencies {
+  const starred = peekBootstrapSection("starredFolders") as { items?: unknown } | null;
+  return Array.isArray(starred?.items) ? { ...dependencies, fetchPlanner: async () => starred } : dependencies;
+}
 
 export function usePlannerCollections({
   api,
@@ -77,6 +83,7 @@ export function usePlannerCollections({
   const waitForReads = useCallback(async () => {
     await Promise.all([...pendingReads.current]);
   }, []);
+  const recentFoldersRef = useRef(new Map<string, FolderPlannerData>());
   const projectRef = useRef(project);
   const starredFolderIndexRef = useRef(starredFolderIndex);
   const starredRefreshKeyRef = useRef(refreshKeys.starred);
@@ -109,7 +116,7 @@ export function usePlannerCollections({
     setStarredFolderIndex(beginPlannerLoad);
     void trackRead(loadConfirmedResult({
       previous,
-      load: () => loadStarredFolders(dependencies, {}),
+      load: () => loadStarredFolders(bootSeededDependencies(dependencies), {}),
       clearsVisibleContent: (current, next) => current.items.length > 0 && next.items.length === 0,
     })).then((data) => {
       if (active && isStarredFolderRequestCurrent({
@@ -118,6 +125,7 @@ export function usePlannerCollections({
         expectedOrderRevision: orderRevision,
         currentOrderRevision: starredOrderRevisionRef.current,
       })) {
+        consumeBootstrapSection("starredFolders");
         starredLoadedRefreshKeyRef.current = refreshKey;
         setStarredLoadedRefreshKey(refreshKey);
         setStarredFolderIndex((current) => isStarredFolderRequestCurrent({
@@ -181,13 +189,29 @@ export function usePlannerCollections({
     return stableStarredFoldersRef.current;
   }, [starredFolderIndex.data?.items, folderStarChanges]);
 
+  useLayoutEffect(() => {
+    const recent = selectedFolderId ? recentFoldersRef.current.get(selectedFolderId) : undefined;
+    if (recent && projectRef.current.data?.folder.id !== selectedFolderId) {
+      setProject({ status: "ready", data: recent, message: null });
+    }
+  }, [selectedFolderId]);
+
+  useEffect(() => {
+    const data = project.data;
+    if (!data) return;
+    const recentFolders = recentFoldersRef.current;
+    recentFolders.delete(data.folder.id);
+    recentFolders.set(data.folder.id, data);
+    if (recentFolders.size > RECENT_FOLDER_LIMIT) recentFolders.delete(recentFolders.keys().next().value!);
+  }, [project.data]);
+
   useEffect(() => {
     if (!selectedProject || !selectedFolderId) return;
     let active = true;
     setSubfoldersLoadingMore(false);
     const previous = projectRef.current.data?.project.id === selectedProject.id
       ? projectRef.current.data
-      : null;
+      : recentFoldersRef.current.get(selectedFolderId) ?? null;
     setProject((current) => current.data?.project.id === selectedProject.id
       ? beginPlannerLoad(current)
       : { status: "loading", data: null, message: null });

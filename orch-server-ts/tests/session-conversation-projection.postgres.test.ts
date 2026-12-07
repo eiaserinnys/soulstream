@@ -52,4 +52,38 @@ describe("session conversation payload projection", () => {
       if (index + 1 === 11) expect(slim).toMatchObject({ busy: false, tool: null });
     }
   }, 60_000);
+
+  it("reads a bounded window of a tool-heavy session with the same latest items and activity", async () => {
+    const longSession = "bounded-session-projection";
+    await db.sql`INSERT INTO sessions(session_id,folder_id,model_preset) VALUES (${longSession},'folder','sol')`;
+    const events: Array<[string, Record<string, unknown>]> = [];
+    for (let turn = 1; turn <= 30; turn += 1) {
+      events.push(["user_message", { text: `질문 ${turn}`, caller_info: { source: "browser" } }]);
+      for (let call = 0; call < 5; call += 1) events.push(["tool_start", { tool_name: "Read" }], ["tool_result", {}]);
+      events.push(["assistant_message", { content: `답변 ${turn}` }], ["complete", {}]);
+    }
+    events.push(["user_message", { text: "진행 중", caller_info: { source: "browser" } }]);
+    for (let call = 0; call < 60; call += 1) events.push(["tool_start", { tool_name: `Tool ${call}` }]);
+    for (const [index, [type, payload]] of events.entries()) {
+      await db.sql`INSERT INTO events(session_id,id,event_type,payload,created_at)
+        VALUES (${longSession}, ${index + 1}, ${type}, ${db.sql.json(payload as never)}, '2026-11-18T00:00:00Z')`;
+    }
+    const adapter = createFolderContentSqlAdapter(db.sql as never) as unknown as Parameters<typeof readSessionConversation>[0];
+    let rowsRead = 0;
+    const counting = Object.assign(async (strings: TemplateStringsArray, ...values: never[]) => {
+      const result = await adapter(strings, ...values) as unknown[];
+      rowsRead += result.length;
+      return result;
+    }, { unsafe: (value: string) => adapter.unsafe(value) }) as unknown as typeof adapter;
+    const all = await db.sql`SELECT id,event_type,payload,created_at FROM events
+      WHERE session_id=${longSession} ORDER BY id`;
+    const fullSql = Object.assign(async () => all, { unsafe: (value: string) => value }) as unknown as typeof adapter;
+
+    const bounded = await readSessionConversation(counting, longSession, null, "agent", 4);
+
+    expect(bounded).toEqual(await readSessionConversation(fullSql, longSession, null, "agent", 4));
+    expect(bounded.items.map(item => item.text)).toEqual(["답변 29", "질문 30", "답변 30", "진행 중"]);
+    expect(bounded).toMatchObject({ busy: true, tool: "Tool 59" });
+    expect(rowsRead).toBe(40 + 50);
+  }, 60_000);
 });

@@ -33,6 +33,8 @@ import { CommandDispatchError } from "../../src/upstream/command_family.js";
 import { createSessionCommandFamily } from "../../src/upstream/session_command_family.js";
 import { createInterventionCommandFamily } from "../../src/upstream/intervention_command_family.js";
 import { makeTaskFixture } from "../helpers/task_fixture.js";
+import { TaskDeliveryLedgerGate } from "../../src/task/task_delivery_ledger_gate.js";
+import { TaskInterventionRoute } from "../../src/task/task_intervention_route.js";
 
 const logger = pino({ level: "silent" });
 
@@ -681,6 +683,71 @@ describe("TaskRuntimeCommands.intervene", () => {
       }),
       expect.any(Function),
     );
+  });
+});
+
+describe("pre-dispatched intervene command", () => {
+  it("delivers without ledger round trips and defers the record to the host", async () => {
+    const repository = {
+      get: vi.fn(), register: vi.fn(), claimAttemptForTarget: vi.fn(), beginDispatch: vi.fn(),
+      markQueued: vi.fn(), markRunnerHandoff: vi.fn(), markUncertain: vi.fn(),
+    };
+    const task = makeTask({
+      agentSessionId: "sess-pre",
+      status: "running",
+      runner: { dispatcher: { hasActiveExecution: () => true } } as never,
+    });
+    const deliver = vi.fn(async () => ({ delivered: true as const, reason: "steered" }));
+    const route = new TaskInterventionRoute({
+      getTask: () => task,
+      loadEvictedTask: async () => null,
+      rememberTask: () => undefined,
+      runningInterventionTransition: { deliver, queueOnly: vi.fn() } as never,
+      autoResumeTransition: { resume: vi.fn() } as never,
+      deliveryLedgerGate: new TaskDeliveryLedgerGate(true, repository as never),
+    });
+    const { runtime } = createRuntime({ addIntervention: route.addIntervention.bind(route) });
+    const send = vi.fn();
+    const handlers = createInterventionCommandFamily({
+      send,
+      deliveryCommands: {} as never,
+      taskRuntimeCommands: runtime,
+    });
+
+    await handlers.intervene!({
+      type: "intervene",
+      requestId: "req-pre",
+      agentSessionId: "sess-pre",
+      text: "continue",
+      user: "operator",
+      attachment_paths: ["/tmp/a.png"],
+      delivery_id: "delivery-pre",
+      delivery_intent: "human_live_steer",
+      completion_id: "message:delivery-pre",
+      relation_key: "user_message:sess-pre:delivery-pre",
+      source: "user_message",
+      delivery_attempt_token: "orch:attempt",
+      delivery_pre_dispatched: true,
+      delivery_payload_hash: "hash-1",
+      delivery_attempt_count: 0,
+    } as never);
+
+    expect(deliver).toHaveBeenCalledWith(
+      task,
+      expect.objectContaining({
+        text: "continue",
+        attachmentPaths: ["/tmp/a.png"],
+        deliveryId: "delivery-pre",
+        deliveryAttemptToken: "orch:attempt",
+      }),
+      expect.anything(),
+    );
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      type: "intervene_ack",
+      outcome: "delivered",
+      deliveryLedgerDeferred: true,
+    }));
+    for (const method of Object.values(repository)) expect(method).not.toHaveBeenCalled();
   });
 });
 

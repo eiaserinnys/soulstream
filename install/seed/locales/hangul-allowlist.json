@@ -5,6 +5,26 @@
     "source": "orch-server-ts/src/cards/card_control_plane_service.ts:550"
   },
   {
+    "text": "[카드 완료]",
+    "reason": "The wire schema uses this tag to identify a card notice.",
+    "source": "packages/wire-schema/src/conversation_visibility.ts:4"
+  },
+  {
+    "text": "[카드 막힘]",
+    "reason": "The wire schema uses this tag to identify a card notice.",
+    "source": "packages/wire-schema/src/conversation_visibility.ts:4"
+  },
+  {
+    "text": "[카드 질문]",
+    "reason": "The wire schema uses this tag to identify a card notice.",
+    "source": "packages/wire-schema/src/conversation_visibility.ts:4"
+  },
+  {
+    "text": "[카드 검수 대기]",
+    "reason": "The wire schema uses this tag to identify a card notice.",
+    "source": "packages/wire-schema/src/conversation_visibility.ts:4"
+  },
+  {
     "text": "[카드 실행]",
     "reason": "The server includes this text in a card execution prompt.",
     "source": "orch-server-ts/src/cards/card_prompt.ts:26"

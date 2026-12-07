@@ -67,7 +67,7 @@ def install_routes(page: Page) -> None:
     page.route('**/api/nodes/stream', lambda route: route.fulfill(
         status=200, content_type='text/event-stream', body=NODES_STREAM))
     page.route('**/api/nodes/*/agents', lambda route: route.fulfill(json={'agents': []}))
-    page.route('**/api/folders', lambda route: route.fulfill(json={'folders': [], 'sessions': {}}))
+    page.route('**/api/folders*', lambda route: route.fulfill(json={'folders': [], 'sessions': {}}))
 
 
 def record(result: dict, check: str, width: int, passed: bool, detail: object) -> None:

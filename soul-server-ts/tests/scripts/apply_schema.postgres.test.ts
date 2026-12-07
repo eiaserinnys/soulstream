@@ -369,11 +369,10 @@ describe("apply-schema.mjs", () => {
         expect([...await sql`
           SELECT migration_id, ordinal, applied_kind FROM schema_migrations ORDER BY ordinal
         `].map((row) => ({ ...row }))).toEqual([
-          ...migrationManifest.migrations.map((migration, index) => ({
-            migration_id: migration.id,
-            ordinal: index + 1,
-            applied_kind: index === 0 ? "bootstrap" : "migration",
-          })),
+          { migration_id: "001_baseline.sql", ordinal: 1, applied_kind: "bootstrap" },
+          ...migrationManifest.migrations.slice(1).map(({ id }, index) => (
+            { migration_id: id, ordinal: index + 2, applied_kind: "migration" }
+          )),
           { migration_id: NEXT_MIGRATION_ID, ordinal: MANIFEST_MIGRATION_COUNT + 1, applied_kind: "migration" },
         ]);
 

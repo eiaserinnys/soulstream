@@ -66,7 +66,7 @@ export interface ProviderUsageCommandHandler {
 }
 
 export interface ProviderUsageServiceConfig {
-  enabledBackends?: readonly ("claude" | "codex" | "antigravity" | "opencode")[];
+  enabledBackends?: readonly ("claude" | "codex" | "antigravity")[];
   antigravity?: AntigravityUsageConfig;
   opencodeGo?: OpencodeGoUsageConfig;
   claudeAuth?: ClaudeAuthCommandHandler;

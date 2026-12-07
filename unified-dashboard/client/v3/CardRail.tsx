@@ -10,6 +10,7 @@ import { formatSnoozeTime } from "./CardDecideSnooze";
 import { groupCardRail, TASK_STATUSES, type CardRailGroupKey } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 import "./v3-persistent-task-list.css";
 import "./v3-card-rail.css";
+import { VirtualRows } from "./SessionRunList";
 
 export interface CardListControl {
   cards: readonly CardRow[];
@@ -68,6 +69,12 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
     catch { return; }
   }, [collapsed]);
   const retried = useRef(false);
+  const rowPending = useRef(false);
+  const [, setRenderedRows] = useState(0);
+  const onRowsRendered = () => {
+    if (!column && document.activeElement === document.body) viewport.current?.querySelector<HTMLElement>(CURRENT_ROW)?.focus({ preventScroll: true });
+    setRenderedRows(count => count + 1);
+  };
   useLayoutEffect(() => {
     if (previousSelection.current !== selectedCardId) {
       previousSelection.current = selectedCardId;
@@ -91,13 +98,18 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
     }
     const area = viewport.current;
     const row = area?.querySelector<HTMLElement>(CURRENT_ROW);
-    if (!area || !row) return;
+    if (!area || !row) {
+      rowPending.current = true;
+      return;
+    }
     const listEnd = parseFloat(getComputedStyle(area.querySelector(".v3-card-rail-groups")!).paddingBlockEnd);
     const view = area.getBoundingClientRect();
     const bounds = row.getBoundingClientRect();
     if (bounds.top < view.top + listEnd) area.scrollTop += bounds.top - view.top - listEnd;
     else if (bounds.bottom > view.bottom - listEnd) area.scrollTop += bounds.bottom - view.bottom + listEnd;
     revealed.current = selectedCardId;
+    if (!column && rowPending.current && root.current?.contains(document.activeElement)) row.focus({ preventScroll: true });
+    rowPending.current = false;
   });
   useLayoutEffect(() => {
     if (error || !retried.current) return;
@@ -128,8 +140,11 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
             <h3><Button variant="ghost" className="v3-card-rail-group-head" aria-expanded={expanded} onClick={() => setCollapsed(current => expanded ? [...current, group.key] : current.filter(key => key !== group.key))}>
                 {heading}{!expanded && group.cards.some(card => unreadIds.has(card.id)) ? <span className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")} /> : null}<DisclosureActionIcon expanded={expanded} className="h-4 w-4" />
               </Button></h3>
-            {expanded ? group.cards.map(card => <CardRailRow key={card.id} card={card} selected={card.id === selectedCardId} unread={unreadIds.has(card.id)}
-              dimmed={group.key === "archived"} onOpen={() => onOpenCard(card.id)} />) : null}
+            {expanded ? <VirtualRows items={group.cards} itemKey={card => card.id} virtualClassName="v3-card-rail-group"
+              revealIndex={group.cards.findIndex(card => card.id === selectedCardId)} onRendered={onRowsRendered}>
+              {card => <CardRailRow card={card} selected={card.id === selectedCardId} unread={unreadIds.has(card.id)}
+                dimmed={group.key === "archived"} onOpen={() => onOpenCard(card.id)} />}
+            </VirtualRows> : null}
           </section>;
         })}
       </div>

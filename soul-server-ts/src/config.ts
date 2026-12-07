@@ -55,18 +55,14 @@ export const EnvSchema = z
     CODEX_API_KEY: z.string().optional(),
     /**
      * Codex CLI 실행 파일 절대 경로. optional — 미설정 시 main.ts가 PATH와
-     * 사용자 npm 전역 설치 위치를 탐색하고, 그래도 없으면 SDK 기본 경로에 맡긴다.
+     * 사용자 npm 전역 설치 위치를 탐색하고, 그래도 없으면 PATH의 "codex"를 실행한다.
      */
     CODEX_CLI_PATH: z.string().optional(),
     /** Optional account-authenticated Antigravity CLI pin. Resolved without execution. */
     AGY_CLI_PATH: z.string().optional(),
-    /** Optional OpenCode CLI executable; required only when an OpenCode turn runs. */
-    OPENCODE_CLI_PATH: z.string().min(1).optional(),
-    /**
-     * Codex backend adapter 선택. 설정 기본값은 기존 SDK/exec 경로이며,
-     * 운영 노드는 app-server를 명시 설정해 쓸 수 있다.
-     */
-    CODEX_ADAPTER_MODE: z.enum(["sdk", "app-server"]).default("sdk"),
+    CODEX_ADAPTER_MODE: z.enum(["app-server"], {
+      error: "CODEX_ADAPTER_MODE accepts only app-server; the Codex SDK transport (sdk) is no longer supported",
+    }).default("app-server"),
     /** Dedicated decision executor; absent Codex isolation config means unavailable. */
     CARD_DECISION_DOCKER_IMAGE: z.string().regex(/^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$/).optional(),
     CARD_DECISION_CODEX_BINARY_PATH: z.string().refine(isAbsolute, "Native Codex path must be absolute").optional(),
@@ -116,14 +112,14 @@ export const EnvSchema = z
      * against the first catalogue snapshot at startup.
      */
     MODEL_CATALOG_GROUPS: z.string().default(""),
-    /** Empty retains every existing backend, including legacy OpenCode presets. */
+    /** Empty retains every existing backend. */
     SOULSTREAM_BACKENDS: z.string().default("")
       .refine((value) => value.split(",").every((item) =>
         !item.trim() || ["claude", "codex", "antigravity"].includes(item.trim())),
       "SOULSTREAM_BACKENDS contains an unknown backend")
-      .transform((value): Array<"claude" | "codex" | "antigravity" | "opencode"> =>
+      .transform((value): Array<"claude" | "codex" | "antigravity"> =>
         value.trim() ? value.split(",").map((item) => item.trim()).filter(Boolean) as Array<"claude" | "codex" | "antigravity">
-          : ["claude", "codex", "antigravity", "opencode"]),
+          : ["claude", "codex", "antigravity"]),
     /**
      * 세션 첨부 파일 저장 디렉토리. orch가 WS reverse-proxy로 파일을 전달하면
      * TS 노드는 이 경로 아래에 저장하고 Codex에게 절대경로를 넘긴다.

@@ -21,8 +21,13 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { PersistentSessionScreen } from '../../screens/PersistentSessionScreen';
 import { CardDetailContent } from '../../components/planner/CardDetailSheet';
 import { createSurfaceRoles, useTokens } from '../../theme';
+import { applyMinCacheSchemaVersion, resetSwrCacheForTest } from '../../lib/optimistic/async-storage-adapter';
 let host: ReturnType<typeof usePersistentSessionHost>;
 function Probe() { host = usePersistentSessionHost(); return null; }
+afterEach(async () => {
+  await applyMinCacheSchemaVersion(Number.MAX_SAFE_INTEGER);
+  resetSwrCacheForTest();
+});
 test('정확한 가운데 슬롯만 기본 이동을 막고 같은 id로 scene을 전환하며 다른 탭 입구는 대화로 연다', async () => {
   resetNavigationCapture();
   useSettingsStore.setState({ serverUrl: 'https://public.invalid' });

@@ -80,6 +80,18 @@ export function useChatBottomFollow({
     cancelScheduledScroll();
   }, [cancelScheduledScroll, continuity, memoryKey]);
 
+  const holdReadingPosition = useCallback(() => {
+    const contentBefore = geometry.current.content;
+    suspendBottomFollow();
+    return (shift: number) => {
+      const end = Math.max(0, contentBefore + shift - geometry.current.height);
+      const offset = Math.max(0, Math.min(offsetRef.current + shift, end));
+      if (offset === 0) isAtBottomRef.current = true;
+      offsetRef.current = offset;
+      flatListRef.current?.scrollToOffset({ offset, animated: false });
+    };
+  }, [flatListRef, suspendBottomFollow]);
+
   const onScrollOffsetChange = useCallback((offsetY: number) => {
     if (restorePending.current) return;
     offsetRef.current = offsetY;
@@ -141,6 +153,7 @@ export function useChatBottomFollow({
     requestBottomFollow,
     showNewMessage,
     suspendBottomFollow,
+    holdReadingPosition,
     onScrollBeginDrag: suspendBottomFollow,
     onScrollOffsetChange,
     onContentSizeChange,

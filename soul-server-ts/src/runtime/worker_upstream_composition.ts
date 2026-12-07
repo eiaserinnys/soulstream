@@ -159,7 +159,7 @@ export function composeWorkerUpstreamAdapter({
       sessionDb,
       realtimeBroker,
       reflectionRuntime,
-      mcpPreviewContext: { nodeId: env.SOULSTREAM_NODE_ID, codexMode: env.CODEX_ADAPTER_MODE,
+      mcpPreviewContext: { nodeId: env.SOULSTREAM_NODE_ID,
         isolationEnabled: sessionIsolation !== undefined,
         localMcpPolicy: () => previewLocalMcpPolicy(sessionIsolation) },
       contextPreviewAtom: { enabled: Boolean(env.ATOM_ENABLED), serverUrl: env.ATOM_SERVER_URL ?? "", apiKey: env.ATOM_API_KEY ?? "" },

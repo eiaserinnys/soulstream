@@ -72,6 +72,7 @@ export interface CardNowHistoryEntry {
 }
 export interface CardDto {
   id: string;
+  summaryOnly?: true;
   /** Older server responses omit this field. */
   number?: number | null;
   color?: CardColor;

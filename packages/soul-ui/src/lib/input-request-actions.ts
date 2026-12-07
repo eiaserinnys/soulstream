@@ -1,11 +1,7 @@
-/**
- * input-request-actions - AskUserQuestion 응답 제출 유틸리티
- *
- * 응답 API를 호출합니다. 트리 노드 상태 갱신은 서버에서 돌아오는 SSE 이벤트가 처리합니다.
- */
-
 import { isInputResponseAlreadyHandled } from './action-failure';
+import { toastActionFailure } from './action-failure-toast';
 import { useDashboardStore } from '../stores/dashboard-store';
+import type { InputRequestNodeDef } from '../shared/types';
 
 /** 사용자가 누른 동작의 제출 결과. 성공·이미 처리됨·실패를 구분한다. */
 export type ActionSubmitResult =
@@ -21,13 +17,6 @@ export type ToolApprovalResult = ActionSubmitResult;
 /** 입력 요청 응답 제출 결과. */
 export type InputResponseResult = ActionSubmitResult;
 
-/**
- * 사용자의 응답을 서버에 제출합니다.
- * 상태 갱신은 서버가 발행하는 input_request_responded SSE 이벤트가 처리합니다.
- *
- * 로컬에서 이미 responded인 요청과 422의 INPUT_REQUEST_ALREADY_RESPONDED,
- * REQUEST_NOT_PENDING, INPUT_REQUEST_EXPIRED는 already_resolved로 구분한다.
- */
 export async function submitInputResponse(
   sessionId: string,
   requestId: string,
@@ -35,11 +24,50 @@ export async function submitInputResponse(
   question: string,
   answer: string
 ): Promise<InputResponseResult> {
+  const node = useDashboardStore.getState().processingCtx?.nodeMap?.get(nodeId);
+  if (node?.type === "input_request" && (node as InputRequestNodeDef).responded) {
+    return { sent: false, reason: "already_resolved" };
+  }
+  const reopen = foldInputRequest(sessionId, requestId, nodeId);
+  const result = await sendInputResponse(sessionId, requestId, nodeId, question, answer);
+  if (!result.sent && result.reason === "failed") {
+    reopen();
+    toastActionFailure((t) => t("shared.chat.inputSendFailed"));
+  }
+  return result;
+}
+
+function foldInputRequest(sessionId: string, requestId: string, nodeId: string): () => void {
+  const state = useDashboardStore.getState();
+  const found = state.processingCtx?.nodeMap?.get(nodeId);
+  const node = found?.type === "input_request" ? found as InputRequestNodeDef : undefined;
+  const summary = state.activeSessionSummary?.agentSessionId === sessionId ? state.activeSessionSummary : undefined;
+  const attention = summary?.pendingAttentions?.find((item) => item.requestId === requestId);
+  const apply = (responded: boolean) => {
+    if (node) node.responded = responded;
+    useDashboardStore.setState((current) => {
+      const active = current.activeSessionSummary;
+      const treeVersion = current.treeVersion + 1;
+      if (!attention || active?.agentSessionId !== sessionId) return { treeVersion };
+      const others = (active.pendingAttentions ?? []).filter((item) => item.requestId !== requestId);
+      return {
+        treeVersion,
+        activeSessionSummary: { ...active, pendingAttentions: responded ? others : [...others, attention] },
+      };
+    });
+  };
+  apply(true);
+  return () => apply(false);
+}
+
+async function sendInputResponse(
+  sessionId: string,
+  requestId: string,
+  nodeId: string,
+  question: string,
+  answer: string
+): Promise<InputResponseResult> {
   try {
-    const node = useDashboardStore.getState().processingCtx?.nodeMap?.get(nodeId);
-    if (node?.type === "input_request" && (node as any).responded) {
-      return { sent: false, reason: "already_resolved" }; // 이미 응답됨
-    }
     const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/respond`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -57,7 +85,6 @@ export async function submitInputResponse(
       }
       return { sent: false, reason: "failed", status: response.status, body };
     }
-    // 상태 갱신은 SSE로 돌아오는 input_request_responded 이벤트가 처리한다.
     return { sent: true };
   } catch (error) {
     console.error('AskUserQuestion response submission failed', {

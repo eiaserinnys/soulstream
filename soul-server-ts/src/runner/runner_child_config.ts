@@ -46,10 +46,9 @@ const RunnerChildConfigFields = {
   /** Absolute repo catalogue path supplied by the host; never derived locally. */
   modelCatalogPath: z.string().min(1).optional(),
   snapshotPath: z.string().min(1),
-  codexAdapterMode: z.enum(["sdk", "app-server"]),
+  codexAdapterMode: z.enum(["sdk", "app-server"]).optional().default("app-server"),
   codexCliPath: z.string().min(1).optional(),
   antigravityCliPath: z.string().min(1).optional(),
-  opencodeCliPath: z.string().min(1).optional(),
   codexDetachedResultRetentionMs: z.number().int().positive().default(1_800_000),
   codexAppServerRequestTimeoutMs: z.number().int().positive().optional(),
   codexAppServerStartupTimeoutMs: z.number().int().positive().optional(),

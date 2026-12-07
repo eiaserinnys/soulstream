@@ -118,7 +118,6 @@ The worker build hashes `.env.soul-server-ts`, so the installer finalizes these 
 - `CLAUDE_SHARED_HOME_DIR`: optional absolute folder whose `.claude` holds the session history (`projects`, `file-history`, and the like) that every Claude pool profile shares. Defaults to the OS user's home. The Windows installer sets it to `<InstallRoot>\agent-home`, together with `CLAUDE_ACCOUNTS_DIR`, `CLAUDE_AUTH_TOKEN_PATH`, and `CODEX_HOME`.
 - `AGY_CLI_PATH`: optional path to the Antigravity (`agy`) CLI executable.
 - Dashboard login for Codex and Antigravity needs no variable. A node that supports either backend advertises the capability `agent_login_v1` when it registers, and the orchestrator then accepts `POST /api/nodes/:node_id/agent-logins/:provider` for it. The usage summary (`GET /api/usage/summary`) reports `login_supported` on that node's `codex` and `antigravity` providers so the dashboard knows where to offer Connect. Antigravity's login screen needs a terminal, so the worker runs `agy` under `script` (util-linux); the node must have `/usr/bin/script` on the worker's `PATH`. Without it, Antigravity login is rejected with `cli_not_installed` while Codex login still works.
-- `OPENCODE_CLI_PATH`: optional path to the OpenCode (`opencode`) CLI executable.
 - `INCOMING_FILE_DIR`: local directory for staging incoming session attachments.
 - `CLAUDE_SESSION_RUNTIME_V2_ENABLED`: enables the persistent Claude session runtime (`true` by default; `false` acts as an emergency kill switch).
 - `CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS`: idle time-to-live in milliseconds for cached Claude runtime entries (defaults to `300000`).
@@ -137,23 +136,42 @@ Profiles can set `default_preset`, `max_turns`, `allowed_tools`, `disallowed_too
 
 ### Default agents created by the installers
 
-The Linux and Windows installers do not write `config/agents.yaml`. Once the services are up, they create one central agent profile per selected backend with `PUT /api/agent-profiles/<backend>-default`:
+The Linux and Windows installers do not write `config/agents.yaml`. Once the services are up, they create central agent profiles with `PUT /api/agent-profiles/<agent_id>`.
+
+Each selected backend gets `<backend>-default`:
 
 - `name`: Claude, Codex, or Antigravity; `backend`: the selected backend; `mcp_profile: default`; no `default_preset`.
 - `node_bindings`: node `local` with the installation workspace as `workspace_dir`.
 - `atom_contexts` from the nodes loaded with the default instructions: common rules (5), common extra rules (index), coding rules (5), coding extra rules (0), and the Claude rules (5) for `claude` or the Codex rules (5) for `codex`; `antigravity` has none. A node missing from the seed map is left out.
 
-An existing profile is not overwritten, and another refusal only prints a warning: create the agent in the dashboard settings. `DEFAULT_PAS_AGENT_ID` is the first backend's `<backend>-default`. Edit agents in the dashboard settings afterwards.
+They also get the default agent set that goes with the default instructions. `install/seed/default-agents.json` defines each profile's names per installation language, tool limits, atom contexts, portrait, and conditions. Agents without a fixed backend use the first selected backend, and none sets `default_preset`.
+
+| Agent ID | Role | Created when | Installer |
+|---|---|---|---|
+| `seosoyoung` | general agent | always | Linux, Windows |
+| `seosoyoung-pas` | default persistent session agent | always | Linux, Windows |
+| `card-orchestrator` | card assignment decisions | `claude` is selected | Linux, Windows |
+| `card-lead` | lead of code cards | `claude` is selected and its instructions are loaded | Linux |
+| `researcher`, `builder`, `delivery` | delegation helpers | their instructions are loaded | Linux |
+
+- `card-lead` works in `.local/agent-workspaces/card-lead` under the Soulstream checkout. The Linux installer fills it with its Claude settings, the `eye` subagent, and a `common-files` link to the shared agent files.
+- A newly created profile also gets its portrait.
+- The installers register the recurring job "Daily review" (in the installation language) once, switched off, with `seosoyoung` as its agent. Switch it on in the recurring jobs settings.
+- `DEFAULT_PAS_AGENT_ID` is `seosoyoung-pas`, and `config/mcp-profiles.yaml` has the `pas` profile it uses.
+
+The installers create only the profiles that central does not have. An existing profile is left as it is, with no portrait upload, and another refusal only prints a warning: create the agent in the dashboard settings. Edit agents in the dashboard settings afterwards.
+
+When you update an installation that used `config/agents.yaml`, enter again in the settings screen any value you had changed in that file. An existing persistent session keeps running when a central profile with the same agent ID has a binding for its node.
 
 ## MCP servers (`mcp-registry.yaml`, `mcp-profiles.yaml`)
 
-The Linux installer registers two MCP servers in `config/mcp-registry.yaml`: `soulstream` (`http://127.0.0.1:4205/mcp`, `Authorization` from `PORTABLE_LOCAL_MCP_AUTHORIZATION`) and `atom` (`http://127.0.0.1:4200/mcp`, `x-api-key` from `ATOM_API_KEY`). `config/mcp-profiles.yaml` defines `default`, which uses `mcp_servers: [soulstream, atom]`.
+The Linux installer registers two MCP servers in `config/mcp-registry.yaml`: `soulstream` (`http://127.0.0.1:4205/mcp`, `Authorization` from `PORTABLE_LOCAL_MCP_AUTHORIZATION`) and `atom` (`http://127.0.0.1:4200/mcp`, `x-api-key` from `ATOM_API_KEY`). `config/mcp-profiles.yaml` defines `default` and `pas`, which both use `mcp_servers: [soulstream, atom]`.
 
 Portable nodes use `SOULSTREAM_PORTABLE_NODE=1`. For older launchers, a node is also portable when the local MCP authorization variable is present and the release manifest contains `model_catalog_path`.
 
 ## Files the Linux installer manages
 
-The installer manages `config/mcp-registry.yaml`, `config/mcp-profiles.yaml`, and `/home/soulstream/workspace/AGENTS.md` (`CLAUDE.md` links to it). `config/.installer-managed.sha256` records, in `sha256sum` format, the SHA-256 of each file as the installer last wrote it. A rerun replaces a file only when it is missing, still has the recorded hash, or has no record line and is exactly what the first-stage installer (before atom support) wrote; a file already identical to the new version is left as it is. Any other file is treated as yours: it is kept unchanged, the installer's new version is written next to it as `<file>.installer-new`, the finish message lists it under `Configuration:`, and its record line is not updated, so later reruns keep it too. To take the new version, move `<file>.installer-new` over the file and run the same command again; the record then follows the file. A `CLAUDE.md` that is a regular file or links somewhere else is also kept.
+The installer manages `config/mcp-registry.yaml`, `config/mcp-profiles.yaml`, and `/home/soulstream/workspace/AGENTS.md` (`CLAUDE.md` links to it), and, when it creates `card-lead`, the `.claude/settings.json` and `.claude/agents/eye.md` of the card lead folder. `config/.installer-managed.sha256` records, in `sha256sum` format, the SHA-256 of each file as the installer last wrote it. A rerun replaces a file only when it is missing, still has the recorded hash, or has no record line and is exactly what the first-stage installer (before atom support) wrote; a file already identical to the new version is left as it is. Any other file is treated as yours: it is kept unchanged, the installer's new version is written next to it as `<file>.installer-new`, the finish message lists it under `Configuration:`, and its record line is not updated, so later reruns keep it too. To take the new version, move `<file>.installer-new` over the file and run the same command again; the record then follows the file. A `CLAUDE.md` that is a regular file or links somewhere else is also kept.
 
 ## Atom (`/home/soulstream/atom/.env`)
 

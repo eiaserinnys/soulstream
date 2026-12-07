@@ -94,6 +94,9 @@ export type CatalogUpdatedStreamEvent =
 export interface FolderUpdatedStreamEvent {
   type: "folder_updated";
   folderId: string;
+  version?: number;
+  clientMutationId?: string;
+  deleted?: boolean;
   /** broadcaster가 부여한 SSE event_id */
   lastEventId?: string;
 }
@@ -144,12 +147,29 @@ export interface ReplayGapStreamEvent {
 }
 
 /** 세션 스트림 이벤트 유니온 */
-export interface CardUpdatedStreamEvent { type: "card_updated"; cardId: string; folderId: string; lastEventId?: string }
+export type CardChangeScope = "summary" | "detail" | "deleted";
+
+export interface CardUpdatedStreamEvent {
+  type: "card_updated";
+  cardId: string;
+  folderId: string;
+  sourceFolderId?: string;
+  version?: number;
+  clientMutationId?: string;
+  actorKind?: "user" | "agent" | "system";
+  changeScopes?: readonly CardChangeScope[];
+  /** `view=summary` 카드와 같은 모양의 패치. 없으면 다시 읽는다. */
+  card?: Record<string, unknown>;
+  removedFromScope?: boolean;
+  lastEventId?: string;
+}
 
 /** 사람이 보낸 글이 전달 장부에서 실패로 닫힘 — 그 세션의 실패 목록을 다시 읽는다. */
 export interface SessionDeliveryFailedStreamEvent {
   type: "session_delivery_failed";
   agent_session_id: string;
+  delivery_id?: string;
+  reason?: string | null;
   /** broadcaster가 부여한 SSE event_id */
   lastEventId?: string;
 }

@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import type { SessionEvent, Session } from '../../api/types';
 import { useTranslation } from 'react-i18next';
 import { UserMessage, extractAttachments } from './UserMessage';
@@ -14,6 +15,8 @@ import { removeGeneratedAttachmentPathNotes } from '../../lib/attachment-message
 import { getMessageAttachmentSignals, useMessageAttachments } from '../../hooks/useMessageAttachments';
 import { MessageAttachments } from '../MessageAttachments';
 import { AttachmentReadContextProvider, LinkSessionProvider } from '../../navigation/ContentLinkContexts';
+import { noticeInput } from '../../../../packages/wire-schema/src/conversation_visibility';
+import { NoticeInputLine, useNoticeInputLines } from './NoticeInputLine';
 
 export type ChatMessageSession = Pick<Session,
   'agentSessionId' | 'nodeId' | 'agentName' | 'agentPortraitUrl' | 'displayName' | 'userName' | 'userPortraitUrl'>;
@@ -54,6 +57,7 @@ function EventMessage({
   narration = false,
 }: Props) {
   const { t: translate } = useTranslation();
+  const noticeInputLines = useNoticeInputLines();
   const pending = event as PendingOptimisticEvent;
   const pendingActions = pending.pendingStatus === 'failed'
     ? {
@@ -95,9 +99,15 @@ function EventMessage({
       : {};
   const pendingStatus = pending.pendingStatus ?? failedDelivery?.pendingStatus;
   const failureReason = pending.failureReason ?? failedDelivery?.failureReason;
+  const asInputRow = (message: ReactElement) => {
+    const notice = noticeInputLines
+      ? noticeInput(event.data.caller_info, extractUserText(event), event.data.context)
+      : null;
+    return notice ? <NoticeInputLine notice={notice} presentation={presentation}>{message}</NoticeInputLine> : message;
+  };
   switch (event.type) {
     case 'user_message':
-      return (
+      return asInputRow(
         <UserMessage
           event={event}
           presentation={presentation}
@@ -115,7 +125,7 @@ function EventMessage({
     // 주황 버블 variant로 표시 (빌드 15 사용자 요청).
     // 서버가 보내는 SSE 타입은 'intervention_sent' (빌드 18: 빌드 17까지 'intervention'으로 잘못 매칭).
     case 'intervention_sent':
-      return (
+      return asInputRow(
         <UserMessage
           event={event}
           presentation={presentation}

@@ -1,10 +1,12 @@
 import {executeCard,resetCardExecutions,type CardExecutionResult,type CardExecutionScreen} from "./card-execution";
 import { create } from "zustand";
 import { retainEqualValue } from "../lib/structural-sharing";
-import { cardRequest, cardPath, cardMutationKey, confirmCardItem, fetchCards, type CardTranslate } from "./card-api";
-import type { CardComment, CardDetail, CardRow } from "./card-types";
+import { cardRequest, cardPath, cardMutationKey, confirmCardItem, fetchCards, CardApiError, type CardTranslate } from "./card-api";
+import { answeredQuestion, cardPatch, confirmItemPatch, createCardWrites, itemCommentPatch, statusPatch } from "./card-optimistic";
+import { toastManager } from "../components/ui/toast";
+import type { CardCheckItem, CardComment, CardDetail, CardRow } from "./card-types";
 import { toSessionSummary } from "../shared/mappers";
-import type { SessionCreatedStreamEvent, SessionUpdatedStreamEvent } from "../shared/stream-events";
+import type { CardUpdatedStreamEvent, SessionCreatedStreamEvent, SessionUpdatedStreamEvent } from "../shared/stream-events";
 import type { CardProgress } from "../lib/pas-report-thread-core";
 const openCards=new Map<string,number>();
 const sessionRefreshTimers=new Map<string,ReturnType<typeof setTimeout>>();
@@ -15,8 +17,28 @@ let updateSequence=0;
 let observedReplay=0;
 let rowClock=0;
 const rowSequences=new Map<string,number>();
+const detailVersions=new Map<string,number>();
 let globalMembership:{ids:Set<string>;scopeRevision:number}|null=null;
 const markRow=(id:string)=>{rowSequences.set(id,++rowClock);};
+type ListedCardItem=Pick<CardCheckItem,"id"|"title"|"display"|"state"|"confirmed">;
+export type ListedCard=Omit<CardRow,"brief"|"items">&{items?:ListedCardItem[]};
+export const restoreOmittedCardFields=(listed:ListedCard,stored?:CardRow):CardRow=>({
+  ...listed,
+  brief:stored?.brief??"",
+  request:stored?.request?.startsWith(listed.request)?stored.request:listed.request,
+  items:listed.items?.map(item=>({
+    result:null,evidence:[],caveat:null,rev:0,fixOpen:0,reopened:null,from:null,createdAt:"",reportedAt:null,
+    ...stored?.items?.find(known=>known.id===item.id),
+    ...item,
+  })),
+});
+type CardUpdate=Omit<CardUpdatedStreamEvent,"type">;
+const appliedDeltas=new WeakSet<object>();
+/** True when the store already reflects the event, so lists need no re-read. */
+export const wasCardDeltaApplied=(event:object)=>appliedDeltas.has(event);
+const ASSIGNEE_KEYS=["assigneeKind","assigneeAgentId","assigneeSessionId","nodeId","modelPreset"] as const;
+const placeInFolder=(folderIds:Record<string,string[]>,cardId:string,folderId:string)=>retainEqualValue(folderIds,Object.fromEntries(
+  Object.entries(folderIds).map(([id,ids])=>[id,id===folderId?[...new Set([...ids,cardId])]:ids.filter(known=>known!==cardId)])));
 interface CardState {
   byId: Record<string, CardRow>; details: Record<string, CardDetail>; errors: Record<string, string>;
   pendingItemConfirmations: Record<string, Record<number, boolean>>;
@@ -36,7 +58,7 @@ interface CardState {
   watchCard(id: string): () => void;
   handleSessionUpdated(event: SessionUpdatedStreamEvent): void;
   handleSessionCreated(event: SessionCreatedStreamEvent): void;
-  handleCardUpdated(event: {cardId: string; folderId: string}): Promise<CardDetail | undefined>;
+  handleCardUpdated(event: CardUpdate): Promise<CardDetail | undefined>;
   registerGlobalList(): () => void;
   reconcileGlobalList(cards: readonly CardRow[], options?: { startedUpdateSeq?: number; scopeRevision?: number }): void;
   isCardCurrent(id: string): boolean;
@@ -49,10 +71,12 @@ export const useCardStore = create<CardState>((set,get) => ({
   // 늦게 도착한 오래된 목록이 이미 최신인 행을 과거 상태로 되돌리지 않게 버전을 본다.
   putCards(cards, startedAt = ++rowClock) { set(s=>{
     let byId=s.byId,details=s.details;
-    for(const card of cards){
-      const current=byId[card.id];
-      if(current!==undefined&&current.version>card.version)continue;
+    for(const incoming of cards){
+      const current=byId[incoming.id];
+      if(current!==undefined&&current.version>incoming.version)continue;
+      const card=writes.project(incoming);
       const rowSequence = rowSequences.get(card.id) ?? 0;
+      if (current === undefined && rowSequence > startedAt) continue;
       if (current?.version === card.version && rowSequence > startedAt) continue;
       rowSequences.set(card.id, Math.max(rowSequence, startedAt));
       const retained=retainEqualValue(current,card);
@@ -77,7 +101,8 @@ export const useCardStore = create<CardState>((set,get) => ({
         cardRequest<CardDetail>(cardPath(id),"GET",undefined,undefined,t),
         cardRequest<CardProgress>(cardPath(id)+"/progress","GET",undefined,undefined,t).then(value=>({value,error:false as const}),()=>({value:undefined,error:true as const})),
       ]);
-      const detail:CardDetail={...raw,progress:progress.value??get().details[id]?.progress,progressError:progress.error};
+      detailVersions.set(id,raw.card.version);
+      const detail:CardDetail={...raw,card:writes.project(raw.card),progress:progress.value??get().details[id]?.progress,progressError:progress.error};
       const currentCard=get().byId[id],currentDetail=get().details[id];
       if(currentCard&&currentCard.version>detail.card.version) {
         const latestDetail=currentDetail?.card===currentCard?currentDetail:{...(currentDetail??detail),card:currentCard};
@@ -101,51 +126,73 @@ export const useCardStore = create<CardState>((set,get) => ({
     }
   },
   async mutate(id,suffix,body,method="POST",t) {
+    const {expectedVersion,...intent}=body as Record<string,unknown>;
+    const idempotencyKey=cardMutationKey();
+    const send=async(version:unknown)=>(await cardRequest<{card?:CardRow}>(cardPath(id)+suffix,method,
+      {...intent,...(version===undefined?{}:{expectedVersion:version}),idempotencyKey},undefined,t)).card??undefined;
+    const base=get().byId[id]??get().details[id]?.card;
+    const answered=answerOptimistically(id,suffix,intent);
     try {
-      await cardRequest(cardPath(id)+suffix,method,{...body,idempotencyKey:cardMutationKey()},undefined,t);
-      const detail=await get().loadCard(id,t);
-      get().markLocalChange();
-      return detail;
+      if(base)await writes.run(base,{cardId:id,idempotencyKey,send,sendExpectedVersion:suffix==="/queue-position",
+        patch:cardPatch(id,suffix,intent,Object.values(get().byId))});
+      else {const card=await send(suffix==="/queue-position"?expectedVersion:undefined);if(card)get().putCards([card]);}
     } catch(error) {
-      set(state=>({errors:{...state.errors,[id]:error instanceof Error ? error.message : String(error)}}));
+      answered?.revert();
+      reportFailure(id,error);
+      if(error instanceof CardApiError&&error.status===409)void get().loadCard(id,t).then(()=>get().markLocalChange(),()=>undefined);
       throw error;
     }
+    clearFailure(id);
+    get().markLocalChange();
+    const detail:CardDetail|undefined=get().details[id];
+    return {...(detail??{reports:[],questions:[],sessions:[]}),card:get().byId[id]!};
   },
   async execute(id,version,...screen){
-    const result=await executeCard(id,version,result=>set(state=>{
-      if((state.byId[id]?.version??0)>result.card.version)return state;
-      markRow(id);
-      const card=retainEqualValue(state.byId[id],result.card);
-      const detail=state.details[id];
-      if(card===state.byId[id]&&(!detail||detail.card===card))return state;
-      return {byId:card===state.byId[id]?state.byId:{...state.byId,[id]:card},details:detail&&detail.card!==card?{...state.details,[id]:{...detail,card}}:state.details};
-    }),...screen);
-    get().markLocalChange();
-    return result;
-  },
-  async confirmItem(id,itemId,confirmed,t) {
-    set(state=>({pendingItemConfirmations:{...state.pendingItemConfirmations,[id]:{...state.pendingItemConfirmations[id],[itemId]:confirmed}},errors:{...state.errors,[id]:""}}));
+    let result:CardExecutionResult|undefined;
+    const send=async()=>{
+      result=await executeCard(id,version,result=>set(state=>{
+        if((state.byId[id]?.version??0)>result.card.version)return state;
+        markRow(id);
+        const card=retainEqualValue(state.byId[id],writes.project(result.card));
+        const detail=state.details[id];
+        if(card===state.byId[id]&&(!detail||detail.card===card))return state;
+        return {byId:card===state.byId[id]?state.byId:{...state.byId,[id]:card},details:detail&&detail.card!==card?{...state.details,[id]:{...detail,card}}:state.details};
+      }),...screen);
+      return result.card;
+    };
+    const base=get().byId[id]??get().details[id]?.card;
     try {
-      const {card}=await confirmCardItem(id,itemId,confirmed,t);
-      set(state=>{
-        const pendingForCard={...state.pendingItemConfirmations[id]};delete pendingForCard[itemId];
-        const pendingItemConfirmations={...state.pendingItemConfirmations};
-        if(Object.keys(pendingForCard).length)pendingItemConfirmations[id]=pendingForCard;else delete pendingItemConfirmations[id];
-        const currentCard=(state.byId[id]?.version??0)>card.version?state.byId[id]:retainEqualValue(state.byId[id],card);
-        if(currentCard!==state.byId[id])markRow(id);
-        return {byId:currentCard===state.byId[id]?state.byId:{...state.byId,[id]:currentCard},details:state.details[id]&&state.details[id].card!==currentCard?{...state.details,[id]:{...state.details[id],card:currentCard}}:state.details,pendingItemConfirmations,errors:{...state.errors,[id]:""}};
-      });
-      get().markLocalChange();
-      return card;
+      if(base)await writes.run(base,{cardId:id,idempotencyKey:cardMutationKey(),patch:statusPatch("running"),retry:false,send});
+      else await send();
     } catch(error) {
-      set(state=>{
-        const pendingForCard={...state.pendingItemConfirmations[id]};delete pendingForCard[itemId];
-        const pendingItemConfirmations={...state.pendingItemConfirmations};
-        if(Object.keys(pendingForCard).length)pendingItemConfirmations[id]=pendingForCard;else delete pendingItemConfirmations[id];
-        return {pendingItemConfirmations,errors:{...state.errors,[id]:error instanceof Error?error.message:String(error)}};
-      });
+      reportFailure(id,error);
       throw error;
     }
+    get().markLocalChange();
+    return result!;
+  },
+  async confirmItem(id,itemId,confirmed,t) {
+    const settlePending=()=>set(state=>{
+      const pendingForCard={...state.pendingItemConfirmations[id]};delete pendingForCard[itemId];
+      const pendingItemConfirmations={...state.pendingItemConfirmations};
+      if(Object.keys(pendingForCard).length)pendingItemConfirmations[id]=pendingForCard;else delete pendingItemConfirmations[id];
+      return {pendingItemConfirmations};
+    });
+    set(state=>({pendingItemConfirmations:{...state.pendingItemConfirmations,[id]:{...state.pendingItemConfirmations[id],[itemId]:confirmed}},errors:{...state.errors,[id]:""}}));
+    const idempotencyKey=cardMutationKey();
+    const send=async()=>(await confirmCardItem(id,itemId,confirmed,t,idempotencyKey)).card;
+    const base=get().byId[id]??get().details[id]?.card;
+    try {
+      if(base)await writes.run(base,{cardId:id,idempotencyKey,patch:confirmItemPatch(itemId,confirmed),send});
+      else get().putCards([await send()]);
+    } catch(error) {
+      settlePending();
+      reportFailure(id,error);
+      throw error;
+    }
+    settlePending();
+    get().markLocalChange();
+    return get().byId[id]!;
   },
   async addComment(id, body, idempotencyKey, itemId, questionId,t) {
     const optimistic: CardComment = {id:idempotencyKey,cardId:id,authorKind:"user",authorId:"",sessionId:null,kind:"comment",...(itemId===undefined?{}:{itemId}),...(questionId===undefined?{}:{questionId}),body,createdAt:new Date().toISOString()};
@@ -156,18 +203,24 @@ export const useCardStore = create<CardState>((set,get) => ({
       return {details:{...state.details,[id]:{...detail,comments:comment ? [...comments,comment] : comments}}};
     });
     patch(optimistic);
+    let comment: CardComment | undefined;
+    const send=async()=>{
+      comment=await cardRequest<CardComment>(cardPath(id)+"/comments","POST",{body,idempotencyKey,...(itemId===undefined?{}:{itemId}),...(questionId===undefined?{}:{questionId})},undefined,t);
+      return undefined;
+    };
+    const base=get().byId[id]??get().details[id]?.card;
     try {
-      const comment = await cardRequest<CardComment>(cardPath(id)+"/comments","POST",{body,idempotencyKey,...(itemId===undefined?{}:{itemId}),...(questionId===undefined?{}:{questionId})},undefined,t);
-      patch(comment);
-      set(state => ({errors:{...state.errors,[id]:""}}));
-      if(itemId!==undefined)try{await get().loadCard(id,t);}catch{/* loadCard keeps the saved comment and exposes its refresh error */}
-      get().markLocalChange();
-      return comment;
+      if(base&&itemId!==undefined)await writes.run(base,{cardId:id,idempotencyKey,patch:itemCommentPatch(itemId),send});
+      else await send();
     } catch (error) {
       patch(null);
-      set(state => ({errors:{...state.errors,[id]:error instanceof Error ? error.message : String(error)}}));
+      reportFailure(id,error);
       throw error;
     }
+    patch(comment!);
+    clearFailure(id);
+    get().markLocalChange();
+    return comment!;
   },
   async create(body,t) {
     const result=await cardRequest<{card:CardRow}>("/api/cards","POST",body,undefined,t);
@@ -207,6 +260,45 @@ export const useCardStore = create<CardState>((set,get) => ({
   },
   async handleCardUpdated(event) {
     const revision=++updateSequence;
+    const {cardId,folderId}=event;
+    const open=openCards.has(cardId);
+    const current=get().byId[cardId],detail=get().details[cardId];
+    if(event.removedFromScope||event.changeScopes?.includes("deleted")){
+      appliedDeltas.add(event);
+      const gone=!current||(current.folderId===folderId&&current.version<=(event.version??current.version));
+      set(state=>{
+        const byId={...state.byId},details={...state.details};
+        if(gone&&!open){delete byId[cardId];delete details[cardId];}
+        const ids=state.folderIds[folderId];
+        return {byId,details,folderIds:ids?{...state.folderIds,[folderId]:ids.filter(id=>id!==cardId)}:state.folderIds};
+      });
+      if(gone){markRow(cardId);globalMembership?.ids.delete(cardId);}
+      staleCards.delete(cardId);pendingListUpdates.delete(cardId);
+      return open?get().loadCard(cardId):undefined;
+    }
+    const patch=event.card as ListedCard|undefined;
+    if(patch){
+      const stale=current!==undefined&&current.version>patch.version;
+      const sameAssignee=current?ASSIGNEE_KEYS.every(key=>(current[key]??null)===(patch[key]??null)):!patch.assigneeKind;
+      const newerDetail=(event.changeScopes?.includes("detail")??true)&&detail!==undefined&&patch.version>(detailVersions.get(cardId)??detail.card.version);
+      const reload=open&&(!detail||newerDetail||!sameAssignee||event.actorKind==="agent"
+        ||patch.latestActivity?.createdAt!==detail.card.latestActivity?.createdAt);
+      if(stale||sameAssignee)appliedDeltas.add(event);
+      if(!stale){
+        const known=writes.confirmed(cardId)??(current&&detail&&current.version<=detail.card.version?detail.card:current);
+        const merged=restoreOmittedCardFields(patch,known);
+        if(sameAssignee&&current?.assigneeAgent!==undefined)merged.assigneeAgent=current.assigneeAgent;
+        markRow(cardId);
+        set(state=>{
+          const card=retainEqualValue(state.byId[cardId],writes.project(merged));
+          return {byId:{...state.byId,[cardId]:card},folderIds:placeInFolder(state.folderIds,cardId,card.folderId),
+            details:open&&state.details[cardId]?{...state.details,[cardId]:{...state.details[cardId],card}}:state.details};
+        });
+        if(merged.archived||merged.status==="done")globalMembership?.ids.delete(cardId);else globalMembership?.ids.add(cardId);
+        staleCards.delete(cardId);pendingListUpdates.delete(cardId);
+      }
+      return reload?get().loadCard(cardId):undefined;
+    }
     globalMembership=null;
     staleCards.set(event.cardId,revision);
     // Only a mounted global list can reconcile every affected card. Scoped
@@ -215,10 +307,10 @@ export const useCardStore = create<CardState>((set,get) => ({
       pendingListUpdates.set(event.cardId,revision);return;
     }
     pendingListUpdates.delete(event.cardId);
-    const detail=await get().loadCard(event.cardId);
+    const reloaded=await get().loadCard(event.cardId);
     if(staleCards.get(event.cardId)===revision)staleCards.delete(event.cardId);
-    set(s=>{const folderIds=retainEqualValue(s.folderIds,Object.fromEntries(Object.entries(s.folderIds).map(([id,ids])=>[id,id===detail.card.folderId ? [...new Set([...ids,event.cardId])] : ids.filter(c=>c!==event.cardId)])));return folderIds===s.folderIds?s:{folderIds};});
-    return detail;
+    set(s=>{const folderIds=placeInFolder(s.folderIds,event.cardId,reloaded.card.folderId);return folderIds===s.folderIds?s:{folderIds};});
+    return reloaded;
   },
   registerGlobalList(){
     globalLists++;
@@ -247,5 +339,40 @@ export const useCardStore = create<CardState>((set,get) => ({
     observedReplay=revision;
     for(const id of Object.keys(get().byId))staleCards.set(id,++updateSequence);
   },
-  reset(){openCards.clear();for(const timer of sessionRefreshTimers.values())clearTimeout(timer);sessionRefreshTimers.clear();resetCardExecutions();pendingListUpdates.clear();staleCards.clear();rowSequences.clear();rowClock=0;globalMembership=null;observedReplay=0;set({byId:{},details:{},errors:{},pendingItemConfirmations:{},folderIds:{},localRevision:0});},
+  reset(){openCards.clear();for(const timer of sessionRefreshTimers.values())clearTimeout(timer);sessionRefreshTimers.clear();resetCardExecutions();pendingListUpdates.clear();staleCards.clear();rowSequences.clear();detailVersions.clear();writes.dispose();writes=createCardWrites(publishCard);rowClock=0;globalMembership=null;observedReplay=0;set({byId:{},details:{},errors:{},pendingItemConfirmations:{},folderIds:{},localRevision:0});},
 }));
+
+function publishCard(cardId:string,incoming:CardRow){
+  markRow(cardId);
+  useCardStore.setState(state=>{
+    const detail=state.details[cardId];
+    const card=retainEqualValue(state.byId[cardId],incoming);
+    if(card===state.byId[cardId]&&(!detail||detail.card===card))return state;
+    return {byId:{...state.byId,[cardId]:card},folderIds:placeInFolder(state.folderIds,cardId,card.folderId),
+      details:detail?{...state.details,[cardId]:{...detail,card}}:state.details};
+  });
+}
+let writes=createCardWrites(publishCard);
+function reportFailure(cardId:string,error:unknown){
+  const message=error instanceof Error?error.message:String(error);
+  useCardStore.setState(state=>({errors:{...state.errors,[cardId]:message}}));
+  toastManager.add({title:message,type:"error"});
+}
+function clearFailure(cardId:string){
+  useCardStore.setState(state=>state.errors[cardId]?{errors:{...state.errors,[cardId]:""}}:state);
+}
+function answerOptimistically(cardId:string,suffix:string,body:Record<string,unknown>){
+  const questionId=/^\/questions\/([^/]+)\/answer$/.exec(suffix)?.[1];
+  if(!questionId)return undefined;
+  const id=decodeURIComponent(questionId);
+  const previous=useCardStore.getState().details[cardId]?.questions.find(question=>question.id===id);
+  if(!previous)return undefined;
+  const optimistic=answeredQuestion(previous,body);
+  const replace=(from:typeof previous,to:typeof previous)=>useCardStore.setState(state=>{
+    const detail=state.details[cardId];
+    if(!detail?.questions.includes(from))return state;
+    return {details:{...state.details,[cardId]:{...detail,questions:detail.questions.map(question=>question===from?to:question)}}};
+  });
+  replace(previous,optimistic);
+  return {revert:()=>replace(optimistic,previous)};
+}

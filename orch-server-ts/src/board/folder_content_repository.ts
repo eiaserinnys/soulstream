@@ -16,6 +16,7 @@ import type {
 } from "@soulstream/wire-schema/catalog";
 
 const BOARD_ITEMS_BY_FOLDER_LIMIT = 10000;
+const BOARD_SESSIONS_BY_FOLDER_LIMIT = 500;
 
 export class FolderContentRepository {
   private readonly sqlResolver: FolderContentSqlResolver;
@@ -54,10 +55,11 @@ export class FolderContentRepository {
     const sql = await this.sqlResolver.resolveSql();
     const rows = await sql<readonly BoardItemDbRow[]>`
       WITH flat_items AS (
-        SELECT 'session:' || s.session_id AS id, s.folder_id, 'primary'::text AS membership_kind,
+        (SELECT 'session:' || s.session_id AS id, s.folder_id, 'primary'::text AS membership_kind,
           'session'::text AS item_type, s.session_id AS item_id, 0::float8 AS x, 0::float8 AS y,
           '{}'::jsonb AS metadata, s.created_at, s.updated_at
         FROM sessions s WHERE s.folder_id = ${folderId}
+        ORDER BY s.updated_at DESC NULLS LAST, s.session_id ASC LIMIT ${BOARD_SESSIONS_BY_FOLDER_LIMIT})
         UNION ALL
         SELECT COALESCE(b.id, 'markdown:' || md.id), md.folder_id, 'primary'::text, 'markdown'::text,
           md.id, COALESCE(b.x, 0), COALESCE(b.y, 0),
@@ -80,25 +82,12 @@ export class FolderContentRepository {
       SELECT bi.id, bi.folder_id, bi.membership_kind, bi.item_type, bi.item_id, bi.x, bi.y,
         bi.metadata, bi.created_at, bi.updated_at
       FROM flat_items bi
-      LEFT JOIN sessions s
-        ON bi.item_type = 'session' AND s.session_id = bi.item_id
-      LEFT JOIN markdown_documents md
-        ON bi.item_type = 'markdown' AND md.id = bi.item_id
       LEFT JOIN board_custom_views cv
         ON bi.item_type = 'custom_view' AND cv.id = bi.item_id
       LEFT JOIN file_assets fa
         ON bi.item_type = 'asset' AND fa.id = bi.item_id
-      LEFT JOIN folders sf
-        ON bi.item_type = 'subfolder' AND sf.id = bi.item_id
       WHERE bi.folder_id = ${folderId}
-      ORDER BY COALESCE(
-        s.updated_at,
-        md.updated_at,
-        sf.updated_at,
-        cv.updated_at,
-        fa.updated_at,
-        bi.updated_at
-      ) DESC NULLS LAST, bi.id ASC
+      ORDER BY COALESCE(cv.updated_at, fa.updated_at, bi.updated_at) DESC NULLS LAST, bi.id ASC
       LIMIT ${BOARD_ITEMS_BY_FOLDER_LIMIT}
     `;
     return rows.map(toCatalogBoardItemRow);

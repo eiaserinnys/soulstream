@@ -1,22 +1,7 @@
-/**
- * 폴더 CRUD 낙관적 업데이트 팩토리
- *
- * API 경로를 config 객체로 주입받아, soul-dashboard와 orchestrator-dashboard
- * 모두에서 사용할 수 있는 폴더 조작 함수를 생성합니다.
- *
- * 패턴:
- *   1. 로컬 store를 즉시 갱신 (낙관적)
- *   2. API 호출
- *   3. API 실패 시 원래 상태로 롤백
- *
- * SSE `catalog_updated` 이벤트가 서버 정본으로 최종 덮어쓰므로,
- * 낙관적 업데이트는 UX 지연을 줄이기 위한 임시 상태이다.
- */
-
 import { useDashboardStore } from "../stores/dashboard-store";
 import type { CatalogFolder, CatalogFolderReorderItem, FolderSettings } from "../shared/types";
 import { isSystemFolderId } from "../shared/constants";
-import { toastManager } from "../components/ui/toast";
+import { failureDetail, toastActionFailure } from "./action-failure-toast";
 
 export interface FolderApiConfig {
   createUrl: string;
@@ -79,22 +64,15 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
     }
   }
 
-  /**
-   * 폴더 리네임 낙관적 업데이트.
-   *
-   * 로컬 name을 즉시 갱신 → API → 실패 시 원래 이름으로 롤백.
-   */
   async function renameFolderOptimistic(
     folderId: string,
     name: string,
   ): Promise<void> {
     if (isSystemFolderId(folderId)) return;
 
-    const { updateFolderName, catalog } = useDashboardStore.getState();
-    const folder = catalog?.folders.find((f) => f.id === folderId);
+    const folder = findFolder(folderId);
     const prevName = folder?.name;
-
-    updateFolderName(folderId, name);
+    useDashboardStore.getState().updateFolderName(folderId, name);
 
     try {
       const res = await fetch(config.updateUrl(folderId), {
@@ -103,11 +81,11 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
         body: JSON.stringify({ name, expectedVersion: folder?.version, idempotencyKey: operationId() }),
       });
       if (!res.ok) throw new Error(`Rename folder failed: ${res.status}`);
-    } catch (err) {
-      if (prevName !== undefined) {
-        updateFolderName(folderId, prevName);
+    } catch (error) {
+      if (prevName !== undefined && findFolder(folderId)?.name === name) {
+        useDashboardStore.getState().updateFolderName(folderId, prevName);
       }
-      console.error("Folder rename failed, rolled back:", err);
+      toastActionFailure((t) => t("folders.title.error", { detail: failureDetail(error) }));
     }
   }
 
@@ -137,20 +115,13 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
     }
   }
 
-  /**
-   * 폴더 설정 낙관적 업데이트.
-   *
-   * 로컬 settings를 즉시 갱신 → API → 실패 시 원래 settings로 롤백.
-   */
   async function updateFolderSettingsOptimistic(
     folderId: string,
     settings: FolderSettings,
   ): Promise<void> {
-    const { updateFolderSettings, catalog } = useDashboardStore.getState();
-    const folder = catalog?.folders.find((f) => f.id === folderId);
+    const folder = findFolder(folderId);
     const prevSettings = folder?.settings;
-
-    updateFolderSettings(folderId, settings);
+    useDashboardStore.getState().updateFolderSettings(folderId, settings);
 
     try {
       const res = await fetch(config.updateUrl(folderId), {
@@ -159,28 +130,19 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
         body: JSON.stringify({ settings, expectedVersion: folder?.version, idempotencyKey: operationId() }),
       });
       if (!res.ok) throw new Error(`Update folder settings failed: ${res.status}`);
-    } catch (err) {
-      if (prevSettings !== undefined) {
-        updateFolderSettings(folderId, prevSettings);
+    } catch (error) {
+      if (prevSettings !== undefined && findFolder(folderId)?.settings === settings) {
+        useDashboardStore.getState().updateFolderSettings(folderId, prevSettings);
       }
-      console.error("Folder settings update failed, rolled back:", err);
+      toastActionFailure((t) => t("sessions.writeFailure", { action: t("sessions.folderSettings"), detail: failureDetail(error) }));
     }
   }
 
-  /**
-   * 폴더 순서 낙관적 업데이트.
-   *
-   * 로컬 store의 folders 순서를 즉시 갱신 → API → 실패 시 이전 순서로 롤백.
-   * SSE `catalog_updated`가 서버 정본으로 최종 덮어쓴다.
-   */
   async function reorderFoldersOptimistic(items: CatalogFolderReorderItem[]): Promise<void> {
     if (items.some((item) => isSystemFolderId(item.id))) return;
 
-    const { reorderFolders, setCatalog, catalog } = useDashboardStore.getState();
-    const prevCatalog = catalog;
-
-    // 낙관적 갱신
-    reorderFolders(items);
+    const before = new Map(items.map((item) => [item.id, findFolder(item.id)]));
+    useDashboardStore.getState().reorderFolders(items);
 
     try {
       const res = await fetch(config.reorderUrl, {
@@ -189,18 +151,28 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
         body: JSON.stringify(items),
       });
       if (!res.ok) throw new Error(`Reorder folders failed: ${res.status}`);
-    } catch (err) {
-      if (prevCatalog) setCatalog(prevCatalog);
-      toastManager.add({
-        title: "Folder move failed",
-        description: "The folder tree was restored to the server state.",
-        type: "warning",
-      });
-      console.error("Folder reorder failed, rolled back:", err);
+    } catch (error) {
+      useDashboardStore.getState().reorderFolders(items.flatMap((item) => {
+        const previous = before.get(item.id);
+        const current = findFolder(item.id);
+        const moved = "parentFolderId" in item;
+        if (!previous || !current || current.sortOrder !== item.sortOrder
+          || (moved && current.parentFolderId !== item.parentFolderId)) return [];
+        return [{
+          id: item.id,
+          sortOrder: previous.sortOrder,
+          ...(moved ? { parentFolderId: previous.parentFolderId } : {}),
+        }];
+      }));
+      toastActionFailure((t) => t("sessions.moveFolderError", { detail: failureDetail(error) }));
     }
   }
 
   return { createFolder, renameFolderOptimistic, archiveFolder, updateFolderSettingsOptimistic, reorderFoldersOptimistic };
+}
+
+function findFolder(folderId: string): CatalogFolder | undefined {
+  return useDashboardStore.getState().catalog?.folders.find((folder) => folder.id === folderId);
 }
 
 function operationId(): string {

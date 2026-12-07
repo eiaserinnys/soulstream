@@ -14,6 +14,8 @@ import {
 } from "../src/model_catalog.js";
 import { ModelCatalogSchema, parseModelCatalogYaml } from "@soulstream/model-catalog";
 
+import { parseEnv } from "../src/config.js";
+
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 import { makeTempDirSync } from "./helpers/temp_dir.js";
@@ -85,6 +87,21 @@ describe("ModelCatalog", () => {
     expect(catalog.advertise().map((preset) => preset.id)).toEqual(presets.map((preset) => preset.id));
     const excluded = openSampleCatalog().list().find((preset) => preset.backend !== backend)!;
     expect(() => catalog.resolve(excluded.id)).toThrow(`Unknown model preset: ${excluded.id}`);
+  });
+
+  it("keeps retired backend presets out of the default backend selection", () => {
+    const { SOULSTREAM_BACKENDS } = parseEnv({
+      SOULSTREAM_NODE_ID: "node-a",
+      SOULSTREAM_UPSTREAM_URL: "ws://localhost:5200/ws/node",
+      EVENT_OUTBOX_DIR: "/tmp/soulstream-event-outbox-test",
+    });
+    const catalog = openSampleCatalog({ enabledBackends: SOULSTREAM_BACKENDS, enabledGroups: ["group-a"] });
+    expect(catalog.snapshot().presets.find((preset) => preset.id === "preset-f")?.backend).toBe("opencode");
+    expect(catalog.list().map((preset) => preset.id)).not.toContain("preset-f");
+    expect(catalog.advertise().map((preset) => preset.id)).not.toContain("preset-f");
+    expect(() => catalog.resolve("preset-f")).toThrow("Unknown model preset: preset-f");
+    expect(catalog.resolve("preset-e")).toMatchObject({ backend: "claude", usage_provider: "opencode_go" });
+    expect(catalog.advertise().find((preset) => preset.id === "preset-e")).toMatchObject({ backend: "claude", usage_provider: "opencode_go" });
   });
 
   it("filters groups while preserving the complete snapshot", () => {

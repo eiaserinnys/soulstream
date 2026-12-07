@@ -262,12 +262,10 @@ export function subscribeModelCatalogReannounce(params: {
  * run. Both catalogue construction sites use this so a node can never advertise
  * an effort its own engine cannot deliver.
  */
-export function nodeEffortCapabilities(
-  codexAdapterMode: "sdk" | "app-server",
-): EffortCapabilities {
+export function nodeEffortCapabilities(): EffortCapabilities {
   return {
     claude: claudeTransportEfforts(),
-    codex: codexTransportEfforts(codexAdapterMode),
+    codex: codexTransportEfforts(),
     antigravity: antigravityTransportEfforts(),
   };
 }

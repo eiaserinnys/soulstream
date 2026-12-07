@@ -48,6 +48,7 @@ describe("SessionDataHostClient", () => {
       "story",
       "turn_excerpt",
       "resume_context",
+      "session_start_bundle",
       "generation_checkpoint_material",
       "caller_chain",
       "owner_node",
@@ -89,6 +90,7 @@ describe("SessionDataHostClient", () => {
           runningSessions: { sessions: [], total: 0 },
           predecessor: null,
         },
+        session_start_bundle: { assignedCardContext: { cards: [] } },
         generation_checkpoint_material: {
           story: {
             highlight: null,
@@ -142,6 +144,7 @@ describe("SessionDataHostClient", () => {
       () => client.getSessionStory("s1"),
       () => client.getTurnExcerpt("s1"),
       () => client.getResumeContext("s1", 15),
+      () => client.getSessionStartBundle("s1", 15),
       () => client.getGenerationCheckpointMaterial("s1", { recentEventLimit: 20, unsummarizedEventLimit: 200 }),
       () => client.getSessionCallerChain("s1"),
       () => client.getSessionOwnerNode("s1"),

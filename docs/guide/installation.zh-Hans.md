@@ -28,7 +28,7 @@
 bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
 ```
 
-`--backends` 接受用逗号分隔的 `claude`、`codex`、`antigravity` 列表，默认值为 `claude,codex`。第一个后端的默认智能体也是默认常驻会话的智能体。省略 `--ref` 和 `--atom-ref` 时，Soulstream 和 atom 都从经过验证的 `origin/beta` 分支安装。要使用最新的开发提交，请用 `main` 上的 `install.sh` 替换 `beta` 的安装脚本，并同时传入 `--ref main --atom-ref main`。也可以用 `--ref <ref>` 固定 Soulstream 的版本，用 `--atom-ref <ref>` 固定 atom 的版本，参数接受分支、标签或提交。
+`--backends` 接受用逗号分隔的 `claude`、`codex`、`antigravity` 列表，默认值为 `claude,codex`。默认常驻会话的智能体是默认智能体组中的 PAS 智能体 Seo Soyoung (PAS) (`seosoyoung-pas`)。省略 `--ref` 和 `--atom-ref` 时，Soulstream 和 atom 都从经过验证的 `origin/beta` 分支安装。要使用最新的开发提交，请用 `main` 上的 `install.sh` 替换 `beta` 的安装脚本，并同时传入 `--ref main --atom-ref main`。也可以用 `--ref <ref>` 固定 Soulstream 的版本，用 `--atom-ref <ref>` 固定 atom 的版本，参数接受分支、标签或提交。
 
 `--worker-port <port>`（范围 1024 至 65534，默认 `4205`）用于更改工作进程的环回端口。MCP 端口是紧接着的下一个端口（默认为 `4206`）。如果同一台计算机上的其他 Soulstream 工作进程已占用 `4205`，例如在 WSL 中运行的工作进程，请使用此选项。重新运行安装程序时省略此选项会沿用上次的端口。
 
@@ -47,7 +47,7 @@ Soulstream 仪表盘和 atom 共用管理员密码。
 - Soulstream 的仪表盘、编排服务器和工作进程。
 - 存放指令和技能的知识树 atom（`/home/soulstream/atom`，环回端口 `4200`），以及它专用的 PostgreSQL 数据库和 API 密钥。
 - atom 中的初始指令和技能。
-- 为每个所选后端创建默认智能体 (`claude-default`、`codex-default`、`antigravity-default`)。它们是可在仪表盘设置中编辑的中央智能体配置。重新运行时保留已有配置，无论是否存在旧的本地配置文件。
+- 为每个所选后端创建默认智能体 (`claude-default`、`codex-default`、`antigravity-default`)。它们是可在仪表盘设置中编辑的中央智能体配置。重新运行时保留已有配置，无论是否存在旧的本地配置文件。此外，还会创建与默认指令配套的默认智能体组。列表和条件请参阅 [Default agents created by the installers](configuration.md#default-agents-created-by-the-installers)。
 - 启用并启动三个 systemd 服务 `soulstream-atom.service`、`soulstream-orch.service` 和 `soulstream-worker.service`。
 
 安装程序会安装所需软件包、创建 `soulstream` 用户，配置 Node.js、所选的 CLI 和 PostgreSQL，并克隆 Soulstream 和 atom 仓库。它会构建并启动 atom，签发 API 密钥并加载初始指令。随后配置和构建 Soulstream，初始化数据库架构，并用 systemd 启动服务。最后创建本地工作区文件夹，检查服务连接和认证。安装日志位于 `/var/log/soulstream-install.log`。
@@ -79,7 +79,7 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 在 `http://127.0.0.1:5200` 打开 Soulstream，在 `http://127.0.0.1:4200` 打开 atom，两处都使用同一管理员密码。使用安装时输入的密码，或者在终端上显示过一次的生成密码。如果是非交互式安装，或之后需要查看密码，请在服务器上运行 `sudo cat /home/soulstream/soulstream/.admin-password`。选择仪表盘工具栏中的**打开 atom**，可在新标签页打开 atom (`ATOM_PUBLIC_URL`)。
 
-在新的浏览器中，仪表盘默认打开常驻助手会话页面 (`/persistent`)。可在**设置 → 外观与阅读**中更改此行为。安装程序设置了 `PERSISTENT_SESSION_BOOTSTRAP=true`，因此连接第一个编程智能体时，仪表盘会用第一个后端的默认智能体 (`<backend>-default`) 创建并打开一个默认的常驻会话。
+在新的浏览器中，仪表盘默认打开常驻助手会话页面 (`/persistent`)。可在**设置 → 外观与阅读**中更改此行为。安装程序设置了 `PERSISTENT_SESSION_BOOTSTRAP=true`，因此连接第一个编程智能体时，仪表盘会用默认智能体组中的 PAS 智能体 Seo Soyoung (PAS) (`seosoyoung-pas`) 创建并打开一个默认的常驻会话。
 
 <a id="updating"></a>
 ### 更新
@@ -184,7 +184,7 @@ Linux 安装程序会配置个人自动化环境，编程智能体可以直接�
 安装程序会在 `/home/soulstream/soulstream/.env.soul-server-ts` 中设置 `SESSION_ISOLATION_MODE=off`，因此会话在没有隔离的情况下运行。各后端使用以下设置，无需审批即可执行。
 
 - **Claude** 的默认权限模式为 `bypassPermissions`，并启用 SDK 选项 `allowDangerouslySkipPermissions`。可以在智能体配置中用 `claude_permission_mode` 更改，安装程序不设置该值。
-- 选择 `codex` 时，安装程序设置 `CODEX_ADAPTER_MODE=app-server`。线程以 `approvalPolicy: "never"` 和 `sandbox: "danger-full-access"` 启动，每轮使用 `sandboxPolicy: { type: "dangerFullAccess" }`。SDK 传输使用 `approvalPolicy: "never"` 和 `sandboxMode: "danger-full-access"`。
+- 选择 `codex` 时，安装程序设置 `CODEX_ADAPTER_MODE=app-server`。线程以 `approvalPolicy: "never"` 和 `sandbox: "danger-full-access"` 启动，每轮使用 `sandboxPolicy: { type: "dangerFullAccess" }`。
 - **Antigravity** 的 `agy` 以 `--dangerously-skip-permissions` 启动。
 
 智能体可以 `soulstream` 用户身份，在该账号有权限的范围内编辑文件和运行命令。安装程序为服务创建的文件归 `soulstream` 用户所有，因此智能体可以读取。`0600` 权限会限制其他用户访问。

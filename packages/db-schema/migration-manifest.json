@@ -6,7 +6,11 @@
       "sha256": "40b04a610e319413704d0c79204c3d788d657b33e82cb9b3c9131d7acca458c8"
     },
     {
-      "id": "002_coordinator_requests.sql",
+      "id": "002_u03a_performance_indexes.sql",
+      "sha256": "dbd49c0a2880a23dfa8c99cf82ae26e2ee2085530bfe90ba77eb929a3f6c6226"
+    },
+    {
+      "id": "003_coordinator_requests.sql",
       "sha256": "203d5c575c3a340f5fb9c07d76df132cc8aec2bd128d477da05d6ea14726a6e6"
     }
   ]

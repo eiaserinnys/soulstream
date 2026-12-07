@@ -65,6 +65,7 @@ export { LabeledDivider } from "./chat/LabeledDivider";
 export type { LabeledDividerProps } from "./chat/LabeledDivider";
 export { ReportTimelineRowProvider, useReportTimelineRow } from "./chat/ReportTimelineRowSlot";
 export type { ReportTimelineAlignmentInset } from "./chat/ReportTimelineRowSlot";
+export { NoticeInputLinesProvider } from "./chat/NoticeInputRow";
 export { NewSessionFolderSelector } from "./NewSessionFolderSelector";
 export type { NewSessionFolderSelectorProps } from "./NewSessionFolderSelector";
 export { FileAttachmentPreview } from "./FileAttachmentPreview";

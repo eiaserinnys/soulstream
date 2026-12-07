@@ -16,9 +16,16 @@ import { Alert } from 'react-native';
 import { ApiHttpError } from '../../../api/clientCore';
 import { getSendFailureReason, useChatSendFlow } from '../useChatSendFlow';
 import { useChatStore } from '../../../store/chatStore';
+import { resetChatOutboxForTest } from '../../../lib/optimistic/chat-outbox';
 import type { Session } from '../../../api/types';
 
+jest.mock('expo-crypto', () => {
+  let serial = 0;
+  return { randomUUID: jest.fn(() => `flow-delivery-${++serial}`) };
+});
+
 const SID = 'sess-test';
+const pendingCell = () => useChatStore.getState().outboxBySession[SID]?.[0];
 
 function makeSession(status: Session['status'] = 'idle'): Session {
   return {
@@ -59,6 +66,7 @@ function renderSendFlow({ status, ...overrides }: Partial<Omit<Parameters<typeof
 }
 
 function reset() {
+  resetChatOutboxForTest();
   useChatStore.getState().clearSession(SID);
 }
 
@@ -80,15 +88,13 @@ describe('useChatSendFlow', () => {
     });
     expect(scrollToBottom).toHaveBeenCalledTimes(1);
     expect(api.intervene).toHaveBeenCalledTimes(1);
-    expect(api.intervene).toHaveBeenCalledWith(SID, '안녕하세요', undefined);
+    expect(api.intervene).toHaveBeenCalledWith(SID, '안녕하세요', undefined, undefined, expect.any(String));
     expect(onCleared).toHaveBeenCalledTimes(1);
     expect(clearAttachments).toHaveBeenCalledTimes(1);
-    // pendingOptimistic 슬롯에 placeholder 설정
-    expect(useChatStore.getState().pendingOptimisticBySession[SID]).toBeDefined();
-    // HTTP 응답은 왔지만 서버 이벤트 전이므로 pending cell은 계속 sending이다.
-    expect(result.current.sending).toBe(true);
+    expect(pendingCell()).toBeDefined();
+    expect(result.current.sending).toBe(false);
     expect(result.current.sendError).toBeNull();
-    expect((useChatStore.getState().pendingOptimisticBySession[SID] as any).pendingStatus).toBe('sending');
+    expect((pendingCell() as any).pendingStatus).toBe('sending');
   });
 
   test('송신 계측에는 길이·결과만 넘기고 원문은 넘기지 않는다', async () => {
@@ -149,7 +155,7 @@ describe('useChatSendFlow', () => {
     expect(api.intervene).not.toHaveBeenCalled();
     expect(onCleared).not.toHaveBeenCalled();
     expect(clearAttachments).not.toHaveBeenCalled();
-    expect(useChatStore.getState().pendingOptimisticBySession[SID]).toBeUndefined();
+    expect(pendingCell()).toBeUndefined();
   });
 
   test.each(['running', 'idle'] as const)('%s 상태에서 준비된 첨부만 한 번 전송한다', async (status) => {
@@ -161,11 +167,11 @@ describe('useChatSendFlow', () => {
     await act(async () => result.current.handleSend('', onCleared));
 
     expect(api.intervene).toHaveBeenCalledTimes(1);
-    expect(api.intervene).toHaveBeenCalledWith(SID, '[첨부 파일 로컬 경로: /tmp/attachment.png]', ['/tmp/attachment.png']);
+    expect(api.intervene).toHaveBeenCalledWith(SID, '[첨부 파일 로컬 경로: /tmp/attachment.png]', ['/tmp/attachment.png'], undefined, expect.any(String));
     expect(onCleared).toHaveBeenCalledTimes(1);
     expect(clearAttachments).toHaveBeenCalledTimes(1);
     expect(scrollToBottom).toHaveBeenCalledTimes(1);
-    expect(useChatStore.getState().pendingOptimisticBySession[SID]).toMatchObject({
+    expect(pendingCell()).toMatchObject({
       attachmentItems: [{ path: '/tmp/attachment.png', name: 'attachment.png' }],
       data: {
         attachments: ['/tmp/attachment.png'],
@@ -188,7 +194,7 @@ describe('useChatSendFlow', () => {
     expect(onCleared).not.toHaveBeenCalled();
     expect(clearAttachments).not.toHaveBeenCalled();
     expect(scrollToBottom).not.toHaveBeenCalled();
-    expect(useChatStore.getState().pendingOptimisticBySession[SID]).toBeUndefined();
+    expect(pendingCell()).toBeUndefined();
   });
 
   test('offline disabled는 이유를 노출하고 초안·첨부를 보존한다', async () => {
@@ -202,7 +208,7 @@ describe('useChatSendFlow', () => {
     expect(scrollToBottom).not.toHaveBeenCalled();
     expect(onCleared).not.toHaveBeenCalled();
     expect(clearAttachments).not.toHaveBeenCalled();
-    expect(useChatStore.getState().pendingOptimisticBySession[SID]).toBeUndefined();
+    expect(pendingCell()).toBeUndefined();
     expect(result.current.sendError).toBe(
       '노드 연결을 기다리는 동안 메시지와 첨부를 보낼 수 없습니다.',
     );
@@ -303,7 +309,7 @@ describe('useChatSendFlow', () => {
     expect(scrollToBottom).toHaveBeenCalledTimes(1);
     expect(onCleared).toHaveBeenCalledTimes(1);
     expect(clearAttachments).toHaveBeenCalledTimes(1);
-    const failed = useChatStore.getState().pendingOptimisticBySession[SID] as any;
+    const failed = pendingCell() as any;
     expect(failed).toMatchObject({
       pendingStatus: 'failed',
       failureReason: reason,
@@ -336,7 +342,7 @@ describe('useChatSendFlow', () => {
 
     expect(onCleared).toHaveBeenCalledTimes(1);
     expect(clearAttachments).toHaveBeenCalledTimes(1);
-    expect((useChatStore.getState().pendingOptimisticBySession[SID] as any)).toMatchObject({
+    expect((pendingCell() as any)).toMatchObject({
       pendingStatus: 'failed',
       failureReason: '전달을 확인하지 못했습니다',
       originalText: '전달 여부가 모를 메시지',
@@ -377,21 +383,21 @@ describe('useChatSendFlow', () => {
 
     expect(onCleared).toHaveBeenCalledTimes(1);
     expect(clearAttachments).toHaveBeenCalledTimes(1);
-    expect(useChatStore.getState().pendingOptimisticBySession[SID]).toBeDefined();
+    expect(pendingCell()).toBeDefined();
     expect(Alert.alert).not.toHaveBeenCalled();
     expect(result.current.sendError).toBeNull();
   });
 
-  test('세션에 pending cell이 있으면 두 번째 송신을 막는다', async () => {
-    // 실제 시나리오: 첫 송신 후 status가 running으로 전환된 상태
+  test('앞 글이 서버 확인 전이어도 다음 송신을 받는다', async () => {
     const { api, result, scrollToBottom, onCleared } = renderSendFlow({ status: 'running' });
     await act(async () => {
       await result.current.handleSend('첫 메시지', onCleared);
       await result.current.handleSend('둘째 메시지', onCleared);
     });
-    expect(scrollToBottom).toHaveBeenCalledTimes(1);
-    expect(api.intervene).toHaveBeenCalledTimes(1);
-    expect(onCleared).toHaveBeenCalledTimes(1);
+    expect(scrollToBottom).toHaveBeenCalledTimes(2);
+    expect(api.intervene).toHaveBeenCalledTimes(2);
+    expect(onCleared).toHaveBeenCalledTimes(2);
+    expect(useChatStore.getState().outboxBySession[SID]).toHaveLength(2);
   });
 
   test('첨부가 있으면 api.intervene에 attachmentPaths 전달', async () => {
@@ -406,7 +412,9 @@ describe('useChatSendFlow', () => {
       '첨부 송신\n\n' +
         '[첨부 파일 로컬 경로: /tmp/a.png]\n' +
         '[첨부 파일 로컬 경로: /tmp/b.pdf]',
-      ['/tmp/a.png', '/tmp/b.pdf']
+      ['/tmp/a.png', '/tmp/b.pdf'],
+      undefined,
+      expect.any(String),
     );
     expect(scrollToBottom).toHaveBeenCalledTimes(1);
   });
@@ -416,7 +424,7 @@ describe('useChatSendFlow', () => {
     await act(async () => {
       await result.current.handleSend('송신', jest.fn());
     });
-    const slot = useChatStore.getState().pendingOptimisticBySession[SID];
+    const slot = pendingCell();
     expect(slot?.type).toBe('intervention_sent');
   });
 
@@ -439,9 +447,11 @@ describe('useChatSendFlow', () => {
       SID,
       '보낼 문장\n\n[첨부 파일 로컬 경로: /tmp/a.png]',
       ['/tmp/a.png'],
+      undefined,
+      expect.any(String),
     );
-    expect(result.current.sending).toBe(true);
-    expect(useChatStore.getState().pendingOptimisticBySession[SID]).toMatchObject({
+    expect(result.current.sending).toBe(false);
+    expect(pendingCell()).toMatchObject({
       pendingStatus: 'sending',
       originalText: '  보낼 문장  ',
       attachmentItems: [{ path: '/tmp/a.png', name: 'a.png' }],
@@ -451,20 +461,20 @@ describe('useChatSendFlow', () => {
       request.resolve({ delivered: true, outcome: 'delivered' });
       await pendingRequest;
     });
-    expect(result.current.sending).toBe(true);
+    expect(pendingCell()).toMatchObject({ pendingStatus: 'sending' });
   });
 
   test('실패 뒤 같은 문장의 서버 이벤트가 오면 failed cell도 정식 이벤트로 정리된다', async () => {
     const api = makeApi({ intervene: jest.fn().mockRejectedValue(new Error('network down')) });
     const { result } = renderSendFlow({ api });
     await act(async () => result.current.handleSend('전달된 문장', jest.fn()));
-    expect((useChatStore.getState().pendingOptimisticBySession[SID] as any).pendingStatus).toBe('failed');
+    expect((pendingCell() as any).pendingStatus).toBe('failed');
 
     act(() => useChatStore.getState().mergeEvents(SID, [
       { id: '501', type: 'user_message', data: { text: '전달된 문장' } },
     ]));
 
-    expect(useChatStore.getState().pendingOptimisticBySession[SID]).toBeUndefined();
+    expect(pendingCell()).toBeUndefined();
     expect(useChatStore.getState().eventsBySession[SID]).toContainEqual({
       id: '501',
       type: 'user_message',
@@ -486,7 +496,7 @@ describe('useChatSendFlow', () => {
       await pendingRequest;
     });
 
-    expect(useChatStore.getState().pendingOptimisticBySession[SID]).toBeUndefined();
+    expect(pendingCell()).toBeUndefined();
     expect(useChatStore.getState().eventsBySession[SID]).toHaveLength(1);
     expect(result.current.sendError).toBeNull();
     expect(Alert.alert).not.toHaveBeenCalled();
@@ -506,7 +516,7 @@ describe('useChatSendFlow', () => {
       onUsageEvent,
     });
     await act(async () => result.current.handleSend('실패한 초안', jest.fn(), 'compose-retry'));
-    const failed = useChatStore.getState().pendingOptimisticBySession[SID] as any;
+    const failed = pendingCell() as any;
     expect(failed.data).toMatchObject({
       attachments: ['/tmp/a.png'],
       node_id: 'node-1',
@@ -518,9 +528,11 @@ describe('useChatSendFlow', () => {
       SID,
       '실패한 초안\n\n[첨부 파일 로컬 경로: /tmp/a.png]',
       ['/tmp/a.png'],
+      undefined,
+      (api.intervene.mock.calls[0] as unknown[])[4],
     );
-    expect((useChatStore.getState().pendingOptimisticBySession[SID] as any).usageFlowId).toBe('compose-retry');
-    expect((useChatStore.getState().pendingOptimisticBySession[SID] as any).pendingStatus).toBe('failed');
+    expect((pendingCell() as any).usageFlowId).toBe('compose-retry');
+    expect((pendingCell() as any).pendingStatus).toBe('failed');
     expect(onUsageEvent.mock.calls.map(([event]) => event.flowId)).toEqual([
       'compose-retry',
       'compose-retry',
@@ -535,7 +547,7 @@ describe('useChatSendFlow', () => {
       inputText: '실패한 초안\n\n새로 입력한 글',
       attachments: [{ path: '/tmp/a.png', name: 'photo.png' }],
     });
-    expect(useChatStore.getState().pendingOptimisticBySession[SID]).toBeUndefined();
+    expect(pendingCell()).toBeUndefined();
   });
 });
 

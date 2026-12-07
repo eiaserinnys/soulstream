@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef } from 'react';
-import { useAuth } from '@seosoyoung/soul-ui';
+import { peekBootstrapSection, useAuth } from '@seosoyoung/soul-ui';
 import { parseSessionSearchIntent } from '@soulstream/search-contract';
 import { createPersistentSessionsApi, type PersistentSessionList } from '../lib/persistent-sessions';
 import { readPersistentSessionDevicePreferences } from '../lib/persistent-session-device-preferences';
@@ -23,7 +23,8 @@ export function usePersistentSessionStartup(pathname: string) {
     const preferences = readPersistentSessionDevicePreferences(user.email);
     if (!preferences.openOnStart) { consumed.current = true; return; }
     let current = true;
-    request.current ??= api.list();
+    const seeded = peekBootstrapSection('persistentSessions') as PersistentSessionList | null;
+    request.current ??= seeded ? Promise.resolve(seeded) : api.list();
     void request.current.then(({ sessions }) => {
       if (!current || consumed.current) return;
       consumed.current = true;

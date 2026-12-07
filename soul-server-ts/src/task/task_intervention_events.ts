@@ -34,6 +34,7 @@ export function buildInterventionSentEvent(
     interventionEvent._conversation_text = message.conversationText;
   }
   if (message.deliveryId) {
+    interventionEvent.delivery_id = message.deliveryId;
     interventionEvent._dedupe_key = buildDeliveryInputDedupeKey(message.deliveryId);
     interventionEvent.input_id = buildDeliveryInputUuid(message.deliveryId);
   }

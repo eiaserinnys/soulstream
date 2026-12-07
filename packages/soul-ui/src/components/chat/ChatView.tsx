@@ -65,6 +65,8 @@ import {
   shouldScrollToBottomOnTreeChange,
 } from "./ChatView.follow-helpers";
 import { ChatRuntimeCompactStrips } from "./ChatRuntimeCompactStrips";
+import { ChatScrollAnchorContext, type HoldChatRowPosition } from "./ChatScrollAnchor";
+import { useNoticeInputLines } from "./NoticeInputRow";
 import { useChatTypography } from "./useChatTypography";
 import { buildChatTimelineItems, type ChatTimelineItem } from "./ChatView.thinking-indicator";
 import { ChatHistoryStatus } from "./ChatHistoryStatus";
@@ -174,12 +176,19 @@ function ChatViewContent({
   const treeVersion = useChatStore((s) => s.treeVersion);
   const activeSessionKey = useChatStore((s) => s.activeSessionKey);
   const persistentSessionDisplaySettings = useChatStore((s) => s.persistentSessionDisplaySettings);
-  const pendingChatSend = useDashboardStore((s) => (
+  const pendingChatSends = useDashboardStore((s) => (
     activeSessionKey ? s.pendingChatSends[activeSessionKey] : undefined
   ));
-  const deliveryFailures = useDashboardStore((s) => (
+  const reportedDeliveryFailures = useDashboardStore((s) => (
     activeSessionKey ? s.deliveryFailuresBySession[activeSessionKey] : undefined
   ));
+  const [dismissedFailures, setDismissedFailures] = useState<ReadonlySet<string>>(() => new Set());
+  const deliveryFailures = useMemo(() => reportedDeliveryFailures && dismissedFailures.size > 0
+    ? Object.fromEntries(Object.entries(reportedDeliveryFailures).filter(([inputId]) => !dismissedFailures.has(inputId)))
+    : reportedDeliveryFailures, [dismissedFailures, reportedDeliveryFailures]);
+  const handleDismissDelivery = useCallback((inputId: string) => {
+    setDismissedFailures((current) => new Set(current).add(inputId));
+  }, []);
   const deliveryFailureRefresh = useDashboardStore((s) => (
     activeSessionKey ? s.deliveryFailureRefreshBySession[activeSessionKey] ?? 0 : 0
   ));
@@ -214,6 +223,12 @@ function ChatViewContent({
   const handlePendingRestore = useCallback((pending: PendingChatSend) => {
     if (activeSessionKey) {
       pendingSendActionsRef.current?.restore(activeSessionKey, pending);
+      generatedTextActionsRef.current?.focusInput?.();
+    }
+  }, [activeSessionKey]);
+  const handlePendingDismiss = useCallback((pending: PendingChatSend) => {
+    if (activeSessionKey) {
+      useDashboardStore.getState().removePendingChatSend(activeSessionKey, pending.id);
       generatedTextActionsRef.current?.focusInput?.();
     }
   }, [activeSessionKey]);
@@ -323,8 +338,8 @@ function ChatViewContent({
   );
   const chatStatus = activeSessionSummary?.status ?? "unknown";
   const timelineItems = useMemo(
-    () => buildChatTimelineItems(grouped, visibleMessages, chatStatus, pendingChatSend, hiddenInputProjection.suppressStreaming),
-    [grouped, visibleMessages, chatStatus, pendingChatSend, hiddenInputProjection.suppressStreaming],
+    () => buildChatTimelineItems(grouped, visibleMessages, chatStatus, pendingChatSends, hiddenInputProjection.suppressStreaming),
+    [grouped, visibleMessages, chatStatus, pendingChatSends, hiddenInputProjection.suppressStreaming],
   );
   const focusEventId = resolveFocusEventId(
     timelineItems,
@@ -369,6 +384,7 @@ function ChatViewContent({
   const prevVisibleItemsRef = useRef(timelineItems);
   // ref로 effect 내부에서 최신 상태를 참조 (effect deps에서 제거하여 불필요한 재실행 방지)
   const isFollowingRef = useRef(true);
+  const noticeInputLines = useNoticeInputLines();
   const isAtBottomRef = useRef(false);
   const handledFocusRef = useRef<number | null>(null);
   const focusedScrollRequestRef = useRef<number | null>(null);
@@ -776,6 +792,17 @@ function ChatViewContent({
     ) return;
     scrollToBottomWithBehavior("auto");
   }, [isManuscript, scrollToBottomWithBehavior, scrollerRef]);
+  const holdRowPosition = useCallback<HoldChatRowPosition>((row) => {
+    const top = row.getBoundingClientRect().top;
+    initialBottomFocusPendingSessionRef.current = null;
+    bottomFocusedSessionRef.current = activeSessionKey;
+    isFollowingRef.current = false;
+    setIsFollowing(false);
+    return () => {
+      const scroller = scrollerRef.current;
+      if (scroller !== null) scroller.scrollTop += row.getBoundingClientRect().top - top;
+    };
+  }, [activeSessionKey, scrollerRef]);
   const handleTotalListHeightChanged = useCallback(() => {
     notifyHistoryViewportGeometry();
     // 행의 실제 높이는 Markdown/접힌 도구 렌더 뒤에도 바뀔 수 있다. Follow는
@@ -995,6 +1022,7 @@ function ChatViewContent({
         </div>
       ))}
       {timelineItems.length > 0 && (
+        <ChatScrollAnchorContext.Provider value={holdRowPosition}>
         <Virtuoso
         key={activeSessionKey}
         ref={virtuosoRef}
@@ -1009,7 +1037,7 @@ function ChatViewContent({
         // Follow 버튼 상태가 사용자 의도 정본이다. scalar "auto"는 Virtuoso 내부
         // at-bottom 판정이 false로 흔들리면 버튼이 켜져 있어도 따라가지 않으므로,
         // callback 형태로 명시적 follow 의도를 반환한다.
-        followOutput={isFollowing ? resolveVirtuosoFollowOutput : false}
+        followOutput={isFollowing && !noticeInputLines ? resolveVirtuosoFollowOutput : false}
         atBottomStateChange={(atBottom) => {
           isAtBottomRef.current = atBottom;
           const isInitialBottomFocusPending =
@@ -1082,6 +1110,8 @@ function ChatViewContent({
                 onToolGroupExpandedChange={handleToolGroupExpansionChange}
                 onRetryPending={handlePendingRetry}
                 onRestorePending={handlePendingRestore}
+                onDismissPending={handlePendingDismiss}
+                onDismissDelivery={handleDismissDelivery}
                 deliveryFailures={deliveryFailures}
                 onRetryDelivery={handleRetryDelivery}
                 onRestoreDelivery={handleRestoreDelivery}
@@ -1102,6 +1132,7 @@ function ChatViewContent({
         }}
           className={presentation === "manuscript" ? "-mx-1 flex-1 min-h-0 overflow-x-hidden overscroll-none [mask-image:linear-gradient(to_bottom,transparent,black_calc(var(--spacing)*6))] [mask-repeat:no-repeat]" : "flex-1 min-h-0 overflow-x-hidden py-2 overscroll-none"}
         />
+        </ChatScrollAnchorContext.Provider>
       )}
       </>}
 

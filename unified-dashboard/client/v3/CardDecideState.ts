@@ -92,8 +92,7 @@ export function useCardDecision(cardId: string, card: CardRow | undefined, chang
     if (changeSample) { changeSample({ snoozedUntil: until }); return false; }
     setSnoozing(true);
     try {
-      const latest = await useCardStore.getState().loadCard(cardId, t);
-      await useCardStore.getState().mutate(cardId, "", { snoozedUntil: until, expectedVersion: latest.card.version }, "PATCH", t);
+      await useCardStore.getState().mutate(cardId, "", { snoozedUntil: until }, "PATCH", t);
       return true;
     } catch {
       report(t(until === null ? "cards.unsnoozeFailed" : "cards.snoozeFailed"));

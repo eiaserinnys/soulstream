@@ -104,9 +104,9 @@ for (const width of [1440, 390]) {
       // 그 프레임의 두 목록 조회만 허용하고, 다른 카드 읽기는 계속 잡는다.
       const params = url.searchParams;
       const pasFrame = request.frame() !== page.mainFrame() && new URL(request.frame().url()).pathname === "/persistent";
-      const pasCardRead = pasFrame && url.pathname === "/api/cards" && (
-        (params.size === 1 && params.get("includeCompleted") === "false") ||
-        (params.size === 3 && params.get("status") === "done" && params.has("completedFrom") && params.get("limit") === "100")
+      const pasCardRead = pasFrame && url.pathname === "/api/cards" && params.get("view") === "summary" && (
+        (params.size === 2 && params.get("includeCompleted") === "false") ||
+        (params.size === 4 && params.get("status") === "done" && params.has("completedFrom") && params.get("limit") === "100")
       );
       if (pasCardRead) pasCardReads.push(params.get("status") ?? "active");
       if (!sampleSessionRead && (/^\/api\/(planner|sessions|folders|pages|cards|catalog)(\/|$)/.test(url.pathname)

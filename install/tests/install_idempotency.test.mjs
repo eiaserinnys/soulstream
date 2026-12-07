@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createFakeCommands } from './support/fake_commands.mjs';
 import { copyCommonFiles } from './support/common_files.mjs';
+import { PAS } from './support/default_agents.mjs';
 const script = resolve('install/install.sh');
 const ATOM_KEY = 'test-atom-api-key';
 // Files the earlier installation steps leave for render_config: the seed map and the atom API key.
@@ -33,13 +34,15 @@ test('configuration rendering preserves secrets and unmanaged lines across backe
   assert.match(initial.AUTH_BEARER_TOKEN,/^[0-9a-f]{64}$/); assert.match(initial.JWT_SECRET,/^[0-9a-f]{64}$/);
   assert.equal(readFileSync(passwordPath,'utf8').trim(),initial.DASHBOARD_ADMIN_PASSWORD);
   appendFileSync(orchPath,'GOOGLE_CLIENT_ID=x\n');
+  // An env file from an earlier install points the PAS at a backend agent; a rerun replaces it.
+  writeFileSync(orchPath,readFileSync(orchPath,'utf8').replace(/^DEFAULT_PAS_AGENT_ID=.*$/m,'DEFAULT_PAS_AGENT_ID=claude-default'));
   for (const backends of ['claude,codex,antigravity','codex','claude','antigravity','claude,codex,antigravity']) {
     run=render(home,root,backends,fake); assert.equal(run.status,0,run.stderr);
     const orch=env(orchPath), worker=env(workerPath);
     for (const k of keys) { assert.equal(orch[k],initial[k]); assert.ok(!(run.stdout+run.stderr).includes(initial[k])); }
     assert.equal(orch.GOOGLE_CLIENT_ID,'x'); assert.equal(readFileSync(passwordPath,'utf8').trim(),orch.DASHBOARD_ADMIN_PASSWORD);
     for (const k of keys) assert.equal(readFileSync(orchPath,'utf8').split('\n').filter(x=>x.startsWith(k+'=')).length,1);
-    const selected=backends.split(','); assert.equal(orch.DEFAULT_PAS_AGENT_ID,`${selected[0]}-default`); assert.equal(worker.SOULSTREAM_BACKENDS,backends);
+    const selected=backends.split(','); assert.equal(orch.DEFAULT_PAS_AGENT_ID,PAS.agent_id); assert.equal(worker.SOULSTREAM_BACKENDS,backends);
     assert.equal(Boolean(worker.CLAUDE_AUTH_TOKEN_PATH),selected.includes('claude')); assert.equal(worker.CODEX_ADAPTER_MODE,selected.includes('codex')?'app-server':undefined);
     assert.equal(worker.CLAUDE_CODE_EXECPATH,undefined); assert.equal(worker.CODEX_CLI_PATH,undefined);
     assert.equal(existsSync(join(root,'config','agents.yaml')),false);

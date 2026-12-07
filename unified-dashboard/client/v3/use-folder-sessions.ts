@@ -1,8 +1,9 @@
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionSummary } from "@seosoyoung/soul-ui";
 
+import { OPTIMISTIC_SESSION_ID_PREFIX } from "../lib/session-create";
 import { loadFolderSessionPage, type PlannerDataDependencies, type PlannerPage } from "./planner-data";
 
 interface FolderSessionsState {
@@ -12,6 +13,7 @@ interface FolderSessionsState {
   loadingMore: boolean;
   loadFailed: boolean;
   hasLoadedMore: boolean;
+  firstSliceIds: ReadonlySet<string>;
 }
 
 export function useFolderSessions({ dependencies, folderId, initial, notify }: {
@@ -22,8 +24,9 @@ export function useFolderSessions({ dependencies, folderId, initial, notify }: {
 }) {
   const { t } = useTranslation();
   const [state, setState] = useState<FolderSessionsState | null>(() => folderId && initial
-    ? { folderId, items: initial.items, nextCursor: initial.nextCursor, loadingMore: false, loadFailed: false, hasLoadedMore: false }
+    ? firstSlice(folderId, initial)
     : null);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const inFlightFolderRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -31,12 +34,9 @@ export function useFolderSessions({ dependencies, folderId, initial, notify }: {
       setState(null);
       return;
     }
-    setState(current => current?.folderId === folderId ? {
-      ...current,
-      items: mergeSessions(initial.items, current.items.filter(session =>
-        !initial.items.some(item => item.agentSessionId === session.agentSessionId))),
-      nextCursor: current.hasLoadedMore ? current.nextCursor : initial.nextCursor,
-    } : { folderId, items: initial.items, nextCursor: initial.nextCursor, loadingMore: false, loadFailed: false, hasLoadedMore: false });
+    setState(current => current?.folderId === folderId
+      ? refreshFirstSlice(current, initial)
+      : firstSlice(folderId, initial));
   }, [folderId, initial]);
 
   const loadMore = useCallback(async () => {
@@ -79,7 +79,45 @@ export function useFolderSessions({ dependencies, folderId, initial, notify }: {
     } : current);
   }, []);
 
-  return { state, loadMore, removeSessions, moveSession };
+  const hideSessions = useCallback((sessionIds: readonly string[]) => {
+    setHidden((current) => new Set([...current, ...sessionIds]));
+    return () => setHidden((current) => new Set([...current].filter((id) => !sessionIds.includes(id))));
+  }, []);
+
+  const visible = useMemo(() => state && hidden.size
+    ? { ...state, items: state.items.filter((session) => !hidden.has(session.agentSessionId)) }
+    : state, [hidden, state]);
+
+  return { state: visible, loadMore, removeSessions, moveSession, hideSessions };
+}
+
+function firstSlice(folderId: string, initial: PlannerPage<SessionSummary>): FolderSessionsState {
+  return {
+    folderId,
+    items: initial.items,
+    nextCursor: initial.nextCursor,
+    loadingMore: false,
+    loadFailed: false,
+    hasLoadedMore: false,
+    firstSliceIds: new Set(initial.items.map((session) => session.agentSessionId)),
+  };
+}
+
+function refreshFirstSlice(current: FolderSessionsState, initial: PlannerPage<SessionSummary>): FolderSessionsState {
+  const latest = new Set(initial.items.map((session) => session.agentSessionId));
+  const paged = current.hasLoadedMore && initial.nextCursor !== null;
+  const tail = initial.items.at(-1)?.updatedAt;
+  const kept = current.items.filter(({ agentSessionId, updatedAt }) => !latest.has(agentSessionId) && (
+    agentSessionId.startsWith(OPTIMISTIC_SESSION_ID_PREFIX)
+    || (paged && (!current.firstSliceIds.has(agentSessionId) || Boolean(tail && updatedAt && updatedAt < tail)))
+  ));
+  return {
+    ...current,
+    items: [...initial.items, ...kept],
+    nextCursor: paged ? current.nextCursor : initial.nextCursor,
+    hasLoadedMore: paged,
+    firstSliceIds: latest,
+  };
 }
 
 function mergeSessions(current: readonly SessionSummary[], incoming: readonly SessionSummary[]): SessionSummary[] {

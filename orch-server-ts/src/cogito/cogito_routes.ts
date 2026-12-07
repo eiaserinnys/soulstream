@@ -154,7 +154,14 @@ export type CogitoRouteOptions = {
   briefCollector: CogitoBriefCollector;
   accessProvider?: CogitoSearchAccessProvider;
   nowIso?: () => string;
+  briefCache?: CogitoBriefCache;
 };
+
+export type CogitoBriefCache = (
+  key: string,
+  collect: () => Promise<CogitoBriefAggregate>,
+  options: { refresh: boolean },
+) => Promise<CogitoBriefAggregate>;
 
 export const cogitoRouteAuthRequirements = {
   "GET /cogito/search": true,
@@ -182,12 +189,16 @@ export function registerCogitoRoutes(
 export async function executeCogitoBriefRoute(options: CogitoRouteOptions, query: unknown) {
   const timeout = parseBriefTimeout(query);
   if (!timeout.ok) return { status: timeout.statusCode ?? 400, body: { detail: timeout.message } };
-  const nodes = await options.provider.listConnectedNodes();
-  return { status: 200, body: await collectCogitoBriefs(nodes, {
+  const collect = async () => collectCogitoBriefs(await options.provider.listConnectedNodes(), {
     collector: options.briefCollector,
     timeoutSeconds: timeout.value,
     nowIso: options.nowIso ?? nowIso,
-  }) };
+  });
+  return { status: 200, body: options.briefCache
+    ? await options.briefCache(String(timeout.value), collect, {
+        refresh: booleanQuery(query, "refresh", false) === true,
+      })
+    : await collect() };
 }
 
 /** The search route body, also used after MCP service authentication. */

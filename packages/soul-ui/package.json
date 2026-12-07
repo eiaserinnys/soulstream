@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./page": "./src/page/index.ts",
+    "./shared/optimistic": "./src/shared/optimistic/index.ts",
     "./styles": "./src/styles/globals.css"
   },
   "scripts": {

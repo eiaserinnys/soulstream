@@ -68,7 +68,6 @@ function runnerEnv() {
     SOUL_RUNNER_LEASE_TIMEOUT_MS: 90_000,
     INCOMING_FILE_DIR: "/incoming",
     SOULSTREAM_NODE_ID: "node-test",
-    CODEX_ADAPTER_MODE: "sdk" as const,
     CLAUDE_SESSION_RUNTIME_V2_ENABLED: true,
     CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS: 300_000,
     CLAUDE_SESSION_RUNTIME_MAX_ENTRIES: 16,
@@ -79,7 +78,6 @@ function runnerEnv() {
     MCP_INTERNAL_PORT: 4308,
     MCP_PATH: "/mcp",
     AUTH_BEARER_TOKEN: HOST_BEARER,
-    OPENCODE_CLI_PATH: undefined,
   };
 }
 
@@ -154,7 +152,7 @@ function makeFactory(options: {
   isolationHost?: RunnerIsolationHost;
   childProcessEnv?: NodeJS.ProcessEnv;
   resolvedMcpServers?: readonly unknown[];
-  backend?: "claude" | "codex" | "opencode" | "antigravity";
+  backend?: "claude" | "codex" | "antigravity";
   turnAgent?: AgentProfile;
 }) {
   const spawn = vi.fn(async (_input: SpawnRunnerProcessInput) => {
@@ -423,21 +421,6 @@ describe("runner process factory restricted wiring", () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it("rejects a restricted Codex sdk turn before preparation", async () => {
-    const prepare = vi.fn(async () => makePrepared());
-    const { runtime, spawn } = makeFactory({
-      task: makeTask(),
-      isolationHost: { prepare },
-      backend: "codex",
-    });
-
-    await expect(runtime.dispatcher.prepareSession("session-restricted")).rejects.toThrow(
-      "SESSION_ISOLATION_UNAVAILABLE: backend codex has no isolated runner path",
-    );
-    expect(prepare).not.toHaveBeenCalled();
-    expect(spawn).not.toHaveBeenCalled();
-  });
-
   it("advertises isolation support only when the host is wired", async () => {
     const withoutHost = makeFactory({ task: makeTask() });
     expect(withoutHost.factory.isolationSupported).toBe(false);
@@ -670,8 +653,8 @@ describe("session isolation host preparation", () => {
   ) {
     const prepared = await composition.host.prepare({
       task,
-      agent: turnAgent,
-      backend: "opencode",
+      agent: { ...turnAgent, env: { ANTHROPIC_API_KEY: "agent-api-key" } },
+      backend: "claude",
     });
     const captured = isolationModuleMocks.prepareIsolationPlan.mock.calls[0]?.[0] as unknown as
       Record<string, unknown>;

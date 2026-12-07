@@ -65,6 +65,7 @@
     "messagePlaceholder": "Type a message",
     "send": "Send",
     "continue": "Continue conversation",
+    "notice": "Notice",
     "externalConnection": "External integration",
     "webhook": "Webhook",
     "accessLink": "Access link",

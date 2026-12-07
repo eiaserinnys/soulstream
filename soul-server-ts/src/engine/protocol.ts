@@ -189,8 +189,6 @@ export interface EngineExecuteParams {
   maxTurns?: number;
   /** 요청별 MCP 사용 여부. Claude 어댑터는 false면 명시 mcpServers 로딩을 생략. Codex 무시. */
   useMcp?: boolean;
-  /** Per-profile MCP tool restrictions for OpenCode only. */
-  opencodeMcpToolAllowlist?: Record<string, string[]>;
   /** Claude Agent SDK permissionMode. 없으면 현행 bypassPermissions 동작을 유지한다. */
   claudePermissionMode?: ClaudePermissionMode;
   /** agent profile의 `claude_auto_memory_enabled` — false면 Claude SDK `settings.autoMemoryEnabled=false`로 forward. Codex 무시. */
@@ -218,7 +216,7 @@ export interface EngineExecuteParams {
 /**
  * 백엔드-중립 엔진 어댑터 interface.
  *
- * 구현: CodexEngineAdapter (Phase B-2). 미래에 ClaudeEngineAdapter (TS 백엔드 흡수 시).
+ * 구현: backend별 adapter (CodexAppServerEngineAdapter, ClaudeEngineAdapter 등).
  * 호출자는 본 interface만 보고 backend를 모른다.
  */
 export interface EnginePort {

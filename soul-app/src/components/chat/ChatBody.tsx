@@ -28,6 +28,7 @@ import { PERSISTENT_HISTORY_EVENT_TYPES } from '../../api/persistentHistoryEvent
 import { useChatBottomFollow } from './useChatBottomFollow';
 import { usePersistentChatDisplaySettings } from './usePersistentChatDisplaySettings';
 import { useTokens } from '../../theme';
+import { ChatScrollAnchorContext } from './ChatScrollAnchor';
 import { ChatEventList } from './ChatEventList';
 import { useChatRenderItems } from './useChatRenderItems';
 import { useChatSseStream } from './useChatSseStream';
@@ -40,6 +41,8 @@ import type { ChatInputComposerHandle } from './ChatInputComposer';
 import { useEnsureSessionCached } from '../../hooks/useEnsureSessionCached';
 import { ChatUiControllerProvider, type AppendGeneratedText } from '../chat-ui/ChatUiControllerProvider';
 import { ChatUiInputComposer } from '../chat-ui/ChatUiInputComposer';
+import { FailedMessageList } from './PendingMessageBubble';
+import { useCachedChatTail, useOutboxMessages, withQueuedMessages } from '../../lib/optimistic/chat-view';
 
 interface Props {
   inputComposerRef?: React.RefObject<ChatInputComposerHandle | null>;
@@ -124,16 +127,14 @@ export function ChatBody({
   // lastEventIdBySession은 의도적으로 구독하지 않는다 — urlBuilder가 매 connect 시
   // useChatStore.getState()로 최신값을 직접 읽으므로 변경마다 SSE를 재연결할 필요가 없다.
   // 세션 전환은 connectionKey: sessionId로 따로 트리거한다.
-  const events = useChatStore((s) =>
+  const storedEvents = useChatStore((s) =>
     sessionId ? s.eventsBySession[sessionId] ?? EMPTY_EVENTS : EMPTY_EVENTS,
   );
+  const events = useCachedChatTail(sessionId, storedEvents);
   const streamingSlots = useChatStore((s) =>
     sessionId ? s.streamingSlotsBySession[sessionId] : undefined,
   );
-  // 슬롯 selector: 슬롯 set/clear 시 한 번만 발화하여 renderItems 갱신.
-  const pendingOptimistic = useChatStore((s) =>
-    sessionId ? s.pendingOptimisticBySession[sessionId] : undefined,
-  );
+  const outbox = useOutboxMessages(sessionId);
   const deliveryFailureRefresh = useChatStore((s) =>
     sessionId ? s.deliveryFailureRefreshBySession[sessionId] ?? 0 : 0,
   );
@@ -189,6 +190,9 @@ export function ChatBody({
     composerRef.current?.appendGeneratedText(targetSessionId, text) ?? { ok: false, reason: 'not_ready' }, []);
   const handleRetryPending = useCallback((eventId: string) => composerRef.current?.retryPending(eventId), []);
   const handleRestorePending = useCallback((eventId: string) => composerRef.current?.restorePending(eventId), []);
+  const handleRemovePending = useCallback((eventId: string) => {
+    if (sessionId) useChatStore.getState().removeOutboxMessage(sessionId, eventId);
+  }, [sessionId]);
   const handleRetryFailedDelivery = useCallback(
     (message: { text: string; attachmentPaths: readonly string[] }) =>
       composerRef.current?.retryFailedDelivery(message),
@@ -392,9 +396,9 @@ export function ChatBody({
     onStreamOpen: handleChatStreamOpen,
   });
 
-  const { reversedItems, bottomFollowItemKey } = useChatRenderItems({
+  const { reversedItems: renderedItems, bottomFollowItemKey } = useChatRenderItems({
     events,
-    pendingOptimistic,
+    pendingOptimistic: outbox.first,
     streamingSlots,
     sessionStatus: session?.status,
     persistentDisplaySettings,
@@ -403,12 +407,17 @@ export function ChatBody({
     showWorkDetails,
     turnUsageMode,
   });
+  const reversedItems = useMemo(
+    () => withQueuedMessages(renderedItems, outbox.first, outbox.queued),
+    [renderedItems, outbox],
+  );
   const focusEventIndex = focusEventId == null ? -1 : reversedItems.findIndex((item) => renderItemContainsEventId(item, focusEventId));
 
   const {
     requestBottomFollow,
     showNewMessage,
     suspendBottomFollow,
+    holdReadingPosition,
     onScrollBeginDrag,
     onScrollOffsetChange,
     onContentSizeChange,
@@ -536,35 +545,40 @@ export function ChatBody({
         </Text>
       ) : null}
 
-      <ChatEventList
-        flatListRef={flatListRef}
-        items={reversedItems}
-        onRetryPending={handleRetryPending}
-        onRestorePending={handleRestorePending}
-        onRetryFailedDelivery={handleRetryFailedDelivery}
-        onRestoreFailedDelivery={handleRestoreFailedDelivery}
-        session={messageSession}
-        sessionId={sessionId}
-        api={api}
-        styles={styles}
-        accentColor={t.colors.accent}
-        requestOlder={requestOlder}
-        onScroll={handleListScroll}
-        onScrollBeginDrag={onScrollBeginDrag}
-        historyLoading={historyLoading}
-        reachedTop={reachedTop}
-        hasFetchError={hasFetchError}
-        retryFromError={retryFromError}
-        mvcpEnabled={mvcpEnabled}
-        highlightedItemKey={highlightedItemKey}
-        onContentSizeChange={onContentSizeChange}
-        onLayout={onListLayout}
-        onScrollToIndexFailed={handleScrollToIndexFailed}
-        presentation={presentation}
-        showNewMessage={showNewMessage}
-        onPressNewMessage={requestBottomFollow}
-        onOpenReportCard={onOpenReportCard}
-      />
+      <ChatScrollAnchorContext.Provider value={holdReadingPosition}>
+        <ChatEventList
+          flatListRef={flatListRef}
+          items={reversedItems}
+          onRetryPending={handleRetryPending}
+          onRestorePending={handleRestorePending}
+          onRetryFailedDelivery={handleRetryFailedDelivery}
+          onRestoreFailedDelivery={handleRestoreFailedDelivery}
+          session={messageSession}
+          sessionId={sessionId}
+          api={api}
+          styles={styles}
+          accentColor={t.colors.accent}
+          requestOlder={requestOlder}
+          onScroll={handleListScroll}
+          onScrollBeginDrag={onScrollBeginDrag}
+          historyLoading={historyLoading}
+          reachedTop={reachedTop}
+          hasFetchError={hasFetchError}
+          retryFromError={retryFromError}
+          mvcpEnabled={mvcpEnabled}
+          highlightedItemKey={highlightedItemKey}
+          onContentSizeChange={onContentSizeChange}
+          onLayout={onListLayout}
+          onScrollToIndexFailed={handleScrollToIndexFailed}
+          presentation={presentation}
+          showNewMessage={showNewMessage}
+          onPressNewMessage={requestBottomFollow}
+          onOpenReportCard={onOpenReportCard}
+        />
+      </ChatScrollAnchorContext.Provider>
+
+      <FailedMessageList messages={outbox.failed} session={messageSession} presentation={presentation}
+        onRetry={handleRetryPending} onRestore={handleRestorePending} onRemove={handleRemovePending} />
 
       <ChatUiInputComposer
         key={sessionId}

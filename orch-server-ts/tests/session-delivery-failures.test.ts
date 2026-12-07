@@ -3,7 +3,10 @@ import Fastify from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createLiveDbCatalogRepository, type LivePostgresSql } from "../src/index.js";
-import { registerPersistenceHostRoutes } from "../src/control_plane/persistence_host_routes.js";
+import {
+  registerPersistenceHostRoutes,
+  type SessionDeliveryFailure,
+} from "../src/control_plane/persistence_host_routes.js";
 import type { PersistenceHostRepositories } from "../src/control_plane/persistence_host_runtime.js";
 
 /**
@@ -65,7 +68,7 @@ describe("session delivery failures", () => {
 describe("session delivery failure notifications", () => {
   const TOKEN = "service-token";
   let app: ReturnType<typeof Fastify>;
-  let notifications: string[];
+  let notifications: SessionDeliveryFailure[];
   let deliveries: Record<string, (...args: unknown[]) => Promise<unknown>>;
 
   beforeEach(() => {
@@ -77,7 +80,7 @@ describe("session delivery failure notifications", () => {
       authBearerToken: TOKEN,
       repositoryProvider: async () =>
         ({ deliveries }) as unknown as PersistenceHostRepositories,
-      onSessionDeliveryFailed: (sessionId) => notifications.push(sessionId),
+      onSessionDeliveryFailed: (failure) => notifications.push(failure),
     });
   });
 
@@ -105,7 +108,7 @@ describe("session delivery failure notifications", () => {
       "runner_receipt_unknown",
     ]);
 
-    expect(notifications).toEqual(["sess-human"]);
+    expect(notifications).toEqual([failureOf("sess-human")]);
     expect(response.json()).toEqual(humanDeadLetterRow("sess-human"));
   });
 
@@ -140,10 +143,18 @@ describe("session delivery failure notifications", () => {
 
     const response = await post("expire_stale_delivery_attempts", []);
 
-    expect(notifications).toEqual(["sess-expired"]);
+    expect(notifications).toEqual([failureOf("sess-expired")]);
     expect(response.json()).toBe(3);
   });
 });
+
+function failureOf(sessionId: string): SessionDeliveryFailure {
+  return {
+    agentSessionId: sessionId,
+    deliveryId: `delivery-${sessionId}`,
+    reason: "runner_receipt_unknown",
+  };
+}
 
 function humanDeadLetterRow(
   sessionId: string,

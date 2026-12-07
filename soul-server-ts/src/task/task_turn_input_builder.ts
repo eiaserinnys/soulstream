@@ -177,13 +177,23 @@ export class TaskTurnInputBuilder {
     const inputUuid = task.executionRegistration
       ? buildDeliveryInputUuid(task.executionRegistration.executionCommandId)
       : undefined;
+    const buildStartedAt = performance.now();
     const ctx = await this.buildContext(task, agent, inputUuid);
+    const publishStartedAt = performance.now();
     this.observeInitialContextSources(task, ctx);
     if (inputUuid) {
       await this.deps.initialMessagePublisher.publishInitialMessages(task, ctx, inputUuid);
     } else {
       await this.deps.initialMessagePublisher.publishInitialMessages(task, ctx);
     }
+    this.deps.logger.info(
+      {
+        sessionId: task.agentSessionId,
+        buildContextMs: Math.round(publishStartedAt - buildStartedAt),
+        publishInitialMessagesMs: Math.round(performance.now() - publishStartedAt),
+      },
+      "initial turn input stage timing",
+    );
     this.recordInitialContextInjection(task, ctx);
 
     const attachmentSource = createTaskAttachmentSource(task);
@@ -266,7 +276,7 @@ export class TaskTurnInputBuilder {
         )
       : ctx;
     const includesSeparateSystemPrompt = backend === "claude"
-      || (["antigravity", "opencode"].includes(backend) && includeFullContext);
+      || (backend === "antigravity" && includeFullContext);
     const systemPrompt = includesSeparateSystemPrompt ? systemContext?.effectiveSystemPrompt : undefined;
     const claudeSystemPromptBlocks =
       backend === "claude" ? systemContext?.claudeSystemPromptBlocks : undefined;
@@ -514,19 +524,19 @@ export class TaskTurnInputBuilder {
         inputMaterialParts: [createInputMaterialPart("user_prompt", "initial/user", promptText)],
         ...replayFields,
         imageAttachmentPaths,
-        ...(backend === "antigravity" || backend === "opencode" ? { systemPrompt: "" } : {}),
+        ...(backend === "antigravity" ? { systemPrompt: "" } : {}),
         ...(inputUuid ? { inputUuid } : {}),
         turnOrigin: { kind: "initial_prompt" },
       };
     }
 
-    if (["claude", "antigravity", "opencode"].includes(backend)) {
+    if (["claude", "antigravity"].includes(backend)) {
       const promptAssembly = composeFirstTurnPromptWithMaterial({
         ...ctx,
         effectiveSystemPrompt: undefined,
         assembledPrompt: promptText,
       }, [createInputMaterialPart("user_prompt", "initial/user", promptText)]);
-      const systemPrompt = backend === "antigravity" || backend === "opencode"
+      const systemPrompt = backend === "antigravity"
         ? ctx.effectiveSystemPrompt ?? ""
         : ctx.effectiveSystemPrompt;
       const claudeSystemPromptBlocks = backend === "claude" ? ctx.claudeSystemPromptBlocks : undefined;
@@ -538,7 +548,7 @@ export class TaskTurnInputBuilder {
         imageAttachmentPaths,
         ...(claudeSystemPromptBlocks ? { claudeSystemPromptBlocks } : {}),
         ...(inputUuid ? { inputUuid } : {}),
-        ...(backend === "antigravity" || backend === "opencode"
+        ...(backend === "antigravity"
           ? { systemPrompt }
           : systemPrompt !== undefined
           ? { systemPrompt }

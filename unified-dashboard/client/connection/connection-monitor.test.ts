@@ -8,13 +8,11 @@ import {
   registerConnectionRecovery,
   resynchronizeDashboard,
 } from "@seosoyoung/soul-ui/lib/orchestrator-connection";
+import { createPlannerDataDependencies } from "../v3/planner-data";
+import { OrchestratorSessionProvider } from "../providers/OrchestratorSessionProvider";
 
 describe("connection owner", () => {
   it("leaves planner and session permission errors on their existing surfaces after recovery", async () => {
-    const { createPlannerDataDependencies } =
-      await import("../v3/planner-data");
-    const { OrchestratorSessionProvider } =
-      await import("../providers/OrchestratorSessionProvider");
     const fetcher = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(

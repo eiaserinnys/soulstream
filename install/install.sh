@@ -474,11 +474,22 @@ merge_env() {
   return 0
 }
 
+installer_dir() {
+  local install_dir=$INSTALL_SOURCE
+  if [[ -z "$install_dir" ]]; then install_dir=$(dirname -- "${BASH_SOURCE[0]}") || return 1; fi
+  printf '%s' "$install_dir"
+}
+
+# The agents a new install creates beside the backend agents, and which of them is the default PAS.
+default_agents_path() { printf '%s/seed/default-agents.json' "$(installer_dir)"; }
+
 # Fill ATOM_NODES (declared by the caller) with UUID values from the seed map.
 # null, missing and non-UUID values are absent; non-UUID values add a warning.
 read_atom_seed_map() {
-  local map=$1 line name value
+  local map=$1 line name value names
   if ! jq -e 'type == "object"' "$map" >/dev/null 2>&1; then printf 'Atom seed map is missing or invalid: %s\n' "$map" >&2; return 1; fi
+  names=$(jq -r --arg names "$ATOM_SEED_NAMES" '[($names | split(" ")[]), (.agents[] | (.requires_seed // [])[],
+    (.atom_contexts[] | select(. != "{backend_rules}") | split(":")[0]))] | unique | join(" ")' "$(default_agents_path)") || return 1
   while IFS= read -r line; do
     name=${line%%=*}; value=${line#*=}
     if [[ "$value" == '!' ]]; then
@@ -486,7 +497,7 @@ read_atom_seed_map() {
     elif [[ -n "$value" ]]; then
       ATOM_NODES[$name]=$value
     fi
-  done < <(jq -r --arg names "$ATOM_SEED_NAMES" '. as $map | $names | split(" ")[] | . as $name |
+  done < <(jq -r --arg names "$names" '. as $map | $names | split(" ")[] | . as $name |
     "\($name)=\($map[$name] | if . == null then "" elif type == "string" and test("\\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\z") then . else "!" end)"' "$map")
 }
 
@@ -520,10 +531,39 @@ atom_contexts_json() {
   done | jq -sc .
 }
 
-installer_text_path() {
-  local install_dir=$INSTALL_SOURCE
-  if [[ -z "$install_dir" ]]; then install_dir=$(dirname -- "${BASH_SOURCE[0]}") || return 1; fi
-  printf '%s/seed/locales/%s/installer.json' "$install_dir" "$INSTALL_LANG"
+installer_text_path() { printf '%s/seed/locales/%s/installer.json' "$(installer_dir)" "$INSTALL_LANG"; }
+
+# Definition entries this install creates: the backend they need is selected and the seed map has every name they
+# require, so no agent starts without its rules. Uses ATOM_NODES from the caller.
+eligible_default_agents() {
+  local entry backend name
+  while IFS= read -r entry; do
+    backend=$(jq -r '.requires_backend // ""' <<< "$entry") || return 1
+    [[ -z "$backend" ]] || has_backend "$backend" || continue
+    for name in $(jq -r '(.requires_seed // [])[]' <<< "$entry"); do [[ -n "${ATOM_NODES[$name]:-}" ]] || continue 2; done
+    printf '%s\n' "$entry"
+  done < <(jq -c '.agents[]' "$(default_agents_path)")
+}
+
+render_workspace_template() {
+  local text
+  text=$(<"$1") || return 1
+  text=${text//@HOME@/"$2"}
+  printf '%s\n' "${text//@ROOT@/"$3"}"
+}
+
+# Fills the folder of an agent that has its own workspace template: the rendered files go to <work> for
+# write_managed_configs and common-files links to the shared agent files. Prints one kind=target line per file.
+prepare_agent_workspace() {
+  local home=$1 root=$2 work=$3 template=$2/install/$4 target=$5 file kind number=0
+  [[ -d "$template" ]] || { printf 'Missing agent workspace template: %s\n' "$template" >&2; return 1; }
+  while IFS= read -r file; do
+    number=$((number + 1)); kind=${4##*/}-$number
+    mkdir -p "$target/$(dirname -- "$file")" || return 1
+    render_workspace_template "$template/$file" "$home" "$root" > "$work/$kind" || return 1
+    printf '%s=%s\n' "$kind" "$target/$file"
+  done < <(find "$template" -type f -printf '%P\n' | LC_ALL=C sort)
+  if [[ -L "$target/common-files" || ! -e "$target/common-files" ]]; then ln -sfn "$root/.local/agent-common" "$target/common-files" || return 1; fi
 }
 
 sync_common_files() {
@@ -556,13 +596,14 @@ resolve_public_urls() {
 
 # Uses the secrets chosen by setup_secrets and the database password from it.
 render_config() {
-  local home=$1 root=$2 fresh_orch fresh_worker atom_api_key work claude
+  local home=$1 root=$2 fresh_orch fresh_worker atom_api_key work claude default_pas
   local -A ATOM_NODES=()
   resolve_worker_port "$root" || return 1
   resolve_public_urls "$root" || return 1
   MANAGED_CONFIG_WARNINGS=
   read_atom_seed_map "$root/config/.atom-seed-map.json" || return 1
   atom_api_key=$(read_atom_api_key "$root/.atom-api-key") || return 1
+  default_pas=$(jq -er '.default_pas_agent_id' "$(default_agents_path)") || return 1
   mkdir -p "$root/config" "$home/workspace/.projects" "$home/workspace/.local/tmp" "$home/workspace/.local/artifacts" "$root/.local/agent-common"
   sync_common_files "$root" || return 1
   fresh_orch=$(mktemp) || return 1
@@ -576,7 +617,7 @@ ENVIRONMENT=production
 HOST=127.0.0.1
 PORT=5200
 DEFAULT_EXECUTION_NODE_ID=local
-DEFAULT_PAS_AGENT_ID=${BACKENDS%%,*}-default
+DEFAULT_PAS_AGENT_ID=${default_pas}
 PERSISTENT_SESSION_BOOTSTRAP=true
 SOULSTREAM_INSTALL_LANGUAGE=${INSTALL_LANG}
 DATABASE_URL=postgresql://soulstream:${DB_PASSWORD}@127.0.0.1:5432/soulstream
@@ -668,6 +709,9 @@ profiles:
   - id: default
     name: Default
     mcp_servers: [soulstream, atom]
+  - id: pas
+    name: PAS
+    mcp_servers: [soulstream, atom]
 YAML
   cat > "$work/agents-md" <<'MARKDOWN'
 # Soulstream workspace
@@ -679,7 +723,16 @@ The `soulstream` MCP server provides session and workspace tools.
 The `atom` MCP server holds your instructions and skills. Rules live under `에이전트 > 공통 > rules` and skills under `에이전트 > 공통 > skills`.
 Find skills with `search_skills` and read them with `load_skill`. Read any other atom node with `compile_subtree`.
 MARKDOWN
-  write_managed_configs "$home" "$root" "$work" || return 1
+  local entry template target files
+  local -a workspace_files=()
+  while IFS= read -r entry; do
+    template=$(jq -r '.workspace_template // ""' <<< "$entry") || return 1
+    [[ -n "$template" ]] || continue
+    target=$(jq -r --arg root "$root" '.workspace_dir | split("@ROOT@") | join($root)' <<< "$entry") || return 1
+    files=$(prepare_agent_workspace "$home" "$root" "$work" "$template" "$target") || { rm -rf "$work"; return 1; }
+    mapfile -t -O "${#workspace_files[@]}" workspace_files <<< "$files"
+  done < <(eligible_default_agents)
+  write_managed_configs "$home" "$root" "$work" "${workspace_files[@]}" || return 1
   rm -rf "$work"
   claude=$home/workspace/CLAUDE.md
   if [[ ! -e "$claude" && ! -L "$claude" ]] || { [[ -L "$claude" ]] && [[ "$(readlink "$claude")" == AGENTS.md || "$(readlink "$claude")" == "$home/workspace/AGENTS.md" ]]; }; then
@@ -727,7 +780,8 @@ MARKDOWN
 # An edited file is kept and the new content goes to <file>.installer-new; its record line stays as it was.
 write_managed_configs() {
   local home=$1 root=$2 work=$3 record=$2/config/.installer-managed.sha256 lines= item kind file recorded current temp
-  for item in "mcp-registry=$root/config/mcp-registry.yaml" "mcp-profiles=$root/config/mcp-profiles.yaml" "agents-md=$home/workspace/AGENTS.md"; do
+  shift 3
+  for item in "mcp-registry=$root/config/mcp-registry.yaml" "mcp-profiles=$root/config/mcp-profiles.yaml" "agents-md=$home/workspace/AGENTS.md" "$@"; do
     kind=${item%%=*}; file=${item#*=}; recorded=; current=
     if [[ -f "$record" ]]; then recorded=$(awk -v path="$file" 'substr($0, 67) == path { print substr($0, 1, 64) }' "$record") || return 1; fi
     if [[ -e "$file" ]]; then current=$(sha256sum < "$file") || return 1; current=${current%% *}; fi
@@ -1394,6 +1448,16 @@ UNIT
   systemctl enable soulstream-orch.service soulstream-worker.service
   systemctl restart soulstream-orch.service soulstream-worker.service
 }
+upload_default_portrait() {
+  local agent=$1 file=$2 status
+  shift 2
+  # A portrait is larger than one command line argument may be, so it goes through standard input.
+  status=$(base64 -w0 "$file" | jq -Rc '{data_base64: ., mime: "image/png"}' |
+    curl -s -o /dev/null -w '%{http_code}' "$@" -X PUT -H 'Content-Type: application/json' --data-binary @- "http://127.0.0.1:5200/api/agent-profiles/${agent}/portrait")
+  if [[ "$status" != 200 && "$status" != 201 ]]; then
+    printf 'Could not upload the portrait of the default agent %s (HTTP %s). Set it in the dashboard settings.\n' "$agent" "$status" >&2
+  fi
+}
 register_default_agents() {
   local root=$1
   shift
@@ -1415,6 +1479,48 @@ register_default_agents() {
       printf 'Could not create the default agent %s (HTTP %s). Create it in the dashboard settings.\n' "${backend}-default" "$status" >&2
     fi
   done
+  local entry agent rules portrait first=${BACKENDS%%,*}
+  local -a items
+  rules=$(backend_rules_context "$first")
+  while IFS= read -r entry; do
+    agent=$(jq -r '.agent_id' <<< "$entry") || return 1
+    mapfile -t items < <(jq -r --arg rules "$rules" '.atom_contexts[] | if . == "{backend_rules}" then $rules else . end | select(. != "")' <<< "$entry")
+    contexts=$(atom_contexts_json "${items[@]}") || return 1
+    body=$(jq -c --arg lang "$INSTALL_LANG" --arg backend "$first" --arg workspace "${projects%/.projects}" --arg root "$root" --argjson contexts "$contexts" \
+      'def place: split("@WORKSPACE@") | join($workspace) | split("@ROOT@") | join($root);
+      {expected_version: null, name: .name[$lang], backend: $backend} + .profile +
+      {node_bindings: [{node_id: "local", workspace_dir: (.workspace_dir | place)}], atom_contexts: $contexts} |
+      if .allowed_tools then .allowed_tools |= map(place) else . end' <<< "$entry") || return 1
+    status=$(curl -s -o /dev/null -w '%{http_code}' "$@" -X PUT -H 'Content-Type: application/json' --data "$body" "http://127.0.0.1:5200/api/agent-profiles/${agent}")
+    # Only a profile created just now gets its portrait; an existing profile (409) is the user's and stays as it is.
+    if [[ "$status" == 200 || "$status" == 201 ]]; then
+      portrait=$(jq -r '.portrait // ""' <<< "$entry") || return 1
+      [[ -z "$portrait" ]] || upload_default_portrait "$agent" "$(installer_dir)/$portrait" "$@"
+    elif [[ "$status" != 409 ]]; then
+      printf 'Could not create the default agent %s (HTTP %s). Create it in the dashboard settings.\n' "$agent" "$status" >&2
+    fi
+  done < <(eligible_default_agents)
+  return 0
+}
+# Registers the paused daily review job once. The server returns the existing job for a repeated key, so a reinstall
+# never overwrites what the user switched on or edited. A refusal only warns: the job can be created later.
+register_daily_review_job() {
+  local workspace_folder=$1
+  shift
+  local folder_id agent body status deadline
+  folder_id=$(curl -fsS "$@" http://127.0.0.1:5200/api/folders | jq -r --arg name "$workspace_folder" '[.folders[] | select(.name==$name)][0].id') || return 1
+  agent=$(jq -er '.daily_review_agent_id' "$(default_agents_path)") || return 1
+  body=$(jq --arg folder "$folder_id" --arg agent "$agent" '{idempotencyKey: "clean-install-daily-review", name: .dailyReview.name, prompt: .dailyReview.prompt, timezone: "UTC", scheduleExpressions: ["0 9 * * *"], nodeId: "local", agentId: $agent, modelPreset: null, folderId: $folder, enabled: false}' "$(installer_text_path)") || return 1
+  # The worker reads central profiles every 30 seconds: a profile created just now answers 404 until it is announced.
+  deadline=$((SECONDS+60))
+  while true; do
+    status=$(curl -s -o /dev/null -w '%{http_code}' "$@" -X POST -H 'Content-Type: application/json' --data "$body" http://127.0.0.1:5200/api/recurring-jobs)
+    if [[ "$status" != 404 ]] || ((SECONDS >= deadline)); then break; fi
+    sleep 2
+  done
+  if [[ "$status" != 200 && "$status" != 201 ]]; then
+    printf 'Could not register the daily review recurring job (HTTP %s). Create it later in the recurring jobs settings tab.\n' "$status" >&2
+  fi
   return 0
 }
 wait_and_create_workspace() {
@@ -1441,6 +1547,7 @@ wait_and_create_workspace() {
     fi
     curl -fsS -H "@$cookie" http://127.0.0.1:5200/api/folders | jq -e --arg name "$workspace_folder" '[.folders[] | select(.name==$name)] | length == 1' >/dev/null
     register_default_agents "$root" -H "@$cookie" || { rm -f "$header" "$cookie"; return 1; }
+    register_daily_review_job "$workspace_folder" -H "@$cookie" || { rm -f "$header" "$cookie"; return 1; }
     status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5200/api/folders)
     [[ "$status" == 401 ]]
     status=$(curl -s -o /dev/null -w '%{http_code}' -H "@$cookie" -H 'Tailscale-Funnel-Request: ?1' http://127.0.0.1:5200/api/folders)
@@ -1463,6 +1570,7 @@ wait_and_create_workspace() {
   fi
   curl -fsS -b "$cookie" http://127.0.0.1:5200/api/folders | jq -e --arg name "$workspace_folder" '[.folders[] | select(.name==$name)] | length == 1' >/dev/null
   register_default_agents "$root" -b "$cookie" || { rm -f "$header" "$cookie"; return 1; }
+  register_daily_review_job "$workspace_folder" -b "$cookie" || { rm -f "$header" "$cookie"; return 1; }
   status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5200/api/folders)
   rm -f "$header" "$cookie"
   [[ "$status" == 401 ]]
@@ -1576,9 +1684,10 @@ finish_message() {
     printf 'Generated administrator password (for Soulstream and atom): %s\n' "$ADMIN_PASSWORD" >&4
     exec 4>&-
   fi
-  local coding_agents_path
+  local pas_name coding_agents_path
+  pas_name=$(jq -er --arg lang "$INSTALL_LANG" '.default_pas_agent_id as $id | .agents[] | select(.agent_id == $id) | .name[$lang]' "$(default_agents_path)") || return 1
   coding_agents_path=$(jq -er '.codingAgentsPath' "$(installer_text_path)") || return 1
-  printf 'PAS: once you connect a coding agent, the dashboard creates a default persistent session.\n'
+  printf 'PAS: once you connect a coding agent, the dashboard creates a default %s persistent session.\n' "$pas_name"
   if [[ -n "${ATOM_SEED_WARNINGS:-}" ]]; then
     printf 'Atom instructions:\n'
     while IFS= read -r line; do

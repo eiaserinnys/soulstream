@@ -29,10 +29,10 @@ vi.mock("./submitIntervention", async (importOriginal) => ({
 
 type PendingSend = PendingChatSend;
 
-type PendingSendActions = {
-  getPendingChatSend: (sessionId: string) => PendingSend | undefined;
-  setPendingChatSend: (sessionId: string, send: PendingSend | null) => void;
-};
+type PendingSendActions = Pick<UseChatInputSendArgs, "getPendingChatSend" | "setPendingChatSend" | "removePendingChatSend">;
+
+const sends = (sessionId: string) => useDashboardStore.getState().pendingChatSends[sessionId];
+const firstSend = (sessionId: string) => sends(sessionId)?.[0];
 
 type ExtendedResult = UseChatInputSendResult & {
   retry: (sessionId: string, pending: PendingSend) => Promise<void>;
@@ -42,7 +42,6 @@ let latest: ExtendedResult | null = null;
 let textareaValue: string | null = null;
 let pendingReason: string | null = null;
 let inputDisabled = true;
-let sendDisabled = false;
 let sendStatus = "";
 
 function Harness({
@@ -56,12 +55,13 @@ function Harness({
 }) {
   const [text, setText] = useState("draft to send");
   const pending = useDashboardStore((state) => (
-    args.activeSessionKey ? state.pendingChatSends[args.activeSessionKey] : undefined
+    args.activeSessionKey ? state.pendingChatSends[args.activeSessionKey]?.at(-1) : undefined
   ));
   latest = useChatInputSend({
     ...args,
     getPendingChatSend: actions.getPendingChatSend,
     setPendingChatSend: actions.setPendingChatSend,
+    removePendingChatSend: actions.removePendingChatSend,
     onBeforeSend: (messageText) => {
       args.onBeforeSend?.(messageText);
       setText("");
@@ -71,7 +71,6 @@ function Harness({
   textareaValue = text;
   pendingReason = pending?.reason ?? null;
   inputDisabled = false;
-  sendDisabled = pending !== undefined;
   sendStatus = pending?.status === "sending" ? "보내는 중" : "";
 
   return (
@@ -84,7 +83,6 @@ function Harness({
       />
       <div data-testid="pending-status">{sendStatus}</div>
       <div data-testid="pending-reason">{pendingReason}</div>
-      <button data-testid="send" disabled={sendDisabled} />
     </>
   );
 }
@@ -112,13 +110,14 @@ describe("useChatInputSend pending message", () => {
     textareaValue = null;
     pendingReason = null;
     inputDisabled = true;
-    sendDisabled = false;
     sendStatus = "";
     onSendFailure = vi.fn();
     actions = {
-      getPendingChatSend: (sessionId) => useDashboardStore.getState().pendingChatSends[sessionId],
+      getPendingChatSend: (sessionId, id) => sends(sessionId)?.find((pending) => pending.id === id),
       setPendingChatSend: (sessionId, pending) =>
         useDashboardStore.getState().setPendingChatSend(sessionId, pending),
+      removePendingChatSend: (sessionId, id) =>
+        useDashboardStore.getState().removePendingChatSend(sessionId, id),
     };
     args = {
       activeSessionKey: "session-1",
@@ -132,6 +131,7 @@ describe("useChatInputSend pending message", () => {
       }],
       getPendingChatSend: () => undefined,
       setPendingChatSend: () => {},
+      removePendingChatSend: () => {},
       clearDraft: vi.fn(),
       setActiveSession: vi.fn(),
       onBeforeSend: vi.fn(),
@@ -165,7 +165,7 @@ describe("useChatInputSend pending message", () => {
     render();
     await act(async () => latest!.send(text));
     expect(vi.mocked(submitIntervention).mock.calls[0][0].contextItems).toEqual([{ key: 'persistent_report_visible', content: { key: 'budget', title: '예산 확인' } }]);
-    expect(useDashboardStore.getState().pendingChatSends['session-1']?.persistentReportSource).toBeUndefined();
+    expect(firstSend('session-1')?.persistentReportSource).toBeUndefined();
   });
 
   it.each(['reply', 'cancel'] as const)('acknowledges the retained report %s marker through the ordinary chat retry', async kind => {
@@ -176,7 +176,7 @@ describe("useChatInputSend pending message", () => {
     vi.mocked(submitIntervention).mockResolvedValue({ ok: true, delivered: true, reason: null, consumeWhen: null });
     render();
     await act(async () => latest!.retry('session-1', failed));
-    expect(useDashboardStore.getState().pendingChatSends['session-1']).toMatchObject({ id: failed.id, persistentReportOperation: { ...failed.persistentReportOperation, acknowledged: true } });
+    expect(firstSend('session-1')).toMatchObject({ id: failed.id, persistentReportOperation: { ...failed.persistentReportOperation, acknowledged: true } });
     expect(vi.mocked(submitIntervention).mock.calls[0][0]).toMatchObject({ contextItems });
   });
 
@@ -187,7 +187,7 @@ describe("useChatInputSend pending message", () => {
     vi.mocked(submitIntervention).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ok: true, delivered: true, reason: null, consumeWhen: null });
     render();
     await act(async () => { await latest!.send('확인: 응'); });
-    const pending = useDashboardStore.getState().pendingChatSends['session-1'];
+    const pending = firstSend('session-1')!;
     expect(pending.contextItems).toEqual(contextItems);
     expect(pending.status).toBe('failed');
     args.getMessageContext = vi.fn().mockReturnValue({});
@@ -213,10 +213,9 @@ describe("useChatInputSend pending message", () => {
     });
 
     expect(textareaValue).toBe("");
-    expect(useDashboardStore.getState().pendingChatSends["session-1"]?.status).toBe("sending");
+    expect(firstSend("session-1")?.status).toBe("sending");
     expect(sendStatus).toBe("보내는 중");
     expect(inputDisabled).toBe(false);
-    expect(sendDisabled).toBe(true);
     expect(args.onBeforeSend).toHaveBeenCalledWith(
       "keep this draft\n\n[첨부 파일 로컬 경로: /tmp/evidence.png]",
     );
@@ -226,7 +225,7 @@ describe("useChatInputSend pending message", () => {
       await sendPromise;
     });
 
-    expect(useDashboardStore.getState().pendingChatSends["session-1"]?.status).toBe("sending");
+    expect(firstSend("session-1")?.status).toBe("sending");
     expect(args.onAfterSend).toHaveBeenCalledOnce();
   });
 
@@ -244,7 +243,7 @@ describe("useChatInputSend pending message", () => {
       text: "[첨부 파일 로컬 경로: /tmp/evidence.png]",
       attachmentPaths: ["/tmp/evidence.png"],
     });
-    expect(useDashboardStore.getState().pendingChatSends["session-1"]).toMatchObject({
+    expect(firstSend("session-1")).toMatchObject({
       text: "",
       messageText: "[첨부 파일 로컬 경로: /tmp/evidence.png]",
       attachmentPaths: ["/tmp/evidence.png"],
@@ -267,14 +266,20 @@ describe("useChatInputSend pending message", () => {
   });
 
   it("keeps failed text in a failed bubble and does not restore it into the composer", async () => {
+    vi.useFakeTimers();
     vi.mocked(submitIntervention).mockRejectedValue(new TypeError("fetch failed"));
     render();
 
     await act(async () => {
-      await latest!.send("draft to send");
+      const sent = latest!.send("draft to send");
+      await vi.advanceTimersByTimeAsync(6_000);
+      await sent;
     });
+    vi.useRealTimers();
 
-    expect(useDashboardStore.getState().pendingChatSends["session-1"]).toMatchObject({
+    expect(submitIntervention).toHaveBeenCalledTimes(4);
+
+    expect(firstSend("session-1")).toMatchObject({
       status: "failed",
       reason: "전달을 확인하지 못했습니다",
     });
@@ -294,7 +299,7 @@ describe("useChatInputSend pending message", () => {
       await latest!.send("draft to send");
     });
 
-    expect(useDashboardStore.getState().pendingChatSends["session-1"]).toMatchObject({
+    expect(firstSend("session-1")).toMatchObject({
       status: "failed",
       reason: "전송하지 못했습니다: 세션을 찾을 수 없습니다",
     });
@@ -308,7 +313,7 @@ describe("useChatInputSend pending message", () => {
       <I18nextProvider i18n={i18n}><Harness args={args} actions={actions} onSendFailure={onSendFailure} /></I18nextProvider>,
     ));
     await act(async () => { await latest!.send("draft to send"); });
-    expect(useDashboardStore.getState().pendingChatSends["session-1"]).toMatchObject({
+    expect(firstSend("session-1")).toMatchObject({
       status: "failed",
       reason: i18n.t("ui.chat.sendFailed", { detail: detail ?? i18n.t("ui.chat.unknownError") }),
     });
@@ -328,7 +333,7 @@ describe("useChatInputSend pending message", () => {
     act(() => {
       sendPromise = latest!.send("draft to send");
     });
-    const started = useDashboardStore.getState().pendingChatSends["session-1"]!;
+    const started = firstSend("session-1")!;
     act(() => useDashboardStore.getState().processEvent({
       type: "user_message",
       user: "dashboard",
@@ -356,7 +361,7 @@ describe("useChatInputSend pending message", () => {
     await act(async () => {
       await latest!.send("draft to send");
     });
-    const failed = useDashboardStore.getState().pendingChatSends["session-1"]!;
+    const failed = firstSend("session-1")!;
     expect(failed.status).toBe("failed");
 
     await act(async () => {
@@ -369,7 +374,7 @@ describe("useChatInputSend pending message", () => {
       text: "draft to send\n\n[첨부 파일 로컬 경로: /tmp/evidence.png]",
       attachmentPaths: ["/tmp/evidence.png"],
     });
-    expect(useDashboardStore.getState().pendingChatSends["session-1"]?.status).toBe("sending");
+    expect(firstSend("session-1")?.status).toBe("sending");
   });
 
   it("sends a scoped transcript message to its own session while PAS stays active globally", async () => {
@@ -393,7 +398,7 @@ describe("useChatInputSend pending message", () => {
       text: "assigned message\n\n[첨부 파일 로컬 경로: /tmp/evidence.png]",
     });
     expect(useDashboardStore.getState().activeSessionKey).toBe("pas-session");
-    expect(useDashboardStore.getState().pendingChatSends["assigned-session"]?.status).toBe("sending");
+    expect(firstSend("assigned-session")?.status).toBe("sending");
     expect(useDashboardStore.getState().pendingChatSends["pas-session"]).toBeUndefined();
   });
 

@@ -238,7 +238,7 @@ describe("database release executor", () => {
         .filter((name) => name.startsWith("schema-migrations-v1-backup-"));
 
       expect(await runDatabaseRelease("preflight", { env })).toMatchObject({
-        pending_count: MANIFEST_MIGRATIONS.length,
+        pending_count: MANIFEST_MIGRATION_COUNT,
         pending_additive_only: false,
       });
       await setHanielState(env, "migrating");
@@ -248,12 +248,11 @@ describe("database release executor", () => {
       })).rejects.toThrow("simulated journal update loss");
       expect((await readDatabaseReleaseJournal(databaseReleaseJournalPath(env))).status).toBe("apply_started");
       const committed = await ledger();
-      expect(committed).toMatchObject(MANIFEST_MIGRATIONS.map((migration, index) => ({
-        ordinal: index + 1,
-        migration_id: migration.id,
-        release_id: env.HANIEL_RELEASE_ID,
-        applied_kind: index === 0 ? "bootstrap" : "migration",
-      })));
+      expect(committed).toMatchObject([{
+        ordinal: 1, migration_id: "001_baseline.sql", release_id: env.HANIEL_RELEASE_ID, applied_kind: "bootstrap",
+      }, ...MANIFEST_MIGRATIONS.slice(1).map((migration, index) => ({
+        ordinal: index + 2, migration_id: migration.id, release_id: env.HANIEL_RELEASE_ID, applied_kind: "migration",
+      }))]);
       expect(backups()).toHaveLength(1);
 
       await expect(runDatabaseRelease("apply", { env })).resolves.toMatchObject({ status: "applied_reconciled" });

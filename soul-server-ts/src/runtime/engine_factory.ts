@@ -5,12 +5,10 @@ import type { Logger } from "pino";
 
 import type { Env } from "../config.js";
 import { AntigravityEngineAdapter } from "../engine/antigravity/adapter.js";
-import { OpenCodeEngineAdapter } from "../engine/opencode/adapter.js";
 import { ClaudeEngineAdapter } from "../engine/claude_adapter.js";
 import type { ClaudeSessionClientRegistry } from
   "../engine/claude_session_client_registry.js";
 import type { ClaudeAccountTurnPort } from "../engine/claude_account_pool.js";
-import { CodexEngineAdapter } from "../engine/codex_adapter.js";
 import { CodexAppServerEngineAdapter } from "../engine/codex_app_server/index.js";
 import { codexShellPolicy } from "../engine/shell_rules/codex_shell_policy.js";
 import type { AntigravityCliPathResolution, CodexCliPathResolution } from "@soulstream/executable-path";
@@ -23,7 +21,6 @@ import type { ModelCatalogConfig } from "@soulstream/model-catalog";
 
 type EngineFactoryEnv = Pick<
   Env,
-  | "CODEX_ADAPTER_MODE"
   | "CODEX_API_KEY"
   | "CODEX_APP_SERVER_REQUEST_TIMEOUT_MS"
   | "CODEX_APP_SERVER_STARTUP_TIMEOUT_MS"
@@ -35,7 +32,7 @@ type EngineFactoryEnv = Pick<
   | "MCP_INTERNAL_PORT"
   | "MCP_PATH"
   | "SOUL_RUNNER_STATE_DIR"
-> & Partial<Pick<Env, "OPENCODE_CLI_PATH">>;
+>;
 
 export interface CreateEngineFactoryParams {
   env: EngineFactoryEnv;
@@ -121,19 +118,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
       }, logger);
     }
     if (backend === "opencode") {
-      const input = credentialedInput(
-        process.env,
-        mcpServers,
-      );
-      return new OpenCodeEngineAdapter({
-        workspaceDir: agent.workspace_dir,
-        agentId: agent.id,
-        stateDirectory: env.SOUL_RUNNER_STATE_DIR,
-        executablePath: env.OPENCODE_CLI_PATH,
-        processEnv: input.processEnv,
-        resolvedMcpServers: input.servers,
-        internalMcpUrl: localInternalMcpUrl(env.MCP_INTERNAL_PORT, env.MCP_PATH),
-      }, logger);
+      throw new Error(`Agent ${agent.id}: the OpenCode backend ("opencode") is no longer supported`);
     }
     if (backend === "codex") {
       const input = credentialedInput(
@@ -141,50 +126,33 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
         mcpServers,
       );
       const resolvedMcpServers = input.servers;
-      if (env.CODEX_ADAPTER_MODE === "app-server") {
-        const shellPolicy = codexShellPolicy(agent);
-        return new CodexAppServerEngineAdapter(
-          {
-            workspaceDir: agent.workspace_dir,
-            agentId: agent.id,
-            apiKey: env.CODEX_API_KEY,
-            codexPathOverride: codexCliPath?.path,
-            processEnv: input.processEnv,
-            requestTimeoutMs: env.CODEX_APP_SERVER_REQUEST_TIMEOUT_MS,
-            startupRequestTimeoutMs: env.CODEX_APP_SERVER_STARTUP_TIMEOUT_MS,
-            codexDetachedResultRetentionMs: env.CODEX_DETACHED_RESULT_RETENTION_MS,
-            internalMcpUrl: localInternalMcpUrl(
-              env.MCP_INTERNAL_PORT,
-              env.MCP_PATH,
-            ),
-            getModelCatalog,
-            ...(resolvedMcpServers !== undefined
-              ? { resolvedMcpServers }
-              : {}),
-            ...(shellPolicy
-              ? {
-                  shellHook: {
-                    policy: shellPolicy,
-                    directory: shellHookDirectory(env.SOUL_RUNNER_STATE_DIR, agentSessionId),
-                  },
-                }
-              : {}),
-          },
-          logger,
-        );
-      }
-      if (resolvedMcpServers !== undefined) {
-        throw new Error(
-          `Codex agent ${agent.id} with mcp_profile requires CODEX_ADAPTER_MODE=app-server`,
-        );
-      }
-      return new CodexEngineAdapter(
+      const shellPolicy = codexShellPolicy(agent);
+      return new CodexAppServerEngineAdapter(
         {
           workspaceDir: agent.workspace_dir,
           agentId: agent.id,
           apiKey: env.CODEX_API_KEY,
-          processEnv: input.processEnv,
           codexPathOverride: codexCliPath?.path,
+          processEnv: input.processEnv,
+          requestTimeoutMs: env.CODEX_APP_SERVER_REQUEST_TIMEOUT_MS,
+          startupRequestTimeoutMs: env.CODEX_APP_SERVER_STARTUP_TIMEOUT_MS,
+          codexDetachedResultRetentionMs: env.CODEX_DETACHED_RESULT_RETENTION_MS,
+          internalMcpUrl: localInternalMcpUrl(
+            env.MCP_INTERNAL_PORT,
+            env.MCP_PATH,
+          ),
+          getModelCatalog,
+          ...(resolvedMcpServers !== undefined
+            ? { resolvedMcpServers }
+            : {}),
+          ...(shellPolicy
+            ? {
+                shellHook: {
+                  policy: shellPolicy,
+                  directory: shellHookDirectory(env.SOUL_RUNNER_STATE_DIR, agentSessionId),
+                },
+              }
+            : {}),
         },
         logger,
       );

@@ -90,7 +90,7 @@ async function main(): Promise<void> {
   const modelCatalogPath = join(nodeDataDirectory, "model-catalog.json");
   const discoveredModels = new DiscoveredModelStore(join(nodeDataDirectory, "discovered-models.json"), logger);
   const orchProxyConfig = buildOrchProxyConfig(env);
-  const effortCapabilities = nodeEffortCapabilities(env.CODEX_ADAPTER_MODE);
+  const effortCapabilities = nodeEffortCapabilities();
   const modelCatalogSource = new ModelCatalogCentralSource({
     effectivePath: modelCatalogPath,
     runtimeUrl: `${orchProxyConfig.baseUrl}/api/model-catalog/runtime`, headers: orchProxyConfig.headers,
@@ -175,16 +175,6 @@ async function main(): Promise<void> {
   const configuredBackends = new Set(env.SOULSTREAM_BACKENDS);
   const hasClaudeBackend = configuredBackends.has("claude");
   const hasCodexBackend = configuredBackends.has("codex");
-  if (configuredBackends.has("opencode") && (
-    agentRegistry.supportedBackends().includes("opencode")
-    || modelCatalog.list().some((preset) => preset.backend === "opencode")
-  )) {
-    if (env.OPENCODE_CLI_PATH) {
-      logger.info("OpenCode CLI path configured");
-    } else {
-      logger.warn("OPENCODE_CLI_PATH is unset; OpenCode turns will fail explicitly");
-    }
-  }
   if (
     agentRegistry.supportedBackends().includes("claude") &&
     !env.CLAUDE_ACCOUNT_POOL_ENABLED &&
@@ -214,7 +204,7 @@ async function main(): Promise<void> {
       );
     } else {
       logger.warn(
-        "Codex CLI path not resolved from CODEX_CLI_PATH, PATH, or HOME. SDK mode will use the bundled binary; app-server mode will fall back to spawning \"codex\" from PATH.",
+        "Codex CLI path not resolved from CODEX_CLI_PATH, PATH, or HOME. app-server will fall back to spawning \"codex\" from PATH.",
       );
     }
   }

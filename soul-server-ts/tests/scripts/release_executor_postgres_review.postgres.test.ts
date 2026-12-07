@@ -9,8 +9,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { provisionTestDatabase, type TestDatabaseLease } from "./database_test_harness.js";
 import { makeTempDirSync } from "../helpers/temp_dir.js";
-import { loadMigrationManifest } from "../../../packages/db-schema/scripts/migration-contract.mjs";
 import { seedLegacyV1Ledger } from "../../../packages/db-schema/tests/fixtures/legacy_v1_ledger.mjs";
+import { loadMigrationManifest } from "../../../packages/db-schema/scripts/migration-contract.mjs";
 import { runDatabaseReleaseCli } from
   "../../../packages/db-schema/scripts/database-release-cli.mjs";
 import {
@@ -319,13 +319,13 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
       await expect(firstInstall.phase("verify")).resolves.toMatchObject({ status: "verified" });
       expect(firstInstall.units).toEqual([]);
 
+      const migrations = await loadMigrationManifest();
       await seedLegacyV1Ledger(sql);
       await sql`INSERT INTO users (email, display_name, is_admin) VALUES ('owner@local', 'Owner', TRUE)`;
 
       const upgrade = installerRun(sql, root, "2b".repeat(20), async () => (
         "LoadState=loaded\nActiveState=inactive\nSubState=dead\nMainPID=0\n"
       ));
-      const migrations = await loadMigrationManifest();
       await expect(upgrade.phase("preflight")).resolves.toMatchObject({
         operation: "upgrade",
         pending_count: migrations.length,
@@ -337,9 +337,10 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
       expect(upgrade.units).toEqual([...INSTALLER_UNITS, ...INSTALLER_UNITS]);
 
       const ledger = await sql`SELECT migration_id, release_id FROM schema_migrations ORDER BY ordinal`;
-      expect(ledger.map((row) => ({ ...row }))).toEqual(migrations.map(migration => ({
-        migration_id: migration.id, release_id: upgrade.releaseId,
-      })));
+      expect(ledger.map((row) => ({ ...row }))).toEqual([
+        { migration_id: "001_baseline.sql", release_id: upgrade.releaseId },
+        ...migrations.slice(1).map(({ id }) => ({ migration_id: id, release_id: upgrade.releaseId })),
+      ]);
       expect(readdirSync(upgrade.env.HANIEL_BACKUP_DIR!)
         .filter((name) => name.startsWith("schema-migrations-v1-backup-"))).toHaveLength(1);
       expect(await sql`SELECT email FROM users WHERE email = 'owner@local'`).toHaveLength(1);

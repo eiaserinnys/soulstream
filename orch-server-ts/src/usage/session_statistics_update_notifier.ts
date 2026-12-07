@@ -1,5 +1,5 @@
 /** Facts land event by event; listeners hear about them at most this often. */
-export const SESSION_STATISTICS_UPDATE_INTERVAL_MS = 5_000;
+export const SESSION_STATISTICS_UPDATE_INTERVAL_MS = 60_000;
 
 export type SessionStatisticsUpdateNotifierOptions = {
   readonly intervalMs?: number;

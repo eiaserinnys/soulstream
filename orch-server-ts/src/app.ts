@@ -1,4 +1,5 @@
 import { registerInstallationSettingsRoutes, type InstallationSettingsRoutes } from "./admin/installation_settings_routes.js";
+import { registerBootstrapRoutes } from "./bootstrap/bootstrap_routes.js";
 import { registerModelCatalogRoutes, type ModelCatalogRoutes } from "./admin/model_catalog_routes.js";
 import { registerDefaultExecutionNodeRoutes, type DefaultExecutionNodeRoutes } from "./admin/default_execution_node_routes.js";
 import { registerSessionIsolationRoutes, type SessionIsolationRoutes } from "./admin/session_isolation_routes.js";
@@ -32,6 +33,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { registerCoordinatorSettingsRoutes, type CoordinatorSettingsRouteOptions } from "./session/coordinator_settings_routes.js";
 import { registerCardDispatchSettingsRoutes, type CardDispatchSettingsRouteOptions } from "./cards/card_dispatch_settings_routes.js";
 import { registerPersistentContextHostRoutes, type PersistentContextHostRouteOptions } from "./persistent-context/persistent_context_host_routes.js";
+import { registerResponseCompression } from "./http/response_compression.js";
 
 import {
   registerAdminUsersRoutes,
@@ -291,6 +293,7 @@ export type CreateAppOptions = {
   publicStatusRoutes?: PublicStatusRouteOptions;
   userBackgroundRoutes?: UserBackgroundRouteOptions;
   userPreferencesRoutes?: UserPreferencesRouteOptions;
+  bootstrapRoutes?: boolean;
   flatFolderContentRoutes?: FlatFolderContentRouteOptions;
   pageYjsRoutes?: PageYjsRouteOptions;
   boardAssetRoutes?: BoardAssetRouteOptions;
@@ -324,6 +327,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   });
   const owners = options.routeOwners ?? routeOwnerManifest;
   registerProductionLogging(app, options.config.environment);
+  registerResponseCompression(app);
   if (options.corsAllowedOrigins !== undefined) {
     registerCorsBoundary(app, options.corsAllowedOrigins);
   }
@@ -513,6 +517,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.userPreferencesRoutes !== undefined) {
     registerUserPreferencesRoutes(app, options.userPreferencesRoutes);
   }
+  if (options.bootstrapRoutes) registerBootstrapRoutes(app);
   if (options.persistentDefaultsRoutes) registerPersistentDefaultsRoutes(app, options.persistentDefaultsRoutes);
   if (options.modelCatalogRoutes) registerModelCatalogRoutes(app, options.modelCatalogRoutes);
   if (options.antigravityBackendRoutes) registerAntigravityBackendRoutes(app, options.antigravityBackendRoutes);

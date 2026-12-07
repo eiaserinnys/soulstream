@@ -8,6 +8,7 @@ import type { ApiClient } from '../../api/client';
 import type { CardAssignment } from '../../api/cardTypes';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useSessionStore } from '../../store/sessionStore';
+import { toSession } from '../../api/mappers';
 import { useChatStore } from '../../store/chatStore';
 import { captureAuthScope } from '../../lib/auth-scope';
 import { useUIStore } from '../../store/uiStore';
@@ -67,11 +68,16 @@ export function TodayCardComposer({ api, onCreated, autoFocus = false, onCollaps
     draft.clear();
     attachments.clearAttachments();
     const scope = captureAuthScope().generation;
+    const temporaryId = `pending-session-${Crypto.randomUUID()}`;
+    useSessionStore.getState().upsertSession(toSession({ agentSessionId: temporaryId, displayName: null, status: 'pending',
+      prompt: submitted, folderId: value.folderId, nodeId: value.nodeId ?? settings.nodeId, agentId: value.agentId }), { feedEvent: true });
+    useSessionStore.getState().assignSessionToCatalog(temporaryId, value.folderId, null);
     try {
       const { payload, submitNodeId } = buildNewSessionCreatePayload({ text: submitted, selectedFolderId: value.folderId,
         agentId: value.agentId, selectedNodeId: value.nodeId, settingsNodeId: settings.nodeId, attachments: submittedAttachments });
       const response = await api.createSession({ ...payload, modelPreset: value.modelPreset ?? labels.effectiveModelPresetId ?? undefined });
       if (captureAuthScope().generation !== scope) return;
+      useSessionStore.getState().deleteSession(temporaryId);
       commitNewSessionCreation({ response, text: submitted, selectedFolderId: value.folderId, submitNodeId, agentId: value.agentId,
         agents: labels.agents, upsertSession: useSessionStore.getState().upsertSession,
         assignSessionToCatalog: useSessionStore.getState().assignSessionToCatalog,
@@ -81,6 +87,7 @@ export function TodayCardComposer({ api, onCreated, autoFocus = false, onCollaps
       settings.setCardAssignment(settings.serverUrl, value);
       setUploadId(Crypto.randomUUID());
     } catch (cause) {
+      useSessionStore.getState().deleteSession(temporaryId);
       setText(current => current && current !== submitted ? `${submitted}\n\n${current}` : submitted);
       attachments.restoreAttachments(submittedAttachments);
       Alert.alert(translate('app-cards:composer.startFailed'), cause instanceof Error ? cause.message : String(cause));

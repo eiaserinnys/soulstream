@@ -1,23 +1,34 @@
 import { FolderMessageError } from "./folder-messages";
 import type { PageDto } from "../../../packages/page-model/src/types";
-import type { PageApiClient } from "@seosoyoung/soul-ui/page";
+import { PageApiError, type PageApiClient } from "@seosoyoung/soul-ui/page";
 
 export type FolderStarOperationIdFactory = (prefix: string) => string;
 
+const writtenVersions = new Map<string, number>();
+
 export async function setFolderStarred(
   api: PageApiClient,
-  pageId: string,
+  page: { id: string; version?: number | null },
   starred: boolean,
   idFactory: FolderStarOperationIdFactory = operationId,
 ): Promise<PageDto> {
-  const current = await api.getPage(pageId);
-  const updated = await api.setStarred(pageId, {
+  const write = async (expectedVersion: number) => (await api.setStarred(page.id, {
     starred,
-    expectedVersion: current.page.version,
+    expectedVersion,
     idempotencyKey: idFactory("folder-star"),
     reason: "v3 planner folder star toggle",
-  });
-  return updated.page;
+  })).page;
+  const readVersion = async () => (await api.getPage(page.id)).page.version;
+  const held = [page.version, writtenVersions.get(page.id)].filter((version) => typeof version === "number");
+  let updated: PageDto;
+  try {
+    updated = await write(held.length ? Math.max(...held) : await readVersion());
+  } catch (error) {
+    if (!(error instanceof PageApiError) || error.status !== 409) throw error;
+    updated = await write(await readVersion());
+  }
+  writtenVersions.set(page.id, updated.version);
+  return updated;
 }
 
 export function operationId(prefix: string): string {

@@ -1,15 +1,12 @@
 import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import type { InputMaterialPartV1, ContextItem } from "@soulstream/wire-schema";
-import { asRecord } from "@soulstream/wire-schema/json-record";
 import { buildPersistentReportContext } from "./persistent_report_context.js";
-import { fetchAssignedCardContextItem, type AssignedCardContextCapture } from "./assigned_card_context.js";
+import { fetchAssignedCardContextItem, type AssignedCardContext, type AssignedCardContextCapture } from "./assigned_card_context.js";
 import type { Logger } from "pino";
 import type { AgentRegistry } from "../agent_registry.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { SessionDB } from "../db/session_db.js";
-import type { SessionRow } from "../db/session_db_types.js";
 import type { CallerInfo, Task } from "../task/task_models.js";
-import { type AtomContextSpec } from "./atom_context.js";
 import { extractPageContextTruncation, mergeContextManifests } from "./compiler/index.js";
 import { fetchCogitoContextItem, type CogitoContextConfig } from "./cogito_context.js";
 import { resolvePasNodeResourcesContextItem, type NodeResourcesContextConfig } from "./node_resources_context.js";
@@ -22,16 +19,13 @@ import {
   composeEffectiveSystemPrompt,
   composeFirstTurnPrompt as composeFirstTurnPromptImpl,
   composeFirstTurnPromptWithMaterial as composeFirstTurnPromptWithMaterialImpl,
-  composeFolderPromptChain,
   extractAgentAtomContextSpecs,
-  extractFolderAtomContextSpecs,
-  extractFolderProjectPageIds,
   isMinimalContextScope,
   omitsWorkspaceContextLists,
   prioritizeAtomContextSpecs,
   resolveContextFilterContext,
   resolveProfileRuntimeSettings,
-  type FolderChainEntry,
+  resolveSessionFolder,
 } from "./context_builder_helpers.js";
 import {
   fetchBoardWorkspaceContextItem,
@@ -48,14 +42,13 @@ import { extractAtomContextSourceSpecs } from "./session_context_sources.js";
 import { buildPredecessorSummaryContextItem } from "./predecessor_summary_context.js";
 import { buildOriginalRequestContextItem } from "./original_request_context.js";
 import { fetchCardAssigneeReplacementContextItem } from "./session_folder_context.js";
-import { loadInitialResumeContext } from "./initial_resume_context.js";
+import { loadSessionStartContext } from "./initial_resume_context.js";
 import { assemblePreparedContext, type PreparedContext } from "./prepared_context_assembly.js";
 export type { PreparedContext } from "./prepared_context_assembly.js";
 import type { PersistentCheckpointStats } from "./persistent_checkpoint.js";
 import { loadPersistentCheckpointContext } from "./persistent_checkpoint_material.js";
 import type { ClaudeBackendRolloverReason } from "../task/claude_context_recovery.js";
 import { BOARD_WORKSPACE_SESSION_LIMIT } from "./board_workspace_item.js";
-import { isSessionDataHostError } from "../control_plane/session_data_host_client.js";
 import {
   buildBestEffortBackendRolloverContext,
   type BackendRolloverContext,
@@ -92,7 +85,6 @@ export interface AtomConfig {
   apiKey: string;
 }
 
-/** codex 노드 식별자 (soulstream_item의 current_node_id에 박힘). */
 export interface ContextBuilderConfig {
   nodeId: string;
   atom: AtomConfig;
@@ -100,6 +92,22 @@ export interface ContextBuilderConfig {
   nodeResources?: NodeResourcesContextConfig;
   captureAssignedCardContext?: (capture: AssignedCardContextCapture) => Promise<void>;
 }
+
+function createStageTimer() {
+  const startedAt = performance.now();
+  const timings: Record<string, number> = {};
+  const elapsedSince = (from: number) => Math.round(performance.now() - from);
+  return {
+    async measure<T>(stage: string, work: () => T): Promise<Awaited<T>> {
+      const stageStartedAt = performance.now();
+      const result = await work();
+      timings[stage] = elapsedSince(stageStartedAt);
+      return result;
+    },
+    finish: () => ({ ...timings, totalMs: elapsedSince(startedAt) }),
+  };
+}
+
 export class ExecutionContextBuilder {
   constructor(
     private readonly db: SessionDB,
@@ -175,14 +183,14 @@ export class ExecutionContextBuilder {
     };
   }
 
-  buildAssignedCardContext(task: Task, inputId?: string | null) {
+  buildAssignedCardContext(task: Task, inputId?: string | null, preloaded?: AssignedCardContext) {
     return fetchAssignedCardContextItem(this.db,this.logger,task.agentSessionId,
       this.cfg.captureAssignedCardContext ? snapshot=>this.cfg.captureAssignedCardContext!({
         source: "prepared_model_input", sessionId: task.agentSessionId,
         registrationId: task.executionRegistration?.registrationId ?? null,
         executionCommandId: task.executionRegistration?.executionCommandId ?? null,
         inputId: inputId ?? null, snapshot,
-      }) : undefined);
+      }) : undefined, preloaded);
   }
 
   async buildBackendRolloverContext(
@@ -214,7 +222,9 @@ export class ExecutionContextBuilder {
     task: Task,
     agent: AgentProfile,
   ): Promise<Pick<PreparedContext, "effectiveSystemPrompt" | "claudeSystemPromptBlocks">> {
-    const { folderId, folderPrompt } = await this._resolveFolder(task);
+    const { folderId, folderPrompt } = await resolveSessionFolder({
+      db: this.db, logger: this.logger, sessionId: task.agentSessionId,
+    });
     const { filterParameters } = await resolveContextFilterContext({
       db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId, folderId,
     });
@@ -228,10 +238,6 @@ export class ExecutionContextBuilder {
     };
   }
 
-  /**
-   *
-   * 호출 시점은 task_executor의 *신규 첫 turn 진입 전* (interventionQueue 비어있을 때).
-   */
   async build(task: Task, agent: AgentProfile, inputId?: string | null): Promise<PreparedContext> {
     return await this._buildContext(task, agent, inputId, false);
   }
@@ -262,25 +268,35 @@ export class ExecutionContextBuilder {
     inputId: string | null | undefined,
     generation: boolean,
   ): Promise<PreparedContext | GenerationPreparedContext> {
-    const resumeContext = await loadInitialResumeContext(
-      this.db,
-      this.logger,
-      task.agentSessionId,
-      BOARD_WORKSPACE_SESSION_LIMIT,
-    );
+    const timer = createStageTimer();
+    const omitWorkspaceLists = omitsWorkspaceContextLists(agent);
+    const startPromise = timer.measure("resumeContextMs", () => loadSessionStartContext(
+      this.db, this.logger, task.agentSessionId, BOARD_WORKSPACE_SESSION_LIMIT,
+    ));
+    const cogitoPromise = timer.measure("cogitoMs", () => omitWorkspaceLists ? null : this._fetchCogitoContext());
+    const nodeResourcesFor = (session: Parameters<typeof resolvePasNodeResourcesContextItem>[3]) =>
+      resolvePasNodeResourcesContextItem(this.db, this.cfg.nodeResources, task, session, this.logger);
+    const nodeResourcesPromise = task.persistent === true
+      ? nodeResourcesFor(null)
+      : startPromise.then(({ resumeContext }) => nodeResourcesFor(resumeContext.session ?? null), () => null);
+    const assignedCardPromise = startPromise.then(({ bundle }) => timer.measure("assignedCardMs",
+      () => this.buildAssignedCardContext(task, inputId, bundle?.assignedCardContext)), () => null);
+    const { resumeContext, bundle } = await startPromise;
     const checkpoint = generation
       ? await loadPersistentCheckpointContext(this.db, this.logger, task)
       : null;
-    const folder = await this._resolveFolder(task, resumeContext.session);
+    const folder = await timer.measure("folderMs", () => resolveSessionFolder({
+      db: this.db, logger: this.logger, sessionId: task.agentSessionId,
+      preloadedSession: resumeContext.session, preloadedFolders: bundle?.folders,
+    }));
     const sessionAtomSpecs = extractAtomContextSourceSpecs(task.contextItems);
     const minimal = isMinimalContextScope(agent);
-    const omitWorkspaceLists = omitsWorkspaceContextLists(agent);
-    const pageContext: PageContextResolution = minimal
+    const pageContext = await timer.measure("pageContextMs", async (): Promise<PageContextResolution> => minimal
       ? { kind: "no-page-anchor" }
       : await this.pageContextResolver.resolve(task, agent, this.cfg.atom, {
           pageIds: folder.projectPageIds,
           excludedAtomNodeIds: sessionAtomSpecs.map((spec) => spec.nodeId),
-        });
+        }));
     const pageContextItem = pageContext.kind === "page-context" ? pageContext.contextItem : null;
     const atomSources = prioritizeAtomContextSpecs({
       session: sessionAtomSpecs,
@@ -288,29 +304,33 @@ export class ExecutionContextBuilder {
       folder: minimal ? [] : folder.atomContextSpecs ?? [],
       agent: extractAgentAtomContextSpecs(agent),
     });
-    const { primaryFolder, filterParameters } = await resolveContextFilterContext({
-      db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId,
-      folderId: folder.folderId,
-    });
+    const { primaryFolder, filterParameters } = await timer.measure("filterContextMs", () =>
+      resolveContextFilterContext({
+        db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId,
+        folderId: folder.folderId, bundle: bundle ?? undefined,
+      }));
     const [
-      agentAtomCompilation,
-      atomCompilation,
-      taskAtomCompilation,
+      [agentAtomCompilation, atomCompilation, taskAtomCompilation],
       boardWorkspaceItem,
       runningSessions,
-    ] = await Promise.all([
-      compileAtomContext(this.cfg.atom, atomSources.agent, this.logger, filterParameters),
-      compileAtomContext(this.cfg.atom, atomSources.folder, this.logger, filterParameters),
-      compileAtomContext(this.cfg.atom, atomSources.session, this.logger, filterParameters),
-      omitWorkspaceLists
+    ] = await timer.measure("parallelSourcesMs", () => Promise.all([
+      timer.measure("atomMs", () => Promise.all([
+        compileAtomContext(this.cfg.atom, atomSources.agent, this.logger, filterParameters),
+        compileAtomContext(this.cfg.atom, atomSources.folder, this.logger, filterParameters),
+        compileAtomContext(this.cfg.atom, atomSources.session, this.logger, filterParameters),
+      ])),
+      timer.measure("boardMs", () => omitWorkspaceLists
         ? null
-        : fetchBoardWorkspaceContextItem(this.db, this.logger, folder.folderId, resumeContext.folderSessions),
+        : fetchBoardWorkspaceContextItem(
+            this.db, this.logger, folder.folderId, resumeContext.folderSessions, bundle ?? undefined,
+          )),
       omitWorkspaceLists
         ? null
         : resolveFullRunningSessionsContext(
             this.db, this.logger, task.agentSessionId, resumeContext.runningSessions,
+            bundle?.resumeContext.runningSessions,
           ),
-    ]);
+    ]));
     const contextManifest = mergeContextManifests(
       [
         agentAtomCompilation.manifest,
@@ -320,19 +340,13 @@ export class ExecutionContextBuilder {
       ],
       extractPageContextTruncation(pageContextItem),
     );
-    const predecessorSummaryItem = generation
+    const predecessorSummaryItem = await timer.measure("predecessorMs", () => generation
       ? null
-      : await buildPredecessorSummaryContextItem(
-          this.db,
-          this.logger,
-          task.agentSessionId,
-          resumeContext.predecessor,
-        );
-    const [cogitoContextItem, nodeResourcesItem] = await Promise.all([
-      omitWorkspaceLists ? Promise.resolve(null) : this._fetchCogitoContext(),
-      resolvePasNodeResourcesContextItem(
-        this.db, this.cfg.nodeResources, task, resumeContext.session ?? null, this.logger,
-      ),
+      : buildPredecessorSummaryContextItem(
+          this.db, this.logger, task.agentSessionId, resumeContext.predecessor,
+        ));
+    const [cogitoContextItem, nodeResourcesItem, assignedCardItem] = await Promise.all([
+      cogitoPromise, nodeResourcesPromise, assignedCardPromise,
     ]);
     const { workingDir, maxTurns } = resolveProfileRuntimeSettings(task, this.registry);
     const prepared = assemblePreparedContext({
@@ -352,7 +366,7 @@ export class ExecutionContextBuilder {
       pageContextItem,
       boardWorkspaceItem,
       runningSessions,
-      assignedCardItem: await this.buildAssignedCardContext(task, inputId),
+      assignedCardItem,
       predecessorSummaryItem,
       generationCheckpointItem: checkpoint?.item ?? null,
       // 일반 세션의 대체 모델 세대는 원 요청을 다시 받는다(재개 때 task.prompt는 깨우기 입력이다).
@@ -366,106 +380,11 @@ export class ExecutionContextBuilder {
       workingDir,
       maxTurns,
     });
+    this.logger.info(
+      { sessionId: task.agentSessionId, generation, timings: timer.finish() },
+      "context build stage timing",
+    );
     return checkpoint ? { ...prepared, checkpointStats: checkpoint.stats } : prepared;
-  }
-
-  /**
-   * sessions.folder_id → folders row → settings 추출 (Python L73-105).
-   *
-   * settings는 jsonb dict인 케이스만 통과 (Python isinstance(dict) 가드 정합).
-   * 본 PR은 *신규 task에만* 폴더 프롬프트 적용 — 호출자가 이미 분기 보장하므로 본 메서드에서
-   * resume 가드는 생략 (Python L100은 호출자 분기와 중복이지만 안전망).
-   */
-  private async _resolveFolder(
-    task: Task,
-    preloadedSession?: SessionRow | null,
-  ): Promise<{
-    folderId?: string;
-    folderName?: string;
-    folderPrompt?: string;
-    atomContextSpecs?: AtomContextSpec[];
-    projectPageIds?: string[];
-  }> {
-    let sessionRow = preloadedSession;
-    if (preloadedSession === undefined) {
-      try {
-        sessionRow = await this.db.getSession(task.agentSessionId);
-      } catch (err) {
-        if (isSessionDataHostError(err)) throw err;
-        this.logger.warn(
-          { err, sessionId: task.agentSessionId },
-          "_resolveFolder: getSession failed",
-        );
-        return {};
-      }
-    }
-    if (!sessionRow || !sessionRow.folder_id) return {};
-
-    let folderRow;
-    try {
-      folderRow = await this.db.getFolderById(sessionRow.folder_id);
-    } catch (err) {
-      this.logger.warn(
-        { err, folderId: sessionRow.folder_id },
-        "_resolveFolder: getFolderById failed",
-      );
-      return {};
-    }
-    if (!folderRow) return {};
-
-    const folderName = folderRow.name;
-    const chain = await this._resolveFolderChain(folderRow);
-    const folderPrompt = composeFolderPromptChain(chain);
-    const atomContextSpecs = extractFolderAtomContextSpecs(chain);
-    const projectPageIds = extractFolderProjectPageIds(chain);
-    return { folderId: folderRow.id, folderName, folderPrompt, atomContextSpecs, projectPageIds };
-  }
-
-  private async _resolveFolderChain(folderRow: {
-    id: string;
-    parent_folder_id?: string | null;
-    project_page_id?: string | null;
-    settings?: Record<string, unknown>;
-  }): Promise<FolderChainEntry[]> {
-    const fallback: FolderChainEntry[] = [
-      {
-        id: folderRow.id,
-        parentFolderId: folderRow.parent_folder_id ?? null,
-        projectPageId: folderRow.project_page_id ?? null,
-        settings: asRecord(folderRow.settings) ?? {},
-      },
-    ];
-    const getAllFolders = (this.db as unknown as {
-      getAllFolders?: SessionDB["getAllFolders"];
-    }).getAllFolders;
-    if (typeof getAllFolders !== "function") return fallback;
-
-    try {
-      const folders = await getAllFolders.call(this.db);
-      const byId = new Map(
-        folders.map((folder) => [
-          folder.id,
-          {
-            id: folder.id,
-            parentFolderId: folder.parent_folder_id,
-            projectPageId: folder.project_page_id ?? null,
-            settings: asRecord(folder.settings) ?? {},
-          },
-        ]),
-      );
-      const path: FolderChainEntry[] = [];
-      const seen = new Set<string>();
-      let current = byId.get(folderRow.id) ?? fallback[0];
-      while (current && !seen.has(current.id)) {
-        path.push(current);
-        seen.add(current.id);
-        current = current.parentFolderId ? byId.get(current.parentFolderId) : undefined;
-      }
-      return path.length > 0 ? path.reverse() : fallback;
-    } catch (err) {
-      this.logger.warn({ err, folderId: folderRow.id }, "_resolveFolderChain: getAllFolders failed");
-      return fallback;
-    }
   }
 
   private async _fetchCogitoContext(): Promise<ContextItem | null> {

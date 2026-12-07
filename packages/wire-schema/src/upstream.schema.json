@@ -1547,7 +1547,11 @@
           "enum": ["engine_available", "terminal_state"]
         },
         "deliveryId": { "type": "string" },
-        "reason": { "type": "string" }
+        "reason": { "type": "string" },
+        "deliveryLedgerDeferred": {
+          "type": "boolean",
+          "description": "The node skipped its delivery ledger calls for a pre-dispatched intervene; the orchestrator records the result."
+        }
       }
     },
     "InterruptSessionAck": {
@@ -2005,6 +2009,19 @@
         "delivery_attempt_token": {
           "type": "string",
           "description": "Opaque attempt token fencing one delivery attempt."
+        },
+        "delivery_pre_dispatched": {
+          "type": "boolean",
+          "description": "The orchestrator already registered and claimed this delivery; the node may skip its ledger calls and answer with deliveryLedgerDeferred."
+        },
+        "delivery_payload_hash": {
+          "type": "string",
+          "description": "Canonical payload hash the orchestrator registered."
+        },
+        "delivery_attempt_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Attempt count of the claimed delivery row."
         },
         "rate_limit_type": { "type": "string" },
         "resets_at": { "type": "string" }
@@ -3325,6 +3342,7 @@
         "attachments": { "type": "array", "items": { "type": "string" } },
         "purpose": {},
         "input_id": { "type": "string" },
+        "delivery_id": { "type": "string" },
         "caller_info": { "$ref": "#/$defs/CallerInfo" },
         "context": { "type": "array", "items": { "$ref": "#/$defs/ContextItem" } }
       }
@@ -3376,6 +3394,7 @@
         "text": { "type": "string" },
         "purpose": { "enum": ["cache_keepalive", "card_orchestration"] },
         "input_id": { "type": "string" },
+        "delivery_id": { "type": "string" },
         "caller_info": { "$ref": "#/$defs/CallerInfo" },
         "attachments": { "type": "array", "items": { "type": "string" } },
         "context": { "type": "array", "items": { "$ref": "#/$defs/ContextItem" } },

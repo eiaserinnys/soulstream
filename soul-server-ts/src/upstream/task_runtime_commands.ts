@@ -95,6 +95,9 @@ export interface InterveneRuntimeParams {
   callerTurnId?: string;
   deliveryCreatedAt?: string;
   deliveryAttemptToken?: string;
+  deliveryPreDispatched?: boolean;
+  deliveryPayloadHash?: string;
+  deliveryAttemptCount?: number;
   rateLimitType?: string;
   resetsAt?: string;
 }
@@ -106,7 +109,9 @@ export interface SessionCreatedAck {
   warnings?: SessionCreationWarning[];
 }
 
-export type InterveneAck =
+export type InterveneAck = InterveneOutcomeAck & { deliveryLedgerDeferred?: true };
+
+type InterveneOutcomeAck =
   | {
       type: "intervene_ack";
       requestId: string;
@@ -270,7 +275,7 @@ export class TaskRuntimeCommands {
     return await this.deps.taskManager.addIntervention(
       {
         agentSessionId: params.agentSessionId,
-        text: params.attachmentIds && params.attachmentIds.length > 0
+        text: params.deliveryPreDispatched || (params.attachmentIds && params.attachmentIds.length > 0)
           ? params.text
           : appendAttachmentPathNotes(params.text, params.attachmentPaths),
         user: params.user ?? "upstream",
@@ -290,6 +295,9 @@ export class TaskRuntimeCommands {
         callerTurnId: params.callerTurnId,
         deliveryCreatedAt: params.deliveryCreatedAt,
         deliveryAttemptToken: params.deliveryAttemptToken,
+        deliveryPreDispatched: params.deliveryPreDispatched,
+        deliveryPayloadHash: params.deliveryPayloadHash,
+        deliveryAttemptCount: params.deliveryAttemptCount,
         rateLimitType: params.rateLimitType,
         resetsAt: params.resetsAt,
       },
@@ -397,6 +405,15 @@ export function buildInterveneAck(params: {
   agentSessionId: string;
   result: AddInterventionResult;
 }): InterveneAck {
+  const ack = buildInterveneOutcomeAck(params);
+  return params.result.deliveryLedgerDeferred ? { ...ack, deliveryLedgerDeferred: true } : ack;
+}
+
+function buildInterveneOutcomeAck(params: {
+  requestId: string;
+  agentSessionId: string;
+  result: AddInterventionResult;
+}): InterveneOutcomeAck {
   const { requestId, agentSessionId, result } = params;
   if ("queued" in result) {
     return {

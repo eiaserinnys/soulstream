@@ -80,13 +80,13 @@ export class CardExecutionService {
   private readonly observing=new Map<string,Promise<Awaited<ReturnType<CardExecutionService["response"]>>>>();
   private readonly inFlight=new Map<string,Promise<unknown>>();
   constructor(private readonly options:CardExecutionOptions) {}
-  async execute(params:CardMutationParams & {expectedVersion:number;idempotencyKey:string}) {
+  async execute(params:CardMutationParams & {idempotencyKey:string}) {
     const current=await this.options.cards.getCard(params.cardId);
     if(!current) throw failure("카드를 찾을 수 없습니다.",404,"card_not_found");
     const row=await this.options.sql.begin(sql=>this.reserveTx(sql,params));
     return this.startReserved(row.id,params);
   }
-  async reserveTx(sql:RepositorySql,params:CardMutationParams & {expectedVersion:number;idempotencyKey:string}):Promise<CardExecutionRequest> {
+  async reserveTx(sql:RepositorySql,params:CardMutationParams & {idempotencyKey:string}):Promise<CardExecutionRequest> {
       const card=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${params.cardId} FOR UPDATE`)[0]!;
       const existing=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE idempotency_key=${params.idempotencyKey} OR keys ? ${params.idempotencyKey} LIMIT 1`)[0];
       const payload={cardId:params.cardId,expectedVersion:params.expectedVersion};
@@ -109,7 +109,7 @@ export class CardExecutionService {
       // A caller may join a pending request in any state so it can confirm the result; this matches the user path.
       if(params.actorKind!=="user" && card.status!=="todo" && card.status!=="queued" && card.status!=="on_hold")
         throw failure(`드래프트(todo), 대기(queued), 보류(on_hold) 카드만 실행할 수 있습니다. 현재 상태: ${card.status}`,422,"status_not_runnable",{status:card.status});
-      if(card.version!==params.expectedVersion) throw new CardVersionConflict("card",card.id,params.expectedVersion,card.version,card.number);
+      if(params.expectedVersion!==undefined&&card.version!==params.expectedVersion) throw new CardVersionConflict("card",card.id,params.expectedVersion,card.version,card.number);
       const automatic=await activeAutomaticReservation(sql,card);
       const prior=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='failed' ORDER BY created_at DESC LIMIT 1`)[0];
       const priorSession=prior ? (await sql`SELECT * FROM sessions WHERE session_id=${prior.session_id} AND card_id=${card.id}`)[0] : null;

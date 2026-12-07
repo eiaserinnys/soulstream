@@ -1,4 +1,6 @@
+import type { AssignedCardContext } from "../context/assigned_card_context.js";
 import type {
+  FolderRow,
   ListSessionSummaryRow,
   RunningSessionSummaryRow,
   SessionExecutionChain,
@@ -53,6 +55,7 @@ export const SESSION_DATA_READ_OPERATIONS = [
   "story",
   "turn_excerpt",
   "resume_context",
+  "session_start_bundle",
   "generation_checkpoint_material",
   "caller_chain",
   "owner_node",
@@ -84,6 +87,24 @@ export interface SessionResumeContext {
     story: SessionStoryView;
     excerpt: SessionTurnExcerptResult | null;
   } | null;
+}
+
+export interface SessionCardRoleMeta {
+  id: string;
+  title: string;
+  status: string;
+  folder_id: string;
+  assignee_kind: string | null;
+  assignee_session_id: string | null;
+  assignee_agent_id: string | null;
+}
+
+export interface SessionStartBundle {
+  resumeContext: SessionResumeContext;
+  folders: FolderRow[];
+  folderSessionCounts: Record<string, number>;
+  cardRoleMeta: SessionCardRoleMeta | null;
+  assignedCardContext: AssignedCardContext;
 }
 
 /** Per-call switches for session reads. */
@@ -130,6 +151,7 @@ export interface SessionDataHost {
   getSessionStory(sessionId: string): Promise<SessionStoryView>;
   getTurnExcerpt(sessionId: string, maxResponseChars?: number): Promise<SessionTurnExcerptResult>;
   getResumeContext(sessionId: string, limit: number): Promise<SessionResumeContext>;
+  getSessionStartBundle?(sessionId: string, limit: number): Promise<SessionStartBundle | null>;
   getGenerationCheckpointMaterial(
     sessionId: string,
     limits: GenerationCheckpointReadLimits,
@@ -280,6 +302,18 @@ export class SessionDataHostClient implements SessionDataHost {
   }
 
   getResumeContext(sessionId: string, limit: number): Promise<SessionResumeContext> { return this.turnCritical("resume_context", [sessionId, limit]); }
+
+  /** Resolves null when the orchestrator does not offer the bundle yet. */
+  async getSessionStartBundle(sessionId: string, limit: number): Promise<SessionStartBundle | null> {
+    try {
+      const bundle = await this.turnCritical<SessionStartBundle>("session_start_bundle", [sessionId, limit]);
+      return { ...bundle, assignedCardContext: JSON.parse(JSON.stringify(bundle.assignedCardContext)) };
+    } catch (error) {
+      const cause = isSessionDataHostError(error) ? error.cause : undefined;
+      if (cause instanceof PersistenceHostRequestError && cause.status === 404) return null;
+      throw error;
+    }
+  }
 
   /**
    * The composite material runs once at generation rollover, which is input

@@ -79,7 +79,7 @@ const ATTACHED_WORKTREE = "/projects/soulstream--attachment-t";
 const profileAgent: AgentProfile = {
   id: "profile-w",
   name: "Profile W",
-  backend: "opencode",
+  backend: "codex",
   workspace_dir: PROFILE_WORKSPACE,
   env: { PROFILE_ENV_MARKER: "from-profile" },
 };
@@ -108,7 +108,7 @@ function makeEngine(turns: EngineExecuteParams[]): EnginePort {
     } as SSEEventPayload;
     yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
   }, {
-    backendId: "opencode",
+    backendId: "codex",
     workspaceDir: ATTACHED_WORKTREE,
     async intervene() {
       return {
@@ -138,7 +138,7 @@ function makeRegistration(): RunnerRegistration {
     config: {
       sessionId: "sess-1",
       agent: restoredAgent,
-      backend: "opencode",
+      backend: "codex",
       codeSha: "release-test",
       snapshotPath: "/release/test",
     },
@@ -265,6 +265,7 @@ describe("recovered isolated execution workspace", () => {
 
       const isolation = composeSessionIsolation({
         env: makeEnv(),
+        codexCliPath: { path: process.execPath } as never,
         worktreeService: makeWorktreeService() as never,
         mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
         centralDocument: () => emptyCentralDocument,
@@ -283,7 +284,7 @@ describe("recovered isolated execution workspace", () => {
         const preparation = isolation!.host.prepare({
           task: factoryTask,
           agent: factoryAgent,
-          backend: "opencode",
+          backend: "codex",
         });
         void preparation.catch(() => undefined);
         preparations.push(preparation);
@@ -870,7 +871,7 @@ describe("turn input preparation failure ownership", () => {
       }
       yield { type: "complete", result: "first turn done" } as SSEEventPayload;
     }, {
-      backendId: "opencode",
+      backendId: "codex",
       workspaceDir: ATTACHED_WORKTREE,
       async intervene() {
         return {

@@ -17,14 +17,14 @@ export function usePostItStatus(card: CardRow) {
     lock.current = true; setPending(true);
     try {
       if(status==="running")return await useCardStore.getState().execute(card.id,latest.version,t,resolveLanguage(i18n.resolvedLanguage,[i18n.language]));
-      return await useCardStore.getState().mutate(card.id, "/status", {status, expectedVersion: latest.version, ...(reason ? {reason} : {})},"POST",t);
+      return await useCardStore.getState().mutate(card.id, "/status", {status, ...(reason ? {reason} : {})},"POST",t);
     } finally {lock.current = false; setPending(false);}
   };
-  const changeColor = async (latest: CardRow, color: CardColor) => {
+  const changeColor = async (_latest: CardRow, color: CardColor) => {
     if (lock.current) return;
     lock.current = true; setPending(true);
     try {
-      return await useCardStore.getState().mutate(card.id, "", {color, expectedVersion: latest.version}, "PATCH",t);
+      return await useCardStore.getState().mutate(card.id, "", {color}, "PATCH",t);
     } finally {lock.current = false; setPending(false);}
   };
   return {

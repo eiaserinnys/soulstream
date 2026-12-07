@@ -229,44 +229,6 @@ describe("TaskEngineTurnRunner", () => {
     });
   });
 
-  it("passes an OpenCode preset allowlist for that profile on each turn only", async () => {
-    const allowlist = { soulstream: ["get_session_name"], serendipity: [] };
-    const modelCatalog: TurnRunnerCatalog = {
-      resolve: vi.fn().mockReturnValue({
-        id: "opencode-test",
-        label: "OpenCode Test",
-        backend: "opencode",
-        model: "opencode/test",
-        mcp_tool_allowlist: { "agent-q": allowlist },
-      }),
-      snapshot: () => REPOSITORY_CATALOG,
-    };
-
-    async function capturedAllowlist(backend: AgentProfile["backend"], agentId = "agent-q") {
-      const task = makeTask({
-        modelPreset: "opencode-test",
-        modelPresetBackend: backend,
-      });
-      let captured: EngineExecuteParams | undefined;
-      const engine = makeEngine((params) => { captured = params; });
-      const { runner } = makeSubject(modelCatalog);
-
-      await drain(runner.executeTurn({
-        task,
-        agent: { ...agent, id: agentId },
-        runner: createInProcessTaskRunnerRuntime(engine),
-        input: { prompt: "turn" },
-      }));
-      return captured?.opencodeMcpToolAllowlist;
-    }
-
-    expect(await capturedAllowlist("opencode")).toEqual(allowlist);
-    expect(await capturedAllowlist("claude")).toBeUndefined();
-    expect(await capturedAllowlist("codex")).toBeUndefined();
-    expect(await capturedAllowlist("opencode", "other-agent")).toBeUndefined();
-    expect(modelCatalog.resolve).toHaveBeenCalledTimes(2);
-  });
-
   it.each([
     ["new session", makeTask(), { usd: 0, partial: false }],
     ["existing backend session without metadata", makeTask({ codexThreadId: "thread-1" }), { usd: 0, partial: true }],
@@ -1115,7 +1077,6 @@ describe("TaskEngineTurnRunner", () => {
     ["Kimi alias", "claude", "preset-kimi", "kimi-alias-a", "kimi"],
     ["Claude", "claude", "preset-a", "claude-model-a", "claude"],
     ["DeepSeek", "claude", "preset-e", "deepseek-model-e", "deepseek"],
-    ["OpenCode", "opencode", "preset-f", "opencode/model-f", "deepseek"],
     ["unmapped model", "claude", "selected-preset", "custom-model", "unknown"],
   ] as const)(
     "maps %s to its catalogue usage provider",

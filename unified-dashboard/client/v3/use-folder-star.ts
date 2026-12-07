@@ -3,6 +3,7 @@ import { folderErrorText } from "./folder-messages";
 import { useMemo, useState } from "react";
 import type { PageDto } from "../../../packages/page-model/src/types";
 import { createPageApiClient } from "@seosoyoung/soul-ui/page";
+import { toastActionFailure } from "@seosoyoung/soul-ui/lib/action-failure-toast";
 
 import { setFolderStarred } from "./folder-star-actions";
 import {
@@ -30,10 +31,12 @@ export function useFolderStar(page: PageDto) {
       starred: nextStarred,
     });
     try {
-      await setFolderStarred(api, page.id, nextStarred);
+      const saved = await setFolderStarred(api, page, nextStarred);
+      publishFolderStarChange({ page: saved, starred: nextStarred });
     } catch (cause) {
       clearFolderStarChange(page.id, mutationId);
       setFailure({ cause });
+      toastActionFailure((translate) => translate("sessions.starFolderError", { detail: folderErrorText(translate, cause) }));
     } finally {
       setPending(false);
     }
