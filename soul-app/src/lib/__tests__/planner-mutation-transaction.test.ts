@@ -2,7 +2,7 @@ import {
   runPlannerMutationTransaction,
 } from '../planner-mutation-transaction';
 
-test('성공은 before→projection→server→merge 단일 순서를 지킨다', async () => {
+test('성공은 before→projection→투영 기록→server→merge 단일 순서를 지킨다', async () => {
   const order: string[] = [];
   const result = await runPlannerMutationTransaction({
     capture: () => {
@@ -19,7 +19,7 @@ test('성공은 before→projection→server→merge 단일 순서를 지킨다'
   });
 
   expect(result).toBe('server-result');
-  expect(order).toEqual(['capture', 'project', 'server', 'merge']);
+  expect(order).toEqual(['capture', 'project', 'capture', 'server', 'merge']);
 });
 
 test('실패는 정확한 before snapshot을 복원한 뒤 타깃만 재검증한다', async () => {

@@ -148,7 +148,7 @@ test('완료는 기존 version/opId 계약을 쓰고 실패하면 알리고 카�
   expect(api.setCardStatus).toHaveBeenCalledWith(card.id, 'done', card.version, expect.stringMatching(/^soul-app-card-/), undefined);
   expect(alert).toHaveBeenCalledWith('카드 변경 실패', '변경 실패');
   expect(screen.getByText('검수 대기')).toBeTruthy();
-  expect(api.getCard).toHaveBeenCalledTimes(1);
+  expect(api.getCard).not.toHaveBeenCalled();
   alert.mockRestore();
 });
 

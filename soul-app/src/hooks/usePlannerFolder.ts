@@ -3,7 +3,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { compareStatusChange } from '../../../packages/soul-ui/src/cards/card-order';
 import type { ApiClient } from '../api/client';
 import type { FolderSnapshot } from '../api/cardTypes';
-import { mergeCardRows, useCardStore } from '../store/cardStore';
+import { appliedCardDeltaCount, mergeCardRows, useCardStore } from '../store/cardStore';
+import { useCachedValue } from '../lib/optimistic/useCachedValue';
 import { usePlannerStore } from '../store/plannerStore';
 import { captureAuthScope, useAuthScopeGeneration } from '../lib/auth-scope';
 import { cancelCardRefresh, createCardRefreshWindow, scheduleCardRefresh } from '../lib/card-refresh-window';
@@ -21,7 +22,7 @@ export function usePlannerFolder(
   const refreshKey = usePlannerStore((state) => (
     state.invalidation.folder + state.invalidation.replay
   ));
-  const cardRevision = usePlannerStore((state) => state.invalidation.card);
+  const cardRevision = usePlannerStore((state) => state.invalidation.card - appliedCardDeltaCount());
   const generationRef = useRef(0);
   const inFlightRef = useRef<number | null>(null);
   const queuedRef = useRef(false);
@@ -30,7 +31,7 @@ export function usePlannerFolder(
   const refreshRef = useRef<() => void>(() => {});
 
   const refresh = useCallback(async () => {
-    previousCardRevision.current = usePlannerStore.getState().invalidation.card;
+    previousCardRevision.current = usePlannerStore.getState().invalidation.card - appliedCardDeltaCount();
     cancelCardRefresh(cardWindow.current);
     queuedRef.current = false;
     const generation = ++generationRef.current;
@@ -99,8 +100,9 @@ export function usePlannerFolder(
   const data = useMemo(() => current.data ? { ...current.data,
     cards: [...cards].sort(compareStatusChange),
   } : undefined, [current.data, cards]);
+  const cached = useCachedValue(`folder:${folderId}:${includeCompleted}`, scopeGeneration, folderId && enabled ? data : undefined);
   return {
-    data,
+    data: data ?? (folderId && enabled ? cached : undefined),
     loading: current.loading,
     error: current.error,
     refresh,

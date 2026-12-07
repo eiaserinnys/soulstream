@@ -5,6 +5,7 @@ import type { CardStatus } from '../../../packages/wire-schema/generated/typescr
 import type { CardDetail, CardDto, CardExecutionResult, CardMutationResult } from '../api/cardTypes';
 import { captureAuthScope, subscribeAuthScope } from './auth-scope';
 import { useCardStore } from '../store/cardStore';
+import { mutateCard } from './optimistic/card-mutations';
 import { cardBoardStatusLabel } from '../../../packages/soul-ui/src/lib/card-board-status-labels';
 import { getAppLanguage, translate, translateShared } from '../i18n/appI18n';
 import { cardExecutionRefusalMessage } from '../../../packages/soul-ui/src/cards/card-execution-refusal';
@@ -46,9 +47,20 @@ function apply(result:CardExecutionResult){
   const store=useCardStore.getState(),detail=store.details[result.card.id];
   if(detail)store.putDetail({...detail,card:result.card});else store.putCard(result.card);
 }
-async function execute(api:ApiClient,id:string,attempt:Attempt,scope:string):Promise<CardExecutionResult>{
+const sameStatusOnly=(source:CardDto)=>(current:CardDto)=>current.status===source.status?null:new Error(translate('app-cards:error.statusChanged'));
+function latestCard(source:CardDto):CardDto{
+  const {rows,details}=useCardStore.getState();
+  return [rows[source.id],details[source.id]?.card].reduce<CardDto>((latest,card)=>card&&card.version>=latest.version?card:latest,source);
+}
+function start(api:ApiClient,card:CardDto,attempt:Attempt){
+  if(attempt.requestId)return api.getCardExecution(card.id,attempt.requestId);
+  return mutateCard(card,{operationId:attempt.key,patch:{status:'running'},conflictError:sameStatusOnly(card),
+    send:version=>{attempt.version=version;return api.executeCard(card.id,version,attempt.key);}});
+}
+async function execute(api:ApiClient,card:CardDto,attempt:Attempt,scope:string):Promise<CardExecutionResult>{
+  const id=card.id;
   try{
-    const result=await (attempt.requestId?api.getCardExecution(id,attempt.requestId):api.executeCard(id,attempt.version,attempt.key));
+    const result=await start(api,card,attempt);
     if(captureAuthScope().generation!==scope)throw new Error(translate('cards:executionCheckCancelled'));
     attempt.requestId=result.execution.requestId;apply(result);
     if(result.execution.state==='pending'){
@@ -63,7 +75,7 @@ async function execute(api:ApiClient,id:string,attempt:Attempt,scope:string):Pro
       states.set(id,{phase:delayed?'delayed':'pending',message:translate(delayed?'cards:executionDelayed':'cards:starting')});
       if(!delayed)attempt.timer=setTimeout(()=>{
         if(captureAuthScope().generation!==scope||executionAttempts.get(id)!==attempt)return;
-        void tracked(id,()=>execute(api,id,attempt,scope)).catch(()=>undefined);
+        void tracked(id,()=>execute(api,card,attempt,scope)).catch(()=>undefined);
       },1000);
     }else{clearTimeout(attempt.timeout);executionAttempts.delete(id);states.delete(id);}
     notify();return result;
@@ -82,7 +94,7 @@ function tracked(id:string,operation:()=>Promise<CardMutationResult>,next:CardSt
   return work.finally(()=>{if(writes.get(id)?.promise===work)writes.delete(id);notify();});
 }
 /** Only an unchanged selection is a no-op; workflow state does not restrict moves. */
-export function cardTransitionProblem(detail: CardDetail, next: CardStatus): string | null {
+export function cardTransitionProblem(detail: Pick<CardDetail, 'card'>, next: CardStatus): string | null {
   if (next !== 'running' && detail.card.status === next) return translate('app-cards:error.sameStage');
   return null;
 }
@@ -92,14 +104,13 @@ export function performCardTransition(api: ApiClient, source: CardDto, next: Car
   if(existing)return next==='running'&&existing.next==='running'?existing.promise:Promise.reject(new Error(translate('app-cards:error.saving')));
   const scope = captureAuthScope().generation;
   return tracked(source.id,async()=>{
-    const detail = await api.getCard(source.id);
-    if (!isActive() || captureAuthScope().generation !== scope) throw new Error(translate('app-cards:error.moveCancelled'));
-    useCardStore.getState().putDetail(detail);
-    if (next !== 'running' && detail.card.status !== source.status) throw new Error(translate('app-cards:error.statusChanged'));
-    const problem = cardTransitionProblem(detail, next);
+    if (!isActive()) throw new Error(translate('app-cards:error.moveCancelled'));
+    const card = latestCard(source);
+    if (next !== 'running' && card.status !== source.status) throw new Error(translate('app-cards:error.statusChanged'));
+    const problem = cardTransitionProblem({ card }, next);
     if (problem) throw new Error(problem);
     if(next==='running'){
-      const card=detail.card,prior=executionAttempts.get(card.id);
+      const prior=executionAttempts.get(card.id);
       if(!prior&&confirmStart&&unmetCardDependencies(card).length){
         const accepted=await confirmStart(card);
         if(!accepted)throw new CardTransitionDeclined();
@@ -109,9 +120,12 @@ export function performCardTransition(api: ApiClient, source: CardDto, next: Car
       const attempt=prior??{key:operationId,version:card.version};
       clearTimeout(attempt.timer);clearTimeout(attempt.timeout);attempt.deadline=undefined;executionAttempts.set(card.id,attempt);
       states.set(card.id,{phase:'pending',message:translate('cards:starting')});notify();
-      return execute(api,card.id,attempt,scope);
+      return execute(api,card,attempt,scope);
     }
-    const result = await api.setCardStatus(source.id, next, detail.card.version, operationId, reason?.trim() || undefined);
+    const result = await mutateCard(card, {
+      operationId, patch: { status: next }, conflictError: sameStatusOnly(card),
+      send: (version) => api.setCardStatus(source.id, next, version, operationId, reason?.trim() || undefined),
+    });
     if (!result.card) throw new Error(translate('app-cards:error.missingCard'));
     return result;
   },next);

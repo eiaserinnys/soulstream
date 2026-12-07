@@ -129,7 +129,7 @@ test('요약된 실행 대상에서도 사용할 수 없는 모델의 사유는 
 });
 
 
-test('카드 생성 대기 중 연속 저장과 사용자 닫기를 막고 성공하면 한 번 닫는다', async () => {
+test('카드 생성 대기 중 시트는 바로 접히고 연속 저장과 닫기를 막으며 성공하면 한 번 닫는다', async () => {
   const card = cardFixture();
   let resolveCreate!: (value: { card: typeof card }) => void;
   const api = {
@@ -151,13 +151,11 @@ test('카드 생성 대기 중 연속 저장과 사용자 닫기를 막고 성�
     nativeClose();
   });
   expect(api.createCard).toHaveBeenCalledTimes(1);
-  expect(screen.getByLabelText('카드 작성 취소')).toBeDisabled();
+  expect(screen.UNSAFE_getByType(Modal).props.visible).toBe(false);
   act(() => {
-    fireEvent.press(screen.getByLabelText('카드 작성 취소'));
     screen.UNSAFE_getByType(Modal).props.onRequestClose();
   });
   expect(close).not.toHaveBeenCalled();
-  expect(screen.getByLabelText('요청 원문').props.value).toBe('요청을 보존합니다');
   await act(async () => { resolveCreate({ card }); });
   expect(api.createCard).toHaveBeenCalledTimes(1);
   expect(close).toHaveBeenCalledTimes(1);

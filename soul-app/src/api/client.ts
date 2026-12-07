@@ -1,5 +1,6 @@
 import { createApiRequestContext, type ApiRequestContextOptions } from './clientCore';
 import { createAuthEndpoints } from './authEndpoints';
+import { createBootstrapEndpoints } from './bootstrapEndpoints';
 import { createCatalogEndpoints } from './catalogEndpoints';
 import { createSessionEndpoints } from './sessionEndpoints';
 import { createNodeEndpoints } from './nodeEndpoints';
@@ -75,6 +76,7 @@ export function createApiClient(baseUrl: string, options?: ApiRequestContextOpti
   const context = createApiRequestContext(baseUrl, options);
   const endpoints = {
     ...createAuthEndpoints(context),
+    ...createBootstrapEndpoints(context),
     ...createCatalogEndpoints(context),
     ...createSessionEndpoints(context),
     ...createNodeEndpoints(context),

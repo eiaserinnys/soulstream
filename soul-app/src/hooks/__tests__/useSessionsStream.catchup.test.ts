@@ -5,6 +5,10 @@ import { useSessionStore } from '../../store/sessionStore';
 import { useSessionsStream } from '../useSessionsStream';
 import { emptyFeedState, jsonResponse } from '../../test-support/sessions-stream';
 
+jest.mock('../../lib/optimistic/bootstrap', () => ({
+  hydrateFromCache: async () => {}, loadBootstrap: async () => null, persistFeedSessions: () => () => {},
+}));
+
 const mockUseSSEStream = jest.fn();
 const originalFetch = global.fetch;
 

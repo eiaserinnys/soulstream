@@ -9,7 +9,12 @@ import { usePlannerStore } from '../../../store/plannerStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { useTokens } from '../../../theme';
 import { PersistentSessionTaskList } from '../PersistentSessionTaskList';
+import { applyMinCacheSchemaVersion, resetSwrCacheForTest } from '../../../lib/optimistic/async-storage-adapter';
 
+afterEach(async () => {
+  await applyMinCacheSchemaVersion(Number.MAX_SAFE_INTEGER);
+  resetSwrCacheForTest();
+});
 beforeEach(() => {
   const payload = Buffer.from(JSON.stringify({ email: 'task-list@example.com', sub: 'task-list@example.com', exp: 2_000_000_000 })).toString('base64url');
   useAuthStore.setState({ jwt: `header.${payload}.signature` });
@@ -26,7 +31,7 @@ test('전체 목록은 global useCardList 결과의 활성 카드를 묶고 행 
   const screen = render(<PersistentSessionTaskList api={{ listCards } as any} onOpenCard={onOpenCard} />);
 
   await waitFor(() => expect(screen.getByTestId('persistent-task-group-running')).toBeTruthy());
-  expect(listCards).toHaveBeenCalledWith(undefined, { includeCompleted: false });
+  expect(listCards).toHaveBeenCalledWith(undefined, { includeCompleted: false, view: 'summary' });
   expect(screen.getAllByTestId(/^persistent-task-group-(running|blocked|review|queued|todo)$/).map((group) => group.props.testID)).toEqual([
     'persistent-task-group-running', 'persistent-task-group-blocked', 'persistent-task-group-review',
     'persistent-task-group-queued', 'persistent-task-group-todo',

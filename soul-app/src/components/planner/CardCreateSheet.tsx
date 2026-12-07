@@ -5,11 +5,12 @@ import { AppKeyboardAvoidingView } from '../AppKeyboardAvoidingView';
 import * as Crypto from 'expo-crypto';
 import { ApiHttpError } from '../../api/clientCore';
 import type { ApiClient } from '../../api/client';
-import type { CardAssignment } from '../../api/cardTypes';
+import type { CardAssignment, CardDto } from '../../api/cardTypes';
 import { cardOperationId, useCardActions } from '../../hooks/useCardActions';
 import { useChatAttachments } from '../../hooks/useChatAttachments';
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { useSessionStore } from '../../store/sessionStore';
+import { removeCard, useCardStore } from '../../store/cardStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useTokens } from '../../theme';
 import { AppModalSurface } from '../AppModalSurface';
@@ -30,6 +31,16 @@ import { makeStyles } from './SessionSuccessionSheet.styles';
 import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
 import { SuccessionSwitchRow } from './SuccessionContextRows';
 import type { CardCloseWhen } from '../../../../packages/wire-schema/src/card_item_check';
+
+function pendingCard(id: string, payload: Parameters<ApiClient['createCard']>[0]): CardDto {
+  const now = new Date().toISOString();
+  const agentId = (payload.assignee?.kind === 'agent' ? payload.assignee.agentId : null) ?? null;
+  return { id, folderId: payload.folderId, title: payload.title, request: payload.request, brief: '', status: 'todo',
+    positionKey: '', queuePositionKey: null, blockedKind: null, blockedDetail: null,
+    assigneeKind: agentId ? 'agent' : null, assigneeAgentId: agentId, assigneeSessionId: null, assigneeUserId: null,
+    nodeId: payload.nodeId ?? null, modelPreset: payload.modelPreset ?? null, archived: false, version: 0,
+    createdAt: now, updatedAt: now };
+}
 
 export function CardCreateSheet({ api, onClose, folderId: initialFolderId }: { api: ApiClient | null; onClose(): void; folderId?: string }) {
   const { t: translate } = useTranslation();
@@ -58,6 +69,7 @@ export function CardCreateSheet({ api, onClose, folderId: initialFolderId }: { a
   const completed = useRef(false);
   const submission = useRef<{ payload: Parameters<ApiClient['createCard']>[0]; assignment: CardAssignment; rejected?: boolean } | null>(null);
   const [retryingSnapshot, setRetryingSnapshot] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const locked = pending || retryingSnapshot;
   const [uploadId] = useState(() => Crypto.randomUUID());
   const files = useChatAttachments({ api, sessionId: uploadId, nodeId: selection.effectiveNodeId ?? undefined,
@@ -77,14 +89,24 @@ export function CardCreateSheet({ api, onClose, folderId: initialFolderId }: { a
     const reuse = previous && (!previous.rejected || JSON.stringify(previousPayload) === JSON.stringify(candidate));
     const attempt = reuse ? previous : { assignment, payload: { ...candidate, idempotencyKey: cardOperationId() }, rejected: false };
     submission.current = attempt;
+    const temporaryId = `pending-card-${attempt.payload.idempotencyKey}`;
     try {
       if (await run(async () => {
-        try { return await api.createCard(attempt.payload); }
+        try {
+          const result = await api.createCard(attempt.payload);
+          removeCard(temporaryId);
+          return result;
+        }
         catch (cause) {
+          removeCard(temporaryId);
+          setSubmitted(false);
           attempt.rejected = cause instanceof ApiHttpError && [400, 403, 404, 422].includes(cause.status);
           setRetryingSnapshot(!attempt.rejected);
           throw cause;
         }
+      }, () => {
+        setSubmitted(true);
+        useCardStore.getState().putCard(pendingCard(temporaryId, attempt.payload));
       })) {
         completed.current = true;
         settings.setCardAssignment(settings.serverUrl, attempt.assignment);
@@ -96,7 +118,7 @@ export function CardCreateSheet({ api, onClose, folderId: initialFolderId }: { a
   };
   const requestClose = () => { if (!pending && !saving.current) onClose(); };
   return <>
-    <AppModalSurface visible={!selecting} modalId="modal_card_assignment" variant="expanded" presentationStyle="pageSheet" onRequestClose={requestClose}>
+    <AppModalSurface visible={!selecting && !submitted} modalId="modal_card_assignment" variant="expanded" presentationStyle="pageSheet" onRequestClose={requestClose}>
       <View testID="card-create-header" style={styles.header}>
         <TouchableOpacity accessibilityLabel={translate('app-cards:create.cancel')} style={styles.headerButton} onPress={requestClose} disabled={pending}><Text style={[styles.headerAction, pending && styles.disabled]}>{translate('cards:cancel')}</Text></TouchableOpacity>
         <Text style={styles.title}>{translate('cards:newCard')}</Text>
