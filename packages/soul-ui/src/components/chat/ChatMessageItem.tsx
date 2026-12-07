@@ -3,6 +3,7 @@ import { removeRepresentedAttachmentPathNotes } from "../../lib/attachment-path-
 import { stripEventTruncationSuffix } from "../../lib/event-truncation-display";
 import { memo, useMemo, useState, type ReactNode } from "react";
 import type { ChatMessage } from "../../lib/flatten-tree";
+import { noticeInput } from "@soulstream/wire-schema/conversation-visibility";
 import type { ChatAttachmentItem } from "../../lib/chat-attachment-model";
 import { useChatAttachments } from "../../hooks/useChatAttachments";
 import { AttachmentViewer } from "../AttachmentViewer";
@@ -15,6 +16,7 @@ import type { DeliveryFailureActions } from "./DeliveryFailureBlock";
 import { AssistantMessage } from "./AssistantMessage";
 import { ThinkingMessage } from "./ThinkingMessage";
 import { InterventionMessage } from "./InterventionMessage";
+import { NoticeInputRow, useNoticeInputLines } from "./NoticeInputRow";
 import { SystemPromptMessage } from "./SystemPromptMessage";
 import { SystemMessage } from "./SystemMessage";
 import { ToolMessage } from "./ToolMessage";
@@ -70,6 +72,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({ msg, llmContext, 
   onRestoreDelivery?: (text: string) => void;
 }) {
   const { t } = useTranslation();
+  const noticeInputLines = useNoticeInputLines();
   const readContext = useMemo(() => sessionId ? { type: "session" as const, id: sessionId } : undefined, [sessionId]);
   const hasAttachmentSignal = msg.role === "user" || msg.role === "intervention" || msg.role === "assistant"
     ? Boolean(msg.attachmentIds?.length || msg.attachmentPaths?.length || msg.attachmentCount || msg.attachmentDisplayIds?.length)
@@ -203,6 +206,10 @@ export const ChatMessageItem = memo(function ChatMessageItem({ msg, llmContext, 
   }
 
   if (body == null) return null;
+  const notice = noticeInputLines && (msg.role === "user" || msg.role === "intervention")
+    ? noticeInput(msg.callerInfo, msg.content, msg.contextItems)
+    : null;
+  if (notice) body = <NoticeInputRow notice={notice} treeNodeId={msg.treeNodeId}>{body}</NoticeInputRow>;
 
   const animate = shouldAnimateEnter(msg.id);
   return <div className={animate ? "message-enter" : undefined} data-slot={presentation === "manuscript" ? "chat-manuscript-message" : undefined} data-chat-presentation={presentation === "manuscript" ? "manuscript" : undefined}>

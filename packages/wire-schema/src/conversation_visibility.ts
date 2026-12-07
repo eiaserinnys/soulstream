@@ -107,3 +107,33 @@ export function isInternalInput(type: string, payload: Record<string, unknown>):
 export function isShortAcknowledgement(text: string): boolean {
   return text.trim() === "네" || text.trim() === "네.";
 }
+export type NoticeInput = { readonly label: string | null; readonly summary: string };
+const NOTICE_SOURCES: ReadonlySet<unknown> = new Set(["system", "external", "channel_observer"]);
+const STANDALONE_TAG_LINE = /^\[[^[\]]+\]$/;
+const LEADING_TAG = /^\[([^\]]+)\]\s*(.*)$/;
+
+/** 영구 세션 화면에서 한 줄로 보일 알림 입력. 직접 입력이면 null이고, label이 null이면 화면이 일반 이름표를 쓴다. */
+export function noticeInput(callerInfo: unknown, text: string, context?: unknown): NoticeInput | null {
+  const caller = asRecord(callerInfo);
+  if (!caller || (!NOTICE_SOURCES.has(caller.source) && (caller.user_id || caller.ip))) return null;
+  const lines = text.split("\n").map(line => line.trim()).filter(Boolean);
+  const name = typeof caller.display_name === "string" && caller.display_name ? caller.display_name : null;
+  if (caller.source === "external") return { label: name ?? externalSenderName(context), summary: externalSummary(lines) };
+  const tagged = LEADING_TAG.exec(lines[0] ?? "");
+  if (tagged) return { label: tagged[1]!, summary: tagged[2] || lines[1] || "" };
+  return { label: name, summary: lines[0] ?? "" };
+}
+
+function externalSenderName(context: unknown): string | null {
+  const item = Array.isArray(context) ? context.map(asRecord).find(entry => entry?.key === "external_sender") : undefined;
+  const sender = asRecord(item?.content)?.sender;
+  return typeof sender === "string" && sender ? sender : null;
+}
+
+function externalSummary(lines: readonly string[]): string {
+  const tag = lines.findIndex(line => STANDALONE_TAG_LINE.test(line));
+  if (tag < 0) return lines[0] ?? "";
+  const record = lines.slice(tag + 1);
+  const field = (prefix: string) => record.find(line => line.startsWith(prefix))?.slice(prefix.length).trim();
+  return field("제목: ") ?? field("URL: ") ?? record[0] ?? "";
+}

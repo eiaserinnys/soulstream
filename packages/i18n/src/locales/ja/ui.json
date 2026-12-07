@@ -65,6 +65,7 @@
     "messagePlaceholder": "メッセージを入力",
     "send": "送信",
     "continue": "会話を続ける",
+    "notice": "通知",
     "externalConnection": "外部連携",
     "webhook": "Webhook",
     "accessLink": "接続リンク",

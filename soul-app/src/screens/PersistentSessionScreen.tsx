@@ -9,6 +9,7 @@ import { calculatePersistentSessionLayout, type PersistentSessionRect } from '..
 import { nextUsageSummaryNodeId } from '../../../packages/soul-ui/src/lib/usage-summary';
 import { createApiClient } from '../api/client';
 import { ChatBody } from '../components/chat/ChatBody';
+import { NoticeInputLinesProvider } from '../components/events/NoticeInputLine';
 import { ChatUiControllerProvider } from '../components/chat-ui/ChatUiControllerProvider';
 import type { ChatInputComposerHandle } from '../components/chat/ChatInputComposer';
 import { minimumReportBubbleHeight } from '../components/persistent/persistentReportStyles';
@@ -298,14 +299,14 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         accessibilityElementsHidden={phoneCardsScene} importantForAccessibility={phoneCardsScene ? 'no-hide-descendants' : 'auto'}
         style={{ position: 'absolute', top: headerHeight, bottom: 0, left: columnLeft, width: columnWidth,
           opacity: hidePhoneConversation ? 0 : 1 }} onLayout={measureMain}>
-        <ChatBody sessionId={session?.session_id} hideCardStatusTimelineRows presentation="manuscript" showSessionAuxiliary={false}
+        <NoticeInputLinesProvider><ChatBody sessionId={session?.session_id} hideCardStatusTimelineRows presentation="manuscript" showSessionAuxiliary={false}
           onOpenReportCard={openCard}
           inputComposerRef={inputComposerRef}
           active={chatActive} minimumBottomPadding={bottomSafeAreaInset}
           onKeyboardOverlapChange={onKeyboardOverlapChange}
           onComposerLayout={(anchor: LayoutRectangle, box: LayoutRectangle) => {
             if (anchor.width > 0 && anchor.height > 0 && box.width > 0 && box.height > 0) setComposer({ anchor, box });
-          }} />
+          }} /></NoticeInputLinesProvider>
       </View>
       {geometry ? <View testID="persistent-session-baseline" pointerEvents="none" style={{ position: 'absolute',
         left: columnLeft - geometry.lineLeftReach, top: geometry.lineY,
