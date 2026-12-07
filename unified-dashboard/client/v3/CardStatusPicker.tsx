@@ -19,6 +19,13 @@ import { cardStatusChoices, useCardStatusCoordinator, type CardStatusControl } f
 import { useCardBoardLayer } from "./card-board-layer";
 export interface CardStatusHandle { request(status?:CardStatus):void; requestColor():void; }
 
+function keepFocusOnMovedCard(cardId:string){
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(document.activeElement&&document.activeElement!==document.body)return;
+    document.querySelector<HTMLElement>(`[data-card-id="${cardId}"] .v3-postit-status-trigger`)?.focus();
+  }));
+}
+
 /** The existing status popup hosts all transition entry points. */
 export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activator,trigger="chip",triggerSize="small"}: {
   card:CardRow;control:CardStatusControl;onOpen():void;ref?:Ref<CardStatusHandle>;sampleExecution?:CardExecutionState;activator?:CardQueueStatusActivator;trigger?:"chip"|"more";triggerSize?:"small"|"default";
@@ -125,7 +132,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
           {statusOutsideChoices?<p data-v3-selectable-content="true">{t("cards.statusOutsideChoices", {status:t(`cards.status.${statusOutsideChoices}`)})}</p>:null}
           <div ref={statusList} aria-label={t("cards.statusList")}>{cardStatusChoices.map(status => <Button key={status} variant="menu"
             aria-pressed={status === (detail?.card.status ?? card.status)} disabled={unavailable}
-            onClick={() => void change(status)}>{cardStatusLabel({...card, status,blockedKind:null,blockedDetail:null},t)}</Button>)}</div>
+            onClick={() => { void change(status); keepFocusOnMovedCard(card.id); }}>{cardStatusLabel({...card, status,blockedKind:null,blockedDetail:null},t)}</Button>)}</div>
           {control.changeColor?<Button variant="menu" aria-pressed="false" disabled={unavailable} onClick={showColors}>
             {t("cards.cardColor", {color:t(`cards.color.${currentColor}`)})}
           </Button>:null}
