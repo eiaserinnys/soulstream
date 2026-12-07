@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Button, DashboardIconCap, FrameLoading, FrameNotice, LiquidGlassProvider, PersistentSessionPortraitIcon, PersistentSessionPortraitOffIcon, SwayCharacter, createChatSessionStore, initTheme, nextUsageSummaryNodeId, useAgentPortraitSync, useAuth, useDashboardStore, useInitialCatalogLoad, useIsMobile, useSessionProvider, useUserPreferencesSync, type SessionReviewAcknowledgeResult, type SessionSummary } from '@seosoyoung/soul-ui';
+import { Button, DashboardIconCap, FrameLoading, FrameNotice, LiquidGlassProvider, PersistentSessionPortraitIcon, PersistentSessionPortraitOffIcon, SwayCharacter, consumeBootstrapSection, createChatSessionStore, initTheme, nextUsageSummaryNodeId, peekBootstrapSection, useAgentPortraitSync, useAuth, useDashboardStore, useInitialCatalogLoad, useIsMobile, useSessionProvider, useUserPreferencesSync, type SessionReviewAcknowledgeResult, type SessionSummary } from '@seosoyoung/soul-ui';
 import { ArrowLeft, CheckCheck, FolderOpen, ListTodo, X } from 'lucide-react';
 import { usePersistentSessionDetailsController } from '../components/PersistentSessionDetails';
 import { usePersistentSessionGeometry } from './use-persistent-session-geometry';
@@ -43,6 +43,13 @@ const shellStyle = {
   '--v3-panel-gap': `${V3_PANEL_GAP_PX}px`,
   '--v3-outer-inset': `${V3_OUTER_INSET_PX}px`,
 } as CSSProperties;
+
+function applyPersistentReports(result: PersistentSessionList, reportBaseline: ReturnType<typeof useDashboardStore.getState>['persistentReports']) {
+  for (const resource of result.sessions) {
+    if (resource.persistent_report !== undefined) useDashboardStore.getState().setPersistentReport(resource.session_id, resource.persistent_report, { current: reportBaseline[resource.session_id] });
+  }
+  return result;
+}
 
 export function PersistentSessionScreen({ sessionId }: { sessionId?: string }) {
   return <LiquidGlassProvider renderDefaultCanvas={false}><PersistentSessionContent sessionId={sessionId}/></LiquidGlassProvider>;
@@ -283,12 +290,13 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   // SSE가 새 판을 썼으면 덮지 않는다. 처음 열 때와 탭이 다시 보일 때 같이 쓴다.
   const refreshPersistentReports = useCallback(async () => {
     const reportBaseline = useDashboardStore.getState().persistentReports;
-    const result = await api.list();
-    for (const resource of result.sessions) {
-      if (resource.persistent_report !== undefined) useDashboardStore.getState().setPersistentReport(resource.session_id, resource.persistent_report, { current: reportBaseline[resource.session_id] });
-    }
-    return result;
+    return applyPersistentReports(await api.list(), reportBaseline);
   }, [api]);
+  const readOpeningList = useCallback(async () => {
+    const seeded = peekBootstrapSection('persistentSessions') as PersistentSessionList | null;
+    if (!seeded || (sessionId && !seeded.sessions.some(session => session.session_id === sessionId))) return refreshPersistentReports();
+    return applyPersistentReports(seeded, {});
+  }, [refreshPersistentReports, sessionId]);
   // 설정창을 닫으면 PAS 창에 그대로 있는다. 영구 세션이 하나도 없던 빈 상태에서만 목록을 다시 읽어,
   // 방금 만들었거나 코딩 에이전트를 연결했으면 첫 세션으로 가거나 기본 세션 만들기를 이어 간다.
   const closeConfig = useCallback((open: boolean) => {
@@ -305,8 +313,9 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     let current = true;
     setLoading(true); setError(null); setActivatedId(null);
     setTasksOpen(false); setSelectedCardId(null);
-    void refreshPersistentReports().then(async result => {
+    void readOpeningList().then(async result => {
       if (!current) return;
+      if (sessionId) consumeBootstrapSection('persistentSessions');
       setListing(result);
       if (!sessionId) {
         if (result.sessions.length === 1) navigateDashboard(`/persistent/${encodeURIComponent(result.sessions[0]!.session_id)}`, true);
@@ -330,7 +339,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     }).catch(caught => { if (current) setError(caught instanceof Error ? caught.message : String(caught)); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [i18n, prepareFrame, refreshPersistentReports, retry, sessionId, user?.email]);
+  }, [i18n, prepareFrame, readOpeningList, retry, sessionId, user?.email]);
   // 탭이 잠들었다 깨어나면 SSE 연결이 오류 없이 죽은 채 남을 수 있다. 다시 보일 때
   // 지금 세션의 판을 한 번 다시 읽어, 끊긴 사이 내려간 장을 맞춘다.
   useEffect(() => {

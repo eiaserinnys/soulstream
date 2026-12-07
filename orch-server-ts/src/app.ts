@@ -1,4 +1,5 @@
 import { registerInstallationSettingsRoutes, type InstallationSettingsRoutes } from "./admin/installation_settings_routes.js";
+import { registerBootstrapRoutes } from "./bootstrap/bootstrap_routes.js";
 import { registerModelCatalogRoutes, type ModelCatalogRoutes } from "./admin/model_catalog_routes.js";
 import { registerDefaultExecutionNodeRoutes, type DefaultExecutionNodeRoutes } from "./admin/default_execution_node_routes.js";
 import { registerSessionIsolationRoutes, type SessionIsolationRoutes } from "./admin/session_isolation_routes.js";
@@ -290,6 +291,7 @@ export type CreateAppOptions = {
   publicStatusRoutes?: PublicStatusRouteOptions;
   userBackgroundRoutes?: UserBackgroundRouteOptions;
   userPreferencesRoutes?: UserPreferencesRouteOptions;
+  bootstrapRoutes?: boolean;
   flatFolderContentRoutes?: FlatFolderContentRouteOptions;
   pageYjsRoutes?: PageYjsRouteOptions;
   boardAssetRoutes?: BoardAssetRouteOptions;
@@ -513,6 +515,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.userPreferencesRoutes !== undefined) {
     registerUserPreferencesRoutes(app, options.userPreferencesRoutes);
   }
+  if (options.bootstrapRoutes) registerBootstrapRoutes(app);
   if (options.persistentDefaultsRoutes) registerPersistentDefaultsRoutes(app, options.persistentDefaultsRoutes);
   if (options.modelCatalogRoutes) registerModelCatalogRoutes(app, options.modelCatalogRoutes);
   if (options.antigravityBackendRoutes) registerAntigravityBackendRoutes(app, options.antigravityBackendRoutes);

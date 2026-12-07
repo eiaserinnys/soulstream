@@ -11,6 +11,7 @@ export * from "./shared";
 export * from "./providers";
 export * from "./stores";
 export * from "./lib";
+export * from "./lib/bootstrap-client";
 export * from "./hooks";
 export * from "./components";
 export * from "./folder-status";

@@ -20,6 +20,47 @@ import { BATCH_SIZE, BATCH_FLUSH_MS } from "../lib/event-batch";
 const PROCESSING_RETRY_BASE_MS = 1_000;
 const PROCESSING_RETRY_MAX_MS = 30_000;
 const PROCESSING_RECOVERY_STABLE_MS = 30_000;
+const TREE_CACHE_LIMIT = 15;
+
+type ChatStore = StoreApi<DashboardState & DashboardActions>;
+type TreeSnapshot = Pick<
+  DashboardState,
+  "tree" | "processingCtx" | "claudeRuntime" | "treeVersion" | "chatPrependedCount" | "lastEventId" | "historyCursor"
+>;
+
+const treeCache = new Map<string, TreeSnapshot>();
+const treeOwners = new WeakMap<DashboardState["processingCtx"], string>();
+const treeKey = (cursorScope: string, sessionKey: string) => `${cursorScope}\0${sessionKey}`;
+
+function rememberTree(state: DashboardState): void {
+  const owner = treeOwners.get(state.processingCtx);
+  if (!owner || !state.tree) return;
+  const { tree, processingCtx, claudeRuntime, treeVersion, chatPrependedCount, lastEventId, historyCursor } = state;
+  treeCache.delete(owner);
+  treeCache.set(owner, { tree, processingCtx, claudeRuntime, treeVersion, chatPrependedCount, lastEventId, historyCursor });
+  if (treeCache.size > TREE_CACHE_LIMIT) treeCache.delete(treeCache.keys().next().value!);
+}
+
+/** Takes the entry out first so saving the departing tree cannot evict it. */
+function takeTree(cursorScope: string, sessionKey: string, cursors?: DetailCursorStore): TreeSnapshot | null {
+  const key = treeKey(cursorScope, sessionKey);
+  const snapshot = treeCache.get(key);
+  treeCache.delete(key);
+  if (!snapshot || (snapshot.lastEventId > 0 && cursors?.get(cursorScope, sessionKey) === 0)) return null;
+  return snapshot;
+}
+
+function restoreTree(chatStore: ChatStore, snapshot: TreeSnapshot): void {
+  chatStore.setState((state) => {
+    const historyResetVersion = state.historyResetVersion + 1;
+    return {
+      ...snapshot,
+      historyResetVersion,
+      treeVersion: snapshot.treeVersion + 1,
+      historyCursor: snapshot.historyCursor && { ...snapshot.historyCursor, historyResetVersion },
+    };
+  });
+}
 
 export interface UseSessionProviderOptions {
   sessionKey: string | null;
@@ -79,6 +120,7 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
   const [reconnectVersion, setReconnectVersion] = useState(0);
 
   const generationRef = useRef(0);
+  const effectRanRef = useRef(false);
   const sourceRef = useRef<DetailSource>({
     sessionKey: null,
     cursorScope,
@@ -154,6 +196,8 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
     const source = sourceRef.current;
     const key = source.sessionKey;
     if (!key) return;
+    const shownSessionKey = chatStore.getState().activeSessionKey;
+    if (shownSessionKey && shownSessionKey !== key) return;
 
     const resetMarkerIndex = chunk.findIndex(
       (item) => item.event.type === "history_sync" && item.event.reset_required === true,
@@ -182,6 +226,7 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
         eventsToProcess,
         noticeTextRef.current,
       );
+      treeOwners.set(chatStore.getState().processingCtx, treeKey(source.cursorScope, key));
     } catch (error) {
       console.error("[useSessionProvider] Failed to process detail events:", error);
       // processEvents mutates its tree/context before committing the Zustand
@@ -189,6 +234,7 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
       // or its physical stream with later events. Fence the callback now (the
       // effect cleanup may run later), reset the durable history buffer, and
       // reconnect from the unchanged provider-owned committed cursor.
+      treeCache.delete(treeKey(source.cursorScope, key));
       const failedBoundary = chunk.reduce((boundary, item) => {
         const historyBoundary = item.event.type === "history_sync"
           ? item.event.last_event_id ?? 0
@@ -290,6 +336,17 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
     }
   }, [drainQueue]);
 
+  useEffect(() => chatStore.subscribe((state, previousState) => {
+    const { activeSessionKey } = state;
+    if (activeSessionKey === previousState.activeSessionKey) return;
+    const { cursorScope: scope, provider } = sourceRef.current;
+    const snapshot = activeSessionKey && !treeOwners.has(chatStore.getState().processingCtx)
+      ? takeTree(scope, activeSessionKey, provider?.detailCursorStore)
+      : null;
+    rememberTree(previousState);
+    if (snapshot) restoreTree(chatStore, snapshot);
+  }), [chatStore]);
+
   useEffect(() => {
     const previous = sourceRef.current;
     const sourceChanged = previous.sessionKey !== sessionKey
@@ -298,6 +355,9 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
     generationRef.current += 1;
     const generation = generationRef.current;
     clearTimersAndQueue();
+    const provider = sessionKey && active ? getSessionProvider() : previous.provider;
+    const reopened = !effectRanRef.current;
+    effectRanRef.current = true;
 
     if (sourceChanged) {
       processingFailureAttemptRef.current = 0;
@@ -305,20 +365,29 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
       if (previous.cursorScope !== cursorScope) {
         previous.provider?.detailCursorStore?.clearScope(previous.cursorScope);
       }
-      const hadHistoryCursor = chatStore.getState().historyCursor !== null;
-      clearTree();
-      if (hadHistoryCursor) {
-        // clearTree also removes the cursor snapshot. Invalidate the buffer
-        // generation so a remount that already read that snapshot refetches.
-        chatStore.setState((state) => ({
-          historyResetVersion: state.historyResetVersion + 1,
-        }));
+      const shown = chatStore.getState();
+      const targetKey = sessionKey ?? shown.activeSessionKey;
+      if (!targetKey || reopened || treeOwners.get(shown.processingCtx) !== treeKey(cursorScope, targetKey)) {
+        const snapshot = targetKey ? takeTree(cursorScope, targetKey, provider?.detailCursorStore) : null;
+        rememberTree(shown);
+        if (snapshot) {
+          restoreTree(chatStore, snapshot);
+        } else {
+          clearTree();
+          if (shown.historyCursor !== null) {
+            // clearTree also removes the cursor snapshot. Invalidate the buffer
+            // generation so a remount that already read that snapshot refetches.
+            chatStore.setState((state) => ({
+              historyResetVersion: state.historyResetVersion + 1,
+            }));
+          }
+        }
       }
       localCommittedCursorRef.current = 0;
       setSynchronizedSessionKey(null);
     }
 
-    if (!sessionKey || !active) {
+    if (!sessionKey || !active || !provider) {
       processingFailureAttemptRef.current = 0;
       processingFailureBoundaryRef.current = null;
       sourceRef.current = { sessionKey, cursorScope, provider: previous.provider };
@@ -327,10 +396,19 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
       return;
     }
 
-    const provider = getSessionProvider();
     sourceRef.current = { sessionKey, cursorScope, provider };
     const store = provider.detailCursorStore;
-    const initialLastEventId = committedCursor(store, cursorScope, sessionKey);
+    const owned = treeKey(cursorScope, sessionKey);
+    const held = chatStore.getState();
+    if (!held.activeSessionKey || held.activeSessionKey === sessionKey) {
+      treeOwners.set(held.processingCtx, owned);
+      treeCache.delete(owned);
+    }
+    const treeCursor = treeOwners.get(held.processingCtx) === owned ? held.lastEventId : 0;
+    const committed = committedCursor(store, cursorScope, sessionKey);
+    const initialLastEventId = treeCursor > 0 && committed > 0
+      ? Math.min(treeCursor, committed)
+      : treeCursor || committed;
     setStatus("connecting");
     setSynchronizedSessionKey(null);
 

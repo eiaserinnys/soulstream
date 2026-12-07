@@ -61,6 +61,7 @@ import { sseReplayRouteAuthRequirements } from "../sse/sse_replay_routes.js";
 import { systemConfigRouteAuthRequirements } from "../system/system_config_routes.js";
 import { userBackgroundRouteAuthRequirements } from "../user/user_background_routes.js";
 import { userPreferencesRouteAuthRequirements } from "../user/user_preferences_routes.js";
+import { bootstrapRouteAuthRequirements } from "../bootstrap/bootstrap_routes.js";
 import { usageSummaryRouteAuthRequirements } from "../usage/usage_summary_routes.js";
 import { sessionStatisticsRouteAuthRequirements } from "../usage/session_statistics_routes.js";
 import { uiEventRouteAuthRequirements } from "../ui-events/ui_event_routes.js";
@@ -153,6 +154,7 @@ export const routeCoverageOwners = [
   { owner: "system.config", authRequirements: systemConfigRouteAuthRequirements },
   { owner: "user.background", authRequirements: userBackgroundRouteAuthRequirements },
   { owner: "user.preferences", authRequirements: userPreferencesRouteAuthRequirements },
+  { owner: "bootstrap", authRequirements: bootstrapRouteAuthRequirements },
   { owner: "usage.summary", authRequirements: usageSummaryRouteAuthRequirements },
   { owner: "usage.statistics", authRequirements: sessionStatisticsRouteAuthRequirements },
   { owner: "ui.events", authRequirements: uiEventRouteAuthRequirements },

@@ -3,30 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import { useShallow } from "zustand/react/shallow";
 import { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
-import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
-import type { CardCheckItem, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
-import { getV3InvalidationSnapshot, selectV3InvalidationKey, useV3InvalidationKey } from "./v3-live-invalidation-plane";
+import { restoreOmittedCardFields, useCardStore, wasCardDeltaApplied, type ListedCard } from "@seosoyoung/soul-ui/cards/card-store";
+import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import { getV3InvalidationSnapshot, selectV3InvalidationKey, subscribeV3CardUpdates, useV3InvalidationKey } from "./v3-live-invalidation-plane";
 import { errorText } from "./v3-dashboard-utils";
 const immediateSources=["folder","catalog","replay"] as const;
 const RECENT_DONE_MS=24*60*60*1000;
 const currentImmediateRevision=()=>selectV3InvalidationKey(getV3InvalidationSnapshot(),immediateSources);
-type ListedCardItem=Pick<CardCheckItem,"id"|"title"|"display"|"state"|"confirmed">;
-type ListedCard=Omit<CardRow,"brief"|"items">&{items?:ListedCardItem[]};
-const restoreOmittedCardFields=(listed:ListedCard,stored?:CardRow):CardRow=>({
-  ...listed,
-  brief:stored?.brief??"",
-  request:stored?.request.startsWith(listed.request)?stored.request:listed.request,
-  items:listed.items?.map(item=>({
-    result:null,evidence:[],caveat:null,rev:0,fixOpen:0,reopened:null,from:null,createdAt:"",reportedAt:null,
-    ...stored?.items?.find(known=>known.id===item.id),
-    ...item,
-  })),
-});
-
 /** Authorized list membership is local to the web scope, independent of cached details. */
 export function useCardMembership(folderId?:string,createdIds:readonly string[]=[],enabled=true,includeRecentDone=false) {
   const {t}=useTranslation();
-  const cardRevision=useV3InvalidationKey(["card"]);
+  const cardRevision=useV3InvalidationKey(["card_stale"]);
   const immediateRevision=useV3InvalidationKey(immediateSources);
   const localRevision=useCardStore(state=>state.localRevision);
   const [membership,setMembership]=useState<{scope?:string;ids:string[]} | null>(null);
@@ -109,6 +96,16 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
     if(previous.immediateRevision!==immediateRevision||previous.localRevision!==localRevision)refresh.current();
     else if(previous.cardRevision!==cardRevision)schedule.current();
   },[cardRevision,immediateRevision,localRevision]);
+  useEffect(()=>subscribeV3CardUpdates(event=>{
+    const removed=event.removedFromScope||event.changeScopes?.includes("deleted");
+    if(removed?Boolean(folderId)&&event.folderId!==folderId:!wasCardDeltaApplied(event))return;
+    const card=useCardStore.getState().byId[event.cardId];
+    const member=!removed&&card!==undefined&&(!folderId||card.folderId===folderId)&&!card.archived&&(includeRecentDone||card.status!=="done");
+    setMembership(current=>{
+      if(!current||current.scope!==folderId||current.ids.includes(event.cardId)===member)return current;
+      return {...current,ids:member?[...current.ids,event.cardId]:current.ids.filter(id=>id!==event.cardId)};
+    });
+  }),[folderId,includeRecentDone]);
   const createdKey=createdIds.join("\0");
   useEffect(()=>{
     if(!createdKey)return;
