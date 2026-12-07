@@ -5,14 +5,27 @@ on:
     types: [opened, reopened, ready_for_review]
   issue_comment:
     types: [created]
+  issues:
+    types: [opened]
+  workflow_run:
+    workflows: [PR 리뷰 포착]
+    types: [completed]
   workflow_dispatch:
     inputs:
       pr_number:
-        description: 보낼 PR 번호. 비우면 시험용 예시 본문
+        description: 보낼 PR 번호. 번호 입력이 모두 비면 시험용 예시 본문
         type: string
         required: false
       comment_id:
-        description: 보낼 댓글 ID. pr_number와 함께 쓰지 않는다
+        description: 보낼 댓글 ID. pr_number, review_id와 함께 쓰지 않는다
+        type: string
+        required: false
+      issue_number:
+        description: 보낼 이슈 번호. 다른 번호 입력과 함께 쓰지 않는다
+        type: string
+        required: false
+      review_id:
+        description: 보낼 리뷰 ID. pr_number와 함께 쓴다
         type: string
         required: false
       test:
@@ -21,6 +34,7 @@ on:
         default: true
 
 permissions:
+  actions: read
   contents: read
   pull-requests: read
   issues: read
@@ -37,7 +51,14 @@ jobs:
       github.event.pull_request.user.type != 'Bot') ||
       (github.event_name == 'issue_comment' &&
       github.event.comment.user.login != github.repository_owner &&
-      github.event.comment.user.type != 'Bot')
+      github.event.comment.user.type != 'Bot') ||
+      (github.event_name == 'issues' &&
+      github.event.issue.user.login != github.repository_owner &&
+      github.event.issue.user.type != 'Bot') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request_review' &&
+      github.event.workflow_run.path == '.github/workflows/pr-review-capture.yml' &&
+      github.event.workflow_run.conclusion == 'success')
     steps:
       - name: PAS에 메타데이터 전송
         env:
@@ -45,6 +66,9 @@ jobs:
           TEST_INPUT: ${{ inputs.test }}
           PR_NUMBER_INPUT: ${{ inputs.pr_number }}
           COMMENT_ID_INPUT: ${{ inputs.comment_id }}
+          ISSUE_NUMBER_INPUT: ${{ inputs.issue_number }}
+          REVIEW_ID_INPUT: ${{ inputs.review_id }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -57,8 +81,14 @@ jobs:
           pr_file="$RUNNER_TEMP/pr.json"
           issue_file="$RUNNER_TEMP/issue.json"
           comment_file="$RUNNER_TEMP/comment.json"
+          review_file="$RUNNER_TEMP/review.json"
           body_file="$RUNNER_TEMP/pr-review-notify.json"
           kind="pr"
+
+          fetch_review() {
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$1/reviews/$2" > "$review_file"
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$1" > "$pr_file"
+          }
 
           if [ "$GITHUB_EVENT_NAME" = "issue_comment" ]; then
             kind="comment"
@@ -72,13 +102,55 @@ jobs:
             action="$(jq -r '.action' "$GITHUB_EVENT_PATH")"
             trigger="pull_request_target"
             test_flag="false"
+          elif [ "$GITHUB_EVENT_NAME" = "issues" ]; then
+            kind="issue"
+            jq '.issue' "$GITHUB_EVENT_PATH" > "$issue_file"
+            action="$(jq -r '.action' "$GITHUB_EVENT_PATH")"
+            trigger="issues"
+            test_flag="false"
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
+            kind="review"
+            action="submitted"
+            trigger="workflow_run"
+            test_flag="false"
+            gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n review-ref -D "$RUNNER_TEMP/review-ref"
+            pr_number="$(jq -r '.pr_number' "$RUNNER_TEMP/review-ref/review-ref.json")"
+            review_id="$(jq -r '.review_id' "$RUNNER_TEMP/review-ref/review-ref.json")"
+            for number in "$pr_number" "$review_id"; do
+              case "$number" in
+                ""|*[!0-9]*)
+                  echo "::error::리뷰 포착 아티팩트의 번호를 읽지 못했습니다"
+                  exit 1
+                  ;;
+              esac
+            done
+            fetch_review "$pr_number" "$review_id"
+            review_author="$(jq -r '.user.login' "$review_file")"
+            review_author_type="$(jq -r '.user.type' "$review_file")"
+            if [ "$review_author" = "$GITHUB_REPOSITORY_OWNER" ] || [ "$review_author_type" = "Bot" ]; then
+              echo "소유자나 봇의 리뷰라 건너뜁니다"
+              exit 0
+            fi
           else
             action="manual"
             trigger="workflow_dispatch"
             test_flag="${TEST_INPUT:-true}"
-            if [ -n "${COMMENT_ID_INPUT:-}" ]; then
-              if [ -n "${PR_NUMBER_INPUT:-}" ]; then
-                echo "::error::comment_id와 pr_number는 함께 쓸 수 없습니다"
+            if [ -n "${ISSUE_NUMBER_INPUT:-}" ]; then
+              if [ -n "${PR_NUMBER_INPUT:-}${COMMENT_ID_INPUT:-}${REVIEW_ID_INPUT:-}" ]; then
+                echo "::error::issue_number는 다른 번호 입력과 함께 쓸 수 없습니다"
+                exit 1
+              fi
+              case "$ISSUE_NUMBER_INPUT" in
+                *[!0-9]*)
+                  echo "::error::issue_number는 숫자만 받습니다"
+                  exit 1
+                  ;;
+              esac
+              kind="issue"
+              gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER_INPUT" > "$issue_file"
+            elif [ -n "${COMMENT_ID_INPUT:-}" ]; then
+              if [ -n "${PR_NUMBER_INPUT:-}${REVIEW_ID_INPUT:-}" ]; then
+                echo "::error::comment_id는 pr_number, review_id와 함께 쓸 수 없습니다"
                 exit 1
               fi
               case "$COMMENT_ID_INPUT" in
@@ -98,6 +170,19 @@ jobs:
                   ;;
               esac
               gh api "repos/$GITHUB_REPOSITORY/issues/$issue_number" > "$issue_file"
+            elif [ -n "${REVIEW_ID_INPUT:-}" ]; then
+              if [ -z "${PR_NUMBER_INPUT:-}" ]; then
+                echo "::error::review_id는 pr_number와 함께 써야 합니다"
+                exit 1
+              fi
+              case "$PR_NUMBER_INPUT$REVIEW_ID_INPUT" in
+                *[!0-9]*)
+                  echo "::error::pr_number와 review_id는 숫자만 받습니다"
+                  exit 1
+                  ;;
+              esac
+              kind="review"
+              fetch_review "$PR_NUMBER_INPUT" "$REVIEW_ID_INPUT"
             elif [ -n "${PR_NUMBER_INPUT:-}" ]; then
               case "$PR_NUMBER_INPUT" in
                 *[!0-9]*)
@@ -159,6 +244,66 @@ jobs:
             issue_number="$(jq -r '.issue.number' "$body_file")"
             comment_id="$(jq -r '.comment.id' "$body_file")"
             echo "이슈 #$issue_number 댓글 $comment_id trigger=$trigger action=$action test=$test_flag"
+          elif [ "$kind" = "issue" ]; then
+            jq -n \
+              --slurpfile issue "$issue_file" \
+              --arg repo "$GITHUB_REPOSITORY" \
+              --arg trigger "$trigger" \
+              --arg action "$action" \
+              --argjson test "$test_flag" \
+              '{
+                kind: "soulstream-issue",
+                test: $test,
+                trigger: $trigger,
+                action: $action,
+                repo: $repo,
+                issue: ($issue[0] | {
+                  number,
+                  title,
+                  url: .html_url,
+                  author: .user.login,
+                  author_association,
+                  state,
+                  created_at
+                })
+              }' > "$body_file"
+
+            issue_number="$(jq -r '.issue.number' "$body_file")"
+            echo "이슈 #$issue_number trigger=$trigger action=$action test=$test_flag"
+          elif [ "$kind" = "review" ]; then
+            jq -n \
+              --slurpfile pr "$pr_file" \
+              --slurpfile review "$review_file" \
+              --arg repo "$GITHUB_REPOSITORY" \
+              --arg trigger "$trigger" \
+              --arg action "$action" \
+              --argjson test "$test_flag" \
+              '{
+                kind: "soulstream-review",
+                test: $test,
+                trigger: $trigger,
+                action: $action,
+                repo: $repo,
+                pr: ($pr[0] | {
+                  number,
+                  title,
+                  url: .html_url,
+                  author: .user.login,
+                  state
+                }),
+                review: ($review[0] | {
+                  id,
+                  url: .html_url,
+                  author: .user.login,
+                  author_association,
+                  state,
+                  submitted_at
+                })
+              }' > "$body_file"
+
+            pr_number="$(jq -r '.pr.number' "$body_file")"
+            review_id="$(jq -r '.review.id' "$body_file")"
+            echo "PR #$pr_number 리뷰 $review_id trigger=$trigger action=$action test=$test_flag"
           else
             jq -n \
               --slurpfile pr "$pr_file" \

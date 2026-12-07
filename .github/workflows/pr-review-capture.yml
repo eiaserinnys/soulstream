@@ -1,0 +1,33 @@
+name: PR 리뷰 포착
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event.review.user.type != 'Bot'
+    steps:
+      - name: PR 번호와 리뷰 ID 기록
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REVIEW_ID: ${{ github.event.review.id }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$RUNNER_TEMP/review-ref"
+          jq -n \
+            --argjson pr_number "$PR_NUMBER" \
+            --argjson review_id "$REVIEW_ID" \
+            '{pr_number: $pr_number, review_id: $review_id}' > "$RUNNER_TEMP/review-ref/review-ref.json"
+
+      - name: 알림 워크플로에 넘길 아티팩트 업로드
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: review-ref
+          path: ${{ runner.temp }}/review-ref/review-ref.json
+          retention-days: 1
