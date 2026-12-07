@@ -133,7 +133,7 @@ export const cardHandlers = {
     matchingHeader(a, c);
     return compactMutation(await mutation(o.cards, "set_card_status", String(a.card_id), {
       status: a.status, expectedVersion: a.expected_version, idempotencyKey: a.idempotency_key, reason: a.reason,
-      wakeAt: a.wake_at, waitingFor: a.waiting_for, report: a.report,
+      wakeAt: a.wake_at, waitingFor: a.waiting_for, report: a.report, outcome: a.outcome,
     }, agent(a, c, true)));
   }),
   transfer_card_assignee: (o, a, c) => run(async () => {
@@ -157,7 +157,7 @@ export const cardHandlers = {
       expectedVersion: a.expected_version, idempotencyKey: a.idempotency_key, reason: a.reason, execution: c.execution,
     }, actor));
   }),
-  request_card_review: (o, a, c) => append(o.cards, "request_card_review", a, c, { ask:a.ask, report:a.report, expectedVersion:a.expected_version }),
+  request_card_review: (o, a, c) => append(o.cards, "request_card_review", a, c, { ask:a.ask, report:a.report, outcome:a.outcome, expectedVersion:a.expected_version }),
   ask_card_question: (o, a, c) => append(o.cards, "ask_card_question", a, c, {
     text: a.text,
     ...(a.title !== undefined ? { title: a.title } : {}),
@@ -179,6 +179,7 @@ export const cardHandlers = {
   report_card_item: (o,a,c) => internalAppend(o.cards,"report_card_item",a,c,{itemId:a.item_id,state:a.state,result:a.result,evidence:a.evidence,caveat:a.caveat,reopenReason:a.reopen_reason,check:a.check,verdict:a.verdict,expectedVersion:a.expected_version},
     result => ({ ...compactMutation(result), ...compactItemResult(result, a.item_id) })),
   update_card_now: (o,a,c) => internalAppend(o.cards,"update_card_now",a,c,{now:a.now,turn:a.turn,ask:a.ask,expectedVersion:a.expected_version}),
+  set_card_links: (o,a,c) => internalAppend(o.cards,"set_card_links",a,c,{links:a.links}),
   set_card_depends_on: (o,a,c) => internalAppend(o.cards,"set_card_depends_on",a,c,{dependsOn:a.depends_on}),
   add_card_note: (o,a,c) => internalAppend(o.cards,"add_card_note",a,c,{text:a.text,expectedVersion:a.expected_version},compactNote),
   list_card_notes: (o,a,c) => run(async () => {

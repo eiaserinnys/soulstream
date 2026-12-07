@@ -2357,6 +2357,9 @@
           "maximum": 9007199254740991,
           "type": "integer"
         },
+        "outcome": {
+          "type": "string"
+        },
         "report": {
           "description": "일을 마친 결과 보고. 카드 커멘트로 남는다. 2000자까지",
           "type": "string"
@@ -2633,6 +2636,9 @@
         },
         "idempotency_key": {
           "minLength": 1,
+          "type": "string"
+        },
+        "outcome": {
           "type": "string"
         },
         "reason": {

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { TEST_SCHEMA_PATTERN } from "../../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import postgres from "postgres";
 
@@ -578,6 +579,7 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     tables: ["file_assets", "attachment_legacy_aliases", "card_execution_requests", "card_dependencies"],
     indexes: ["uq_card_execution_pending", "idx_card_dependencies_on"],
   });
+  await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/006_card_links.sql", import.meta.url), "utf8"));
 }
 
 async function assertSafeExternalDatabase(url: string): Promise<void> {

@@ -382,6 +382,9 @@
     "set_card_depends_on": {
       "category": "allow"
     },
+    "set_card_links": {
+      "category": "allow"
+    },
     "set_card_items": {
       "category": "allow"
     },

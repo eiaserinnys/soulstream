@@ -1408,7 +1408,8 @@ describe("TaskInterventionRoute.addIntervention", () => {
     expect(autoResumeTransition.resume).toHaveBeenCalledOnce();
   });
 
-  it("durable_next_turn도 running deliver로 즉시 전달하되 notification은 발행하지 않는다", async () => {
+  it.each(["schedule_dispatcher", "coordinator_request", "card_link_unbound"])(
+    "durable_next_turn %s는 running deliver를 사용하고 알림을 발행하지 않는다", async (source) => {
     const deliveryId = "66666666-6666-4666-8666-666666666666";
     const gate = makeDeliveryGate(admitted(deliveryId, "durable_next_turn"));
     const task = makeTask({ status: "running" });
@@ -1426,7 +1427,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
       deliveryIntent: "durable_next_turn",
       completionId: "schedule-1",
       relationKey: "schedule:schedule-1:run-1",
-      source: "schedule_dispatcher",
+      source,
     }, vi.fn())).resolves.toEqual({
       delivered: false,
       queued: true,

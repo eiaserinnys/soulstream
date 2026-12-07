@@ -45,6 +45,7 @@ export interface FolderRow extends Record<string, unknown> {
 }
 
 export interface CardRow extends CardAssigneeFields {
+  outcome?: string | null;
   id: string;
   number: number | null;
   color: CardColor;

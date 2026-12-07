@@ -115,7 +115,7 @@ describe("Card MCP read storage contract", () => {
     const result = await reader.getCard("read-summary", {}, null);
     expect(Object.keys(result.card).sort()).toEqual([
       "archived", "assigneeAgentId", "assigneeKind", "assigneeSessionId", "assigneeUserId", "blockedDetail",
-      "blockedKind", "closeWhen", "folderId", "id", "items", "now", "number", "status", "title", "version",
+      "blockedKind", "closeWhen", "folderId", "id", "items", "links", "now", "number", "outcome", "status", "title", "version",
     ]);
     expect(result.card).toMatchObject({ id: "read-summary", number: 238, folderId: "pas-a", blockedDetail: "결정 대기" });
     expect(result.card.items[0]).toMatchObject({

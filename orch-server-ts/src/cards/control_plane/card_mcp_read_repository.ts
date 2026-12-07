@@ -1,5 +1,6 @@
 import type { RepositorySql, SqlClient } from "./card_types.js";
 import { createHash } from "node:crypto";
+import { readCardLinks } from "../card_links.js";
 import { readCardDependencies } from "../card_dependencies.js";
 
 export const CARD_MCP_READ_KINDS = [
@@ -355,11 +356,11 @@ export class CardMcpReadRepository {
       now: unknown; items: unknown; close_when: string; attachment_refs: unknown; blocked_kind: string | null; blocked_detail: string | null;
       request_available: boolean; brief_available: boolean; attachments_available: boolean;
       comments_count: number; notes_count: number; reports_count: number; sessions_count: number; now_history_count: number;
-      fp_card: string; fp_request: string; fp_brief: string; fp_attachments: string; fp_questions: string;
+      outcome: string | null; fp_card: string; fp_request: string; fp_brief: string; fp_attachments: string; fp_questions: string;
       fp_questions_history: string; fp_comments: string; fp_notes: string; fp_reports: string; fp_sessions: string;
       fp_now_history: string;
     }[]>`
-      SELECT c.id,c.number,c.folder_id,c.title,c.status,c.archived,c.version,
+      SELECT c.id,c.number,c.folder_id,c.title,c.status,c.archived,c.version,c.outcome,
         c.assignee_kind,c.assignee_agent_id,c.assignee_session_id,c.assignee_user_id,c.now,c.items,c.close_when,c.attachment_refs,c.blocked_kind,c.blocked_detail,
         (c.request<>'') AS request_available,(c.brief<>'') AS brief_available,
         (c.attachments<>'[]'::jsonb) AS attachments_available,
@@ -413,11 +414,12 @@ export class CardMcpReadRepository {
     `)[0];
     if (!row) throw httpError(404, "Card not found");
     const dependencies = (await readCardDependencies(sql,[cardId],allowedFolderIds)).get(cardId);
-    const fingerprint = dependencies ? createHash("md5").update(JSON.stringify([row.fp_card,dependencies])).digest("hex") : row.fp_card;
+    const links = await readCardLinks(sql,cardId,allowedFolderIds);
+    const fingerprint = createHash("md5").update(JSON.stringify([row.fp_card,row.outcome,dependencies,links])).digest("hex");
     return {
       card: {
         id: row.id, number: row.number, folder_id: row.folder_id, title: row.title, status: row.status,
-        archived: row.archived, version: row.version, assignee_kind: row.assignee_kind,
+        archived: row.archived, version: row.version, outcome: row.outcome, links, assignee_kind: row.assignee_kind,
         assignee_agent_id: row.assignee_agent_id, assignee_session_id: row.assignee_session_id,
         assignee_user_id: row.assignee_user_id, now: row.now, items: row.items, close_when: row.close_when,
         blocked_kind: row.blocked_kind, blocked_detail: row.blocked_detail,

@@ -145,6 +145,12 @@ describe("apply-schema.mjs", () => {
         migration_count: MANIFEST_MIGRATION_COUNT,
       });
 
+      expect(await sql`
+        SELECT to_regclass('public.card_links')::text AS link_table,
+          EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='cards' AND column_name='outcome') AS card_outcome
+      `).toEqual([{ link_table: "card_links", card_outcome: true }]);
+
       const pageModelTables = await sql<Array<{ table_name: string }>>`
         SELECT table_name
         FROM information_schema.tables

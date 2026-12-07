@@ -437,7 +437,7 @@ export class CardDispatcher {
             if (!dispatched) return;
             const prompt = buildCardPrompt({ cardId: card.id, folderId: card.folder_id, title: card.title, detail: dispatched, folderName: card.folder_name, request: card.request,
                 brief: [card.brief, answers].filter(Boolean).join("\n"), reason: await this.options.repository.rejectionReason(card.id),
-                comments: detail.comments.filter(comment => comment.author_kind === "user").map(comment => ({ id:String(comment.id),createdAt: comment.created_at as Date | string, body: String(comment.body) })),
+                comments: detail.comments.filter(comment => (comment.author_kind === "user" || comment.author_kind === "system")).map(comment => ({ id:String(comment.id),createdAt: comment.created_at as Date | string, body: String(comment.body) })),
                 dependsOn: detail.card.dependsOn,
                 running });
             try {
