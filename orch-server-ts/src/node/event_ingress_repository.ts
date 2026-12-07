@@ -232,6 +232,7 @@ export class EventIngressRepository {
       return await sql.begin(async (transaction) => {
         // 지연 제약 트리거의 오류가 COMMIT이 아니라 그 사건의 SAVEPOINT 안에서 나게 한다.
         await transaction.unsafe?.("SET CONSTRAINTS ALL IMMEDIATE");
+        await lockBatchSessions(transaction, pending);
         const attempts: SharedAttempt[] = [];
         const blockedSessions = new Set<string>();
         for (const item of pending) {
@@ -565,6 +566,20 @@ export class EventIngressRepository {
       statisticsFactsInserted,
     };
   }
+}
+
+async function lockBatchSessions(
+  sql: EventIngressQuerySql,
+  pending: readonly PendingIngressEntry[],
+): Promise<void> {
+  const sessionIds = [...new Set(pending.map((item) => item.envelope.session_id))]
+    .sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  await sql`
+    SELECT session_id FROM sessions
+    WHERE session_id = ANY(${sessionIds}::text[])
+    ORDER BY session_id COLLATE "C"
+    FOR NO KEY UPDATE
+  `;
 }
 
 async function lockSession(

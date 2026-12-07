@@ -30,14 +30,16 @@ describe("session row lock levels", () => {
   });
 
   it.each([
-    ["node/event_ingress_repository.ts", /WHERE session_id = \? FOR NO KEY UPDATE$/],
-    ["session/persistent_report_service.ts", /WHERE session_id=\? FOR NO KEY UPDATE$/],
-    ["session/session_folder_move_repository.ts", /ORDER BY session_id FOR NO KEY UPDATE$/],
-  ])("%s locks session rows with FOR NO KEY UPDATE", (path, pattern) => {
+    ["node/event_ingress_repository.ts", [/ORDER BY session_id COLLATE "C" FOR NO KEY UPDATE$/, /WHERE session_id = \? FOR NO KEY UPDATE$/]],
+    ["session/persistent_report_service.ts", [/WHERE session_id=\? FOR NO KEY UPDATE$/]],
+    ["session/session_folder_move_repository.ts", [/ORDER BY session_id FOR NO KEY UPDATE$/]],
+  ])("%s locks session rows with FOR NO KEY UPDATE", (path, patterns) => {
     const locks = sessionStatements(path).filter((text) => /FOR (NO KEY )?UPDATE/.test(text));
-    expect(locks).toHaveLength(1);
-    expect(locks[0]!.replace(/\$\{[^}]*\}/g, "?")).toMatch(pattern);
-    expect(locks[0]).not.toMatch(/FOR UPDATE/);
+    expect(locks).toHaveLength(patterns.length);
+    for (const [index, pattern] of patterns.entries()) {
+      expect(locks[index]!.replace(/\$\{[^}]*\}/g, "?")).toMatch(pattern);
+      expect(locks[index]).not.toMatch(/FOR UPDATE/);
+    }
   });
 
   it("keeps the card row lock of the folder move on FOR UPDATE", () => {

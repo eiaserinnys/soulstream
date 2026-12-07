@@ -204,6 +204,7 @@ describe("EventIngressRepository", () => {
 
     expect(sql.begin).toHaveBeenCalledTimes(1);
     expect(order).toEqual([
+      "session-lock",
       "receipt-read",
       "session-lock",
       "semantic-lock",
@@ -494,7 +495,7 @@ describe("EventIngressRepository", () => {
     }));
 
     expect(order).toEqual([
-      "generation-lock", "session-lock", "generation-handoff", "receipt-insert",
+      "session-lock", "generation-lock", "session-lock", "generation-handoff", "receipt-insert",
     ]);
   });
 
@@ -503,6 +504,7 @@ describe("EventIngressRepository", () => {
       if (text.includes("FROM event_ingress_receipts")) {
         return [{ session_id: "session-a", payload_hash: "a".repeat(64), event_id: 17 }];
       }
+      if (text.includes("ORDER BY session_id COLLATE")) return [];
       throw new Error("duplicate receipt must not execute another statement");
     });
     const repository = new EventIngressRepository(
@@ -698,6 +700,7 @@ describe("EventIngressRepository", () => {
           },
         }];
       }
+      if (text.includes("ORDER BY session_id COLLATE")) return [];
       throw new Error("durable receipt replay must not execute another statement");
     });
     const effect = vi.fn();
