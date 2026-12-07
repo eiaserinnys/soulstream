@@ -227,6 +227,7 @@ export class PersistentSessionControl {
       show_turn_usage: PERSISTENT_SETTINGS_DEFAULTS.show_turn_usage,
       animate_character: PERSISTENT_SETTINGS_DEFAULTS.animate_character,
       show_work_details: PERSISTENT_SETTINGS_DEFAULTS.show_work_details,
+      notify_node_connected: PERSISTENT_SETTINGS_DEFAULTS.notify_node_connected,
     };
     const defaultModel = patch.default_model !== undefined
       ? this.normalizeDefaultModel(patch.default_model)
@@ -250,6 +251,7 @@ export class PersistentSessionControl {
       show_turn_usage: turnUsageMode !== "hidden",
       animate_character: patch.animate_character ?? base.animate_character,
       show_work_details: patch.show_work_details ?? base.show_work_details,
+      notify_node_connected: patch.notify_node_connected ?? base.notify_node_connected,
     };
   }
 

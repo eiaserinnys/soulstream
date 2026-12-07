@@ -193,6 +193,10 @@ import {
   CHILD_SESSION_CHECK_SOURCE,
   ChildSessionCheckService,
 } from "./session/child_session_check_service.js";
+import {
+  PERSISTENT_NODE_CONNECT_SOURCE,
+  PersistentNodeConnectNotifier,
+} from "./session/persistent_node_connect_notifier.js";
 import { sessionDeliveryInterventionPayload } from
   "./session/session_delivery_intervention_payload.js";
 import { PersistentSessionSettingsService } from "./session/persistent_session_settings_service.js";
@@ -619,6 +623,7 @@ export async function createLiveProductionApplication(
   let recurringJobScheduler: RecurringJobScheduler | undefined;
   let cardDispatcher: CardDispatcher | undefined;
   let childSessionCheckService: ChildSessionCheckService | undefined;
+  let persistentNodeConnectNotifier: PersistentNodeConnectNotifier | undefined;
   let usageSummaryService: UsageSummaryService | undefined;
   let outboundWebhookService: OutboundWebhookService | undefined;
   const nodeCredentialRepository = new SqlNodeCredentialRepository(
@@ -663,6 +668,7 @@ export async function createLiveProductionApplication(
       (events) => { if (backgroundActive) cardDispatcher?.accept(events); },
       async (events) => (await persistenceRepositoryProvider()).persistentReports!.acceptNodeEvents(events),
       (events) => childSessionCheckService?.acceptNodeEvents(events),
+      (events) => { if (backgroundActive) persistentNodeConnectNotifier?.acceptNodeEvents(events); },
       (events) => { if (backgroundActive) outboundWebhookService?.accept(events); },
       (events) => { if (backgroundActive) claudeCentralService?.acceptNodeEvents(events); },
       (events) => { if (backgroundActive) mcpCentralSync?.acceptNodeEvents(events); },
@@ -1396,6 +1402,13 @@ export async function createLiveProductionApplication(
     warn: (message) => context.warn(message),
   });
   childSessionCheckService = childSessionCheck;
+  persistentNodeConnectNotifier = new PersistentNodeConnectNotifier({
+    listPersistentSessions: async () =>
+      (await persistenceRepositoryProvider()).sessionReads.listPersistentSessions(),
+    getConnectedNode: (nodeId) => registry.getConnectedNode(nodeId),
+    deliver: (delivery) => deliverToCaller(delivery, PERSISTENT_NODE_CONNECT_SOURCE),
+    warn: (message) => context.warn(message),
+  });
   const maintenanceService = new OrchestratorMaintenanceService({
     sessionCache: registry.sessionCache,
     pushNotifier,

@@ -6125,6 +6125,10 @@
           "maxItems": 3,
           "type": "array"
         },
+        "notify_node_connected": {
+          "description": "노드가 연결되면 이 PAS에 시스템 메시지로 알린다. 기본 켜짐",
+          "type": "boolean"
+        },
         "session_id": {
           "minLength": 1,
           "type": "string"

@@ -610,6 +610,7 @@ describe("PersistentSessionControl.applySettings", () => {
           show_turn_usage: false,
           animate_character: false,
           show_work_details: false,
+          notify_node_connected: true,
         },
       },
       { replaceExistingType: "persistent_settings", waitForAck: true },
@@ -751,6 +752,17 @@ describe("PersistentSessionControl.applySettings", () => {
       show_generation_separator: true,
       default_model: { model_preset: "claude-preset", reasoning_effort: "medium" },
     });
+  });
+
+  it("keeps notify_node_connected=false when a later save touches another setting", async () => {
+    const task = makeRolloverTask();
+    const { control, persistedEntries } = makeRolloverControl(task);
+
+    await control.applySettings(task.agentSessionId, { settings: { notify_node_connected: false } });
+    await control.applySettings(task.agentSessionId, { settings: { show_character: false } });
+
+    const saved = persistedEntries.filter((entry) => entry.type === "persistent_settings").at(-1)?.value;
+    expect(saved).toMatchObject({ notify_node_connected: false, show_character: false });
   });
 
   it("stores the three usage modes, prioritizes mode over the legacy boolean, and preserves instructions", async () => {
