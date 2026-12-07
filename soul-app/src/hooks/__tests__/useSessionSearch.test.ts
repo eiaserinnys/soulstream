@@ -7,6 +7,7 @@ import {
   createUiUsageFlowId,
   recordUiUsageEvent,
 } from '../../lib/ui-usage-events';
+import { advanceTimersInAct, flushInAct } from '../../test-support/act';
 
 jest.mock('../../lib/ui-usage-events', () => ({
   createUiUsageFlowId: jest.fn(() => 'search-flow'),
@@ -109,16 +110,10 @@ test('300ms 뒤 lexical session projection을 먼저 요청하고 세션 수화�
   useSearchStore.getState().setQuery('alpha');
   const { result } = renderHook(() => useSessionSearch(api));
 
-  await act(async () => {
-    jest.advanceTimersByTime(299);
-  });
+  await advanceTimersInAct(299);
   expect(api.searchSessions).not.toHaveBeenCalled();
 
-  await act(async () => {
-    jest.advanceTimersByTime(1);
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await advanceTimersInAct(1, 2);
 
   expect(api.searchSessions).not.toHaveBeenCalled();
   expect(api.searchSessionMessages).toHaveBeenNthCalledWith(1,
@@ -382,10 +377,7 @@ test('server filters reach both modes and unresolved session hydration cannot bl
   expect(result.current.sessionMatches.map((match) => match.sessionId))
     .toEqual(['lexical-filtered']);
 
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await flushInAct(2);
 
   expect(result.current.sessionMatches.map((match) => match.sessionId))
     .toEqual(['lexical-filtered']);

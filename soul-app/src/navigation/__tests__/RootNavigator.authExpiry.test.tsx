@@ -84,6 +84,7 @@ import { resetAuthScopeForTest } from '../../lib/auth-scope';
 import { useAuthStore } from '../../store/authStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useUIStore } from '../../store/uiStore';
+import { flushInAct } from '../../test-support/act';
 
 const BASE = 'https://soul.test';
 const isFolderRequest = (input: RequestInfo | URL) =>
@@ -230,10 +231,7 @@ test('session deep link waits for auth readiness and then opens the exact sessio
     42,
     expect.any(Function),
   );
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await flushInAct(2);
 });
 
 test('phone session intent can retry after linked-task resolution fails', async () => {

@@ -155,6 +155,7 @@ import { useAuthStore } from '../../../store/authStore';
 import { useDraftStore } from '../../../store/draftStore';
 import { useUIStore } from '../../../store/uiStore';
 import { PERSISTENT_HISTORY_EVENT_TYPES } from '../../../api/persistentHistoryEventTypes';
+import { flushInAct } from '../../../test-support/act';
 
 const realUseChatSendFlow = jest.requireActual('../useChatSendFlow').useChatSendFlow as
   typeof import('../useChatSendFlow').useChatSendFlow;
@@ -255,9 +256,7 @@ function latestSseOptions() {
 
 async function mountChat(chat: React.ReactElement) {
   const view = render(<View>{chat}</View>);
-  await act(async () => {
-    await Promise.resolve();
-  });
+  await flushInAct();
   return view;
 }
 
@@ -405,7 +404,7 @@ describe('ChatBody store subscription boundary', () => {
     useChatStore.setState({ clearStreamingEvents, clearStreamingEvent });
 
     const view = render(<View><ChatBody sessionId={SID} active ownsSessionConnection={false} /></View>);
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     expect((useSSEStream as jest.Mock).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ enabled: false }));
     expect(mockUseChatHistoryPagination.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ active: false }));
@@ -424,7 +423,7 @@ describe('ChatBody store subscription boundary', () => {
     const view = await mountChat(<ChatBody sessionId={undefined} />);
 
     view.rerender(<View><ChatBody sessionId={SID} /></View>);
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     expect(useChatStore.getState().persistentDisplaySettingsBySession[pasSessionId]?.settings).toEqual(settings);
     view.unmount();
@@ -464,7 +463,7 @@ describe('ChatBody store subscription boundary', () => {
     view.rerender(<View><ChatBody sessionId={OTHER_SID} active={false} /></View>);
     expect(useChatStore.getState().persistentDisplaySettingsBySession[SID]).toBeUndefined();
     view.rerender(<View><ChatBody sessionId={OTHER_SID} active /></View>);
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
     expect(useChatStore.getState().persistentDisplaySettingsBySession[OTHER_SID]?.sessionId).toBe(OTHER_SID);
     await act(async () => { useSettingsStore.setState({ serverUrl: '' }); });
     expect(useChatStore.getState().persistentDisplaySettingsBySession).toEqual({});
@@ -480,7 +479,7 @@ describe('ChatBody store subscription boundary', () => {
       </View>,
     );
 
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     expect(mockRenderChatEventList.mock.calls.at(-1)?.[0].presentation).toBe('manuscript');
     expect(mockRenderChatComposer.mock.calls.at(-1)?.[0].presentation).toBe('manuscript');
@@ -510,7 +509,7 @@ describe('ChatBody store subscription boundary', () => {
     expect(defaultOptions).not.toHaveProperty('timelineEventTypes');
 
     view.rerender(<View><ChatBody sessionId={SID} presentation="manuscript" /></View>);
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     const manuscriptOptions = mockUseChatHistoryPagination.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(manuscriptOptions.timelineEventTypes).toEqual([...PERSISTENT_HISTORY_EVENT_TYPES]);
@@ -531,10 +530,7 @@ describe('ChatBody store subscription boundary', () => {
     }]);
 
     const view = render(<View><ChatBody sessionId={SID} /></View>);
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
 
     expect(mockApiClient.getSessionsByIds).toHaveBeenCalledTimes(1);
     expect(mockApiClient.getSessionsByIds).toHaveBeenCalledWith([SID]);
@@ -719,9 +715,7 @@ describe('ChatBody store subscription boundary', () => {
         { id: '900', type: 'user_message', data: { text: 'older page' } },
       ]);
     });
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
     expect(mockRequestOlder).toHaveBeenCalledTimes(2);
 
     act(() => {
@@ -729,9 +723,7 @@ describe('ChatBody store subscription boundary', () => {
         { id: '42', type: 'user_message', data: { text: 'search result' } },
       ]);
     });
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
 
     const latestProps = mockRenderChatEventList.mock.calls.at(-1)?.[0];
     expect(latestProps.items.some((item: any) => item.key.includes('42'))).toBe(true);
@@ -764,13 +756,13 @@ describe('ChatBody store subscription boundary', () => {
     const view = render(
       <ChatBody sessionId={SID} focusEventId={42} onFocusEventHandled={staleHandled} />,
     );
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
     const staleFrames = callbacks.slice();
 
     view.rerender(
       <ChatBody sessionId={OTHER_SID} focusEventId={7} onFocusEventHandled={latestHandled} />,
     );
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     await act(async () => {
       staleFrames.forEach((callback) => callback(16));
@@ -1898,7 +1890,7 @@ describe('ChatBody store subscription boundary', () => {
     mockUseChatSendFlow.mockImplementation(((options: any) => realUseChatSendFlow(options)) as any);
 
     const view = render(<ChatBody sessionId={assignedSessionId} />);
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
     const message = '담당 세션에 전달할 내용';
     fireEvent.changeText(view.getByTestId('chat-composer-input'), message);
     await act(async () => { fireEvent.press(view.getByTestId('chat-send-button')); });
@@ -1984,9 +1976,7 @@ describe('ChatBody store subscription boundary', () => {
 
     const view = await mountChat(<ChatBody sessionId={SID} />);
     fireEvent.changeText(view.getByTestId('chat-composer-input'), '세션 A 첫 줄\n둘째 줄');
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
     expect(view.getByTestId('chat-composer-content-row').props.style.flexWrap).toBe('wrap');
 
     view.rerender(
@@ -1994,9 +1984,7 @@ describe('ChatBody store subscription boundary', () => {
         <ChatBody sessionId={OTHER_SID} />
       </View>,
     );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
     expect(view.getByTestId('chat-composer-input').props.value).toBe('세션 B 짧은 초안');
     expect(view.getByTestId('chat-composer-content-row').props.style.flexWrap).toBe('nowrap');
     view.unmount();
