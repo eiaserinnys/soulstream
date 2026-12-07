@@ -4,6 +4,10 @@
     {
       "id": "001_baseline.sql",
       "sha256": "40b04a610e319413704d0c79204c3d788d657b33e82cb9b3c9131d7acca458c8"
+    },
+    {
+      "id": "002_u03a_performance_indexes.sql",
+      "sha256": "dbd49c0a2880a23dfa8c99cf82ae26e2ee2085530bfe90ba77eb929a3f6c6226"
     }
   ]
 }

@@ -54,7 +54,7 @@ trap on_error ERR
 run_step 'Initializing schema' setup_schema "$ROOT"
 write_install_state "$ROOT" completed "$STEP" >> "$LOG" 2>&1
 `;
-const NEXT_MIGRATION = '002_installer_retire_store.sql';
+const NEXT_MIGRATION = '999_installer_retire_store.sql';
 const NEXT_MIGRATION_SQL = 'DROP TABLE installer_legacy_store;\n';
 const USER_ROWS = `SET ROLE soulstream;
 CREATE TABLE installer_legacy_store (id BIGSERIAL PRIMARY KEY, entry JSONB NOT NULL);
