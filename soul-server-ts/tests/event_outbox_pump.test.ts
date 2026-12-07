@@ -158,8 +158,9 @@ describe("EventOutboxPump", () => {
     await waitFor(() => sent.length > 0);
     await Promise.resolve();
 
-    expect(readBatch).toHaveBeenCalledTimes(1);
+    expect(readBatch).toHaveBeenCalledTimes(2);
     expect(sent).toHaveLength(1);
+    expect(sent[0]?.events.map((item) => item.source_seq)).toEqual([1, 2]);
   });
 
   it("keeps one batch in flight and flushes the next only after ACK", async () => {
@@ -167,7 +168,7 @@ describe("EventOutboxPump", () => {
     await outbox.append(eventInput("one"));
     await outbox.append(eventInput("two"));
     const sent: EventOutboxBatch[] = [];
-    const pump = new EventOutboxPump(outbox, vi.fn());
+    const pump = new EventOutboxPump(outbox, vi.fn(), { maxInFlightBatches: 1 });
     pump.connect(async (batch) => {
       sent.push(batch);
     });
@@ -186,6 +187,45 @@ describe("EventOutboxPump", () => {
     });
     await waitFor(() => sent.length === 2);
     expect(sent[1]?.events.map((item) => item.source_seq)).toEqual([3]);
+  });
+
+  it("pipelines four unacknowledged batches, holds the fifth, and replays the four in order", async () => {
+    const outbox = await createOutbox();
+    const firstConnection: EventOutboxBatch[] = [];
+    const secondConnection: EventOutboxBatch[] = [];
+    const sequences = (batches: EventOutboxBatch[]) =>
+      batches.map((batch) => batch.events.map((event) => event.source_seq));
+    const acknowledge = (batch: EventOutboxBatch) => pump.handleAck({
+      type: "event_append_ack",
+      stream_id: outbox.streamId,
+      acked_through: batch.events.at(-1)!.source_seq,
+      events: batch.events.map((event) => ({
+        source_seq: event.source_seq, event_id: event.source_seq,
+      })),
+    });
+    const pump = new EventOutboxPump(outbox, vi.fn());
+    pump.connect(async (batch) => { firstConnection.push(batch); });
+    for (let sequence = 1; sequence <= 4; sequence += 1) {
+      await outbox.append(eventInput(`event ${sequence}`));
+      await waitFor(() => firstConnection.length === sequence);
+    }
+    await outbox.append(eventInput("event 5"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sequences(firstConnection)).toEqual([[1], [2], [3], [4]]);
+
+    pump.disconnect();
+    pump.connect(async (batch) => { secondConnection.push(batch); });
+    await waitFor(() => secondConnection.length === 4);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(secondConnection).toEqual(firstConnection);
+
+    await acknowledge(secondConnection[1]!);
+    expect(outbox.ackedSeq).toBe(0);
+
+    await Promise.all([acknowledge(secondConnection[0]!), acknowledge(secondConnection[1]!)]);
+    await waitFor(() => secondConnection.length === 5);
+    expect(outbox.ackedSeq).toBe(2);
+    expect(sequences(secondConnection).at(-1)).toEqual([5]);
   });
 
   it("resends the same unacknowledged batch after reconnect", async () => {
@@ -208,7 +248,7 @@ describe("EventOutboxPump", () => {
     const outbox = await createOutbox();
     const first = await outbox.append(eventInput("one"));
     const sent: EventOutboxBatch[] = [];
-    const pump = new EventOutboxPump(outbox, vi.fn());
+    const pump = new EventOutboxPump(outbox, vi.fn(), { maxInFlightBatches: 1 });
     pump.connect(async (batch) => { sent.push(batch); });
     await waitFor(() => sent.length === 1);
     await pump.handleAck({
