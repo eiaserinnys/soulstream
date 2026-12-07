@@ -78,7 +78,6 @@ function runnerEnv() {
     MCP_INTERNAL_PORT: 4308,
     MCP_PATH: "/mcp",
     AUTH_BEARER_TOKEN: HOST_BEARER,
-    OPENCODE_CLI_PATH: undefined,
   };
 }
 
@@ -153,7 +152,7 @@ function makeFactory(options: {
   isolationHost?: RunnerIsolationHost;
   childProcessEnv?: NodeJS.ProcessEnv;
   resolvedMcpServers?: readonly unknown[];
-  backend?: "claude" | "codex" | "opencode" | "antigravity";
+  backend?: "claude" | "codex" | "antigravity";
   turnAgent?: AgentProfile;
 }) {
   const spawn = vi.fn(async (_input: SpawnRunnerProcessInput) => {
@@ -654,8 +653,8 @@ describe("session isolation host preparation", () => {
   ) {
     const prepared = await composition.host.prepare({
       task,
-      agent: turnAgent,
-      backend: "opencode",
+      agent: { ...turnAgent, env: { ANTHROPIC_API_KEY: "agent-api-key" } },
+      backend: "claude",
     });
     const captured = isolationModuleMocks.prepareIsolationPlan.mock.calls[0]?.[0] as unknown as
       Record<string, unknown>;

@@ -24,8 +24,8 @@ export function isSoulstreamMcpServerName(serverName: string): boolean {
  * soulstream 내부 MCP 대상 판정의 정본.
  *
  * 이름을 정규화했을 때 soulstream 내부 이름 집합에 있고, 전송 방식이 `http`
- * 또는 `streamable_http`인 서버만 내부 대상이다. 네 백엔드(Claude, Codex,
- * antigravity, OpenCode), full 세션 자격 교체, restricted 정제가 모두 이
+ * 또는 `streamable_http`인 서버만 내부 대상이다. 세 백엔드(Claude, Codex,
+ * antigravity), full 세션 자격 교체, restricted 정제가 모두 이
  * 함수로 같은 판정을 쓴다. `sse`는 최종 대상이 내부 MCP 리스너인지 확정할 수
  * 없으므로 내부 대상이 아니다.
  */

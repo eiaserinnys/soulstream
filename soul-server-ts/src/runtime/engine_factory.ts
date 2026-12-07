@@ -5,7 +5,6 @@ import type { Logger } from "pino";
 
 import type { Env } from "../config.js";
 import { AntigravityEngineAdapter } from "../engine/antigravity/adapter.js";
-import { OpenCodeEngineAdapter } from "../engine/opencode/adapter.js";
 import { ClaudeEngineAdapter } from "../engine/claude_adapter.js";
 import type { ClaudeSessionClientRegistry } from
   "../engine/claude_session_client_registry.js";
@@ -33,7 +32,7 @@ type EngineFactoryEnv = Pick<
   | "MCP_INTERNAL_PORT"
   | "MCP_PATH"
   | "SOUL_RUNNER_STATE_DIR"
-> & Partial<Pick<Env, "OPENCODE_CLI_PATH">>;
+>;
 
 export interface CreateEngineFactoryParams {
   env: EngineFactoryEnv;
@@ -119,19 +118,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
       }, logger);
     }
     if (backend === "opencode") {
-      const input = credentialedInput(
-        process.env,
-        mcpServers,
-      );
-      return new OpenCodeEngineAdapter({
-        workspaceDir: agent.workspace_dir,
-        agentId: agent.id,
-        stateDirectory: env.SOUL_RUNNER_STATE_DIR,
-        executablePath: env.OPENCODE_CLI_PATH,
-        processEnv: input.processEnv,
-        resolvedMcpServers: input.servers,
-        internalMcpUrl: localInternalMcpUrl(env.MCP_INTERNAL_PORT, env.MCP_PATH),
-      }, logger);
+      throw new Error(`Agent ${agent.id}: the OpenCode backend ("opencode") is no longer supported`);
     }
     if (backend === "codex") {
       const input = credentialedInput(

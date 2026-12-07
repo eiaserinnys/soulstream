@@ -382,17 +382,18 @@ describe("RunnerChildRuntime execute result delivery", () => {
 });
 
 describe("RunnerChildRuntime backend session rotation", () => {
-  it("persists an OpenCode fatal after the rate-limit session frame bootstraps the runner", async () => {
+  it("persists a usage-limit fatal after the session frame bootstraps the runner", async () => {
     const fatal = {
       type: "error",
       fatal: true,
-      message: "OpenCode free tier rate limit exceeded (Rate limit exceeded). Try again later or use another model.",
-      model: "opencode/deepseek-v4.1-flash-free",
+      error_code: "codex_usage_limit_exceeded",
+      message: "usage limit reached",
+      model: "codex-model-c",
       timestamp: 1,
     } as SSEEventPayload;
-    const { runtime, sessionId } = await createRotationRuntime(null, [], "opencode");
+    const { runtime, sessionId } = await createRotationRuntime(null);
     const child = runtime as unknown as RunnerChildRuntimeRotationHarness;
-    const command = executeCommandFrame("opencode-rate-limit", {
+    const command = executeCommandFrame("usage-limit", {
       agentSessionId: sessionId,
       prompt: "retry after the limit clears",
     });

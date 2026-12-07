@@ -99,7 +99,7 @@ export class McpConfigCommands {
     const status = this.service.configStatus();
     const context = this.previewDeps.context;
     const data = previewAgentMcp({ agent, mode: status.mode, revision: status.revision,
-      servers, backend: preset?.backend, defaultPreset: agent.default_preset, allowlist: preset?.mcp_tool_allowlist?.[agent.id],
+      servers, backend: preset?.backend, defaultPreset: agent.default_preset,
       isolationEnabled: context.isolationEnabled, nodeId: context.nodeId, localMcpPolicy: context.localMcpPolicy() });
     return { type: "preview_agent_mcp", requestId: parsed.data.requestId, success: true, data };
   }

@@ -302,12 +302,6 @@ describe("restricted auth classification", () => {
     })).toEqual({ kind: "claude-oauth-token" });
   });
 
-  it("classifies opencode as apikey-env without demanding new keys", () => {
-    expect(classifyIsolatedAuth({ ...common, backend: "opencode" })).toEqual({
-      kind: "apikey-env",
-    });
-  });
-
   it("marks antigravity unavailable", () => {
     expect(classifyIsolatedAuth({ ...common, backend: "antigravity" })).toEqual({
       kind: "unavailable",

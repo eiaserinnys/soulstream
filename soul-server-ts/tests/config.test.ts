@@ -13,7 +13,7 @@ describe("parseEnv", () => {
   };
 
   it("defaults to all existing backends and validates explicit selections", () => {
-    expect(parseEnv(minimal).SOULSTREAM_BACKENDS).toEqual(["claude", "codex", "antigravity", "opencode"]);
+    expect(parseEnv(minimal).SOULSTREAM_BACKENDS).toEqual(["claude", "codex", "antigravity"]);
     expect(parseEnv({ ...minimal, SOULSTREAM_BACKENDS: " " }).SOULSTREAM_BACKENDS).toEqual(parseEnv(minimal).SOULSTREAM_BACKENDS);
     expect(parseEnv({ ...minimal, SOULSTREAM_BACKENDS: "codex, claude" }).SOULSTREAM_BACKENDS).toEqual(["codex", "claude"]);
     expect(() => parseEnv({ ...minimal, SOULSTREAM_BACKENDS: "codex,unknown" })).toThrow(/SOULSTREAM_BACKENDS/);

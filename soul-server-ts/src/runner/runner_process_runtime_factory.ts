@@ -80,7 +80,7 @@ type RunnerEnv = Pick<Env,
   | "CLAUDE_ACCOUNTS_DIR"
   | "MCP_INTERNAL_PORT"
   | "MCP_PATH"
-> & Partial<Pick<Env, "OPENCODE_CLI_PATH" | "AUTH_BEARER_TOKEN">>;
+> & Partial<Pick<Env, "AUTH_BEARER_TOKEN">>;
 
 /**
  * 호스트가 restricted(격리) 선택을 부를 때만 쓰는 확장 계약. 이 옵션은
@@ -184,6 +184,9 @@ export function createRunnerProcessRuntimeFactory(
   };
 
   const factory = ((task, agent, backend) => {
+    if (backend === "opencode") {
+      throw new Error(`Agent ${agent.id}: the OpenCode backend ("opencode") is no longer supported`);
+    }
     const childProcessEnv = options.buildChildProcessEnv();
     const codexHome = backend === "codex"
       ? childProcessEnv.CODEX_HOME?.trim() || join(homedir(), ".codex")
@@ -206,9 +209,6 @@ export function createRunnerProcessRuntimeFactory(
       codexAdapterMode: "app-server" as const,
       codexCliPath: options.codexCliPath?.path,
       antigravityCliPath: options.antigravityCliPath?.path,
-      ...(backend === "opencode" && options.env.OPENCODE_CLI_PATH
-        ? { opencodeCliPath: options.env.OPENCODE_CLI_PATH }
-        : {}),
       codexDetachedResultRetentionMs:
         options.env.CODEX_DETACHED_RESULT_RETENTION_MS,
       codexAppServerRequestTimeoutMs:
@@ -370,7 +370,6 @@ export function spawnInputFromConfig(
     codexAdapterMode: "app-server",
     ...(config.codexCliPath ? { codexCliPath: config.codexCliPath } : {}),
     ...(config.antigravityCliPath ? { antigravityCliPath: config.antigravityCliPath } : {}),
-    ...(config.opencodeCliPath ? { opencodeCliPath: config.opencodeCliPath } : {}),
     codexDetachedResultRetentionMs: config.codexDetachedResultRetentionMs,
     ...(config.codexAppServerRequestTimeoutMs === undefined
       ? {}
