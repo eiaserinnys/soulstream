@@ -23,7 +23,6 @@ function makeHarness(events: ClaudeClientEvent[], resume: boolean) {
   const attempts: ClaudeRunOptions[] = [];
   let execution = 0;
   const client: ClaudeClient = {
-    async *run() {},
     async *runPersistent(options, signal) {
       execution += 1;
       if (execution === 1) {

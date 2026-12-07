@@ -31,11 +31,12 @@ import {
 import { collect, createSilentLogger, deferred } from "../helpers/claude_runner_test_helpers.js";
 import { makeTempDirSync } from "../helpers/temp_dir.js";
 
+const TURN_INPUT_UUID = "turn-input";
 const MODEL_CATALOG = sampleModelCatalog();
 const getModelCatalog = () => MODEL_CATALOG;
 
 type ClientDependencies = ConstructorParameters<typeof ClaudeSdkClient>[0];
-type RunOptions = Parameters<ClaudeSdkClient["run"]>[0];
+type RunOptions = Parameters<ClaudeSdkClient["runPersistent"]>[0];
 type SdkScript = (params: ClaudeSdkQueryParams) => AsyncGenerator<SDKMessage>;
 type HookName = keyof NonNullable<NonNullable<ClaudeSdkQueryParams["options"]>["hooks"]>;
 
@@ -44,8 +45,12 @@ function createClient(dependencies: ClientDependencies): ClaudeSdkClient {
 }
 
 function runClient(client: ClaudeSdkClient, overrides: Partial<RunOptions> = {}) {
-  return client.run(
-    { prompt: "hi", workspaceDir: "/tmp/claude-work", env: {}, ...overrides },
+  return startTurn(client, { prompt: "hi", workspaceDir: "/tmp/claude-work", env: {}, ...overrides });
+}
+
+function startTurn(client: ClaudeSdkClient, options: RunOptions) {
+  return client.runPersistent(
+    { agentSessionId: "agent-session", inputUuid: TURN_INPUT_UUID, ...options },
     new AbortController().signal,
   );
 }
@@ -54,11 +59,23 @@ async function runSdkClientMessages(
   messages: unknown[],
   dependencies: Partial<ClientDependencies> = {},
 ): Promise<ClaudeClientEvent[]> {
+  return collectEmitted(() => makeQuery(sdkMessages(messages)), dependencies);
+}
+
+async function collectEmitted(
+  query: ClaudeSdkQueryFn,
+  dependencies: Partial<ClientDependencies>,
+): Promise<ClaudeClientEvent[]> {
+  const detached: ClaudeClientEvent[] = [];
   const client = createClient({
-    query: () => makeQuery(sdkMessages(messages)),
+    query,
+    detachedEventSink: async (event) => { detached.push(event); },
     ...dependencies,
   });
-  return collect(runClient(client));
+  const foreground = await collect(runClient(client));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return [...foreground, ...detached.filter((event) =>
+    event.type !== "error" || event.errorCode !== "claude_persistent_query_ended")];
 }
 
 function scriptedQuery(script: SdkScript): ClaudeSdkQueryFn {
@@ -69,8 +86,7 @@ async function runSdkClientScript(
   script: SdkScript,
   dependencies: Partial<ClientDependencies> = {},
 ): Promise<ClaudeClientEvent[]> {
-  const client = createClient({ query: scriptedQuery(script), ...dependencies });
-  return collect(runClient(client));
+  return collectEmitted(scriptedQuery(script), dependencies);
 }
 
 function capturingQuery(sessionId: string) {
@@ -270,10 +286,6 @@ function sdkCompactBoundary(
   });
 }
 
-function sdkSessionState(sessionId: string, uuid: string, state: "running" | "idle"): SDKMessage {
-  return sdkSystem(sessionId, "session_state_changed", { state, uuid });
-}
-
 function sdkPermissionDenied(
   sessionId: string,
   toolName: string,
@@ -298,6 +310,7 @@ function sdkErrorResult(
     subtype,
     is_error: true,
     result: "",
+    user_message_uuid: TURN_INPUT_UUID,
     errors: [error],
     session_id: sessionId,
     usage: { input_tokens: 1, output_tokens: 1 },
@@ -415,7 +428,7 @@ function writeMcpServers(dir: string, fileName: string, mcpServers: Record<strin
 
 async function resolveWorkspaceMcpServers(workspaceDir: string, env: Record<string, string> = {}) {
   const { captured, query } = capturingQuery("claude-sess-mcp");
-  const client = createClient({ query, postResultDrainMs: 10 });
+  const client = createClient({ query, internalMcpReadyTimeoutMs: 0 });
 
   await collect(runClient(client, {
     workspaceDir,
@@ -473,29 +486,30 @@ describe("ClaudeSdkClient", () => {
         ]),
       );
     };
-    const client = createClient({ query: queryFn });
+    const detached: ClaudeClientEvent[] = [];
+    const client = createClient({
+      query: queryFn,
+      detachedEventSink: async (event) => { detached.push(event); },
+    });
 
     const events = await collect(
-      client.run(
-        {
-          prompt: "hi",
-          workspaceDir: "/tmp/claude-work",
-          resumeSessionId: "resume-1",
-          model: "claude-sonnet-4.5",
-          systemPrompt: "system",
-          systemPromptBlocks: [
-            "atom rules",
-            SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
-            "folder prompt",
-          ],
-          env: {
-            HOME: "/home/test",
-            CLAUDE_CODE_OAUTH_TOKEN: "task-token",
-            CLAUDE_CODE_EXECPATH: "/opt/claude",
-          },
+      startTurn(client, {
+        prompt: "hi",
+        workspaceDir: "/tmp/claude-work",
+        resumeSessionId: "resume-1",
+        model: "claude-sonnet-4.5",
+        systemPrompt: "system",
+        systemPromptBlocks: [
+          "atom rules",
+          SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
+          "folder prompt",
+        ],
+        env: {
+          HOME: "/home/test",
+          CLAUDE_CODE_OAUTH_TOKEN: "task-token",
+          CLAUDE_CODE_EXECPATH: "/opt/claude",
         },
-        new AbortController().signal,
-      ),
+      }),
     );
 
     const initialPrompt = captured[0]?.prompt as AsyncIterable<SDKUserMessage>;
@@ -552,7 +566,6 @@ describe("ClaudeSdkClient", () => {
       "thinking",
       "tool_start",
       "tool_result",
-      "prompt_suggestion",
       "result",
       "context_usage",
       "complete",
@@ -572,7 +585,7 @@ describe("ClaudeSdkClient", () => {
       toolUseId: "toolu_1",
       sdkDedupeKey: "claude-sdk:user:user-1:0",
     });
-    expect(events[5]).toMatchObject({
+    expect(detached[0]).toMatchObject({
       type: "prompt_suggestion",
       text: "next?",
       sdkDedupeKey: "claude-sdk:prompt_suggestion:suggestion-1:0",
@@ -585,13 +598,13 @@ describe("ClaudeSdkClient", () => {
       type: "thinking",
       sdkDedupeKey: "claude-sdk:assistant:assistant-1:1",
     });
-    expect(events[7]).toMatchObject({
+    expect(events[6]).toMatchObject({
       type: "context_usage",
       usedTokens: 2,
       maxTokens: 200000,
       percent: 0,
     });
-    expect(events[8]).toMatchObject({
+    expect(events[7]).toMatchObject({
       type: "complete",
       result: "done",
       claudeSessionId: "claude-sess-1",
@@ -868,10 +881,7 @@ describe("ClaudeSdkClient", () => {
     const { captured, query } = capturingQuery("claude-sess-env");
     const client = createClient({ resolveClaudeExecutablePath: () => undefined, query });
 
-    await collect(client.run(
-      { prompt: "hi", workspaceDir: "/tmp/claude-work" },
-      new AbortController().signal,
-    ));
+    await collect(startTurn(client, { prompt: "hi", workspaceDir: "/tmp/claude-work" }));
 
     expect(captured[0]?.options).not.toHaveProperty("env");
     expect(captured[0]?.options).not.toHaveProperty("pathToClaudeCodeExecutable");
@@ -1026,10 +1036,7 @@ describe("ClaudeSdkClient", () => {
     const { captured, query } = capturingQuery("claude-sess-path");
     const client = createClient({ resolveClaudeExecutablePath: () => "/usr/local/bin/claude", query });
 
-    await collect(client.run(
-      { prompt: "hi", workspaceDir: "/tmp/claude-work" },
-      new AbortController().signal,
-    ));
+    await collect(startTurn(client, { prompt: "hi", workspaceDir: "/tmp/claude-work" }));
 
     expect(captured[0]?.options).not.toHaveProperty("env");
     expect(captured[0]?.options?.pathToClaudeCodeExecutable).toBe("/usr/local/bin/claude");
@@ -1477,7 +1484,7 @@ describe("ClaudeSdkClient", () => {
     });
   });
 
-  it("forwards allowedTools / disallowedTools / maxTurns to SDK options (Python agents.yaml parity)", async () => {
+  it("forwards allowedTools / disallowedTools to SDK options and omits maxTurns", async () => {
     const { captured, query } = capturingQuery("claude-sess-opts");
     const client = createClient({ query, postResultDrainMs: 10 });
 
@@ -1490,8 +1497,8 @@ describe("ClaudeSdkClient", () => {
     expect(captured[0]?.options).toMatchObject({
       allowedTools: ["Read", "Bash"],
       disallowedTools: ["WebFetch", "Monitor"],
-      maxTurns: 25,
     });
+    expect(captured[0]?.options).not.toHaveProperty("maxTurns");
   });
 
   it("keeps bypassPermissions as the default and forwards opt-in permission mode", async () => {
@@ -1708,6 +1715,7 @@ describe("ClaudeSdkClient", () => {
         worktree_path: "/tmp/worktrees/feature-x",
       });
       yield sdkSuccessResult("claude-sess-hooks", "done");
+      await new Promise<never>(() => {});
     }, { postResultDrainMs: 10 });
 
     expect(events).toEqual(
@@ -1782,13 +1790,16 @@ describe("ClaudeSdkClient", () => {
         soulstream: { type: "sse", url: "http://localhost:3105/cogito-mcp/sse" },
       });
       const { captured, query } = capturingQuery("claude-sess-mcp");
-      const client = createClient({ query, postResultDrainMs: 10 });
 
-      await collect(runClient(client, { workspaceDir }));
-      await collect(runClient(client, { workspaceDir, useMcp: false }));
+      await collect(runClient(createClient({ query }), { workspaceDir }));
+      await collect(runClient(createClient({ query }), { workspaceDir, useMcp: false }));
 
       expect(captured[0]?.options?.mcpServers).toEqual({
-        soulstream: { type: "sse", url: "http://localhost:3105/cogito-mcp/sse" },
+        soulstream: {
+          type: "sse",
+          url: "http://localhost:3105/cogito-mcp/sse",
+          headers: { "x-soulstream-agent-session-id": "agent-session" },
+        },
       });
       expect(captured[0]?.options).not.toHaveProperty("strictMcpConfig");
       expect(captured[1]?.options).not.toHaveProperty("mcpServers");
@@ -1805,7 +1816,7 @@ describe("ClaudeSdkClient", () => {
         },
       });
       const { captured, query } = capturingQuery("claude-sess-mcp");
-      const client = createClient({ query, postResultDrainMs: 10 });
+      const client = createClient({ query, internalMcpReadyTimeoutMs: 0 });
 
       await collect(runClient(client, {
         workspaceDir,
@@ -1825,7 +1836,11 @@ describe("ClaudeSdkClient", () => {
           },
         ],
       }));
-      await collect(runClient(client, { workspaceDir, useMcp: false, resolvedMcpServers: [] }));
+      await collect(runClient(createClient({ query }), {
+        workspaceDir,
+        useMcp: false,
+        resolvedMcpServers: [],
+      }));
 
       expect(captured[0]?.options?.strictMcpConfig).toBe(true);
       expect(captured[0]?.options?.mcpServers).toEqual({
@@ -2040,8 +2055,8 @@ describe("ClaudeSdkClient", () => {
       {
         type: "error",
         fatal: true,
-        errorCode: "claude_runtime_ended_before_idle",
-        message: "Claude SDK stream ended while runtime work was still pending.",
+        errorCode: "claude_persistent_query_ended",
+        message: "Persistent Claude SDK Query ended without an explicit close.",
       },
     ]);
   });
@@ -2078,7 +2093,7 @@ describe("ClaudeSdkClient", () => {
     expect(captured[0]?.options).not.toHaveProperty("pathToClaudeCodeExecutable");
   });
 
-  it("emits complete as soon as SDK result arrives and closes the streaming query", async () => {
+  it("emits complete as soon as SDK result arrives and keeps the streaming query open", async () => {
     const { ref, query } = trackedQuery(async function* () {
       yield sdkSuccessResult("claude-sess-done", "done");
       await new Promise<never>(() => {});
@@ -2088,7 +2103,7 @@ describe("ClaudeSdkClient", () => {
     const events = await collect(runClient(client));
 
     expect(eventTypes(events)).toEqual(["result", "context_usage", "complete"]);
-    expect(ref.current?.close).toHaveBeenCalledTimes(1);
+    expect(ref.current?.close).not.toHaveBeenCalled();
   });
 
   it("bridges AskUserQuestion canUseTool to input_request and returns updatedInput after delivery", async () => {
@@ -2273,58 +2288,6 @@ describe("ClaudeSdkClient", () => {
     );
   });
 
-  it("keeps post-result drain open until delayed SDK TaskCompleted hook settles TaskCreated", async () => {
-    const resultDraining = deferred<void>();
-    const allowTaskComplete = deferred<void>();
-    const { ref, query } = trackedQuery(async function* (params) {
-      await invokeHook(
-        params,
-        "TaskCreated",
-        {
-          task_id: "sdk-task-delayed",
-          task_subject: "Delayed task",
-          session_id: "claude-sess-task-delayed",
-        },
-        "task-hook-created",
-      );
-      yield sdkSuccessResult("claude-sess-task-delayed", "done");
-      resultDraining.resolve();
-      await allowTaskComplete.promise;
-      await invokeHook(
-        params,
-        "TaskCompleted",
-        {
-          task_id: "sdk-task-delayed",
-          task_subject: "Delayed task",
-          session_id: "claude-sess-task-delayed",
-        },
-        "task-hook-completed",
-      );
-    });
-    const client = createClient({
-      query,
-      postResultDrainMs: 5,
-      runtimeDrainMaxMs: 250,
-    });
-
-    const eventsPromise = collect(runClient(client));
-
-    await resultDraining.promise;
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(ref.current?.close).not.toHaveBeenCalled();
-
-    allowTaskComplete.resolve();
-    const events = await eventsPromise;
-    expect(eventTypes(events)).toEqual([
-      "claude_runtime_task_created",
-      "claude_runtime_task_completed",
-      "result",
-      "context_usage",
-      "complete",
-    ]);
-    expect(ref.current?.close).toHaveBeenCalledTimes(1);
-  });
-
   it("suppresses SDK SubagentStart and SubagentStop hooks for run_in_background Agent tasks", async () => {
     const events = await runSdkClientScript(async function* (params) {
       yield sdkBackgroundAgentCall(
@@ -2363,16 +2326,16 @@ describe("ClaudeSdkClient", () => {
         "agent-task-hook-bg",
         "toolu-agent-hook-bg",
       );
-    }, { postResultDrainMs: 5, runtimeDrainMaxMs: 200 });
+    }, { postResultDrainMs: 5 });
 
     expect(eventTypes(events)).toEqual([
       "tool_start",
       "claude_runtime_task_started",
       "claude_runtime_task_updated",
-      "claude_runtime_task_notification",
       "result",
       "context_usage",
       "complete",
+      "claude_runtime_task_notification",
     ]);
     expect(eventTypes(events)).not.toContain("subagent_start");
     expect(eventTypes(events)).not.toContain("subagent_stop");
@@ -2438,16 +2401,16 @@ describe("ClaudeSdkClient", () => {
         "agent-task-reverse-bg",
         "toolu-agent-reverse-bg",
       );
-    }, { postResultDrainMs: 5, runtimeDrainMaxMs: 200 });
+    }, { postResultDrainMs: 5 });
 
     expect(eventTypes(events)).toEqual([
       "tool_start",
       "claude_runtime_task_started",
       "claude_runtime_task_updated",
-      "claude_runtime_task_notification",
       "result",
       "context_usage",
       "complete",
+      "claude_runtime_task_notification",
     ]);
     expect(eventTypes(events)).not.toContain("subagent_start");
     expect(eventTypes(events)).not.toContain("subagent_stop");
@@ -2463,7 +2426,7 @@ describe("ClaudeSdkClient", () => {
       yield sdkSuccessResult("claude-sess-notify-hook", "done");
     });
 
-    expect(events[0]).toEqual({
+    expect(events).toContainEqual({
       type: "debug",
       message: "[permission] Input needed: Approve tool use",
     });
@@ -2584,17 +2547,17 @@ describe("ClaudeSdkClient", () => {
     await expect(iterator.next()).resolves.toMatchObject({
       value: { type: "session", sessionId: "claude-sess-stream" },
     });
-    await expect(client.interruptActiveTurnForSteer()).resolves.toBe(true);
-    expect(interrupt).toHaveBeenCalledTimes(1);
+    const interrupted = client.interruptActiveTurnForSteer();
+    await vi.waitFor(() => expect(interrupt).toHaveBeenCalledTimes(1));
     release.resolve();
     const events = await collectIterator(iterator);
+    await expect(interrupted).resolves.toBe(true);
 
     expect(streamedMessages.map((message) => message.message.content)).toEqual([
       "first",
     ]);
     expect(events).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: "text", text: "partial before interrupt" }),
         expect.objectContaining({
           type: "result",
           stopReason: null,
@@ -2603,6 +2566,7 @@ describe("ClaudeSdkClient", () => {
         expect.objectContaining({ type: "complete", result: "partial before interrupt" }),
       ]),
     );
+    expect(eventTypes(events)).not.toContain("text");
   });
 
   it("maps ede diagnostic user-terminal errors as recoverable so queued steer can drain", async () => {
@@ -2705,47 +2669,7 @@ describe("ClaudeSdkClient", () => {
     });
   });
 
-  it("keeps tool_result continuation output-only with no live input stream", async () => {
-    const promptKinds: string[] = [];
-    const client = createClient({
-      query: (params) => {
-        promptKinds.push(typeof params.prompt);
-        return makeQuery(
-          sdkMessages([
-            sdkAssistant("claude-sess-query-only", "assistant-tool-query-only", {
-              content: [
-                toolUse("toolu-query-only", "Bash", { command: "true" }),
-              ],
-            }),
-            sdkSuccessResult("claude-sess-query-only", "", { stop_reason: "tool_use" }),
-            sdkUser("claude-sess-query-only", "user-tool-query-only", [
-              toolResult("toolu-query-only", "done", { is_error: false }),
-            ]),
-            sdkText("claude-sess-query-only", "assistant-after-query-only", "continued safely"),
-            sdkSuccessResult("claude-sess-query-only", "done"),
-          ]),
-        );
-      },
-    });
-
-    const events = await collect(runClient(client, { prompt: "first" }));
-
-    expect(promptKinds).toEqual(["object"]);
-    expect(events).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ type: "tool_result", toolUseId: "toolu-query-only" }),
-        expect.objectContaining({ type: "text", text: "continued safely" }),
-        expect.objectContaining({ type: "complete", result: "done" }),
-      ]),
-    );
-    expect(events).not.toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ type: "error" }),
-      ]),
-    );
-  });
-
-  it("keeps image attachment input open during the turn and closes it after result", async () => {
+  it("sends image attachments on the live input and closes it once the Query ends", async () => {
     await withTempDir("claude-query-image-", async (dir) => {
       const imagePath = join(dir, "sample.webp");
       const bytes = Buffer.from([0x52, 0x49, 0x46, 0x46]);
@@ -2789,20 +2713,17 @@ describe("ClaudeSdkClient", () => {
     });
 
     await collect(
-      client.run(
-        {
-          prompt: "hi",
-          workspaceDir: "/tmp/claude-work",
-          env: { CLAUDE_CODE_OAUTH_TOKEN: "task-token" },
-          systemPrompt: "system instructions",
-          systemPromptBlocks: [
-            "system instructions",
-            SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
-            "folder prompt",
-          ],
-        },
-        new AbortController().signal,
-      ),
+      startTurn(client, {
+        prompt: "hi",
+        workspaceDir: "/tmp/claude-work",
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "task-token" },
+        systemPrompt: "system instructions",
+        systemPromptBlocks: [
+          "system instructions",
+          SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
+          "folder prompt",
+        ],
+      }),
     );
     await client.compact("claude-sess-5");
 
@@ -2830,97 +2751,6 @@ describe("ClaudeSdkClient", () => {
     await expect(client.compact("claude-sess-5")).rejects.toThrow(
       "without compact_boundary",
     );
-  });
-
-  it("drains a prompt_suggestion that arrives after the result message (Python receive_loop._drain_after_result parity)", async () => {
-    // SDK 0.2.x typedef: "prompt_suggestion arrives after the result message. Consumers
-    // must keep iterating the stream after result to receive it."
-    // Legacy drain contract drains 1 message for PROMPT_SUGGESTION_DRAIN_TIMEOUT (2s).
-    const events = await runSdkClientScript(async function* () {
-      yield sdkSystemInit("claude-sess-drain");
-      yield sdkSuccessResult("claude-sess-drain", "done");
-      yield {
-        type: "prompt_suggestion",
-        suggestion: "Try this next?",
-        uuid: "suggestion-drain",
-        session_id: "claude-sess-drain",
-      } as unknown as SDKMessage;
-      // SDK normally closes after suggestion. Simulate that by ending the generator.
-    }, { postResultDrainMs: 200 });
-
-    expect(eventTypes(events)).toEqual([
-      "session",
-      "result",
-      "context_usage",
-      "complete",
-      "prompt_suggestion",
-    ]);
-    expect(events[4]).toEqual({
-      type: "prompt_suggestion",
-      text: "Try this next?",
-    });
-  });
-
-  it("post-result drain times out and finishes cleanly when no late prompt_suggestion arrives", async () => {
-    const { ref, query } = trackedQuery(async function* () {
-      yield sdkSuccessResult("claude-sess-no-drain", "done");
-      await new Promise<never>(() => {});
-    });
-    const client = createClient({ query, postResultDrainMs: 30 });
-
-    const events = await collect(runClient(client));
-
-    expect(eventTypes(events)).toEqual(["result", "context_usage", "complete"]);
-    expect(ref.current?.close).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the query open after result until Claude runtime reaches idle and no task is pending", async () => {
-    const { ref, query } = trackedQuery(async function* () {
-      yield sdkSessionState("claude-sess-runtime", "runtime-running", "running");
-      yield sdkTopLevelBash("toolu-bg", "claude-sess-runtime");
-      yield sdkTaskStarted("claude-sess-runtime", "task-bg-1", "toolu-bg", {
-        description: "sleep in background",
-        task_type: "bash",
-        uuid: "task-started",
-      });
-      yield sdkSuccessResult("claude-sess-runtime", "done");
-      yield sdkTaskNotification("claude-sess-runtime", "task-bg-1", "toolu-bg", {
-        output_file: "/tmp/task.out",
-        summary: "background complete",
-        uuid: "task-notification",
-      });
-      yield sdkSessionState("claude-sess-runtime", "runtime-idle", "idle");
-    });
-    const client = createClient({
-      query,
-      postResultDrainMs: 10,
-      runtimeDrainMaxMs: 200,
-    });
-
-    const events = await collect(runClient(client));
-
-    expect(events.splice(1, 1)).toEqual([
-      expect.objectContaining({ type: "tool_start", toolUseId: "toolu-bg" }),
-    ]);
-    expect(eventTypes(events)).toEqual([
-      "claude_runtime_session_state",
-      "subagent_start",
-      "claude_runtime_task_started",
-      "subagent_stop",
-      "claude_runtime_task_notification",
-      "claude_runtime_session_state",
-      "result",
-      "context_usage",
-      "complete",
-    ]);
-    expect(events[0]).toMatchObject({ type: "claude_runtime_session_state", state: "running" });
-    expect(events[5]).toMatchObject({ type: "claude_runtime_session_state", state: "idle" });
-    expect(events[4]).toMatchObject({
-      type: "claude_runtime_task_notification",
-      taskId: "task-bg-1",
-      status: "completed",
-    });
-    expect(ref.current?.close).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -3038,284 +2868,17 @@ describe("ClaudeSdkClient", () => {
     await eventsPromise;
   });
 
-  it("uses a bounded runtime drain when Claude never reports idle", async () => {
-    const { ref, query } = trackedQuery(async function* () {
-      yield sdkSessionState("claude-sess-timeout", "runtime-running", "running");
-      yield sdkTopLevelBash("toolu-timeout", "claude-sess-timeout");
-      yield sdkTaskStarted("claude-sess-timeout", "task-bg-timeout", "toolu-timeout", {
-        description: "never settles",
-        task_type: "bash",
-        uuid: "task-started-timeout",
-      });
-      yield sdkSuccessResult("claude-sess-timeout", "done");
-      await new Promise<never>(() => {});
-    });
+  it("does not treat an empty end_turn result as continuation without an explicit signal", async () => {
     const client = createClient({
-      query,
-      postResultDrainMs: 10,
-      runtimeDrainMaxMs: 30,
-    });
-
-    const events = await collect(runClient(client));
-
-    expect(events.splice(1, 1)).toEqual([
-      expect.objectContaining({ type: "tool_start", toolUseId: "toolu-timeout" }),
-    ]);
-    expect(eventTypes(events)).toEqual([
-      "claude_runtime_session_state",
-      "subagent_start",
-      "claude_runtime_task_started",
-      "debug",
-      "claude_runtime_task_notification",
-      "claude_runtime_session_state",
-      "error",
-    ]);
-    expect(events[3]).toMatchObject({
-      type: "debug",
-      message: "Claude runtime drain timed out after 30ms; closing query.",
-    });
-    expect(events[4]).toMatchObject({
-      type: "claude_runtime_task_notification",
-      taskId: "task-bg-timeout",
-      status: "failed",
-    });
-    expect(events[5]).toMatchObject({
-      type: "claude_runtime_session_state",
-      state: "idle",
-    });
-    expect(events[6]).toMatchObject({
-      type: "error",
-      fatal: true,
-      errorCode: "claude_runtime_timeout",
-    });
-    expect(ref.current?.close).toHaveBeenCalledTimes(1);
-  });
-
-  it("drains runtime idle after a tool_use continuation result before emitting terminal events", async () => {
-    const events = await runSdkClientScript(async function* () {
-      yield sdkSuccessResult("claude-sess-tool-runtime", "", {
-        stop_reason: "tool_use",
-      });
-      yield sdkSessionState(
-        "claude-sess-tool-runtime",
-        "runtime-running-after-tool",
-        "running",
-      );
-      yield sdkSuccessResult("claude-sess-tool-runtime", "final");
-      yield sdkSessionState("claude-sess-tool-runtime", "runtime-idle-after-tool", "idle");
-    }, { postResultDrainMs: 10, runtimeDrainMaxMs: 200 });
-
-    expect(eventTypes(events)).toEqual([
-      "claude_runtime_session_state",
-      "claude_runtime_session_state",
-      "result",
-      "context_usage",
-      "complete",
-    ]);
-    expect(events[0]).toMatchObject({ type: "claude_runtime_session_state", state: "running" });
-    expect(events[1]).toMatchObject({ type: "claude_runtime_session_state", state: "idle" });
-    expect(events[2]).toMatchObject({ type: "result", output: "final" });
-  });
-
-  it("emits a fatal error when the SDK stream ends before pending runtime work reaches idle", async () => {
-    const events = await runSdkClientMessages([
-      sdkSessionState("claude-sess-eos", "runtime-running", "running"),
-    ]);
-
-    expect(eventTypes(events)).toEqual([
-      "claude_runtime_session_state",
-      "error",
-    ]);
-    expect(events[1]).toMatchObject({
-      type: "error",
-      fatal: true,
-      errorCode: "claude_runtime_ended_before_idle",
-    });
-  });
-
-  it("emits a fatal error when the legacy SDK stream ends without a Result", async () => {
-    const events = await runSdkClientMessages([]);
-
-    expect(events).toContainEqual(expect.objectContaining({
-      type: "error",
-      fatal: true,
-      errorCode: "claude_runtime_ended_before_idle",
-    }));
-  });
-
-  it("post-result drain ignores non prompt_suggestion messages (Python drain phase narrowing)", async () => {
-    const events = await runSdkClientScript(async function* () {
-      yield sdkSuccessResult("claude-sess-narrow", "done");
-      yield sdkText("claude-sess-narrow", "assistant-stray", "stray");
-    }, { postResultDrainMs: 200 });
-
-    expect(eventTypes(events)).toEqual(["result", "context_usage", "complete"]);
-  });
-
-  it("post-result drain treats compact_boundary after an empty result as compact retry", async () => {
-    const events = await runSdkClientScript(async function* () {
-      yield sdkSuccessResult("claude-sess-compact-retry", "");
-      yield sdkCompactBoundary("claude-sess-compact-retry", "compact-boundary-1");
-      yield sdkText("claude-sess-compact-retry", "assistant-after-compact", "after compact");
-      yield sdkSuccessResult("claude-sess-compact-retry", "final");
-    }, { postResultDrainMs: 200 });
-
-    expect(eventTypes(events)).toEqual([
-      "compact_completed",
-      "text",
-      "result",
-      "context_usage",
-      "complete",
-    ]);
-    expect(events[0]).toMatchObject({
-      type: "compact_completed",
-      trigger: "auto",
-      message: "Claude session compacted (auto)",
-    });
-    expect(events[1]).toMatchObject({ type: "text", text: "after compact" });
-    expect(events[2]).toMatchObject({ type: "result", output: "final" });
-  });
-
-  it("re-enters the receive loop when PreCompact fires but the SDK pass ends without a result", async () => {
-    let receiveLoopEntries = 0;
-    const client = createClient({
-      query: (params) =>
-        makeReenterableQuery([
-          () =>
-            (async function* () {
-              receiveLoopEntries += 1;
-              await invokeHook(params, "PreCompact", {
-                trigger: "auto",
-                custom_instructions: null,
-              });
-            })(),
-          () =>
-            (async function* () {
-              receiveLoopEntries += 1;
-              yield sdkText(
-                "claude-sess-no-result-compact",
-                "assistant-after-no-result-compact",
-                "after compact retry",
-              );
-              yield sdkSuccessResult("claude-sess-no-result-compact", "final");
-            })(),
-        ]),
+      query: scriptedQuery(async function* () {
+        yield sdkSuccessResult("claude-sess-empty-end", "");
+        yield sdkSystemInit("claude-sess-empty-end");
+        yield sdkText("claude-sess-empty-end", "assistant-after-empty-end", "should be ignored");
+      }),
       postResultDrainMs: 200,
     });
 
     const events = await collect(runClient(client));
-
-    expect(receiveLoopEntries).toBe(2);
-    expect(eventTypes(events)).toEqual([
-      "text",
-      "result",
-      "context_usage",
-      "complete",
-    ]);
-    expect(events[0]).toMatchObject({ type: "text", text: "after compact retry" });
-    expect(events[1]).toMatchObject({ type: "result", output: "final" });
-  });
-
-  it("continues after an empty tool_use result when the SDK emits another message", async () => {
-    const events = await runSdkClientScript(async function* () {
-      yield sdkSuccessResult("claude-sess-tool-use", "", { stop_reason: "tool_use" });
-      yield sdkSystemInit("claude-sess-tool-use");
-      yield sdkText("claude-sess-tool-use", "assistant-after-ask", "after ask");
-      yield sdkSuccessResult("claude-sess-tool-use", "final");
-    }, { postResultDrainMs: 200 });
-
-    expect(eventTypes(events)).toEqual([
-      "session",
-      "text",
-      "result",
-      "context_usage",
-      "complete",
-    ]);
-    expect(events[2]).toMatchObject({ type: "result", output: "final" });
-    expect(events[4]).toMatchObject({ type: "complete", result: "final" });
-  });
-
-  it("continues after a non-empty tool_use result instead of completing the turn", async () => {
-    const events = await runSdkClientScript(async function* () {
-      yield sdkText(
-        "claude-sess-nonempty-tool-use",
-        "assistant-before-ask",
-        "500 에러가 나서 재시도합니다.",
-      );
-      yield sdkSuccessResult("claude-sess-nonempty-tool-use", "500 에러가 나서 재시도합니다.", {
-        stop_reason: "tool_use",
-        permission_denials: ["AskUserQuestion:toolu_ask"],
-      });
-      yield sdkSystemInit("claude-sess-nonempty-tool-use");
-      yield sdkText("claude-sess-nonempty-tool-use", "assistant-after-ask", "after ask");
-      yield sdkSuccessResult("claude-sess-nonempty-tool-use", "final");
-    }, { postResultDrainMs: 200 });
-
-    expect(eventTypes(events)).toEqual([
-      "text",
-      "session",
-      "text",
-      "result",
-      "context_usage",
-      "complete",
-    ]);
-    expect(events[0]).toMatchObject({ type: "text", text: "500 에러가 나서 재시도합니다." });
-    expect(events[2]).toMatchObject({ type: "text", text: "after ask" });
-    expect(events[3]).toMatchObject({ type: "result", output: "final" });
-    expect(events[5]).toMatchObject({ type: "complete", result: "final" });
-  });
-
-  it("does not count empty tool_use continuations against compact retry limit", async () => {
-    const events = await runSdkClientScript(async function* () {
-      for (let i = 0; i < 3; i += 1) {
-        yield sdkSuccessResult("claude-sess-tool-use-then-compact", "", {
-          stop_reason: "tool_use",
-        });
-        yield sdkSystemInit("claude-sess-tool-use-then-compact");
-        yield sdkText(
-          "claude-sess-tool-use-then-compact",
-          `assistant-after-ask-${i + 1}`,
-          `after ask ${i + 1}`,
-        );
-      }
-      yield sdkSuccessResult("claude-sess-tool-use-then-compact", "");
-      yield sdkCompactBoundary(
-        "claude-sess-tool-use-then-compact",
-        "compact-after-tool-use",
-        "auto",
-        123,
-      );
-      yield sdkText(
-        "claude-sess-tool-use-then-compact",
-        "assistant-after-compact-after-tool-use",
-        "after compact",
-      );
-      yield sdkSuccessResult("claude-sess-tool-use-then-compact", "final");
-    }, { postResultDrainMs: 200 });
-
-    expect(eventTypes(events)).toEqual([
-      "session",
-      "text",
-      "session",
-      "text",
-      "session",
-      "text",
-      "compact_completed",
-      "text",
-      "result",
-      "context_usage",
-      "complete",
-    ]);
-    expect(events[6]).toMatchObject({ type: "compact_completed", trigger: "auto" });
-    expect(events[8]).toMatchObject({ type: "result", output: "final" });
-  });
-
-  it("does not treat an empty end_turn result as continuation without an explicit signal", async () => {
-    const events = await runSdkClientScript(async function* () {
-      yield sdkSuccessResult("claude-sess-empty-end", "");
-      yield sdkSystemInit("claude-sess-empty-end");
-      yield sdkText("claude-sess-empty-end", "assistant-after-empty-end", "should be ignored");
-    }, { postResultDrainMs: 200 });
 
     expect(eventTypes(events)).toEqual(["result", "context_usage", "complete"]);
     expect(events[0]).toMatchObject({ type: "result", output: "", stopReason: "end_turn" });
@@ -3343,46 +2906,6 @@ describe("ClaudeSdkClient", () => {
       errorCode: "claude_sdk_result_error",
       message: "API Error: 400 invalid JSON",
     });
-  });
-
-  it("marks post-result drain iterator errors as fatal instead of completing the turn", async () => {
-    const events = await runSdkClientScript(async function* () {
-      yield sdkSuccessResult("claude-sess-drain-error", "done");
-      throw new Error("drain exploded");
-    }, { postResultDrainMs: 200 });
-
-    expect(events).toEqual([
-      expect.objectContaining({
-        type: "error",
-        fatal: true,
-        errorCode: "claude_sdk_drain_error",
-        message: "Claude SDK post-result drain failed: drain exploded",
-      }),
-    ]);
-  });
-
-  it("maps ede diagnostic post-result drain errors as recoverable", async () => {
-    const events = await runSdkClientScript(async function* () {
-      yield sdkSuccessResult("claude-sess-ede-drain-error", "done");
-      throw new Error(
-        "Claude Code returned an error result: [ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use",
-      );
-    }, { postResultDrainMs: 200 });
-
-    expect(events).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          type: "complete",
-          result: "done",
-        }),
-        expect.objectContaining({
-          type: "error",
-          fatal: false,
-          errorCode: "claude_sdk_drain_error",
-          message: expect.stringContaining("[ede_diagnostic]"),
-        }),
-      ]),
-    );
   });
 
   it("SystemMessage subtype=notification emits debug event even without hook callback execution", async () => {
@@ -3572,28 +3095,6 @@ function makeQuery(
   }) as unknown as ClaudeSdkQuery;
 }
 
-function makeReenterableQuery(
-  factories: Array<() => AsyncGenerator<SDKMessage>>,
-  overrides: Partial<ClaudeSdkQuery> = {},
-): ClaudeSdkQuery {
-  let iteratorIndex = 0;
-  return {
-    interrupt: vi.fn().mockResolvedValue(undefined),
-    close: vi.fn(),
-    next: vi.fn(async () => ({ done: true as const, value: undefined as unknown as SDKMessage })),
-    return: vi.fn(async () => ({ done: true as const, value: undefined })),
-    throw: vi.fn(async (err?: unknown) => {
-      throw err;
-    }),
-    [Symbol.asyncIterator]() {
-      const factory = factories[Math.min(iteratorIndex, factories.length - 1)];
-      iteratorIndex += 1;
-      return factory!();
-    },
-    ...overrides,
-  } as unknown as ClaudeSdkQuery;
-}
-
 function sdkSystemInit(sessionId: string): SDKMessage {
   return {
     type: "system",
@@ -3612,6 +3113,7 @@ function sdkSuccessResult(
     subtype: "success",
     is_error: false,
     result,
+    user_message_uuid: TURN_INPUT_UUID,
     session_id: sessionId,
     usage: {
       input_tokens: 1,

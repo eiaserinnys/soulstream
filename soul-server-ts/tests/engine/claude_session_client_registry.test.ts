@@ -12,7 +12,7 @@ describe("ClaudeSessionClientRegistry", () => {
     const close = vi.fn().mockResolvedValue(undefined);
     const createClient = vi.fn(
       (): ClaudeClient => ({
-        async *run(
+        async *runPersistent(
           _options: ClaudeRunOptions,
           _signal: AbortSignal,
         ): AsyncIterable<ClaudeClientEvent> {},
@@ -49,7 +49,7 @@ describe("ClaudeSessionClientRegistry", () => {
         pendingInputRequestCount: 0,
       };
       const client: ClaudeClient = {
-        async *run() {},
+        async *runPersistent() {},
         close,
         persistentRuntimeActivity: () => activity,
       };
@@ -94,7 +94,7 @@ describe("ClaudeSessionClientRegistry", () => {
         };
         activities.set(sessionId, activity);
         return {
-          async *run() {},
+          async *runPersistent() {},
           close,
           persistentRuntimeActivity: () => activity,
         };
@@ -123,7 +123,7 @@ describe("ClaudeSessionClientRegistry", () => {
     const stopClaudeRuntimeTask = vi.fn().mockResolvedValue({ status: "ok" });
     const registry = new ClaudeSessionClientRegistry(
       (): ClaudeClient => ({
-        async *run() {},
+        async *runPersistent() {},
         sendControlFrame,
         backgroundClaudeRuntimeTasks,
         stopClaudeRuntimeTask,
@@ -171,7 +171,7 @@ describe("ClaudeSessionClientRegistry", () => {
     const stopClaudeRuntimeTask = vi.fn().mockResolvedValue({ status: "ok" });
     const registry = new ClaudeSessionClientRegistry(
       (): ClaudeClient => ({
-        async *run() {},
+        async *runPersistent() {},
         sendControlFrame,
         backgroundClaudeRuntimeTasks,
         stopClaudeRuntimeTask,
@@ -210,7 +210,7 @@ describe("ClaudeSessionClientRegistry", () => {
     vi.useFakeTimers();
     try {
       const registry = new ClaudeSessionClientRegistry(
-        (): ClaudeClient => ({ async *run() {} }),
+        (): ClaudeClient => ({ async *runPersistent() {} }),
         {
           idleTtlMs: 1_000,
           maxEntries: 1,
@@ -247,7 +247,6 @@ describe("ClaudeSessionClientRegistry", () => {
             clientsBySession.set(sessionId, sessionClients);
             const isPreviousSessionClient = sessionId === "session-a" && sessionClients.length === 0;
             const client: ClaudeClient = {
-              async *run() {},
               async *runPersistent() {
                 spawnCounts.set(sessionId, (spawnCounts.get(sessionId) ?? 0) + 1);
               },
@@ -262,7 +261,7 @@ describe("ClaudeSessionClientRegistry", () => {
           { idleTtlMs: 1_000, maxEntries: retirement === "capacity" ? 2 : 4 },
         );
 
-        const run = (client: ClaudeClient) => client.runPersistent!(
+        const run = (client: ClaudeClient) => client.runPersistent(
           { prompt: "run", workspaceDir: "/tmp/claude-registry" },
           new AbortController().signal,
         )[Symbol.asyncIterator]().next();
@@ -311,7 +310,7 @@ describe("ClaudeSessionClientRegistry", () => {
       (): ClaudeClient => {
         const isPreviousClient = clients.length === 0;
         const client: ClaudeClient = {
-          async *run() {},
+          async *runPersistent() {},
           compact,
           close: async () => {
             if (isPreviousClient) await previousChildExit;
@@ -353,7 +352,7 @@ describe("ClaudeSessionClientRegistry", () => {
     };
     const registry = new ClaudeSessionClientRegistry(
       (): ClaudeClient => ({
-        async *run() {},
+        async *runPersistent() {},
         close,
         persistentRuntimeActivity: () => activity,
       }),

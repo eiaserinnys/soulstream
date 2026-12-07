@@ -78,7 +78,7 @@ async function* clientEvents(events: ClaudeClientEvent[]): AsyncGenerator<Claude
 
 function makeClient(events: ClaudeClientEvent[], captured: ClaudeRunOptions[]): ClaudeClient {
   return {
-    async *run(options: ClaudeRunOptions): AsyncIterable<ClaudeClientEvent> {
+    async *runPersistent(options: ClaudeRunOptions): AsyncIterable<ClaudeClientEvent> {
       captured.push(options);
       yield* clientEvents(events);
     },
@@ -119,7 +119,7 @@ function makeAttemptClient(
 ): ClaudeClient {
   let attemptIndex = 0;
   return {
-    async *run(options: ClaudeRunOptions): AsyncIterable<ClaudeClientEvent> {
+    async *runPersistent(options: ClaudeRunOptions): AsyncIterable<ClaudeClientEvent> {
       captured.push(options);
       const build = attempts[Math.min(attemptIndex, attempts.length - 1)];
       attemptIndex += 1;
@@ -151,29 +151,11 @@ function captureEngine(
   return { captured, engine };
 }
 
-function makePersistentClient(
-  captured: ClaudeRunOptions[],
-  events: ClaudeClientEvent[] = [],
-): ClaudeClient {
-  return {
-    ...makeClient([], captured),
-    async *runPersistent(options) {
-      captured.push(options);
-      yield* clientEvents(events);
-    },
-  };
-}
-
 function makeIdleClient() {
   return {
-    run: vi.fn(async function* () {}),
     runPersistent: vi.fn(async function* () {}),
     close: vi.fn(async () => undefined),
   };
-}
-
-async function* unreachableRun(): AsyncIterable<ClaudeClientEvent> {
-  throw new Error("legacy run must remain unreachable behind runtime-v2");
 }
 
 function stubRegistry(client: ClaudeClient) {
@@ -363,7 +345,7 @@ describe("ClaudeEngineAdapter options parity", () => {
   it("official pool turn selects an account, sanitizes the final env, and releases the turn", async () => {
     const configDir = makeAccountConfigDir("claude-pool-adapter-");
     const captured: ClaudeRunOptions[] = [];
-    const client = makePersistentClient(captured);
+    const client = makeClient([], captured);
     const accountTurnPort = makeAccountPort(vi.fn(async () => accountSelection(configDir)));
     const state = emptyTurnState();
     const engine = makeEngine({
@@ -424,9 +406,9 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("reports an authentication failure against the selected pool account", async () => {
-    const client = makePersistentClient([], [
+    const client = makeClient([
       { type: "assistant_error", errorType: "authentication_failed" },
-    ]);
+    ], []);
     const accountTurnPort = {
       ...makeAccountPort(vi.fn(async () => accountSelection())),
       reportAuthFailure: vi.fn(async (_input: {
@@ -456,10 +438,10 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("does not fail the turn when reporting an authentication failure rejects", async () => {
-    const client = makePersistentClient([], [
+    const client = makeClient([
       { type: "assistant_error", errorType: "authentication_failed" },
       { type: "complete", result: "done" },
-    ]);
+    ], []);
     const accountTurnPort = {
       ...makeAccountPort(vi.fn(async () => accountSelection())),
       reportAuthFailure: vi.fn().mockRejectedValue(new Error("account service unavailable")),
@@ -496,7 +478,6 @@ describe("ClaudeEngineAdapter options parity", () => {
       (): ClaudeClient => {
         const current = clientNumber++;
         return {
-          async *run() {},
           async *runPersistent() {
             events.push("successor-run");
           },
@@ -542,7 +523,6 @@ describe("ClaudeEngineAdapter options parity", () => {
 
   it("does not release the same account twice when a foreground Query closes fatally", async () => {
     const client: ClaudeClient = {
-      async *run() {},
       async *runPersistent(options) {
         options.onAccountQueryStarted?.();
         await options.onAccountQueryClosed?.();
@@ -580,7 +560,6 @@ describe("ClaudeEngineAdapter options parity", () => {
     const attempts: ClaudeRunOptions[] = [];
     const finalClientEvents: ClaudeClientEvent[] = [];
     const client: ClaudeClient = {
-      async *run() {},
       async *runPersistent(initialOptions, signal) {
         let options = initialOptions;
         for (let index = 0; index < accountIds.length; index += 1) {
@@ -684,7 +663,6 @@ describe("ClaudeEngineAdapter options parity", () => {
     ];
     const attempts: ClaudeRunOptions[] = [];
     const client: ClaudeClient = {
-      async *run() {},
       async *runPersistent(initialOptions, signal) {
         let options = initialOptions;
         for (let index = 0; index < accounts.length; index += 1) {
@@ -805,7 +783,6 @@ describe("ClaudeEngineAdapter options parity", () => {
       const attempts: ClaudeRunOptions[] = [];
       const decisions: ClaudeAccountRateLimitSwitchDecision[] = [];
       const client: ClaudeClient = {
-        async *run() {},
         async *runPersistent(initialOptions, signal) {
           attempts.push(initialOptions);
           initialOptions.onAccountQueryStarted?.();
@@ -936,7 +913,6 @@ describe("ClaudeEngineAdapter options parity", () => {
     };
     let closeQueryBinding: (() => Promise<void>) | undefined;
     const client: ClaudeClient = {
-      async *run() {},
       async *runPersistent(options) {
         options.onAccountQueryStarted?.();
         closeQueryBinding = options.onAccountQueryClosed;
@@ -1006,7 +982,7 @@ describe("ClaudeEngineAdapter options parity", () => {
     const selection = deferred<ReturnType<typeof accountSelection>>();
     const captured: ClaudeRunOptions[] = [];
     const compact = vi.fn(async () => undefined);
-    const client: ClaudeClient = { ...makePersistentClient(captured), compact };
+    const client: ClaudeClient = { ...makeClient([], captured), compact };
     const accountTurnPort = makeAccountPort(vi.fn(() => selection.promise));
     const state = emptyTurnState();
     const registry = {
@@ -1059,7 +1035,7 @@ describe("ClaudeEngineAdapter options parity", () => {
   it("leaves Kimi and flag-off turns on their existing environment path", async () => {
     const captured: ClaudeRunOptions[] = [];
     const compact = vi.fn(async () => undefined);
-    const client: ClaudeClient = { ...makePersistentClient(captured), compact };
+    const client: ClaudeClient = { ...makeClient([], captured), compact };
     const select = vi.fn();
     const base = {
       workspaceDir: "/tmp/claude-work",
@@ -1285,7 +1261,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
   it("schedule tool callback을 correlated request/control frame으로 왕복한다", async () => {
     let scheduleResult: unknown;
     const client: ClaudeClient = {
-      async *run(options) {
+      async *runPersistent(options) {
         scheduleResult = await options.runnerRequest?.(runnerRequestFrame("sdk-request-1", {
           kind: "schedule_tool_use",
           agentSessionId: "session-1",
@@ -1470,7 +1446,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
     const delivered: unknown[] = [];
     const release = deferred<void>();
     const client: ClaudeClient = {
-      async *run(): AsyncIterable<ClaudeClientEvent> {
+      async *runPersistent(): AsyncIterable<ClaudeClientEvent> {
         yield {
           type: "input_request",
           requestId: "ask-1",
@@ -1522,7 +1498,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
 
   it("emits AskUserQuestion as a correlated can_use_tool runner request", async () => {
     const client: ClaudeClient = {
-      async *run(): AsyncIterable<ClaudeClientEvent> {
+      async *runPersistent(): AsyncIterable<ClaudeClientEvent> {
         yield {
           type: "input_request",
           requestId: "ask-frame-1",
@@ -1571,7 +1547,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
 
   it("expired input_request 이후 late response는 delivered가 아니다", async () => {
     const client: ClaudeClient = {
-      async *run(): AsyncIterable<ClaudeClientEvent> {
+      async *runPersistent(): AsyncIterable<ClaudeClientEvent> {
         yield {
           type: "input_request",
           requestId: "ask-expired",
@@ -1599,7 +1575,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
     const interruptActiveTurnForSteer = vi.fn().mockResolvedValue(true);
     let activeSignal: AbortSignal | null = null;
     const client: ClaudeClient = {
-      async *run(options: ClaudeRunOptions, signal: AbortSignal): AsyncIterable<ClaudeClientEvent> {
+      async *runPersistent(options: ClaudeRunOptions, signal: AbortSignal): AsyncIterable<ClaudeClientEvent> {
         captured.push(options);
         activeSignal = signal;
         yield { type: "session", sessionId: "claude-sess-1" };
@@ -1651,15 +1627,14 @@ describe("ClaudeEngineAdapter fake client flow", () => {
     );
     const close = vi.fn().mockResolvedValue(undefined);
     const client: ClaudeClient = {
-      run: unreachableRun,
       runPersistent,
       close,
     };
     const registry = sessionRegistry(() => client);
     const first = makeEngine({
       client: {
-        async *run(): AsyncIterable<ClaudeClientEvent> {
-          throw new Error("adapter-local legacy client must remain unused");
+        async *runPersistent(): AsyncIterable<ClaudeClientEvent> {
+          throw new Error("adapter-local client must remain unused");
         },
       },
       persistentSessionRegistry: registry,
@@ -1690,7 +1665,6 @@ describe("ClaudeEngineAdapter fake client flow", () => {
       vi.fn(async () => selections[Math.min(selectionIndex++, selections.length - 1)]!),
     );
     const client: ClaudeClient = {
-      run: unreachableRun,
       async *runPersistent(options): AsyncIterable<ClaudeClientEvent> {
         captured.push(options);
         yield { type: "complete", result: "done" };
@@ -1741,7 +1715,6 @@ describe("ClaudeEngineAdapter fake client flow", () => {
         const close = vi.fn().mockResolvedValue(undefined);
         closes.push(close);
         return {
-          run: unreachableRun,
           async *runPersistent(options): AsyncIterable<ClaudeClientEvent> {
             captured.push(options);
             yield { type: "session", sessionId: `backend-${clientNumber}` };
@@ -1790,7 +1763,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
     const compactResult = { usedTokens: 14223, maxTokens: 1000000, estimated: true };
     const compact = vi.fn().mockResolvedValue(compactResult);
     const client: ClaudeClient = {
-      async *run(): AsyncIterable<ClaudeClientEvent> {
+      async *runPersistent(): AsyncIterable<ClaudeClientEvent> {
         yield { type: "complete" };
       },
       compact,
@@ -1939,7 +1912,6 @@ describe("Claude transient 429 retry", () => {
         clientNumber += 1;
         const attempt = clientNumber;
         return {
-          run: unreachableRun,
           async *runPersistent(options): AsyncIterable<ClaudeClientEvent> {
             captured.push(options);
             if (attempt === 1) {

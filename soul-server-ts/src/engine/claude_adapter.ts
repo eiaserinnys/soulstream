@@ -225,8 +225,7 @@ export type ClaudeAccountTurnSwitchRequest =
   | { kind: "authentication_failed"; request: ClaudeAccountAuthenticationFailureSwitchRequest };
 
 export interface ClaudeClient {
-  run(options: ClaudeRunOptions, signal: AbortSignal): AsyncIterable<ClaudeClientEvent>;
-  runPersistent?(
+  runPersistent(
     options: ClaudeRunOptions,
     signal: AbortSignal,
   ): AsyncIterable<ClaudeClientEvent>;
@@ -710,14 +709,7 @@ export class ClaudeEngineAdapter
           ?? await this.resolveClient(params.agentSessionId, transient429Attempt > 0);
         accountClient = client;
         this.activeClient = client;
-        const events = this.persistentSessionRegistry
-          ? client.runPersistent?.(options, controller.signal)
-          : client.run(options, controller.signal);
-        if (!events) {
-          throw new Error("Persistent Claude client does not implement runPersistent()");
-        }
-
-        for await (const clientEvent of events) {
+        for await (const clientEvent of client.runPersistent(options, controller.signal)) {
           this.trackInputRequest(clientEvent);
           if (clientEvent.type === "tool_start" && !clientEvent.parentToolUseId
             && isContinuationWrite(clientEvent.toolName)) {

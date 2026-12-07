@@ -40,7 +40,7 @@ import { EventOutboxPumpMux } from "../upstream/event_outbox_pump_mux.js";
 import { RunnerRegistrationScanCache } from "../runner/runner_registration_scan_cache.js";
 import { composeTaskRuntime, createWorkerAttachmentRuntime, type TaskRuntimeComposition } from "./task_runtime_composition.js";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
-import { composeClaudeRuntime, composeClaudeAccountServices, composeQueuedDeliveryStartupRecovery, createClaudeAccountPoolRegistry } from "./claude_runtime_composition.js";
+import { composeClaudeRuntime, composeClaudeAccountServices, composeQueuedDeliveryStartupRecovery, createClaudeForegroundRegistry } from "./claude_runtime_composition.js";
 import { composeClaudeLoginService, seedLegacyClaudeAccount } from "./claude_login_runtime_composition.js";
 import { createDetachedClaudeEventBridge } from "./detached_claude_event_bridge.js";
 import { createEngineFactory } from "./engine_factory.js";
@@ -201,17 +201,13 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
         },
       })
     : {};
-  const claudeSessionClientRegistry = claudeRuntime.registry ?? (
-    claudeAccounts
-      ? createClaudeAccountPoolRegistry({
-          claudeAccountTurnPort: claudeAccounts,
-          idleTtlMs: env.CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS,
-          maxEntries: env.CLAUDE_SESSION_RUNTIME_MAX_ENTRIES,
-          logger,
-          getModelCatalog: () => modelCatalog.snapshot(),
-        })
-      : undefined
-  );
+  const claudeSessionClientRegistry = claudeRuntime.registry ?? createClaudeForegroundRegistry({
+    ...(claudeAccounts ? { claudeAccountTurnPort: claudeAccounts } : {}),
+    idleTtlMs: env.CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS,
+    maxEntries: env.CLAUDE_SESSION_RUNTIME_MAX_ENTRIES,
+    logger,
+    getModelCatalog: () => modelCatalog.snapshot(),
+  });
   taskManager = new TaskManager(
     env.SOULSTREAM_NODE_ID,
     db,
@@ -248,7 +244,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     ...(claudeAccounts ? { claudeAccountTurnPort: claudeAccounts } : {}),
     mcpConfigService,
     getModelCatalog: () => modelCatalog.snapshot(),
-    ...(claudeSessionClientRegistry ? { claudeSessionClientRegistry } : {}),
+    claudeSessionClientRegistry,
   });
   const runnerProcess = await composeRunnerProcessRuntime(env.SOUL_RUNNER_PROCESS_ENABLED, {
     env, logger, mcpConfigService, codexCliPath, antigravityCliPath,
@@ -433,7 +429,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     scheduleService,
     sessionPageBindingService,
     ...(worktreeSweeper ? { worktreeSweeper } : {}),
-    ...(claudeSessionClientRegistry ? { claudeSessionClientRegistry } : {}),
+    claudeSessionClientRegistry,
     claudeRuntimeStartupRecovery: claudeRuntime.startupRecovery ?? composeQueuedDeliveryStartupRecovery(queuedRecoveryParams),
     eventOutbox,
     eventOutboxPump,

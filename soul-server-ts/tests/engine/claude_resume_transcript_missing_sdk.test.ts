@@ -127,6 +127,7 @@ describe("Claude adapter resume transcript detection", () => {
 
     try {
       const events = await collectEvents(engine, {
+        agentSessionId: "agent-session-resume",
         prompt: "resume this session",
         resumeSessionId: sessionId,
       });
@@ -155,6 +156,7 @@ describe("Claude adapter resume transcript detection", () => {
 
     try {
       const events = await collectEvents(engine, {
+        agentSessionId: "agent-session-resume",
         prompt: "resume this session",
         resumeSessionId: sessionId,
       });
