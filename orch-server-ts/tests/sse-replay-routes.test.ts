@@ -2,7 +2,9 @@ import type { FastifyRequest } from "fastify";
 import { describe, expect, it } from "vitest";
 
 import {
+  InMemoryNodeRegistry,
   InMemorySseReplayBroadcaster,
+  SessionSnapshotService,
   createApp,
   loadContractFixtures,
   registerSseReplayRoutes,
@@ -107,6 +109,41 @@ describe("SSE replay HTTP route harness", () => {
         'data: {"type":"session_list","sessions":[{"agent_session_id":"sess-snapshot","title":"Snapshot"}],"total":1}\n\n',
     );
     expect(sessionResponse.body).not.toContain("id:");
+  });
+
+  it("sends a session_list snapshot without persistent instructions from the snapshot service", async () => {
+    const registry = new InMemoryNodeRegistry({ nowMs: () => 1_700_000_000_000 });
+    registry.registerNode({ type: "node_register", node_id: "node-a", host: "127.0.0.1", port: 4105, agents: [] });
+    registry.receiveNodeMessage(
+      { nodeId: "node-a", connectionId: registry.getConnectedNode("node-a")!.connectionId },
+      {
+        type: "sessions_update",
+        sessions: Array.from({ length: 50 }, (_, index) => ({
+          agentSessionId: `persistent-${index}`,
+          status: "running",
+          metadata: [{ type: "persistent_instructions", value: "긴 지속 지시 ".repeat(1_000) }],
+        })),
+      },
+    );
+    const snapshotService = new SessionSnapshotService({ registry });
+    const app = createApp({
+      config,
+      sseReplayRoutes: {
+        session: {
+          broadcaster: createSessionBroadcaster(),
+          loadSnapshot: () => snapshotService.loadSessionStreamSnapshot(),
+        },
+        replayOnlyForTests: true,
+      },
+    });
+
+    const response = await app.inject({ method: "GET", url: "/api/sessions/stream?types=session_list" });
+    const snapshot = parseSseEvents(response.body).find((event) => event.event === "session_list");
+
+    expect(snapshot?.data.sessions).toHaveLength(50);
+    expect(response.body).not.toContain("persistent_instructions");
+    expect(Buffer.byteLength(response.body, "utf8")).toBeLessThan(100 * 1024);
+    await app.close();
   });
 
   it("passes the session stream request to the snapshot loader", async () => {

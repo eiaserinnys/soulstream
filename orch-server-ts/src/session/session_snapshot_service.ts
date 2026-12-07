@@ -4,6 +4,7 @@ import type { SessionStreamSnapshot } from "../sse/sse_replay_routes.js";
 import { serializeSessionRow } from "../runtime/live_session_serialization.js";
 import type { AgentPortraitUrlResolver } from "../node/agent_portrait_model.js";
 import type { AgentProfileIdentityOverlay } from "../node/agent_profile_lookup.js";
+import { PERSISTENT_INSTRUCTIONS_METADATA_TYPE } from "@soulstream/wire-schema/persistent-session-instructions";
 import {
   projectSessionFeedSummary,
   sessionFeedActivityMs,
@@ -228,6 +229,7 @@ function latestMetadataEntryPerType(metadata: unknown[]): unknown[] {
     if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return;
     const type = (entry as Record<string, unknown>).type;
     if (typeof type !== "string" || type.length === 0) return;
+    if (type === PERSISTENT_INSTRUCTIONS_METADATA_TYPE) return;
     latestByType.set(type, { entry, index });
   });
   return [...latestByType.values()]

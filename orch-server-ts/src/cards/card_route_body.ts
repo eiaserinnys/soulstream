@@ -11,6 +11,8 @@ import { filterFolders } from "../folders/folder_route_access.js";
 import { serializeCardRow } from "../folders/folder_contracts.js";
 import { describeFolderOperationError } from "../folders/folder_workspace_routes.js";
 import { parseCardQuery } from "./completed_card_query.js";
+import { projectCardSummaryRow } from "./card_summary_projection.js";
+import { queryValue } from "../http/route_validation.js";
 import { CardOperationError, executeCardOperation, serializeCardDetail, type CardDetail, type CardOperation } from "./card_operations.js";
 import type { FolderActorParams } from "./control_plane/card_types.js";
 
@@ -45,21 +47,23 @@ export class CardNotFoundError extends Error {
 export async function listCardRouteBody(options: CardRouteBodyOptions, input: unknown, resolveAccess: ResolveAccess) {
   const service = await options.cardServiceProvider!();
   const query = parseCardQuery(input);
+  const serialize: typeof serializeCardRow = queryValue(input, "view") === "summary"
+    ? row => projectCardSummaryRow(serializeCardRow(row)) : serializeCardRow;
   const [access, folders] = await Promise.all([resolveAccess(), options.provider.listFolders()]);
   const normalized = normalizeBoardAccess(access);
   const allowedFolderIds = normalized.restricted ? filterFolders(normalized, folders).map(folder => folder.id) : null;
   if (query.folderId !== undefined && !isBoardFolderAllowed(normalized, folders, query.folderId)) throw folderAccessDeniedError();
   if (query.status === "done") {
     const page = await service.listCompletedCards({ ...query, allowedFolderIds });
-    return { cards: page.cards.map(serializeCardRow), nextCursor: page.nextCursor };
+    return { cards: page.cards.map(serialize), nextCursor: page.nextCursor };
   }
   if (query.paged) {
     const page = await service.listPagedCards({ folderId: query.folderId, status: query.statuses ? undefined : query.status, statuses: query.statuses,
       includeClosed: query.includeClosed, allowedFolderIds, q: query.q, limit: query.limit, after: query.pagedAfter });
-    return { cards: page.cards.map(serializeCardRow), nextCursor: page.nextCursor };
+    return { cards: page.cards.map(serialize), nextCursor: page.nextCursor };
   }
   const cards = await service.listCards({ ...query, allowedFolderIds, order: "status_changed" });
-  return { cards: (await service.projectCards(cards,allowedFolderIds)).map(serializeCardRow) };
+  return { cards: (await service.projectCards(cards,allowedFolderIds)).map(serialize) };
 }
 
 export async function readCardRouteBody(options: CardRouteBodyOptions, cardId: string, resolveAccess: ResolveAccess, reports = false) {

@@ -160,6 +160,41 @@ describe("session snapshot route harness", () => {
     await app.close();
   });
 
+  it("leaves persistent instructions out of list and stream summaries but keeps them in one-session detail", async () => {
+    const { app, registry, snapshotService } = createHarness(() => 1_700_000_000_000);
+    const connectionId = registerNode(registry, "node-a");
+    const metadata = [
+      { type: "caller_info", value: { source: "browser" } },
+      { type: "persistent_instructions", value: "긴 지속 지시 ".repeat(1_000) },
+    ];
+    registry.receiveNodeMessage(
+      { nodeId: "node-a", connectionId },
+      {
+        type: "sessions_update",
+        sessions: Array.from({ length: 50 }, (_, index) => ({
+          agentSessionId: `persistent-${String(index).padStart(2, "0")}`,
+          status: "running",
+          prompt: "p".repeat(200),
+          metadata,
+        })),
+      },
+    );
+
+    const list = (await app.inject({ method: "GET", url: "/api/sessions" })).json();
+    const stream = await snapshotService.loadSessionStreamSnapshot();
+
+    expect(list.sessions).toHaveLength(50);
+    for (const sessions of [list.sessions, list.sessionList, stream.sessions]) {
+      expect(sessions[0]).toMatchObject({ metadata: [metadata[0]], metadataCount: 2 });
+      expect(JSON.stringify(sessions)).not.toContain("persistent_instructions");
+    }
+    expect(Buffer.byteLength(JSON.stringify(stream), "utf8")).toBeLessThan(100 * 1024);
+
+    const detail = (await app.inject({ method: "GET", url: "/api/sessions?session_id=persistent-00" })).json();
+    expect(detail.sessions[0].metadata).toEqual(metadata);
+    await app.close();
+  });
+
   it("projects cached node sessions with Python-compatible list shape", async () => {
     const { app, registry } = createHarness(() => 1_700_000_000_000);
     const connectionId = registerNode(registry, "node-a");

@@ -1,10 +1,10 @@
 import {orchestratorFetch,registerConnectionRecovery} from "../lib/orchestrator-connection";
 /**
- * useInitialCatalogLoad - `/api/folders`에서 최초 catalog 골격을 가져와
+ * useInitialCatalogLoad - `/api/folders?sessions=false`에서 최초 catalog 골격을 가져와
  * dashboard store에 주입하고, 적절한 기본 폴더를 선택한다.
  *
  * 책임:
- * - 최초 마운트 시 /api/folders fetch
+ * - 최초 마운트 시 /api/folders?sessions=false fetch
  * - 카탈로그 설정 (store.setCatalog)
  * - 사용자가 아직 아무 것도 선택하지 않았고 피드 뷰가 아닐 때 기본 폴더 선택
  *
@@ -61,7 +61,7 @@ export function useInitialCatalogLoad(enabled: boolean): CatalogLoadState {
     const controller = new AbortController();
     setLoadState({ status: "loading", message: null });
 
-    const load = () => orchestratorFetch(fetch,"/api/folders", { signal: controller.signal })
+    const load = () => orchestratorFetch(fetch,"/api/folders?sessions=false", { signal: controller.signal })
       .then((r) => {
         if (r.ok) return r.json();
         const error = new Error(`folders fetch failed: HTTP ${r.status}`);
@@ -74,7 +74,7 @@ export function useInitialCatalogLoad(enabled: boolean): CatalogLoadState {
           return;
         }
         const store = useDashboardStore.getState();
-        const catalog = { ...store.catalog, folders: data.folders, sessions: data.sessions ?? {} };
+        const catalog = { ...store.catalog, folders: data.folders, sessions: store.catalog?.sessions ?? {} };
         store.setCatalog(catalog);
         setLoadState({ status: "ready", message: null });
 
