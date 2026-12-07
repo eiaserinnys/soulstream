@@ -26,7 +26,6 @@ const SEED = JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
 const CARD_ENTRIES = SEED.entries.filter((entry) => entry.entry_kind === 'card');
 const REPLACEMENTS = CARD_ENTRIES.filter((entry) => placeholderKeys(entry.content ?? '').length > 0);
 const REPLACEMENT_KEYS = new Set(REPLACEMENTS.map((entry) => entry.key));
-const SYMLINK_COUNT = SEED.entries.length - CARD_ENTRIES.length;
 const TITLE_BY_KEY = new Map(SEED.entries.map((entry) => [entry.key, entry.title]));
 const UUID_RE = /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g;
 
@@ -162,9 +161,9 @@ test('case 1: full run via CLI, then an idempotent rerun', async () => {
     const { nodes } = await readAll(atom, cookie);
 
     const markers = markerMap(nodes, state.install_id);
-    assert.equal(nodes.filter((node) => !node.is_symlink && node.card.source_type === 'soulstream-seed').length, CARD_ENTRIES.length);
-    assert.equal(markers.size, CARD_ENTRIES.length);
-    assert.equal(nodes.filter((node) => node.is_symlink).length, SYMLINK_COUNT);
+    assert.equal(nodes.filter((node) => !node.is_symlink && node.card.source_type === 'soulstream-seed').length, 191);
+    assert.equal(markers.size, 191);
+    assert.equal(nodes.filter((node) => node.is_symlink).length, 38);
 
     const parents = new Set(SEED.entries.map((entry) => entry.parent ?? null));
     for (const parentKey of parents) {
@@ -209,7 +208,7 @@ test('case 1: full run via CLI, then an idempotent rerun', async () => {
 
     const mapPath = path.join(stateDir, '.atom-seed-map.json');
     const map = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
-    assert.equal(Object.keys(map).length, Object.keys(SEED.exported_keys).length);
+    assert.equal(Object.keys(map).length, 25);
     assert.equal(fs.statSync(mapPath).mode & 0o777, 0o644);
     assert.equal(fs.statSync(path.join(stateDir, '.atom-seed-state.json')).mode & 0o777, 0o600);
     assert.equal(fs.existsSync(path.join(stateDir, '.atom-seed-inprogress.json')), false);
@@ -256,7 +255,7 @@ test('case 2a: lost /batch response resumes from markers without resending', asy
     assert.ok(roots.some((node) => node.card.title === '사용자 카드 2a'), 'user card must be preserved');
     const state = readState(stateDir);
     const { nodes } = await readAll(atom, cookie);
-    assert.equal(markerMap(nodes, state.install_id).size, CARD_ENTRIES.length);
+    assert.equal(markerMap(nodes, state.install_id).size, 191);
   });
 });
 
@@ -323,7 +322,9 @@ test('case 3a: user edit before replacement is preserved as a conflict', async (
       assert.equal(card.content.includes('{{node_id:'), false);
       replaced += 1;
     }
-    assert.equal(replaced, REPLACEMENTS.length - 1);
+    assert.equal(replaced, 51);
+    const conflictReferences = placeholderKeys(REPLACEMENTS.find((entry) => entry.key === key).content ?? '').length;
+    assert.equal(85 - conflictReferences, REPLACEMENTS.reduce((sum, entry) => sum + (entry.key === key ? 0 : placeholderKeys(entry.content ?? '').length), 0));
   });
 });
 

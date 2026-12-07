@@ -31,6 +31,9 @@ const unresolvedTargets = {
   'skill.statechart.body': {
     'diagram-autolayout': 'The diagram layout skill is outside this seed.',
   },
+  'skill.skill_link_blocks.body': {
+    rules: 'The agent-specific rule name is an example of a link include.',
+  },
   'catalog.ui_practice.shard.scroll_overflow': {
     macOS: 'The quoted title is a system setting.',
     'app-specific': 'The quoted text describes a button label.',

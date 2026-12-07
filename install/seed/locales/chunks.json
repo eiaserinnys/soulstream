@@ -10,11 +10,20 @@
     "common.rules_extra",
     "common.soulstream_guide",
     "claude_common",
-    "coding_common"
+    "coding_common",
+    "orchestrator"
   ],
   "catalogs": [
     "common.catalogs",
     "catalog"
+  ],
+  "persona": [
+    "seosoyoung",
+    "delegation_shared",
+    "card_lead",
+    "researcher",
+    "builder",
+    "delivery"
   ],
   "skills-a": [
     "common.skills",

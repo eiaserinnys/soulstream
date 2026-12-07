@@ -4,6 +4,7 @@
 
 | カードキー | 変更と理由 |
 | :--- | :--- |
+| `catalog.model_profiles.body` | モデルの識別子を保ち、既定プロフィールの表示名を「ソ・ソヨン」と「ソ・ソヨン(PAS)」に合わせた。 |
 | `catalog.ui_practice` | 韓国語に限っていた検索の手がかりをIME入力に広げ、日本語や中国語の入力でも該当する指針を探せるようにした。 |
 | `catalog.ui_practice.body` | 参照表の入力対象をIME入力に広げた。MWGの要約に使う言語を日本語と明記した。 |
 | `catalog.ui_practice.shard.text_copy` | 日本語の`lang`と日本語フォントを先に指定する。韓国語は`keep-all`、日本語と中国語は標準の改行を使い、対応ブラウザーでは日本語に`auto-phrase`も使えるとした。文言の例を日本語に置き換え、Title Caseは日本語の画面文言に適用しないとした。 |

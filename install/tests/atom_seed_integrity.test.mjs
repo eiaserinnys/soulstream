@@ -1,10 +1,10 @@
 // Integrity checks for the public atom seed.
 //
-// The seed is published byte-for-byte as reviewed; the sha256 comparison in
-// the unit's verify step owns the byte-identity check.
+// The seed and the portraits are published byte-for-byte as reviewed; the
+// sha256 comparison in the unit's verify step owns the byte-identity check.
 // This file checks the seed's internal contract:
-// shape, ordering, placeholders, link blocks, forbidden patterns and profile
-// arguments.
+// shape, ordering, placeholders, link blocks, forbidden patterns, profile
+// arguments and the portrait files.
 //
 // Link block rules are transcribed from the load_skill parser:
 //   orch-server-ts/src/mcp/skill_handlers.ts (load_skill)
@@ -25,8 +25,18 @@ import { forbiddenSeedText } from '../seed/locales/text.mjs';
 import { compareLinkBlocks, extractLinkBlocks, parseLinkBlockBody } from './support/seed_link_blocks.mjs';
 
 const SEED_PATH = fileURLToPath(new URL('../seed/atom-seed.json', import.meta.url));
+const PORTRAIT_PATHS = {
+  seosoyoung: fileURLToPath(new URL('../assets/portraits/seosoyoung.png', import.meta.url)),
+  'seosoyoung-pas': fileURLToPath(new URL('../assets/portraits/seosoyoung-pas.png', import.meta.url)),
+  'card-lead': fileURLToPath(new URL('../assets/portraits/card-lead.png', import.meta.url)),
+  researcher: fileURLToPath(new URL('../assets/portraits/researcher.png', import.meta.url)),
+  builder: fileURLToPath(new URL('../assets/portraits/builder.png', import.meta.url)),
+  delivery: fileURLToPath(new URL('../assets/portraits/delivery.png', import.meta.url)),
+};
+
 const SEED = JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
 const CARDS = SEED.entries.filter((entry) => entry.entry_kind === 'card');
+const SYMLINKS = SEED.entries.filter((entry) => entry.entry_kind === 'symlink');
 const UUID_RE = /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g;
 
 function seedTexts(seed) {
@@ -43,54 +53,22 @@ function seedTexts(seed) {
 
 test('seed shape: schema and roots', () => {
   assert.equal(SEED.schema_version, 1);
+  assert.equal(SEED.entries.length, 229);
+  assert.equal(CARDS.length, 191);
+  assert.equal(SYMLINKS.length, 38);
+  assert.equal(Object.keys(SEED.exported_keys).length, 25);
   const roots = SEED.entries.filter((entry) => (entry.parent ?? null) === null).map((entry) => entry.title);
   assert.deepEqual(roots, ['에이전트', '프로젝트', '실수 사례']);
 });
 
-test('the seed exports the installer seed names', () => {
+test('the seed exports the delegation rules, agent roots and installer seed names', () => {
+  const delegationNames = ['delegation_shared_rules', 'card_lead_root', 'researcher_root', 'builder_root', 'delivery_root'];
   const installerPath = new URL('../install.sh', import.meta.url);
   const installer = fs.readFileSync(installerPath, 'utf8');
   const [, names] = /^ATOM_SEED_NAMES='([^']+)'$/m.exec(installer);
-  for (const name of names.split(/\s+/)) {
+  for (const name of new Set([...delegationNames, ...names.split(/\s+/)])) {
     assert.ok(Object.hasOwn(SEED.exported_keys, name), `missing seed export: ${name}`);
   }
-});
-
-const PAS = JSON.parse(fs.readFileSync(new URL('../seed/default-pas-agent.json', import.meta.url), 'utf8'));
-const pasExports = PAS.atom_contexts.filter((item) => item !== '{backend_rules}').map((item) => item.split(':')[0]);
-
-test('the seed exports every name the default PAS definition asks for', () => {
-  for (const name of pasExports) assert.ok(Object.hasOwn(SEED.exported_keys, name), `missing seed export: ${name}`);
-});
-
-const bundleOf = (key) => {
-  const entry = SEED.entries.find((item) => item.key === key);
-  return entry.parent === 'agent.root' ? entry.key : bundleOf(entry.parent);
-};
-
-test('the agent root carries only the shared bundles and the default PAS bundle, and the seed validates', () => {
-  const bundles = SEED.entries.filter((entry) => entry.parent === 'agent.root').map((entry) => entry.key);
-  const pasBundles = new Set(pasExports.filter((name) => name !== 'common_rules').map((name) => bundleOf(SEED.exported_keys[name])));
-  assert.equal(pasBundles.size, 1);
-  assert.deepEqual(bundles, ['common.root', 'claude_common.root', 'coding_common.root', ...pasBundles]);
-  assert.doesNotThrow(() => validateSeed(SEED));
-});
-
-test('validateSeed accepts a symlink to a card and rejects broken symlink references', () => {
-  const virtual = () => ({
-    exported_keys: {},
-    entries: [
-      { key: 'agent-a', title: 'agent-a', parent: null, entry_kind: 'card', content: '' },
-      { key: 'agent-a.link', title: 'agent-a', parent: 'agent-a', entry_kind: 'symlink', symlink_target: 'agent-a' },
-    ],
-  });
-  assert.doesNotThrow(() => validateSeed(virtual()));
-  const missingTarget = virtual();
-  missingTarget.entries[1].symlink_target = 'agent-b';
-  assert.throws(() => validateSeed(missingTarget), /targets a non-card key/);
-  const symlinkPlaceholder = virtual();
-  symlinkPlaceholder.entries[0].content = '{{node_id:agent-a.link}}';
-  assert.throws(() => validateSeed(symlinkPlaceholder), /non-card key/);
 });
 
 test('validateSeed accepts the approved seed and rejects contract violations', () => {
@@ -108,15 +86,24 @@ test('validateSeed accepts the approved seed and rejects contract violations', (
   laterParent.entries.push({ key: 'zz.late.child', title: 'late', card_type: 'knowledge', parent: 'zz.not.yet', entry_kind: 'card', content: '' });
   assert.throws(() => validateSeed(laterParent), /not a preceding card/);
 
+  const badTarget = clone();
+  badTarget.entries.find((entry) => entry.entry_kind === 'symlink').symlink_target = 'no.such.card';
+  assert.throws(() => validateSeed(badTarget), /targets a non-card key/);
+
+  const symlinkKey = SYMLINKS[0].key;
+  const badPlaceholder = clone();
+  badPlaceholder.entries.find((entry) => entry.entry_kind === 'card').content = `{{node_id:${symlinkKey}}}`;
+  assert.throws(() => validateSeed(badPlaceholder), /non-card key/);
+
   const badExport = clone();
   badExport.exported_keys = { ...badExport.exported_keys, broken: 'no.such.key' };
   assert.throws(() => validateSeed(badExport), /does not exist/);
 });
 
-test('buildCreatePayload: one create per card, seed order, positions, body under the Fastify limit', () => {
+test('buildCreatePayload: 191 creates, seed order, positions, body under the Fastify limit', () => {
   const installId = '00000000-0000-4000-8000-000000000000';
   const payload = buildCreatePayload(SEED, installId);
-  assert.equal(payload.creates.length, CARDS.length);
+  assert.equal(payload.creates.length, 191);
   assert.deepEqual(payload.creates.map((item) => item.temp_id), CARDS.map((entry) => entry.key));
   const size = Buffer.byteLength(JSON.stringify(payload));
   assert.ok(size < 1_048_576, `batch body is ${size} bytes`);
@@ -180,7 +167,8 @@ function seedStringFields(seed) {
 // --- install profile arguments ---------------------------------------------
 
 test('agent_id / profile / mcp_profile arguments match the install profile set', () => {
-  const agentIds = new Set(['claude-default', 'codex-default', 'antigravity-default']);
+  const agentIds = new Set(['seosoyoung', 'seosoyoung-pas', 'card-orchestrator', 'card-lead', 'researcher', 'builder', 'delivery',
+    'claude-default', 'codex-default', 'antigravity-default']);
   const allowed = {
     agent_id: agentIds,
     agentId: agentIds,
@@ -205,10 +193,41 @@ test('agent_id / profile / mcp_profile arguments match the install profile set',
   assert.ok(seen >= 4, `expected the seed profile arguments, found ${seen}`);
 });
 
-test('card-work links documents by relative url', () => {
-  const cardWork = SEED.entries.find((entry) => entry.key === 'skill.card_work.body')?.content ?? '';
+// --- first request path -----------------------------------------------------
+
+test('first request path: the PAS prefers card-lead for code cards and card-work links documents by relative url', () => {
+  const content = (key) => SEED.entries.find((entry) => entry.key === key)?.content ?? '';
+  const pasRole = content('seosoyoung.rules_pas.pas_role');
+  assert.ok(pasRole.includes('run=true'), 'pas_role must tell the PAS to run the card it creates');
+  assert.match(pasRole, /코드를 고치는 카드[^\n]*`list_local_agents`[^\n]*`card-lead`[^\n]*agent_id: "card-lead"/);
+  assert.match(pasRole, /코드 카드[^\n]*`card-lead`[^\n]*없거나[^\n]*코드를 고치지 않는 카드[^\n]*agent_id: "seosoyoung"/);
+  assert.match(pasRole, /`available: true`[^\n]*`card-lead`의 `model_preset`은 Claude의 가용 프리셋/);
+  const cardWork = content('skill.card_work.body');
   assert.ok(cardWork.includes('/?document='), 'card-work must show the relative document link form');
   assert.ok(cardWork.includes('document.id'), 'card-work must name the document id to use');
+});
+
+// --- portraits -------------------------------------------------------------
+
+test('portraits: PNG signature, no text chunks, under 1 MiB', () => {
+  const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const FORBIDDEN = new Set(['tEXt', 'iTXt', 'zTXt', 'eXIf']);
+  for (const [name, file] of Object.entries(PORTRAIT_PATHS)) {
+    const buffer = fs.readFileSync(file);
+    assert.ok(buffer.length < 1024 * 1024, `${name} portrait exceeds 1 MiB`);
+    assert.deepEqual(buffer.subarray(0, 8), PNG_SIGNATURE, `${name} portrait is not a PNG`);
+    let offset = 8;
+    const types = [];
+    while (offset + 12 <= buffer.length) {
+      const length = buffer.readUInt32BE(offset);
+      const type = buffer.toString('latin1', offset + 4, offset + 8);
+      types.push(type);
+      offset += 12 + length;
+      if (type === 'IEND') break;
+    }
+    assert.ok(types.includes('IHDR') && types.includes('IEND'), `${name} portrait is missing IHDR/IEND`);
+    for (const type of types) assert.equal(FORBIDDEN.has(type), false, `${name} portrait contains ${type}`);
+  }
 });
 
 // --- self-growing install: new skills, catalog and guidance --------------------
@@ -244,6 +263,14 @@ test('new skills: structure card names the body card, body cards exist, skill-cr
   assert.ok(contentOf('skill.skill_creator.body').length <= 4000);
 });
 
+test('agent skill symlinks: the main agent gets the seven restored and new skills, the PAS gets recurring-jobs', () => {
+  const linked = (parent) => SYMLINKS.filter((entry) => entry.parent === parent).map((entry) => entry.title);
+  for (const name of ['recurring-jobs', 'skill-link-blocks', 'atom-tree-cleanup', 'daily-review', 'skill-creator', 'git-setup', 'html-make']) {
+    assert.ok(linked('seosoyoung.skills').includes(name), `seosoyoung.skills is missing ${name}`);
+  }
+  assert.ok(linked('seosoyoung.skills_pas').includes('recurring-jobs'));
+});
+
 test('html-design-preset catalog: three shards of 2,000 to 3,500 chars and an html-make that includes it', () => {
   const structure = contentOf(HTML_PRESET);
   assert.match(structure, /composition: bundle/);
@@ -275,7 +302,11 @@ test('new skill bodies only link to skills and catalogs that the seed carries', 
   }
 });
 
-test('guidance cards carry the repository and project-memory rules', () => {
+test('guidance cards carry the first-conversation, daily-review, repository and project-memory rules', () => {
+  const pasRole = contentOf('seosoyoung.rules_pas.pas_role');
+  for (const text of ['첫 대화 안내', '카드가 0장', '일간 정리', '`publish_chat_ui`', '「켜기」', 'Asia/Seoul', '저장소 연결 확인', '`git-setup`', '`list_worktrees`']) {
+    assert.ok(pasRole.includes(text), `pas_role is missing: ${text}`);
+  }
   const projects = contentOf('projects.root');
   for (const text of ['개요와 경로', '아키텍처와 결정', '개발 주의사항', '4,000자', '1,500자', '`initial_context`', '`atomReferences`', '`batch_page_operations`', '`expected_version`']) {
     assert.ok(projects.includes(text), `projects.root is missing: ${text}`);
@@ -324,15 +355,22 @@ for (const lang of completeLanguages) {
     }
   });
 
-  test(`${lang} placeholders point at card keys, no card_id form`, () => {
+  test(`${lang} placeholders: 52 cards, 85 references, 73 distinct card keys, no card_id form`, () => {
     const replacements = cards.filter((entry) => placeholderKeys(entry.content ?? '').length > 0);
     const symlinks = seed.entries.filter((entry) => entry.entry_kind === 'symlink');
     const cardKeys = new Set(cards.map((entry) => entry.key));
+    const distinct = new Set();
+    let references = 0;
     for (const entry of replacements) {
       for (const key of placeholderKeys(entry.content ?? '')) {
+        references += 1;
+        distinct.add(key);
         assert.ok(cardKeys.has(key), `placeholder points at a non-card key: ${key}`);
       }
     }
+    assert.equal(replacements.length, 52);
+    assert.equal(references, 85);
+    assert.equal(distinct.size, 73);
     for (const [, text] of seedTexts(seed)) {
       assert.equal(text.includes('{{card_id:'), false, 'seed must not use the {{card_id: placeholder form');
     }
@@ -387,9 +425,11 @@ for (const lang of completeLanguages) {
     const cardsFile = new URL(`../../packages/i18n/src/locales/${lang}/cards.json`, import.meta.url);
     const [open, close] = buttonQuotes[lang];
     const button = `${open}${JSON.parse(fs.readFileSync(cardsFile, 'utf8')).askBack}${close}`;
-    const { content } = seed.entries.find((entry) => entry.key === 'skill.card_work.body');
-    assert.ok(content.includes(button), `skill.card_work.body does not name the ask-back button ${button}`);
-    assert.ok(!content.includes('質問を返す'), 'skill.card_work.body still uses an old ask-back button name');
+    for (const key of ['seosoyoung.rules_pas.persistent_report', 'skill.card_work.body']) {
+      const content = seed.entries.find((entry) => entry.key === key).content;
+      assert.ok(content.includes(button), `${key} does not name the ask-back button ${button}`);
+      assert.ok(!content.includes('質問を返す'), `${key} still uses an old ask-back button name`);
+    }
   });
 
   test(`${lang} settings card lists every dashboard group and tab with the same admin marks`, () => {
