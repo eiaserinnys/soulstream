@@ -8,7 +8,8 @@ from parity_harness import FRAMES, Run, capture_area
 
 SECTION = "section=nativeSettings&entry=modal&state=pas-operational"
 PAS_SWITCHES = ("persistent-show-character", "persistent-animate-character", "persistent-show-generation-separator",
-                "persistent-show-jev-candidates", "persistent-show-work-details")
+                "persistent-show-jev-candidates", "persistent-show-work-details",
+                "persistent-notify-node-connected")
 OPEN_ON_START = "settings-persistent-session-open-on-start"
 
 MEASURE_JS = r"""

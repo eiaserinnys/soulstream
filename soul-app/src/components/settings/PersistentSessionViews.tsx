@@ -105,8 +105,8 @@ export function PersistentSessionsList({
   );
 }
 
-type Draft = { name: string; agentId: string; modelPreset: string; modelEffort: string | null; modelNode: string; folderId: string; firstMessage: string; showCharacter: boolean; animateCharacter: boolean; showGenerationSeparator: boolean; showJevCandidates: boolean; showWorkDetails: boolean; turnUsageMode: PersistentTurnUsageMode };
-const emptyDraft = (): Draft => ({ name: '', agentId: '', modelPreset: '', modelEffort: null, modelNode: '', folderId: '', firstMessage: '', showCharacter: true, animateCharacter: true, showGenerationSeparator: false, showJevCandidates: false, showWorkDetails: false, turnUsageMode: 'collapsed' });
+type Draft = { name: string; agentId: string; modelPreset: string; modelEffort: string | null; modelNode: string; folderId: string; firstMessage: string; showCharacter: boolean; animateCharacter: boolean; showGenerationSeparator: boolean; showJevCandidates: boolean; showWorkDetails: boolean; notifyNodeConnected: boolean; turnUsageMode: PersistentTurnUsageMode };
+const emptyDraft = (): Draft => ({ name: '', agentId: '', modelPreset: '', modelEffort: null, modelNode: '', folderId: '', firstMessage: '', showCharacter: true, animateCharacter: true, showGenerationSeparator: false, showJevCandidates: false, showWorkDetails: false, notifyNodeConnected: true, turnUsageMode: 'collapsed' });
 const draftFromSession = (session: PersistentSessionResource): Draft => ({
   ...emptyDraft(), name: session.display_name ?? '', agentId: session.agent_id ?? '', modelPreset: session.settings.default_model.model_preset ?? '',
   modelEffort: session.settings.default_model.reasoning_effort ?? null,
@@ -117,11 +117,12 @@ const draftFromSession = (session: PersistentSessionResource): Draft => ({
   showGenerationSeparator: session.settings.show_generation_separator === true,
   showJevCandidates: session.settings.show_jev_candidates === true,
   showWorkDetails: session.settings.show_work_details === true,
+  notifyNodeConnected: session.settings.notify_node_connected !== false,
   turnUsageMode: session.settings.turn_usage_mode,
 });
 const displayDraftField: Record<PersistentSessionDisplayField, keyof Draft> = {
   show_character: 'showCharacter', animate_character: 'animateCharacter',
-  show_generation_separator: 'showGenerationSeparator', show_jev_candidates: 'showJevCandidates', show_work_details: 'showWorkDetails', turn_usage_mode: 'turnUsageMode',
+  show_generation_separator: 'showGenerationSeparator', show_jev_candidates: 'showJevCandidates', show_work_details: 'showWorkDetails', notify_node_connected: 'notifyNodeConnected', turn_usage_mode: 'turnUsageMode',
 };
 const sameModel = (a: PersistentSessionModel, b: PersistentSessionModel) =>
   a.model_preset === b.model_preset && (a.reasoning_effort ?? null) === (b.reasoning_effort ?? null);
@@ -334,6 +335,7 @@ export function PersistentSessionEditor({
         if (draft.showWorkDetails !== baseline.showWorkDetails) {
           settings.show_work_details = draft.showWorkDetails;
         }
+        if (draft.notifyNodeConnected !== baseline.notifyNodeConnected) settings.notify_node_connected = draft.notifyNodeConnected;
         if (draft.turnUsageMode !== baseline.turnUsageMode) settings.turn_usage_mode = draft.turnUsageMode;
         saved = await savePersistentSessionSettings(api, session.session_id, settings, name);
       }
@@ -417,6 +419,7 @@ export function PersistentSessionEditor({
       show_generation_separator: draft.showGenerationSeparator,
       show_jev_candidates: draft.showJevCandidates,
       show_work_details: draft.showWorkDetails,
+      notify_node_connected: draft.notifyNodeConnected,
       turn_usage_mode: draft.turnUsageMode,
     },
     displaySaving: saving,

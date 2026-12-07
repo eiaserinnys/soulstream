@@ -239,6 +239,21 @@ test('작업 세부 표시 토글은 도움말을 보여 주고 저장 시 show_
   })));
 });
 
+test('노드 연결 알림은 저장된 키가 없으면 켜져 있고 끄면 그 키만 patch에 보낸다', async () => {
+  const screen = await openList();
+  await openEditor(screen);
+  await waitFor(() => expect(screen.getByTestId('persistent-notify-node-connected')).toBeTruthy());
+  expect(screen.getByText('노드가 연결되면 이 세션에 알립니다.')).toBeTruthy();
+  expect(screen.getByTestId('persistent-notify-node-connected').props.value).toBe(true);
+
+  fireEvent(screen.getByTestId('persistent-notify-node-connected'), 'valueChange', false);
+  fireEvent.press(screen.getByTestId('settings-scope-save'));
+  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledWith('pas-1', {
+    display_name: '관제 세션',
+    settings: { default_model: { model_preset: 'model-a', reasoning_effort: null }, notify_node_connected: false },
+  }));
+});
+
 test('locks both display toggles while the first save is pending', async () => {
   let finishSave!: (value: { session: ReturnType<typeof resource>; model_change: string }) => void;
   api.updatePersistentSession.mockReturnValue(new Promise(resolve => { finishSave = resolve; }));
