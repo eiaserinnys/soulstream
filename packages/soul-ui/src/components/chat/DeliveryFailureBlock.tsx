@@ -23,7 +23,7 @@ export const DeliveryFailureBlock = memo(function DeliveryFailureBlock({
   return (
     <>
       <div
-        className={manuscript ? "mt-1 text-right text-xs text-destructive" : "mt-1 text-right text-xs text-white/90"}
+        className={manuscript ? "chat-message-selectable mt-1 text-right text-xs text-destructive" : "chat-message-selectable mt-1 text-right text-xs text-white/90"}
         role="status"
       >
         {text ?? t("ui.chat.deliveryUnconfirmed")}

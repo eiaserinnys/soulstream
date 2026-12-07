@@ -2,12 +2,14 @@
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 import { PageApiError, type PageApiClient } from "@seosoyoung/soul-ui/page";
 import type { SessionSummary } from "@seosoyoung/soul-ui";
+import { toastManager } from "@seosoyoung/soul-ui/components/ui/toast";
 import { flushSync } from "react-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createDashboardSession } from "../lib/session-create";
 import { createDomView } from "../tests/dom_test_helpers";
 import { setFolderStarred } from "./folder-star-actions";
+import { useFolderStar } from "./use-folder-star";
 import { useFolderSessions } from "./use-folder-sessions";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -38,6 +40,34 @@ describe("one round trip folder star", () => {
 
     expect(api.getPage).toHaveBeenCalledTimes(1);
     expect(api.setStarred).toHaveBeenLastCalledWith("star-b", expect.objectContaining({ expectedVersion: 12 }));
+  });
+});
+
+describe("rejected folder star", () => {
+  it("raises one error toast and leaves the star off", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+      JSON.stringify({ detail: { error: { code: "NODE_REJECTED", message: "rejected" } } }), { status: 422 })));
+    const add = vi.spyOn(toastManager, "add");
+    const page = { id: "star-c", title: "folder", daily_date: null, version: 3, archived: false,
+      metadata: {}, created_at: "", updated_at: "" };
+    const { container, root } = createDomView();
+    const Harness = () => {
+      const star = useFolderStar(page);
+      return <button aria-pressed={star.starred} onClick={() => { void star.toggle(); }} />;
+    };
+    flushSync(() => root.render(<Harness />));
+
+    flushSync(() => container.querySelector("button")!.click());
+
+    try {
+      await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+      expect(add.mock.calls[0]![0]).toMatchObject({ type: "error", title: expect.stringContaining("별표 변경 실패") });
+      await vi.waitFor(() => expect(container.querySelector("button")!.getAttribute("aria-pressed")).toBe("false"));
+    } finally {
+      add.mockRestore();
+      flushSync(() => root.unmount());
+      container.remove();
+    }
   });
 });
 

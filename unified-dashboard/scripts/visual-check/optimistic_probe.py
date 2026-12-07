@@ -4,8 +4,10 @@
     python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run \
         unified-dashboard/scripts/visual-check/optimistic_probe.py --out <캡처 폴더>
 """
+import io
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -57,6 +59,56 @@ SUMMARY = {"agentSessionId": SESSION, "folderId": "folder-1", "status": "running
            "createdAt": NOW, "updatedAt": NOW, "nodeId": "node-a", "agentId": "agent-a",
            "agentName": "검수원", "displayName": "낙관 반영 검수 세션"}
 
+CHILD = {**FOLDER, "id": "folder-2", "name": "하위 검수 폴더", "parentFolderId": "folder-1",
+         "projectPageId": "page-2"}
+
+HITS_SELF = """node => { const box = node.getBoundingClientRect();
+  const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  return Boolean(hit && node.contains(hit)); }"""
+
+HITS_HANDOFF = """node => { const box = node.getBoundingClientRect();
+  return Boolean(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('.v3-card-handoff')); }"""
+
+INBOX_LAYOUT = """() => {
+  const box = selector => { const rect = document.querySelector(selector).getBoundingClientRect();
+    return [Math.round(rect.top), Math.round(rect.bottom)]; };
+  return {head: box('.v3-card-inbox .v3-folder-card-head'), handoff: box('.v3-card-handoff'),
+          outer: document.querySelector('.v3-planner-scroll').scrollTop}; }"""
+
+ISOLATE = """node => { for (let part = node; part !== document.body; part = part.parentElement)
+  for (const sibling of part.parentElement.children) if (sibling !== part) sibling.style.display = 'none'; }"""
+
+
+def luminance(color):
+    def channel(value):
+        value /= 255
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+    red, green, blue = color
+    return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+
+
+def pixel_contrast(locator):
+    from PIL import Image
+    counts = Counter(Image.open(io.BytesIO(locator.screenshot())).convert("RGB").getdata())
+    background = luminance(counts.most_common(1)[0][0])
+    text = max((luminance(color) for color, count in counts.items() if count >= 2),
+               key=lambda value: abs(value - background))
+    high, low = sorted((background, text), reverse=True)
+    return round((high + 0.05) / (low + 0.05), 2)
+
+
+def dragged_text(page, locator):
+    locator.scroll_into_view_if_needed()
+    box = locator.bounding_box()
+    page.evaluate("() => getSelection().removeAllRanges()")
+    middle = box["y"] + min(box["height"] / 2, 10)
+    page.mouse.move(box["x"] + 2, middle)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] - 2, middle, steps=8)
+    page.mouse.up()
+    return page.evaluate("() => getSelection().toString().trim()")
+
+
 OLD = "대상 밖 기존 결함: "
 
 
@@ -67,23 +119,26 @@ def allow(rule, why, *selectors):
 SHELL = (
     allow("contrast", OLD + "머리 줄, 폴더 목록, 세션 목록, 카드 화면의 옅은 글자(이번 변경은 CSS를 바꾸지 않음)",
           ".v3-global-toolbar *", ".v3-navigation *", ".v3-session-panel *", ".v3-planner *", ".v3-mobile-tabs *")
-    + allow("overlap", OLD + "카드 전체를 덮는 열기 단추와 카드 목록 아래 입력 띠의 의도된 겹침",
-            ".v3-postit-card *", ".v3-card-handoff *")
-    + allow("clipped-text", OLD + "스크롤되는 카드 목록의 아래 끝", ".v3-planner-scroll")
+    + allow("overlap", OLD + "카드 전체를 덮는 열기 단추", ".v3-postit-card *")
 )
 CHAT = SHELL + (
     allow("overlap", "작업 창이 뒤 화면을 덮는 의도된 겹침", ".v3-global-toolbar *", ".v3-session-panel *", ".v3-planner *")
     + tuple(item for rule in ("contrast", "overlap", "clipped-text") for item in allow(
         rule, OLD + "작업 창 왼쪽의 폴더 화면(채팅이 아니며 이번에 바꾸지 않음)", ".v3-workspace article *"))
     + allow("contrast", OLD + "채팅 머리 줄 단추의 옅은 글자", ".v3-workspace header button *")
-    + allow("contrast", OLD + "사용자 말풍선의 흰 글자와 발신자 표기 대비(공용 말풍선 색)",
-            '[data-slot="chat-pending-message"]', '[data-slot="chat-pending-message"] *',
+    + allow("contrast", OLD + "공용 사용자 말풍선 파란 바탕 위 흰 글자(하한은 sending 장면의 화소 단언)",
+            '[data-slot="chat-pending-message"] .whitespace-pre-wrap', '[data-slot="chat-pending-message"] [aria-live]',
+            '[data-slot="chat-pending-message"] [role="status"]', '[data-slot="chat-pending-message"] button',
             '[data-slot="chat-message-bubble"] *')
 )
 REJECTED = (
     allow("console-error", "거절 응답(422)을 일부러 돌려준 장면의 브라우저 자원 오류", "console")
-    + allow("overlap", OLD + "좁은 폭에서 공용 알림이 잠시 아래 탭 줄 위에 뜨는 위치", ".v3-mobile-tabs *")
+    + allow("overlap", "실패 알림이 잠시 내용 위에 뜨는 의도된 겹침(좁은 폭의 탭 줄과 누름 통과는 따로 단언)",
+            '[data-slot="toast-viewport"] *')
 )
+SAMPLE = tuple(item for rule in ("contrast", "overlap", "clipped-text", "console-error") for item in allow(
+    rule, "원고 표본 화면의 다른 표본과 모의 응답(이 장면은 대기 말풍선 단언만 본다)",
+    *(("console",) if rule == "console-error" else ("body *",))))
 
 
 def sse(event, payload):
@@ -95,6 +150,7 @@ class Server:
         self.writes = {}
         self.requests = []
         self.starred = False
+        self.child = False
         self.held = []
 
     def answer(self, key, route, success):
@@ -102,7 +158,8 @@ class Server:
         if mode == "hold":
             self.held.append(route)
         elif mode == "fail":
-            route.fulfill(status=422, json={"error": {"code": "NODE_REJECTED", "message": "검수용 거절"}})
+            error = {"error": {"code": "NODE_REJECTED", "message": "검수용 거절"}}
+            route.fulfill(status=422, json={"detail": error} if key == "star" else error)
         else:
             route.fulfill(json=success)
 
@@ -174,10 +231,15 @@ class Server:
             return route.fulfill(json={"items": items, "nextCursor": None})
         if path == "/api/planner/folders/folder-1":
             return route.fulfill(json={"cards": CARDS, "folder": FOLDER, "page": PAGE, "blocks": [],
-                "sections": [], "items": [], "subfolders": {"items": [], "nextCursor": None},
+                "sections": [], "items": [],
+                "subfolders": {"items": [CHILD] if self.child else [], "nextCursor": None},
                 "sessions": {"items": [{**SUMMARY, "eventCount": 1}], "nextCursor": None}})
         if path == "/api/pages/page-1" and method == "GET":
             return route.fulfill(json={"page": PAGE, "blocks": []})
+        if path == "/api/pages/page-2" and method == "GET":
+            return route.fulfill(json={"page": {**PAGE, "id": "page-2", "title": CHILD["name"]}, "blocks": []})
+        if path == "/api/pages/page-2/starred":
+            return self.answer("star", route, {})
         if path == "/api/pages/page-1/starred":
             return self.answer("star", route, {
                 "page": {**PAGE, "version": 5, "metadata": {"starred": True}}, "blocks": [],
@@ -236,7 +298,7 @@ def scenario(probe):
         page.keyboard.press("Space")
         page.wait_for_timeout(100)
         page.keyboard.press("ArrowUp" if second["y"] - first["y"] > first["height"] / 2 else "ArrowLeft")
-        page.wait_for_timeout(100)
+        page.wait_for_timeout(600)
         page.keyboard.press("Space")
 
     def card_status_pending(page, ctx):
@@ -252,6 +314,90 @@ def scenario(probe):
         move_running_to_review(page)
         page.get_by_text("검수용 거절", exact=False).first.wait_for()
         require("card-running" in group_ids(page, "running"), "거절 뒤 원래 묶음으로 돌아오지 않음")
+        if page.viewport_size["width"] > 760:
+            corner = page.locator('[data-slot="toast-viewport"]').evaluate(
+                "node => [getComputedStyle(node).right, getComputedStyle(node).bottom]")
+            require(corner == ["32px", "32px"], f"넓은 폭 알림 자리: {corner}")
+
+    def two_failures(page, ctx):
+        open_inbox(page, ctx)
+        server_of(page).writes["status"] = "fail"
+        for card_id, target in (("card-running", "검수 대기"), ("card-queue-1", "보류")):
+            status_trigger(page, card_id).click()
+            page.locator("[data-card-status-picker]").get_by_role("button", name=target, exact=True).click()
+        page.locator('[data-slot="toast-title"]').nth(1).wait_for(state="attached")
+        require("card-running" in group_ids(page, "running"), "첫 카드가 돌아오지 않음")
+        require("card-queue-1" in group_ids(page, "queued"), "둘째 카드가 돌아오지 않음")
+
+    def failure_toast_clear(page, ctx):
+        open_inbox(page, ctx)
+        server_of(page).writes["status"] = "fail"
+        move_running_to_review(page)
+        toast = page.locator('[data-slot="toast-title"]').first
+        toast.wait_for()
+        page.wait_for_timeout(600)
+        tabs = page.locator(".v3-mobile-tabs > button").all()
+        require(len(tabs) == 4, f"아래 탭 수: {len(tabs)}")
+        toast_bottom = toast.evaluate("node => node.closest('[role=dialog]').getBoundingClientRect().bottom")
+        for tab in tabs:
+            require(tab.evaluate(HITS_SELF), f"알림이 탭 누름을 가로챔: {tab.inner_text()}")
+            require(toast_bottom <= tab.bounding_box()["y"], f"알림이 탭을 덮음: {toast_bottom}")
+        require(page.locator(".v3-card-handoff textarea").first.evaluate(HITS_SELF), "알림이 입력창 누름을 가로챔")
+
+    def inbox_layout(page):
+        return page.evaluate(INBOX_LAYOUT)
+
+    def require_reachable(page, start, how, target=None):
+        last = (target or page.locator('[data-card-id="card-queue-3"]').first).bounding_box()
+        now = inbox_layout(page)
+        require(now == start, f"{how}: 머리 줄, 입력 띠, 바깥 스크롤이 움직임 {start} -> {now}")
+        require(last["y"] + last["height"] <= start["handoff"][0] + 1 and last["y"] >= start["head"][1] - 1,
+                f"{how}: 마지막 카드(초점)가 목록 안에 다 들어오지 않음 {last} {start}")
+        for control in page.locator(".v3-card-handoff button, .v3-card-handoff textarea").filter(visible=True).all():
+            require(control.evaluate(HITS_HANDOFF), f"{how}: 입력 띠가 가려짐 {control.inner_text()}")
+
+    def inbox_wheel(page, ctx):
+        open_inbox(page, ctx)
+        start = inbox_layout(page)
+        box = page.locator('[data-card-group="attention"]').first.bounding_box()
+        page.mouse.move(box["x"] + 40, box["y"] + 40)
+        for _ in range(8):
+            page.mouse.wheel(0, 400)
+            page.wait_for_timeout(100)
+        page.wait_for_timeout(300)
+        require_reachable(page, start, "휠")
+
+    def inbox_touch(page, ctx):
+        open_inbox(page, ctx)
+        start = inbox_layout(page)
+        cdp = page.context.new_cdp_session(page)
+        cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
+
+        def touch(kind, y=None):
+            cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [] if y is None else [{"x": 200, "y": y}]})
+
+        for _ in range(4):
+            touch("touchStart", 700)
+            for y in range(680, 260, -20):
+                touch("touchMove", y)
+                page.wait_for_timeout(16)
+            touch("touchEnd")
+            page.wait_for_timeout(300)
+        page.wait_for_timeout(1000)
+        require_reachable(page, start, "터치")
+
+    def inbox_tab(page, ctx):
+        open_inbox(page, ctx)
+        start = inbox_layout(page)
+        page.locator("body").click(position={"x": 5, "y": 5})
+        for _ in range(90):
+            page.keyboard.press("Tab")
+            if page.evaluate("() => document.activeElement?.closest('[data-card-id]')?.getAttribute('data-card-id')") == "card-queue-3":
+                break
+        else:
+            raise AssertionError("Tab으로 마지막 카드에 닿지 않음")
+        page.wait_for_timeout(600)
+        require_reachable(page, start, "Tab", page.locator(":focus"))
 
     def queue_reordered_pending(page, ctx):
         open_inbox(page, ctx)
@@ -312,12 +458,26 @@ def scenario(probe):
         page.wait_for_timeout(300)
         require(bubbles(page).count() == 2, f"전송 중 말풍선이 두 개가 아님: {statuses(page)}")
         require(composer(page).locator("textarea").first.is_enabled(), "전송 중에 입력창이 막힘")
+        first = bubbles(page).first
+        body = pixel_contrast(first.locator(".whitespace-pre-wrap"))
+        label = pixel_contrast(first.locator("[aria-live]"))
+        require(body >= 3.2 and label >= 2.9, f"보내는 중 글 대비: 본문 {body}, 표시 {label}")
+        require(FIRST[:5] in dragged_text(page, first.locator(".whitespace-pre-wrap")), "보내는 중 본문이 선택되지 않음")
+        page.evaluate("() => getSelection().removeAllRanges()")
 
     def chat_failed(page, ctx):
         failed_pair(page, ctx)
         root = chat_root(page)
         for name in ("다시 보내기", "입력창으로", "닫기"):
             require(root.get_by_role("button", name=name, exact=True).count() == 2, f"{name} 단추가 두 개가 아님")
+        first = bubbles(page).first
+        require(dragged_text(page, first.locator(".whitespace-pre-wrap")), "실패 말풍선 본문이 선택되지 않음")
+        require(dragged_text(page, first.locator("[role=status]")), "실패 사유가 선택되지 않음")
+        buttons = first.locator("button")
+        require(set(buttons.evaluate_all("nodes => nodes.map(node => getComputedStyle(node).userSelect)")) == {"none"},
+                "단추 글이 선택됨")
+        require(not dragged_text(page, buttons.first.locator("xpath=..")), "단추 줄을 끌면 글이 선택됨")
+        page.evaluate("() => getSelection().removeAllRanges()")
 
     def focus_name(page):
         return page.evaluate("() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute('aria-label') ?? ''}`")
@@ -394,6 +554,50 @@ def scenario(probe):
         page.wait_for_timeout(500)
         require(star.get_attribute("aria-pressed") == "false", "거절 뒤 별표가 남음")
         require(star.is_enabled(), "거절 뒤 다시 누를 수 없음")
+        require_star_toast(page)
+
+    def require_star_toast(page):
+        titles = page.locator('[data-slot="toast-title"]')
+        require(titles.filter(has_text="별표 변경 실패").filter(visible=True).count() == 1,
+                f"별표 실패 알림: {titles.all_inner_texts()}")
+
+    def op17_child_star_rejected(page, ctx):
+        server_of(page).child = True
+        open_folder(page, ctx)
+        server_of(page).writes["star"] = "fail"
+        star = page.locator('[data-testid="v3-child-folder-folder-2"] button[aria-pressed]').filter(visible=True).first
+        star.click()
+        page.wait_for_timeout(500)
+        require(star.get_attribute("aria-pressed") == "false" and star.is_enabled(), "하위 폴더 별표가 되돌아오지 않음")
+        require_star_toast(page)
+
+    def op17_nav_star_rejected(page, ctx):
+        open_folder(page, ctx)
+        server_of(page).writes["star"] = "fail"
+        row = page.locator('[data-testid="v3-project-row-folder-1"]')
+        row.click(button="right")
+        page.get_by_role("menuitem").filter(has_text="별표").first.click()
+        page.get_by_text("별표 변경 실패", exact=False).filter(visible=True).first.wait_for()
+
+    def manuscript_pending(page, ctx):
+        address = f"{ctx['base_url'] or url}/components"
+        page.route(address, lambda route: route.fulfill(path=DIST / "index.html", content_type="text/html"))
+        page.goto(address)
+        column = page.get_by_test_id("manuscript-review-column")
+        column.wait_for(timeout=30000)
+        switches = column.locator("xpath=..")
+        bubble = column.locator('[data-slot="chat-pending-message"]')
+        switches.get_by_role("button", name="전송 중", exact=True).click()
+        bubble.wait_for()
+        require(bubble.evaluate("node => getComputedStyle(node.firstElementChild).opacity") == "1", "원고 대기 글이 흐림")
+        require(dragged_text(page, bubble.locator(".whitespace-pre-wrap")), "원고 대기 본문이 선택되지 않음")
+        switches.get_by_role("button", name="전송 실패", exact=True).click()
+        reason = bubble.locator("[role=status]")
+        reason.wait_for()
+        require(dragged_text(page, reason), "원고 실패 사유가 선택되지 않음")
+        page.evaluate("() => getSelection().removeAllRanges()")
+        switches.evaluate(ISOLATE)
+        return switches
 
     def op18_resize(page, ctx):
         failed_pair(page, ctx)
@@ -434,6 +638,13 @@ def scenario(probe):
     both = {"widths": [1440, 390], "themes": ["light"]}
     probe.state("card-status-pending", card_status_pending, allow=SHELL)
     probe.state("card-status-rejected", card_status_rejected, allow=SHELL + REJECTED)
+    probe.state("two-failures", two_failures, allow=SHELL + REJECTED, widths=[1440], themes=["light"])
+    probe.state("failure-toast-narrow", failure_toast_clear, allow=SHELL + REJECTED,
+                widths=[390, 360], themes=["light", "dark"])
+    probe.state("inbox-wheel", inbox_wheel, allow=SHELL, widths=[1440, 390], themes=["light", "dark"])
+    probe.state("inbox-touch", inbox_touch, allow=SHELL, widths=[390], themes=["light"])
+    probe.state("inbox-tab", inbox_tab, allow=SHELL, **both)
+    probe.state("manuscript-pending", manuscript_pending, allow=SAMPLE, widths=[1440, 390], themes=["light", "dark"])
     probe.state("queue-reordered-pending", queue_reordered_pending, allow=SHELL)
     probe.state("queue-reorder-rejected", queue_reorder_rejected, allow=SHELL + REJECTED)
     probe.state("chat-two-sending", chat_two_sending, allow=CHAT)
@@ -446,4 +657,7 @@ def scenario(probe):
     probe.state("op15-tab-order", op15_tab_and_escape, allow=CHAT + REJECTED, widths=[1440], themes=["light"])
     probe.state("op16-narrow", op16_narrow, allow=CHAT + REJECTED, widths=[360], themes=["light", "dark"])
     probe.state("op17-star-rejected", op17_star_rejected, allow=SHELL + REJECTED, **both)
+    probe.state("op17-child-star-rejected", op17_child_star_rejected, allow=SHELL + REJECTED, **both)
+    probe.state("op17-nav-star-rejected", op17_nav_star_rejected, allow=SHELL + REJECTED,
+                widths=[1440], themes=["light"])
     probe.state("op18-resize", op18_resize, allow=CHAT + REJECTED, widths=[1440], themes=["light"])
