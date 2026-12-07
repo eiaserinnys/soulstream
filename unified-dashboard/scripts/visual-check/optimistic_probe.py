@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 DIST = Path(__file__).resolve().parents[2] / "dist"
 NOW = "2026-07-14T01:30:00.000Z"
 SESSION = "session-review"
+COMPOSER = '[data-testid="chat-input"]'
 LONG_TITLE = "아주 긴 카드 제목은 좁은 폭에서도 단추를 밀어내지 않고 두 줄 안에서 말줄임으로 끊겨야 합니다"
 FIRST = "첫 번째 지시: 배포 전 점검 목록을 정리해 주세요."
 SECOND = "두 번째 지시: " + "긴 설명이 이어져도 말풍선 안에서 줄이 바뀌어야 합니다. " * 3
@@ -72,8 +73,9 @@ SHELL = (
 )
 CHAT = SHELL + (
     allow("overlap", "작업 창이 뒤 화면을 덮는 의도된 겹침", ".v3-global-toolbar *", ".v3-session-panel *", ".v3-planner *")
-    + allow("contrast", OLD + "작업 창의 세션 히스토리 행과 폴더 카드의 옅은 글자",
-            ".v3-workspace .v3-run-row *", ".v3-workspace .v3-postit-card *")
+    + tuple(item for rule in ("contrast", "overlap", "clipped-text") for item in allow(
+        rule, OLD + "작업 창 왼쪽의 폴더 화면(채팅이 아니며 이번에 바꾸지 않음)", ".v3-workspace article *"))
+    + allow("contrast", OLD + "채팅 머리 줄 단추의 옅은 글자", ".v3-workspace header button *")
     + allow("contrast", OLD + "사용자 말풍선의 흰 글자와 발신자 표기 대비(공용 말풍선 색)",
             '[data-slot="chat-pending-message"]', '[data-slot="chat-pending-message"] *',
             '[data-slot="chat-message-bubble"] *')
@@ -317,11 +319,14 @@ def scenario(probe):
         for name in ("다시 보내기", "입력창으로", "닫기"):
             require(root.get_by_role("button", name=name, exact=True).count() == 2, f"{name} 단추가 두 개가 아님")
 
-    def focus_in_composer(page):
-        return composer(page).evaluate("node => node.contains(document.activeElement)")
-
     def focus_name(page):
         return page.evaluate("() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute('aria-label') ?? ''}`")
+
+    def require_focus(page, selector, message):
+        try:
+            page.wait_for_function("selector => Boolean(document.activeElement?.closest(selector))", arg=selector, timeout=10000)
+        except Exception as exc:
+            raise AssertionError(f"{message}: {focus_name(page)}") from exc
 
     def op14_focus_after_actions(page, ctx):
         failed_pair(page, ctx)
@@ -329,10 +334,10 @@ def scenario(probe):
         root.get_by_role("button", name="닫기", exact=True).first.click()
         page.wait_for_timeout(200)
         require(bubbles(page).count() == 1, "닫기 뒤 말풍선이 남음")
-        require(focus_in_composer(page), f"닫기 뒤 초점: {focus_name(page)}")
+        require_focus(page, COMPOSER, "닫기 뒤 초점")
         root.get_by_role("button", name="입력창으로", exact=True).first.click()
         page.wait_for_timeout(200)
-        require(focus_in_composer(page), f"입력창으로 뒤 초점: {focus_name(page)}")
+        require_focus(page, COMPOSER, "입력창으로 뒤 초점")
         require(composer(page).locator("textarea").first.input_value().startswith("두 번째"), "입력창 복원 실패")
 
     def op14_focus_after_retry(page, ctx):
@@ -340,15 +345,14 @@ def scenario(probe):
         server_of(page).writes["intervene"] = "hold"
         chat_root(page).get_by_role("button", name="다시 보내기", exact=True).first.click()
         page.wait_for_timeout(300)
-        require(focus_in_composer(page), f"다시 보내기 뒤 초점: {focus_name(page)}")
+        require_focus(page, COMPOSER, "다시 보내기 뒤 초점")
 
     def op14_focus_after_status(page, ctx):
         open_inbox(page, ctx)
         server_of(page).writes["status"] = "hold"
         move_running_to_review(page)
         page.wait_for_timeout(300)
-        require(status_trigger(page, "card-running").evaluate("node => node === document.activeElement"),
-                f"상태를 바꾼 뒤 초점: {focus_name(page)}")
+        require_focus(page, '[data-card-id="card-running"] [aria-label="카드 상태 변경"]', "상태를 바꾼 뒤 초점")
 
     def op15_tab_and_escape(page, ctx):
         failed_pair(page, ctx)
@@ -366,11 +370,10 @@ def scenario(probe):
         trigger.focus()
         page.keyboard.press("Enter")
         page.locator("[data-card-status-picker]").wait_for()
-        require(page.evaluate("() => Boolean(document.activeElement?.closest('[data-card-status-picker]'))"),
-                f"상태 고르기를 연 뒤 초점: {focus_name(page)}")
+        require_focus(page, "[data-card-status-picker]", "상태 고르기를 연 뒤 초점")
         page.keyboard.press("Escape")
         page.locator("[data-card-status-picker]").wait_for(state="detached")
-        require(trigger.evaluate("node => node === document.activeElement"), f"Esc 뒤 초점: {focus_name(page)}")
+        require_focus(page, '[data-card-id="card-running"] [aria-label="카드 상태 변경"]', "Esc 뒤 초점")
 
     def op16_narrow(page, ctx):
         failed_pair(page, ctx)

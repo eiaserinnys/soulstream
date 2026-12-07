@@ -56,7 +56,7 @@ const seenBoards = new Map<string, string[]>();
 /** Owns only report selection, a reply receipt and the answered question sheet this screen sent. */
 export function PersistentReportProvider({ sessionId, entries, children }: PropsWithChildren<{ sessionId: string; entries: PersistentReportEntry[] }>) {
   const sends = useDashboardStore(state => state.pendingChatSends[sessionId]);
-  const pending = sends?.findLast(send => send.persistentReportOperation || send.persistentReportSource) ?? sends?.at(-1);
+  const pending = [...(sends ?? [])].reverse().find(send => send.persistentReportOperation || send.persistentReportSource) ?? sends?.at(-1);
   const [scope, setScope] = useState(() => ({ sessionId, entries, key: (entries[0]?.key ?? null) as string | null, receipt: null as ReportReplyReceipt | null,
     pending: undefined as typeof pending | undefined, operations: [] as OperationReceipt[], optimistic: [] as { source: PersistentReportEntry; id: string; option: string }[],
     held: null as HeldPanel | null }));
