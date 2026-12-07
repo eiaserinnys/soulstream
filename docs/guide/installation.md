@@ -175,7 +175,7 @@ The Linux installer sets up a personal automation environment: coding agents tha
 The installed worker configuration sets `SESSION_ISOLATION_MODE=off` in `/home/soulstream/soulstream/.env.soul-server-ts`, so sessions run without isolation. This guide does not describe how to turn isolation on. Each backend runs without approval prompts:
 
 - **Claude**: the permission mode defaults to `bypassPermissions` (the SDK option `allowDangerouslySkipPermissions` is set). An agent profile can change it with `claude_permission_mode`, and the installer does not set it.
-- **Codex**: the installer sets `CODEX_ADAPTER_MODE=app-server` when you select `codex`. Threads start with `approvalPolicy: "never"` and `sandbox: "danger-full-access"`, and turns use `sandboxPolicy: { type: "dangerFullAccess" }`. The SDK transport uses `approvalPolicy: "never"` and `sandboxMode: "danger-full-access"`.
+- **Codex**: the installer sets `CODEX_ADAPTER_MODE=app-server` when you select `codex`. Threads start with `approvalPolicy: "never"` and `sandbox: "danger-full-access"`, and turns use `sandboxPolicy: { type: "dangerFullAccess" }`.
 - **Antigravity**: `agy` starts with `--dangerously-skip-permissions`.
 
 Agents therefore edit files and run commands as `soulstream`, anywhere that account has access. They can read the files the installer creates for the services, because the `soulstream` user owns them. Mode `0600` keeps other users out, not these agents:

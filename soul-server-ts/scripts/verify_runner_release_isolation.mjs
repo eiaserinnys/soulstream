@@ -91,7 +91,7 @@ try {
     paths,
     codeSha: release.release_id,
     snapshotPath: release.release_root,
-    codexAdapterMode: "sdk",
+    codexAdapterMode: "app-server",
     // CLI executables are host-provided process dependencies, not release
     // artifacts. No command is executed in this startup/IPC-close contract.
     codexCliPath: process.execPath,

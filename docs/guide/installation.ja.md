@@ -184,7 +184,7 @@ Linuxインストーラーは、事前の承認なしでコーディングエー
 インストール時に`/home/soulstream/soulstream/.env.soul-server-ts`の`SESSION_ISOLATION_MODE=off`を設定するため、ワーカーはセッションを隔離せずに実行します。各バックエンドは次の設定で承認を求めずに動作します。
 
 - **Claude**の権限モードは既定で`bypassPermissions`です。SDKオプション`allowDangerouslySkipPermissions`が設定されます。エージェントプロファイルの`claude_permission_mode`で変更できます。インストーラーはこの値を設定しません。
-- **Codex**では、`codex`を選ぶと`CODEX_ADAPTER_MODE=app-server`が設定されます。スレッドは`approvalPolicy: "never"`と`sandbox: "danger-full-access"`で開始し、ターンは`sandboxPolicy: { type: "dangerFullAccess" }`を使います。SDKトランスポートは`approvalPolicy: "never"`と`sandboxMode: "danger-full-access"`を使います。
+- **Codex**では、`codex`を選ぶと`CODEX_ADAPTER_MODE=app-server`が設定されます。スレッドは`approvalPolicy: "never"`と`sandbox: "danger-full-access"`で開始し、ターンは`sandboxPolicy: { type: "dangerFullAccess" }`を使います。
 - **Antigravity**の`agy`は`--dangerously-skip-permissions`で起動します。
 
 エージェントは`soulstream`アカウントでアクセスできる範囲で、ファイルを編集し、コマンドを実行できます。インストーラーがサービス用に作ったファイルは`soulstream`ユーザーが所有するため、エージェントも読めます。`0600`はほかのユーザーからのアクセスを制限します。

@@ -21,7 +21,6 @@ import {
 } from "../engine/claude_adapter.js";
 import { ClaudeSessionClientRegistry } from
   "../engine/claude_session_client_registry.js";
-import { CodexEngineAdapter } from "../engine/codex_adapter.js";
 import { CodexAppServerEngineAdapter } from "../engine/codex_app_server/index.js";
 import { codexShellPolicy } from "../engine/shell_rules/codex_shell_policy.js";
 import type { EngineExecuteParams, EnginePort, SSEEventPayload } from "../engine/protocol.js";
@@ -106,48 +105,39 @@ function createRunnerChildEnginePort(
     }, logger);
   }
   if (config.backend === "codex") {
-    if (config.codexAdapterMode === "app-server") {
-      const shellPolicy = codexShellPolicy(config.agent);
-      return new CodexAppServerEngineAdapter({
-        workspaceDir: config.agent.workspace_dir,
-        agentId: config.agent.id,
-        apiKey: process.env.CODEX_API_KEY,
-        codexPathOverride: config.codexCliPath,
-        processEnv: process.env,
-        requestTimeoutMs: config.codexAppServerRequestTimeoutMs,
-        startupRequestTimeoutMs: config.codexAppServerStartupTimeoutMs,
-        internalMcpUrl: config.internalMcpUrl,
-        codexDetachedResultRetentionMs: config.codexDetachedResultRetentionMs,
-        ...(config.resolvedMcpServers
-          ? { resolvedMcpServers: config.resolvedMcpServers }
-          : {}),
-        ...(getModelCatalog ? { getModelCatalog } : {}),
-        ...(config.isolation ? { isolation: config.isolation } : {}),
-        ...(shellPolicy
-          ? {
-              shellHook: {
-                policy: shellPolicy,
-                // 격리 세션은 runner state가 가려지므로 sandbox 아래에 둔다.
-                directory: join(
-                  config.isolation?.spec.sandboxDirectory ?? config.paths.sessionDirectory,
-                  "codex-shell-hook",
-                ),
-              },
-            }
-          : {}),
-      }, logger);
-    }
-    if (config.resolvedMcpServers) {
+    if (config.codexAdapterMode === "sdk") {
       throw new Error(
-        `Codex agent ${config.agent.id} with MCP servers requires app-server mode`,
+        `Codex agent ${config.agent.id}: the Codex SDK transport ("sdk") is no longer supported`,
       );
     }
-    return new CodexEngineAdapter({
+    const shellPolicy = codexShellPolicy(config.agent);
+    return new CodexAppServerEngineAdapter({
       workspaceDir: config.agent.workspace_dir,
       agentId: config.agent.id,
       apiKey: process.env.CODEX_API_KEY,
-      processEnv: process.env,
       codexPathOverride: config.codexCliPath,
+      processEnv: process.env,
+      requestTimeoutMs: config.codexAppServerRequestTimeoutMs,
+      startupRequestTimeoutMs: config.codexAppServerStartupTimeoutMs,
+      internalMcpUrl: config.internalMcpUrl,
+      codexDetachedResultRetentionMs: config.codexDetachedResultRetentionMs,
+      ...(config.resolvedMcpServers
+        ? { resolvedMcpServers: config.resolvedMcpServers }
+        : {}),
+      ...(getModelCatalog ? { getModelCatalog } : {}),
+      ...(config.isolation ? { isolation: config.isolation } : {}),
+      ...(shellPolicy
+        ? {
+            shellHook: {
+              policy: shellPolicy,
+              // 격리 세션은 runner state가 가려지므로 sandbox 아래에 둔다.
+              directory: join(
+                config.isolation?.spec.sandboxDirectory ?? config.paths.sessionDirectory,
+                "codex-shell-hook",
+              ),
+            },
+          }
+        : {}),
     }, logger);
   }
   if (config.backend !== "claude") {
@@ -240,8 +230,8 @@ function createRunnerChildEnginePort(
 /** 격리를 지원하는 러너 경로가 있는 backend만 통과시킨다. */
 function assertIsolatableBackend(config: RunnerChildConfig): void {
   if (!config.isolation) return;
-  if (config.backend === "claude" || config.backend === "opencode") return;
-  if (config.backend === "codex" && config.codexAdapterMode === "app-server") return;
+  const { backend } = config;
+  if (backend === "claude" || backend === "opencode" || backend === "codex") return;
   throw new SessionIsolationUnavailableError(
     `SESSION_ISOLATION_UNAVAILABLE: backend ${config.backend} has no isolated runner path`,
   );

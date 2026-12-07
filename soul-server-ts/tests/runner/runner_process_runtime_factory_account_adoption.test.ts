@@ -113,7 +113,6 @@ describe("Claude account pool live runner adoption", () => {
         SOUL_RUNNER_LEASE_TIMEOUT_MS: 90_000,
         INCOMING_FILE_DIR: directory,
         SOULSTREAM_NODE_ID: "node-test",
-        CODEX_ADAPTER_MODE: "sdk",
         CLAUDE_SESSION_RUNTIME_V2_ENABLED: false,
         CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS: 300_000,
         CLAUDE_SESSION_RUNTIME_MAX_ENTRIES: 16,

@@ -193,12 +193,6 @@ const SOURCE_MANIFEST: SourceManifestItem[] = [
     entries: [{ symbol: "TaskManager", search: /^export class TaskManager/ }],
   },
   {
-    relativePath: "engine/codex_adapter.ts",
-    role: "Codex SDK adapter and event stream mapping boundary",
-    capabilities: ["session_mgmt", "cogito"],
-    entries: [{ symbol: "CodexEngineAdapter", search: /^export class CodexEngineAdapter/ }],
-  },
-  {
     relativePath: "mcp/tools/multi_node.ts",
     role: "MCP tools that proxy orchestrator-backed multi-node APIs",
     capabilities: ["multi_node", "cogito"],

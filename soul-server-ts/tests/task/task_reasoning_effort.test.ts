@@ -21,7 +21,6 @@ import {
 } from "../../src/task/task_reasoning_effort.js";
 import {
   toClaudeSdkEffort,
-  toCodexSdkEffort,
 } from "../../src/engine/effort_boundary.js";
 import { isReasoningEffort } from "../../src/engine/protocol.js";
 
@@ -114,25 +113,18 @@ describe("resolveEffortPreset", () => {
 });
 
 describe("adapter boundary narrowing", () => {
-  it("passes values allowed by each SDK adapter", () => {
+  it("passes values allowed by the SDK adapter", () => {
     expect(toClaudeSdkEffort("xhigh")).toBe("xhigh");
     expect(toClaudeSdkEffort("max")).toBe("max");
-    expect(toCodexSdkEffort("xhigh")).toBe("xhigh");
-    expect(toCodexSdkEffort("minimal")).toBe("minimal");
-    expect(toCodexSdkEffort("max")).toBe("max");
   });
 
-  it("drops values excluded by each SDK adapter instead of casting", () => {
-    // Claude cannot express minimal/ultra; Soulstream keeps Codex ultra out of
-    // its SDK transport policy even though the updated SDK type declares it.
+  it("drops values excluded by the SDK adapter instead of casting", () => {
     expect(toClaudeSdkEffort("minimal")).toBeUndefined();
     expect(toClaudeSdkEffort("ultra")).toBeUndefined();
-    expect(toCodexSdkEffort("ultra")).toBeUndefined();
   });
 
   it("passes undefined through as undefined", () => {
     expect(toClaudeSdkEffort(undefined)).toBeUndefined();
-    expect(toCodexSdkEffort(undefined)).toBeUndefined();
   });
 });
 
@@ -214,41 +206,42 @@ persistent_defaults:
   });
 
   it("narrows advertised efforts to what the active transport can carry", () => {
-    // The SDK transport can express max but not ultra. Advertisement must stay
-    // narrower than the app-server path when a preset advertises both.
     const presets = `  - id: codex-5.6-quebec
     label: Codex - 5.6 Quebec
     backend: codex
     model: gpt-5.6-sol
     supported_efforts: [low, medium, high, xhigh, max, ultra]
     default_effort: xhigh
+  - id: claude-sigma
+    label: Claude - Opus
+    backend: claude
+    model: opus
+    supported_efforts: [low, medium, high, xhigh, max, ultra]
+    default_effort: xhigh
 `;
-    const appServer = catalogFrom(presets, {
-      effortCapabilities: nodeEffortCapabilities("app-server"),
+    const catalog = catalogFrom(presets, {
+      effortCapabilities: nodeEffortCapabilities(),
     });
-    expect(appServer.advertise({})[0]?.supported_efforts).toEqual([
+    const [codex, claude] = catalog.advertise({});
+    expect(codex?.supported_efforts).toEqual([
       "low", "medium", "high", "xhigh", "max", "ultra",
     ]);
-
-    const legacySdk = catalogFrom(presets, {
-      effortCapabilities: nodeEffortCapabilities("sdk"),
-    });
-    expect(legacySdk.advertise({})[0]?.supported_efforts).toEqual([
+    expect(claude?.supported_efforts).toEqual([
       "low", "medium", "high", "xhigh", "max",
     ]);
-    expect(legacySdk.advertise({})[0]?.default_effort).toBe("xhigh");
+    expect(claude?.default_effort).toBe("xhigh");
 
     // Advertisement and create-time validation read the same narrowed list.
     expect(() => resolveReasoningEffortForCreate(
-      legacySdk.resolve("codex-5.6-quebec"),
+      catalog.resolve("claude-sigma"),
       "ultra",
     )).toThrow(UnsupportedReasoningEffortError);
     expect(resolveReasoningEffortForCreate(
-      legacySdk.resolve("codex-5.6-quebec"),
+      catalog.resolve("claude-sigma"),
       "max",
     )).toBe("max");
     expect(resolveReasoningEffortForCreate(
-      appServer.resolve("codex-5.6-quebec"),
+      catalog.resolve("codex-5.6-quebec"),
       "ultra",
     )).toBe("ultra");
   });
@@ -260,7 +253,7 @@ persistent_defaults:
     model: gpt-5.6-sol
     supported_efforts: [low, medium, high, xhigh]
     default_effort: xhigh
-`, { effortCapabilities: nodeEffortCapabilities("sdk") });
+`, { effortCapabilities: nodeEffortCapabilities() });
 
     expect(() => resolveReasoningEffortForCreate(
       catalog.resolve("codex-basic"),
@@ -270,22 +263,24 @@ persistent_defaults:
 
   it("treats a default the transport cannot deliver as a configuration error", () => {
     const path = join(mkdtempSync(join(tmpdir(), "effort-transport2-")), "c.yaml");
-    writeFileSync(path, catalogYaml(`  - id: p
+    const ultraDefault = catalogYaml(`  - id: p
     label: P
-    backend: codex
-    model: gpt-5.6-sol
+    backend: claude
+    model: opus
     supported_efforts: [xhigh, ultra]
     default_effort: ultra
-`), "utf-8");
+`);
+    writeFileSync(path, ultraDefault, "utf-8");
     // Neither clamped to xhigh nor quietly dropped to "backend default": the
     // file asks for something this node cannot do, and the startup load fails.
     expect(() => openCatalog(path, {
-      effortCapabilities: nodeEffortCapabilities("sdk"),
+      effortCapabilities: nodeEffortCapabilities(),
     })).toThrow(/default_effort/);
 
-    // The same file is fine on a transport that can carry `ultra`.
+    // The same default is fine on a transport that can carry `ultra`.
+    writeFileSync(path, ultraDefault.replace("backend: claude", "backend: codex"), "utf-8");
     const appServer = openCatalog(path, {
-      effortCapabilities: nodeEffortCapabilities("app-server"),
+      effortCapabilities: nodeEffortCapabilities(),
     });
     expect(appServer.advertise({})[0]?.default_effort).toBe("ultra");
   });
@@ -297,8 +292,8 @@ persistent_defaults:
     const path = join(mkdtempSync(join(tmpdir(), "effort-transport3-")), "c.yaml");
     const good = catalogYaml(`  - id: p
     label: P
-    backend: codex
-    model: gpt-5.6-sol
+    backend: claude
+    model: opus
     supported_efforts: [xhigh]
     default_effort: xhigh
 `);
@@ -306,7 +301,7 @@ persistent_defaults:
     const logger = { error: () => {}, warn: () => {} };
     const catalog = openCatalog(path, {
       logger,
-      effortCapabilities: nodeEffortCapabilities("sdk"),
+      effortCapabilities: nodeEffortCapabilities(),
     });
     expect(catalog.list()[0]?.default_effort).toBe("xhigh");
 

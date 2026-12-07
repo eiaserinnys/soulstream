@@ -6,6 +6,7 @@ import pino from "pino";
 import { describe, expect, it } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
+import { CodexAppServerEngineAdapter } from "../../src/engine/codex_app_server/index.js";
 import { McpConfigService } from "../../src/mcp_config_service.js";
 import { createEngineFactory } from "../../src/runtime/engine_factory.js";
 
@@ -16,7 +17,6 @@ const logger = pino({ level: "silent" });
 const MODEL_CATALOG = sampleModelCatalog();
 const getModelCatalog = () => MODEL_CATALOG;
 const factoryEnv = {
-  CODEX_ADAPTER_MODE: "sdk" as const,
   CODEX_APP_SERVER_REQUEST_TIMEOUT_MS: 30_000,
   CODEX_APP_SERVER_STARTUP_TIMEOUT_MS: 120_000,
   CODEX_DETACHED_RESULT_RETENTION_MS: 1_800_000,
@@ -146,7 +146,6 @@ describe("createEngineFactory", () => {
     const factory = createEngineFactory({
       env: {
         ...factoryEnv,
-        CODEX_ADAPTER_MODE: "app-server",
         SOUL_RUNNER_STATE_DIR: makeTempDirSync("codex-hook-state-"),
       },
       logger,
@@ -175,7 +174,7 @@ describe("createEngineFactory", () => {
     }
   });
 
-  it("fails explicitly when a Codex MCP profile is used with the legacy SDK adapter", () => {
+  it("always runs Codex on the app-server adapter, including MCP profile agents", () => {
     const workspaceDir = makeTempDirSync("codex-mcp-profile-");
     writeFileSync(
       join(workspaceDir, "mcp-profiles.yaml"),
@@ -203,9 +202,9 @@ describe("createEngineFactory", () => {
     };
 
     try {
-      expect(() => factory(profile)).toThrow(
-        /mcp_profile requires CODEX_ADAPTER_MODE=app-server/,
-      );
+      expect(factory(profile)).toBeInstanceOf(CodexAppServerEngineAdapter);
+      expect(factory({ ...profile, mcp_profile: undefined }))
+        .toBeInstanceOf(CodexAppServerEngineAdapter);
     } finally {
       rmSync(workspaceDir, { recursive: true, force: true });
     }

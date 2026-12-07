@@ -184,7 +184,7 @@ Linux 安装程序会配置个人自动化环境，编程智能体可以直接�
 安装程序会在 `/home/soulstream/soulstream/.env.soul-server-ts` 中设置 `SESSION_ISOLATION_MODE=off`，因此会话在没有隔离的情况下运行。各后端使用以下设置，无需审批即可执行。
 
 - **Claude** 的默认权限模式为 `bypassPermissions`，并启用 SDK 选项 `allowDangerouslySkipPermissions`。可以在智能体配置中用 `claude_permission_mode` 更改，安装程序不设置该值。
-- 选择 `codex` 时，安装程序设置 `CODEX_ADAPTER_MODE=app-server`。线程以 `approvalPolicy: "never"` 和 `sandbox: "danger-full-access"` 启动，每轮使用 `sandboxPolicy: { type: "dangerFullAccess" }`。SDK 传输使用 `approvalPolicy: "never"` 和 `sandboxMode: "danger-full-access"`。
+- 选择 `codex` 时，安装程序设置 `CODEX_ADAPTER_MODE=app-server`。线程以 `approvalPolicy: "never"` 和 `sandbox: "danger-full-access"` 启动，每轮使用 `sandboxPolicy: { type: "dangerFullAccess" }`。
 - **Antigravity** 的 `agy` 以 `--dangerously-skip-permissions` 启动。
 
 智能体可以 `soulstream` 用户身份，在该账号有权限的范围内编辑文件和运行命令。安装程序为服务创建的文件归 `soulstream` 用户所有，因此智能体可以读取。`0600` 权限会限制其他用户访问。

@@ -69,7 +69,6 @@ type RunnerEnv = Pick<Env,
   | "SOUL_RUNNER_LEASE_TIMEOUT_MS"
   | "INCOMING_FILE_DIR"
   | "SOULSTREAM_NODE_ID"
-  | "CODEX_ADAPTER_MODE"
   | "CODEX_DETACHED_RESULT_RETENTION_MS"
   | "CODEX_APP_SERVER_REQUEST_TIMEOUT_MS"
   | "CODEX_APP_SERVER_STARTUP_TIMEOUT_MS"
@@ -204,7 +203,7 @@ export function createRunnerProcessRuntimeFactory(
       runtimeEnvIdentity: agentRuntimeEnvIdentity(agent),
       ...(options.modelCatalogPath ? { modelCatalogPath: options.modelCatalogPath } : {}),
       snapshotPath: release.runnerModuleRoot,
-      codexAdapterMode: options.env.CODEX_ADAPTER_MODE,
+      codexAdapterMode: "app-server" as const,
       codexCliPath: options.codexCliPath?.path,
       antigravityCliPath: options.antigravityCliPath?.path,
       ...(backend === "opencode" && options.env.OPENCODE_CLI_PATH
@@ -368,7 +367,7 @@ export function spawnInputFromConfig(
     ...(config.runtimeEnvIdentity ? { runtimeEnvIdentity: config.runtimeEnvIdentity } : {}),
     ...(config.modelCatalogPath ? { modelCatalogPath: config.modelCatalogPath } : {}),
     snapshotPath: config.snapshotPath,
-    codexAdapterMode: config.codexAdapterMode,
+    codexAdapterMode: "app-server",
     ...(config.codexCliPath ? { codexCliPath: config.codexCliPath } : {}),
     ...(config.antigravityCliPath ? { antigravityCliPath: config.antigravityCliPath } : {}),
     ...(config.opencodeCliPath ? { opencodeCliPath: config.opencodeCliPath } : {}),

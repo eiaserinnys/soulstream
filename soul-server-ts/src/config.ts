@@ -55,18 +55,16 @@ export const EnvSchema = z
     CODEX_API_KEY: z.string().optional(),
     /**
      * Codex CLI 실행 파일 절대 경로. optional — 미설정 시 main.ts가 PATH와
-     * 사용자 npm 전역 설치 위치를 탐색하고, 그래도 없으면 SDK 기본 경로에 맡긴다.
+     * 사용자 npm 전역 설치 위치를 탐색하고, 그래도 없으면 PATH의 "codex"를 실행한다.
      */
     CODEX_CLI_PATH: z.string().optional(),
     /** Optional account-authenticated Antigravity CLI pin. Resolved without execution. */
     AGY_CLI_PATH: z.string().optional(),
     /** Optional OpenCode CLI executable; required only when an OpenCode turn runs. */
     OPENCODE_CLI_PATH: z.string().min(1).optional(),
-    /**
-     * Codex backend adapter 선택. 설정 기본값은 기존 SDK/exec 경로이며,
-     * 운영 노드는 app-server를 명시 설정해 쓸 수 있다.
-     */
-    CODEX_ADAPTER_MODE: z.enum(["sdk", "app-server"]).default("sdk"),
+    CODEX_ADAPTER_MODE: z.enum(["app-server"], {
+      error: "CODEX_ADAPTER_MODE accepts only app-server; the Codex SDK transport (sdk) is no longer supported",
+    }).default("app-server"),
     /** Dedicated decision executor; absent Codex isolation config means unavailable. */
     CARD_DECISION_DOCKER_IMAGE: z.string().regex(/^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$/).optional(),
     CARD_DECISION_CODEX_BINARY_PATH: z.string().refine(isAbsolute, "Native Codex path must be absolute").optional(),

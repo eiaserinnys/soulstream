@@ -218,7 +218,7 @@ export interface EngineExecuteParams {
 /**
  * 백엔드-중립 엔진 어댑터 interface.
  *
- * 구현: CodexEngineAdapter (Phase B-2). 미래에 ClaudeEngineAdapter (TS 백엔드 흡수 시).
+ * 구현: backend별 adapter (CodexAppServerEngineAdapter, ClaudeEngineAdapter 등).
  * 호출자는 본 interface만 보고 backend를 모른다.
  */
 export interface EnginePort {

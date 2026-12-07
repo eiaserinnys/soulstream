@@ -184,7 +184,7 @@ Linux 설치기는 서버에서 매번 허락을 묻지 않고 파일을 편집�
 설치된 워커 설정은 `/home/soulstream/soulstream/.env.soul-server-ts`에 `SESSION_ISOLATION_MODE=off`를 설정하므로 세션은 격리 없이 실행됩니다. 다음 설정에서는 백엔드마다 승인 요청 없이 실행됩니다.
 
 - **Claude**의 권한 모드 기본값은 `bypassPermissions`이며 SDK 옵션 `allowDangerouslySkipPermissions`가 설정됩니다. 에이전트 프로필에서 `claude_permission_mode`로 바꿀 수 있습니다. 설치기는 이 값을 정하지 않습니다.
-- **Codex**를 쓰려면 `codex`를 선택합니다. 설치기는 `CODEX_ADAPTER_MODE=app-server`를 설정합니다. 스레드는 `approvalPolicy: "never"`와 `sandbox: "danger-full-access"`로 시작하고 턴은 `sandboxPolicy: { type: "dangerFullAccess" }`를 사용합니다. SDK 전송에서는 `approvalPolicy: "never"`와 `sandboxMode: "danger-full-access"`를 사용합니다.
+- **Codex**를 쓰려면 `codex`를 선택합니다. 설치기는 `CODEX_ADAPTER_MODE=app-server`를 설정합니다. 스레드는 `approvalPolicy: "never"`와 `sandbox: "danger-full-access"`로 시작하고 턴은 `sandboxPolicy: { type: "dangerFullAccess" }`를 사용합니다.
 - **Antigravity**의 `agy`는 `--dangerously-skip-permissions`로 시작합니다.
 
 에이전트는 `soulstream` 계정으로 접근할 수 있는 곳에서 파일을 편집하고 명령을 실행합니다. 설치기가 서비스에 만든 파일은 `soulstream` 소유이므로 에이전트가 읽을 수 있습니다. `0600` 권한은 다른 사용자의 접근을 차단합니다.

@@ -1,5 +1,4 @@
 import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
-import type { ModelReasoningEffort } from "@openai/codex-sdk";
 import { MODEL_REASONING_EFFORTS } from "@soulstream/model-catalog";
 
 import type { ReasoningEffort } from "./protocol.js";
@@ -7,16 +6,15 @@ import type { ReasoningEffort } from "./protocol.js";
 /**
  * Adapter-boundary vocabulary.
  *
- * The internal accept-set (`ReasoningEffort`) is deliberately wider than either
- * SDK union, because it must also be able to *read* legacy rows and forward
- * values the newer app-server transport accepts:
+ * The internal accept-set (`ReasoningEffort`) is deliberately wider than the
+ * Claude SDK union, because it must also be able to *read* legacy rows and
+ * forward values the Codex app-server transport accepts:
  *
  *   internal : minimal low medium high xhigh max ultra
  *   Claude   :         low medium high xhigh max          (no minimal/ultra)
- *   Codex SDK policy allow-list: minimal low medium high xhigh max (excludes ultra)
  *   Codex app-server: free-form string advertised by the model (accepts all)
  *
- * These converters make the narrowing explicit instead of casting. They only
+ * The converter makes the narrowing explicit instead of casting. It only
  * return `undefined` for values the SDK genuinely cannot express — which cannot
  * happen for a session created after this change, because creation validates the
  * requested effort against the preset's advertised `supported_efforts`. The
@@ -34,29 +32,8 @@ const CLAUDE_SDK_EFFORTS: readonly EffortLevel[] = [
   "max",
 ];
 
-const CODEX_SDK_EFFORTS: readonly ModelReasoningEffort[] = [
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
-
-/**
- * Efforts Soulstream permits the active Codex transport to carry. The SDK type
- * includes `ultra`, but this transport allow-list keeps that newer value out of
- * session creation until it is requested and validated separately. The
- * catalogue and request validation share this function so they cannot disagree.
- */
-export function codexTransportEfforts(
-  adapterMode: "sdk" | "app-server",
-): readonly ReasoningEffort[] {
-  // The app-server transport takes the effort as a free-form string advertised
-  // by the model, so it can carry everything the catalogue declares.
-  return adapterMode === "app-server"
-    ? MODEL_REASONING_EFFORTS
-    : (CODEX_SDK_EFFORTS as readonly ReasoningEffort[]);
+export function codexTransportEfforts(): readonly ReasoningEffort[] {
+  return MODEL_REASONING_EFFORTS;
 }
 
 export function claudeTransportEfforts(): readonly ReasoningEffort[] {
@@ -79,14 +56,5 @@ export function toClaudeSdkEffort(
   if (effort === undefined) return undefined;
   return (CLAUDE_SDK_EFFORTS as readonly string[]).includes(effort)
     ? (effort as EffortLevel)
-    : undefined;
-}
-
-export function toCodexSdkEffort(
-  effort: ReasoningEffort | undefined,
-): ModelReasoningEffort | undefined {
-  if (effort === undefined) return undefined;
-  return (CODEX_SDK_EFFORTS as readonly string[]).includes(effort)
-    ? (effort as ModelReasoningEffort)
     : undefined;
 }

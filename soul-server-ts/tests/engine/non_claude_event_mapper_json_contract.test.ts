@@ -2,15 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { mapAppServerNotification } from
   "../../src/engine/codex_app_server/event_mapper.js";
-import { mapThreadEvent } from "../../src/engine/codex_event_mapper.js";
 import type { SSEEventPayload } from "../../src/engine/protocol.js";
 import { assertRunnerJsonValue } from "../../src/runner/frame_protocol.js";
 
 describe("non-Claude mapper runner JSON contract", () => {
-  it.each(codexSdkFixtures)("keeps Codex SDK $name output inside the contract", ({ event }) => {
-    assertMapperOutput(mapThreadEvent(event as never), "Codex SDK");
-  });
-
   it.each(codexAppServerFixtures)(
     "keeps Codex app-server $name output inside the contract",
     ({ notification }) => {
@@ -75,27 +70,6 @@ function assertMapperOutput(events: SSEEventPayload[], mapper: string): void {
     expect(() => assertRunnerJsonValue(event, `${mapper} mapper output`)).not.toThrow();
   }
 }
-
-const codexSdkFixtures = [
-  { name: "thread start", event: { type: "thread.started" } },
-  { name: "turn completion without usage", event: { type: "turn.completed" } },
-  { name: "turn failure", event: { type: "turn.failed", error: {} } },
-  { name: "stream error", event: { type: "error" } },
-  { name: "agent start without item id", event: { type: "item.started", item: { type: "agent_message" } } },
-  { name: "agent update without item id", event: { type: "item.updated", item: { type: "agent_message" } } },
-  {
-    name: "MCP start without arguments",
-    event: { type: "item.started", item: { type: "mcp_tool_call", id: "mcp-1" } },
-  },
-  {
-    name: "command completion",
-    event: { type: "item.completed", item: { type: "command_execution", id: "cmd-1" } },
-  },
-  {
-    name: "raw function call",
-    event: { type: "response_item", payload: { type: "function_call", call_id: "call-1" } },
-  },
-];
 
 const appTurn = {
   id: "turn-1",
