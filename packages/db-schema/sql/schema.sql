@@ -1144,6 +1144,9 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS subtree_height INTEGER NOT NULL DEFA
 CREATE INDEX IF NOT EXISTS idx_events_event_type_cover
     ON events USING btree (event_type)
     INCLUDE (session_id, id, created_at);
+CREATE INDEX IF NOT EXISTS idx_events_event_type_created_at_id
+    ON events (event_type, created_at, id)
+    INCLUDE (session_id);
 CREATE INDEX IF NOT EXISTS idx_events_session_type_id
     ON events (session_id, event_type, id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_events_session_dedupe_key
@@ -1156,6 +1159,8 @@ CREATE INDEX IF NOT EXISTS idx_sessions_persistent_report
     ON sessions (session_id) WHERE metadata @> '[{"type":"persistent_report"}]'::jsonb;
 CREATE INDEX IF NOT EXISTS idx_sessions_updated_at_session_id
     ON sessions (updated_at DESC, session_id DESC);
+CREATE INDEX IF NOT EXISTS idx_sessions_folder_updated
+    ON sessions (folder_id, updated_at DESC, session_id DESC);
 CREATE INDEX IF NOT EXISTS idx_soulstream_schedules_session
     ON soulstream_schedules (session_id, status, next_run_at);
 CREATE INDEX IF NOT EXISTS idx_soulstream_schedules_due
