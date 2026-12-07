@@ -19,7 +19,6 @@
     "docs/{sessions,cards,nodes,runners}/*-state.md",
     "docs/{sessions,cards,nodes,runners}/generated/**",
     "**/node_modules/**",
-    "unified-dashboard/e2e/evidence/**",
     "unified-dashboard/public/**"
   ],
   "allowedPaths": [
