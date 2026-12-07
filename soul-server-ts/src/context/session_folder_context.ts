@@ -1,6 +1,7 @@
 import type { Logger } from "pino";
 import type { ContextItem } from "@soulstream/wire-schema";
 
+import type { SessionStartBundle } from "../control_plane/session_data_host_client.js";
 import type { FolderRow, SessionDB } from "../db/session_db.js";
 import type { SessionRow } from "../db/session_db_types.js";
 import type { SoulstreamFolderContext } from "./soulstream_item.js";
@@ -60,12 +61,13 @@ export async function resolvePrimarySessionFolderContext(
   logger: Logger,
   sessionId: string,
   folderId?: string,
+  preloaded?: Pick<SessionStartBundle, "resumeContext" | "folders" | "cardRoleMeta">,
 ): Promise<PrimarySessionFolderContext | null> {
   let id = folderId;
   let cardId: string | null = null;
   let session: SessionRow | null = null;
   try {
-    session = await db.getSession(sessionId);
+    session = preloaded ? preloaded.resumeContext.session : await db.getSession(sessionId);
     id ??= session?.folder_id ?? undefined;
     cardId = session?.card_id ?? null;
   } catch (err) {
@@ -75,7 +77,9 @@ export async function resolvePrimarySessionFolderContext(
   if (!id) return null;
   let row: FolderRow | null;
   try {
-    row = await db.getFolderById(id);
+    row = preloaded
+      ? preloaded.folders.find((folder) => folder.id === id) ?? null
+      : await db.getFolderById(id);
   } catch (err) {
     logger.warn({ err, sessionId, folderId: id }, "folder lookup failed");
     return null;
@@ -83,9 +87,11 @@ export async function resolvePrimarySessionFolderContext(
   if (!row) return null;
 
   let card: PrimarySessionFolderContext["card"] = null;
-  if (cardId) {
+  if (cardId && (!preloaded || preloaded.cardRoleMeta)) {
     try {
-      const { card: row } = await db.getCard(cardId, sessionId);
+      const row = preloaded?.cardRoleMeta
+        ? toRoleCard(preloaded.cardRoleMeta)
+        : (await db.getCard(cardId, sessionId)).card;
       const replacement = session!.card_assignee_replacement;
       const currentAssigneeSessionId = replacement?.current_assignee_session_id;
       card = {
@@ -106,6 +112,17 @@ export async function resolvePrimarySessionFolderContext(
   return {
     folder: { id: row.id, title: row.name },
     card,
+  };
+}
+
+function toRoleCard(meta: NonNullable<SessionStartBundle["cardRoleMeta"]>) {
+  return {
+    id: meta.id,
+    title: meta.title,
+    status: meta.status,
+    assigneeKind: meta.assignee_kind,
+    assigneeSessionId: meta.assignee_session_id,
+    assigneeAgentId: meta.assignee_agent_id,
   };
 }
 

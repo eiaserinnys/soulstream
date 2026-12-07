@@ -144,6 +144,7 @@ export const sessionDataOperations = {
   story: ["storyReads", null, "getSessionStory"],
   turn_excerpt: ["sessionReadComposites", null, "getTurnExcerpt"],
   resume_context: ["sessionReadComposites", null, "getResumeContext"],
+  session_start_bundle: ["sessionReadComposites", null, "getSessionStartBundle"],
   generation_checkpoint_material: ["sessionReadComposites", null, "getGenerationCheckpointMaterial"],
   caller_chain: ["sessionReads", null, "getSessionCallerChain"],
   owner_node: ["sessionReads", null, "getSessionOwnerNode"],
