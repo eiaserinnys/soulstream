@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[2]
 THEMES = ["light", "dark"]
 WEB_WIDTHS = [1440, 360]
 APP_WIDTHS = [390, 360, 834, 1210]
+APP_HEIGHTS = {390: 844, 360: 780, 834: 1210, 1210: 834}
+WEB_HEIGHTS = {1440: 800, 360: 740}
 LONG_TITLE = " ".join(["아주 긴 제목이 좁은 화면에서도 한 줄 말줄임으로 끝나는지 확인합니다"] * 3)
 DIRECT = ("들어온 알림을 정리해 주세요.", "방금 클립한 글을 먼저 확인해 주세요.")
 NOTICES = [
@@ -44,7 +46,26 @@ def external(label):
     return {"source": "external", "transport": "webhook", "display_name": label, "user_id": None}
 
 
+def long_timeline():
+    director = {"source": "browser", "user_id": "director@example.test", "display_name": "디렉터님"}
+    earlier = []
+    for index in range(1, 25):
+        earlier.append(("user_message", {"text": f"앞선 대화 {index}: 오늘 할 일을 정리해 주세요.", "caller_info": director}))
+        earlier.append(("assistant_message", {"text": f"앞선 답변 {index}: 정리했습니다. 카드 세 장을 만들고 진행 상황을 지켜보겠습니다."}))
+    return messages([*earlier, *notice_rows()])
+
+
+def messages(rows):
+    return list(reversed([{"id": index, "parent_event_id": None, "event_type": kind, "created_at": ago(1 - index / 1000),
+                           "payload": {"content": body.get("text"), "timestamp": index, **body}}
+                          for index, (kind, body) in enumerate(rows, start=1)]))
+
+
 def timeline():
+    return messages(notice_rows())
+
+
+def notice_rows():
     director = {"source": "browser", "user_id": "director@example.test", "display_name": "디렉터님"}
     system = {"source": "system"}
     rows = [
@@ -60,19 +81,20 @@ def timeline():
         ("user_message", {"text": DIRECT[1], "caller_info": director}),
         ("assistant_message", {"text": "네, 클립부터 확인하겠습니다."}),
     ]
-    messages = [{"id": index, "parent_event_id": None, "event_type": kind, "created_at": ago(1 - index / 100),
-                 "payload": {"content": body.get("text"), "timestamp": index, **body}}
-                for index, (kind, body) in enumerate(rows, start=1)]
-    return list(reversed(messages))
+    return rows
 
 
 class NoticeFake(DeskFake):
+    def __init__(self, cards, history=timeline):
+        super().__init__(cards)
+        self.history = history
+
     def handle(self, route):
         path = urlsplit(route.request.url).path
         if path == "/api/agent-characters":
             return route.fulfill(json={"characters": []})
         if path == f"/api/sessions/{SESSION_ID}/timeline":
-            return route.fulfill(json={"messages": timeline(), "next_cursor": None})
+            return route.fulfill(json={"messages": self.history(), "next_cursor": None})
         return super().handle(route)
 
 
@@ -94,14 +116,14 @@ WEB_ROWS = """() => {
 }"""
 
 
-def open_web(page, ctx, base, width=None):
+def open_web(page, ctx, base, width=None, height=1100, history=timeline):
     width = width or ctx["width"]
-    fake = NoticeFake(desk_cards())
+    fake = NoticeFake(desk_cards(), history)
     page.add_init_script(NO_SERVICE_WORKER)
     page.add_init_script(NO_TRANSITIONS)
     page.add_init_script(f"""localStorage.setItem("soul-dashboard-theme", {json.dumps(ctx['theme'])});""")
     page.route("**/*", fake.handle)
-    page.set_viewport_size({"width": width, "height": 1100})
+    page.set_viewport_size({"width": width, "height": height})
     page.goto(f"{base}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
     expect(page.get_by_text(DIRECT[1], exact=True)).to_be_visible(timeout=120000)
     page.evaluate("theme => document.documentElement.classList.toggle('dark', theme === 'dark')", ctx["theme"])
@@ -145,12 +167,12 @@ APP_ROWS = """() => [...document.querySelectorAll('[data-testid="notice-input-li
 })"""
 
 
-def open_app(page, ctx, base):
-    height = {390: 844, 360: 780, 834: 1210, 1210: 834}[ctx["width"]]
+def open_app(page, ctx, base, sample="notice"):
+    height = APP_HEIGHTS[ctx["width"]]
     page.set_viewport_size({"width": ctx["width"], "height": height})
     page.route("**/api/auth/status", lambda route: route.fulfill(json={"authenticated": True}))
     theme = "&theme=dark" if ctx["theme"] == "dark" else ""
-    page.goto(f"{base}/assets/ios-components/index.html?section=persistent&sample=screen&safeArea=fixture&history=notice{theme}", wait_until="load")
+    page.goto(f"{base}/assets/ios-components/index.html?section=persistent&sample=screen&safeArea=fixture&history={sample}{theme}", wait_until="load")
     expect(page.get_by_text(DIRECT[1], exact=True)).to_be_visible(timeout=60000)
     page.evaluate("() => document.fonts.ready")
     page.wait_for_timeout(1500)
@@ -168,22 +190,93 @@ def assert_app_lines(page):
     return rows
 
 
+PRESSED = [("top", 0), ("sub", 3)]
+PLACE = """([lineSelector, bodySelector, index, order]) => {
+  const lines = [...document.querySelectorAll(lineSelector)];
+  const line = order === 'reversed' ? lines[lines.length - 1 - index] : lines[index];
+  const box = element => { const r = element.getBoundingClientRect(); return {top: r.top, bottom: r.bottom}; };
+  const body = line.parentElement.querySelector(bodySelector);
+  const textTop = root => { const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim()) continue;
+      const range = document.createRange(); range.selectNodeContents(node);
+      const rect = range.getClientRects()[0]; if (rect) return rect.top;
+    }
+    return null; };
+  const composer = [...document.querySelectorAll('textarea')].filter(item => item.getBoundingClientRect().height > 0).pop();
+  const header = document.querySelector('[data-testid="persistent-session-header"], header');
+  let viewport = line.parentElement;
+  while (viewport && !(viewport.scrollHeight > viewport.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(viewport).overflowY))) viewport = viewport.parentElement;
+  return {line: box(line), body: body && body.getBoundingClientRect().height > 0 ? {top: textTop(body)} : null,
+    composer: composer && box(composer), header: header && box(header), viewportTop: viewport && viewport.getBoundingClientRect().top};
+}"""
+
+
+def assert_held(before, after, long, expanded, where):
+    line, body = after["line"], after["body"]
+    if long:
+        assert abs(line["top"] - before["line"]["top"]) <= 2, (where, "누른 줄 top", before["line"]["top"], line["top"])
+    else:
+        assert line["top"] <= before["line"]["top"] + 2 if expanded else line["top"] >= before["line"]["top"] - 2, (where, "짧은 기록 방향", before["line"]["top"], line["top"])
+    floor = max(after["header"]["bottom"] if after["header"] else 0, after["viewportTop"] or 0)
+    assert line["top"] >= floor - 2, (where, "머리 막대 아래", floor, line["top"])
+    if expanded:
+        assert body and -2 <= body["top"] - line["bottom"] <= 24, (where, "본문은 줄 바로 아래", line, body)
+    else:
+        assert body is None, (where, "접힘", body)
+    assert after["composer"] == before["composer"] and after["header"] == before["header"], (where, "작성창과 머리 막대", before, after)
+
+
+def press_and_hold(page, ctx, where, button, place, long):
+    before = page.evaluate(PLACE, place)
+    button.click()
+    expect(button).to_have_attribute("aria-expanded", "true")
+    page.wait_for_timeout(700)
+    opened = page.evaluate(PLACE, place)
+    page.screenshot(path=str(ctx["out"] / f"{where}-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    assert_held(before, opened, long, True, where)
+    button.click()
+    expect(button).to_have_attribute("aria-expanded", "false")
+    page.wait_for_timeout(700)
+    closed = page.evaluate(PLACE, place)
+    assert_held(opened, closed, long, False, where)
+    return {"where": where, "before": before["line"]["top"], "opened": opened["line"]["top"], "closed": closed["line"]["top"],
+            "body_top": opened["body"]["top"], "line_bottom": opened["line"]["bottom"]}
+
+
 def web_states(probe, base):
     def collapsed(page, ctx):
         open_web(page, ctx, base)
         note(ctx, **assert_web_lines(page))
 
     def expanded(page, ctx):
-        open_web(page, ctx, base)
-        first = headers(page).first
-        first.click()
-        expect(first).to_have_attribute("aria-expanded", "true")
-        expect(page.get_by_text("clip_id: review-clip", exact=False)).to_be_visible()
-        expect(headers(page).nth(1)).to_have_attribute("aria-expanded", "false")
-        seen = page.evaluate(WEB_ROWS)
-        assert seen["overflow"] <= 1, seen["overflow"]
-        note(ctx, expanded=seen["rows"][0]["box"])
-        page.wait_for_timeout(300)
+        seen = []
+        for sample, history in (("long", long_timeline), ("short", timeline)):
+            for name, index in PRESSED:
+                open_web(page, ctx, base, height=WEB_HEIGHTS[ctx["width"]], history=history)
+                button = headers(page).nth(index)
+                place = ['[data-slot="notice-input-row"] button[aria-expanded]', '[data-slot="notice-input-row"] > div:last-child', index, "document"]
+                seen.append(press_and_hold(page, ctx, f"web-{sample}-{name}", button, place, sample == "long"))
+                assert page.evaluate(WEB_ROWS)["overflow"] <= 1
+        note(ctx, held=seen)
+        button = headers(page).nth(PRESSED[1][1])
+        button.click()
+        expect(page.locator('[data-slot="notice-input-row"]').nth(PRESSED[1][1]).get_by_text("경과", exact=False).or_(
+            page.get_by_text("세션: 공개 예시 조사 세션", exact=False)).first).to_be_visible()
+
+    def double_click(page, ctx):
+        seen = []
+        for sample, history in (("long", long_timeline), ("short", timeline)):
+            for name, index in PRESSED:
+                open_web(page, ctx, base, height=WEB_HEIGHTS[ctx["width"]], history=history)
+                button = headers(page).nth(index)
+                box = button.bounding_box()
+                page.mouse.dblclick(box["x"] + 40, box["y"] + box["height"] / 2, delay=40)
+                page.wait_for_timeout(500)
+                state, selected = button.get_attribute("aria-expanded"), page.evaluate("() => String(getSelection()).trim()")
+                assert state == "false" and selected == "", (f"web-{sample}-{name}", "빠른 두 번 누름", state, selected)
+                seen.append({"where": f"web-{sample}-{name}", "expanded": state, "selected": selected})
+        note(ctx, double_clicked=seen)
 
     def focus_tab(page, ctx):
         open_web(page, ctx, base)
@@ -219,7 +312,7 @@ def web_states(probe, base):
             seen.append({"width": width, "first": rows["rows"][0]["box"]})
         note(ctx, resized=seen)
 
-    for name, fn, widths in (("web-collapsed", collapsed, WEB_WIDTHS), ("web-expanded", expanded, WEB_WIDTHS),
+    for name, fn, widths in (("web-collapsed", collapsed, WEB_WIDTHS), ("web-expanded", expanded, WEB_WIDTHS), ("web-op12-double-click", double_click, WEB_WIDTHS),
                              ("web-op14-15-focus-tab", focus_tab, WEB_WIDTHS), ("web-op18-resize", window_resize, [1440])):
         probe.state(name, fn, widths=widths, themes=THEMES)
 
@@ -240,14 +333,21 @@ def app_states(probe, base):
         note(ctx, rows=assert_app_lines(page))
 
     def expanded(page, ctx):
-        open_app(page, ctx, base)
-        last = page.get_by_test_id("notice-input-line").last
-        last.click()
-        expect(last).to_have_attribute("aria-expanded", "true")
+        seen = []
+        for sample, history in (("long", "notice-long"), ("short", "notice")):
+            for name, index in PRESSED:
+                open_app(page, ctx, base, history)
+                lines = page.get_by_test_id("notice-input-line")
+                button = lines.nth(lines.count() - 1 - index)
+                place = ['[data-testid="notice-input-line"]', '[data-testid="notice-input-body"]', index, "reversed"]
+                seen.append(press_and_hold(page, ctx, f"app-{sample}-{name}", button, place, sample == "long"))
+        note(ctx, held=seen)
+        button = page.get_by_test_id("notice-input-line").last
+        button.click()
         body = page.get_by_test_id("notice-input-body")
         expect(body).to_have_count(1)
         expect(body).to_contain_text("clip_id: review-clip")
-        page.wait_for_timeout(500)
+        page.wait_for_timeout(700)
 
     def focus_tab(page, ctx):
         open_app(page, ctx, base)

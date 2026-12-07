@@ -28,15 +28,34 @@ const chronological: [HistoricalMessage['event_type'], Record<string, unknown>][
   ['assistant_message', { text: '네, 클립부터 확인하겠습니다.' }],
 ];
 
+const earlier: typeof chronological = Array.from({ length: 12 }, (_, index) => [
+  ['user_message', { text: `앞선 대화 ${index + 1}: 오늘 할 일을 정리해 주세요.`, caller_info: director }],
+  ['assistant_message', { text: `앞선 답변 ${index + 1}: 정리했습니다. 카드 세 장을 만들고 진행 상황을 지켜보겠습니다.` }],
+] as typeof chronological).flat();
+
 /** 시간 역순(타임라인 응답 순서)이다. */
-export const noticeInputHistory: HistoricalMessage[] = chronological
-  .map(([event_type, payload], index): HistoricalMessage => ({
-    id: 101 + index, parent_event_id: null, event_type, payload,
-    created_at: `2026-12-07T01:00:${String(index).padStart(2, '0')}Z`,
-  }))
-  .reverse();
+function history(rows: typeof chronological): HistoricalMessage[] {
+  return rows
+    .map(([event_type, payload], index): HistoricalMessage => ({
+      id: 101 + index, parent_event_id: null, event_type, payload,
+      created_at: new Date(Date.UTC(2026, 11, 7, 1, 0, index)).toISOString(),
+    }))
+    .reverse();
+}
+
+export const noticeInputHistory = history(chronological);
+/** 화면보다 긴 기록: 알림 줄 위에 지난 대화가 쌓여 있다. */
+export const longNoticeInputHistory = history([...earlier, ...chronological]);
+
+function eventsUrl(sessionId: string, messages: HistoricalMessage[]): string {
+  const sync = JSON.stringify({ session_id: sessionId, last_event_id: messages[0].id });
+  return `data:text/event-stream;charset=utf-8,${encodeURIComponent(`event: history_sync\ndata: ${sync}\n\n`)}`;
+}
 
 export function noticeInputEventsUrl(sessionId: string): string {
-  const sync = JSON.stringify({ session_id: sessionId, last_event_id: noticeInputHistory[0].id });
-  return `data:text/event-stream;charset=utf-8,${encodeURIComponent(`event: history_sync\ndata: ${sync}\n\n`)}`;
+  return eventsUrl(sessionId, noticeInputHistory);
+}
+
+export function longNoticeInputEventsUrl(sessionId: string): string {
+  return eventsUrl(sessionId, longNoticeInputHistory);
 }

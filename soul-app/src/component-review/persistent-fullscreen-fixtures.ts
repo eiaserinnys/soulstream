@@ -7,7 +7,7 @@ import { nativeSettingsReviewApi } from './native-settings-fixtures';
 import { createPersistentReviewApi, persistentReviewCards } from './persistent-review-fixtures';
 import { dialogueImageUrl } from './dialogue-fixtures';
 import { dialogueMessages, reviewSessionEventsUrl } from './chat-fixtures';
-import { noticeInputEventsUrl, noticeInputHistory } from './notice-input-fixtures';
+import { longNoticeInputEventsUrl, longNoticeInputHistory, noticeInputEventsUrl, noticeInputHistory } from './notice-input-fixtures';
 
 const reviewUsageResetAt = Math.floor(Date.now() / 1000) + 4 * 24 * 60 * 60 + 2 * 60 * 60;
 const reviewUsageProvider = (weeklyRemainingPercent: number, quotas: UsageSummaryProvider['quotas'] = [], weeklyResetAt: number | null = reviewUsageResetAt): UsageSummaryProvider => ({
@@ -95,8 +95,8 @@ export function createPersistentFullscreenReviewApi(search: string): ApiClient {
   ];
   const cardOverlayCard = { ...persistentReviewCards.realisticCard,
     assigneeKind: 'session' as const, assigneeSessionId: 'review-pas-2', assigneeAgentId: null };
-  const noticeSample = query.get('history') === 'notice';
-  const history = noticeSample ? noticeInputHistory : query.get('history') === 'long' ? Array.from({ length: 40 }, (_, index) => ({
+  const noticeSample = query.get('history')?.startsWith('notice') === true;
+  const history = noticeSample ? (query.get('history') === 'notice-long' ? longNoticeInputHistory : noticeInputHistory) : query.get('history') === 'long' ? Array.from({ length: 40 }, (_, index) => ({
     ...dialogueMessages[index % dialogueMessages.length], id: 40 - index, parent_event_id: null,
     payload: { text: `공개 대화 ${40 - index}: 카드 상세를 다녀온 뒤에도 읽던 위치를 확인합니다.` },
   })) : dialogueMessages;
@@ -166,6 +166,7 @@ export function createPersistentFullscreenReviewApi(search: string): ApiClient {
       },
       listClaudeSchedules: async (sessionId: string) => ({ sessionId, nextRunAt: null, schedules: [] }),
     } : {}),
-    sessionEventsUrl: noticeSample ? noticeInputEventsUrl : reviewSessionEventsUrl,
+    sessionEventsUrl: !noticeSample ? reviewSessionEventsUrl
+      : query.get('history') === 'notice-long' ? longNoticeInputEventsUrl : noticeInputEventsUrl,
   } as ApiClient;
 }

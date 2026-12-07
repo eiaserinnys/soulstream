@@ -1,9 +1,10 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NoticeInput } from '../../../../packages/wire-schema/src/conversation_visibility';
 import { TABLET_SPACING, useTokens, type DesignTokens } from '../../theme';
 import { getChatRowHorizontalInset } from '../chat/ChatBody.styles';
+import { ChatScrollAnchorContext } from '../chat/ChatScrollAnchor';
 import { DisclosureIcon } from '../DisclosureIcon';
 import { StatusChip } from '../StatusChip';
 
@@ -27,15 +28,35 @@ export function NoticeInputLine({ notice, presentation, children }: {
   const styles = useMemo(() => makeStyles(t, presentation), [t, presentation]);
   const [expanded, setExpanded] = useState(false);
   const label = notice.label ?? translate('ui:chat.notice');
+  const holdReadingPosition = useContext(ChatScrollAnchorContext);
+  const rowRef = useRef<View>(null);
+  const held = useRef<{ top: number; restore: (shift: number) => void } | null>(null);
+  const toggle = () => {
+    const row = rowRef.current;
+    if (!row || !holdReadingPosition) {
+      setExpanded(value => !value);
+      return;
+    }
+    row.measureInWindow((_x, top) => {
+      held.current = { top, restore: holdReadingPosition() };
+      setExpanded(value => !value);
+    });
+  };
+  const restorePosition = () => {
+    const previous = held.current;
+    if (!previous) return;
+    held.current = null;
+    rowRef.current?.measureInWindow((_x, top) => previous.restore(previous.top - top));
+  };
 
-  return <View>
+  return <View ref={rowRef} collapsable={false} onLayout={restorePosition}>
     <Pressable
       testID="notice-input-line"
       accessibilityRole="button"
       accessibilityLabel={`${label} ${notice.summary}`}
       accessibilityState={{ expanded }}
       aria-expanded={expanded}
-      onPress={() => setExpanded(value => !value)}
+      onPress={toggle}
       style={({ pressed }) => [styles.row, pressed ? styles.pressed : undefined]}
     >
       <View style={styles.badge}>
@@ -59,6 +80,7 @@ function makeStyles(t: DesignTokens, presentation: 'default' | 'manuscript') {
       alignItems: 'center',
       paddingHorizontal: getChatRowHorizontalInset(t, presentation, t.spacing.lg),
       minHeight: t.hitTarget.min,
+      zIndex: 1,
     },
     badge: { flexShrink: 0, maxWidth: '50%' },
     textGroup: {
