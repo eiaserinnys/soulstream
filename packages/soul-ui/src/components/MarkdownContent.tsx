@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes } from "react";
+import { shallow } from "zustand/shallow";
 import ReactMarkdown, { defaultUrlTransform, type Components, type UrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
@@ -79,7 +80,18 @@ interface MarkdownContentProps {
   };
 }
 
-export function MarkdownContent({
+/** 호출부가 chatImages를 렌더마다 새로 만들어도 같은 값이면 다시 파싱하지 않는다. */
+function sameMarkdownProps(previous: MarkdownContentProps, next: MarkdownContentProps): boolean {
+  const { chatImages: previousImages, ...previousRest } = previous;
+  const { chatImages: nextImages, ...nextRest } = next;
+  if (!shallow(previousRest, nextRest)) return false;
+  if (!previousImages || !nextImages) return previousImages === nextImages;
+  const { readContext: previousContext, ...previousFields } = previousImages;
+  const { readContext: nextContext, ...nextFields } = nextImages;
+  return shallow(previousFields, nextFields) && shallow(previousContext, nextContext);
+}
+
+export const MarkdownContent = memo(function MarkdownContent({
   content,
   onImageClick,
   compact = false,
@@ -188,4 +200,4 @@ export function MarkdownContent({
       )}
     </>
   );
-}
+}, sameMarkdownProps);

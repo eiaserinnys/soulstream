@@ -23,6 +23,7 @@ import { CardSessionLine, CardSessionTree } from "./CardSessionLine";
 import { activeSessionTree, groupTimelineWork } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import "./v3-card-timeline.css";
+import { isLongList, VirtualRows } from "./SessionRunList";
 
 const timelineLabels = {
  request:"instructions",
@@ -79,6 +80,8 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const [image,setImage]=useState<{src:string;alt:string;attachment?:ChatAttachmentItem}|null>(initialImage??null);
  const [imageAttachments,setImageAttachments]=useState<readonly ChatAttachmentItem[]>([]);
  const [attachmentStates,setAttachmentStates]=useState<Record<string,AttachmentLoadResult["status"]>>({});
+ const [renderedRange,setRenderedRange]=useState("");
+ const openWorkGroups=useRef(new Set<string>()).current;
  const openedReferences=useRef<readonly CardAttachmentReference[]>([]);
  const imageTrigger=useRef<HTMLElement|null>(null);
  const attachmentRequest=useRef<AbortController|null>(null);
@@ -154,7 +157,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   const observer=new ResizeObserver(measure);
   bodies.forEach(body=>observer.observe(body));
   return ()=>observer.disconnect();
- },[card.id,card.request,commentsOnly,detail,expanded]);
+ },[card.id,card.request,commentsOnly,detail,expanded,renderedRange]);
 
  // Opening the viewer must keep the original Markdown nodes mounted for focus restoration.
  const entries=useMemo(()=>{
@@ -234,7 +237,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   const ids=item.kind==="request"?["request"]:item.kind==="comments"?item.comments.map(comment=>comment.id):item.kind==="report"?[item.report.id]:[`q-${item.question.id}`,`a-${item.question.id}`];
   return ids.flatMap(id=>byId.get(id)??[]);
  };
- const result=grouped.flatMap<TimelineEntry|SpecialEntry>(item=>item.kind==="work-group"?[{id:item.id,kind:"special",body:<CardWorkGroup count={item.items.length} earlier={item.earlier}>{item.items.flatMap(renderItem).map(entry=><div key={entry.id}>{entry.kind==="special"?entry.body:null}</div>)}</CardWorkGroup>}]:renderItem(item));
+ const result=grouped.flatMap<TimelineEntry|SpecialEntry>(item=>item.kind==="work-group"?[{id:item.id,kind:"special",body:<CardWorkGroup id={item.id} openIds={openWorkGroups} count={item.items.length} earlier={item.earlier}>{item.items.flatMap(renderItem).map(entry=><div key={entry.id}>{entry.kind==="special"?entry.body:null}</div>)}</CardWorkGroup>}]:renderItem(item));
  if(active.length)result.push({id:"active-sessions",kind:"special",body:<CardSessionTree sessions={active} onOpen={onOpenSessionById}/>});
  return result;
  },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,detailQuestions,t,onOpenSessionById]);
@@ -243,8 +246,8 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  for(const [key,status] of Object.entries(attachmentStates)){
   if(status)viewerStatuses[key]={message:status.message,...(status.retryable?{onRetry:()=>void retryReference(key)}:{})};
  }
- return <><LinkSessionProvider sessionId={card.assigneeSessionId}><div ref={timeline} className="v3-card-timeline v3-chat-surface" style={chatTypographyStyle}>{entries.map(entry=>{
-  if(entry.kind==="special")return <div key={entry.id}>{entry.body}</div>;
+ const renderEntry=(entry:(typeof entries)[number])=>{
+  if(entry.kind==="special")return <div>{entry.body}</div>;
   const msg:ChatMessage={id:entry.id,treeNodeId:entry.id,treeNodeType:"card",role:entry.role,content:""};
   const labelKey=timelineLabels[entry.kind];
   const header=<div className="v3-card-bubble-kind">{entry.kind!=="comment"?<strong>{t(`cards.${labelKey}`,{defaultValue:dictionaries.ko.cards[labelKey]})}</strong>:null}{entry.spoken?<span>{t("cards.fromChat")}</span>:null}{entry.withdrawn?<span>{t("cards.withdrawn")}</span>:null}{entry.revised?<span>{t("cards.revised")}</span>:null}<time dateTime={entry.shownAt??entry.at}>{formatTime(entry.shownAt??entry.at,i18n.language)}</time></div>;
@@ -253,16 +256,20 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    onClick:event=>{if(!(event.target as Element).closest("a,button,input,iframe"))toggle(entry.id);},
    onKeyDown:event=>{if(event.currentTarget===event.target&&(event.key==="Enter"||event.key===" ")){event.preventDefault();toggle(entry.id);}},
   }:undefined;
-  return <div key={entry.id} data-card-entry={dictionaries.ko.cards[labelKey]} data-card-role={entry.role}>
+  return <div data-card-entry={dictionaries.ko.cards[labelKey]} data-card-role={entry.role}>
    {entry.role==="user"?<UserMessage msg={msg} header={header} portraitUrl={userPortraitUrl} bubbleProps={bubbleProps}>{entry.body}</UserMessage>:<AssistantMessage msg={msg} header={header} portraitUrl={portraitUrl} bubbleProps={bubbleProps}>{entry.body}</AssistantMessage>}
   </div>;
- })}</div></LinkSessionProvider><CardImageViewer image={image} attachments={imageAttachments} attachmentStatus={viewerStatuses} returnFocus={imageTrigger.current} onClose={closeImage}/></>;
+ };
+ return <><LinkSessionProvider sessionId={card.assigneeSessionId}><div ref={timeline} className={isLongList(entries.length)?"v3-chat-surface":"v3-card-timeline v3-chat-surface"} style={chatTypographyStyle}>
+  <VirtualRows items={entries} itemKey={entry=>entry.id} virtualClassName="v3-card-timeline" onRangeChange={setRenderedRange}>{renderEntry}</VirtualRows>
+ </div></LinkSessionProvider><CardImageViewer image={image} attachments={imageAttachments} attachmentStatus={viewerStatuses} returnFocus={imageTrigger.current} onClose={closeImage}/></>;
 }
 
-function CardWorkGroup({count,earlier,children}:{count:number;earlier?:boolean;children:ReactNode}) {
+function CardWorkGroup({id,openIds,count,earlier,children}:{id:string;openIds:Set<string>;count:number;earlier?:boolean;children:ReactNode}) {
  const {t}=useTranslation();
- const [open,setOpen]=useState(false);
- return <div className="pas-rt-notes"><button type="button" className="pas-rt-notes-toggle" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>{t(earlier?"cards.earlierWorkCount":"cards.intermediateWorkCount",{count})}{open?<ChevronUp className="size-4" aria-hidden="true"/>:<ChevronDown className="size-4" aria-hidden="true"/>}</button>{open?<div className="v3-card-work-items">{children}</div>:null}</div>;
+ const [open,setOpen]=useState(()=>openIds.has(id));
+ const toggle=()=>{if(open)openIds.delete(id);else openIds.add(id);setOpen(!open);};
+ return <div className="pas-rt-notes"><button type="button" className="pas-rt-notes-toggle" aria-expanded={open} onClick={toggle}>{t(earlier?"cards.earlierWorkCount":"cards.intermediateWorkCount",{count})}{open?<ChevronUp className="size-4" aria-hidden="true"/>:<ChevronDown className="size-4" aria-hidden="true"/>}</button>{open?<div className="v3-card-work-items">{children}</div>:null}</div>;
 }
 
 function RequestPreview({markdown,attachments,expanded,overflowing,linkComponent,onImageClick,onOpenAttachment}:{markdown:string;attachments:readonly CardAttachmentReference[];expanded:boolean;overflowing:boolean;linkComponent:MarkdownSourceLink;onImageClick(src:string,alt:string,trigger?:HTMLElement):void;onOpenAttachment(reference:CardAttachmentReference,trigger:HTMLElement):void}) {

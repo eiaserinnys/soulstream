@@ -11,7 +11,7 @@ import {
   processEventsBatch,
 } from "../event-processor";
 import { applyClaudeRuntimeEvent } from "../../lib/claude-runtime-projection";
-import { flattenTree } from "../../lib/flatten-tree";
+import { flattenTree, trackEventTree } from "../../lib/flatten-tree";
 import { projectPersistentChatDisplayMessages } from "../../lib/persistent-jev-candidates";
 import { groupMessages } from "../../lib/grouping";
 import {
@@ -129,6 +129,7 @@ export function createEventProcessingSlice(
       state.activeSessionSummary,
       state.lastEventId,
     );
+    trackEventTree(result.root);
     const matchingPendingChatSends = clearMatchingPendingChatSend(
       composerStore?.getState().pendingChatSends ?? state.pendingChatSends,
       state.activeSessionKey,
@@ -224,6 +225,7 @@ export function createEventProcessingSlice(
         state.lastEventId,
         true,
       );
+      trackEventTree(result.root);
       const matchingPendingChatSends = clearMatchingPendingChatSend(
         composerStore?.getState().pendingChatSends ?? state.pendingChatSends,
         state.activeSessionKey,

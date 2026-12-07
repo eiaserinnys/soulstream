@@ -116,26 +116,20 @@ export interface ChatMessage extends
   persistentInstructionRecorded?: PersistentInstructionRecordedData;
 }
 
+const sharedState = createFlattenState();
+const eventTrees = new WeakSet<EventTreeNode>();
+
 /**
- * Identity 보존 캐시 — treeNodeId → 직전 호출에서 만든 ChatMessage.
- *
- * tree-placer는 children 의 *위치 삽입* (fast-path push 또는 sorted splice) 만 하고
- * 노드 reference 필드 mutation은 하지 않으므로
- * (toolInput, contextItems, agentInfo 등 object reference 필드는 같은 노드에 대해 동일),
- * 같은 treeNodeId의 이전 ChatMessage와 새로 만든 ChatMessage가 shallowEqual이면
- * 이전 reference를 그대로 재사용한다.
- *
- * 이 identity 보존 덕분에 VirtualizedItem(React.memo)이 props 변경 없음으로
- * 인식하여 재렌더를 건너뛴다 → flashing 해소.
- *
- * 세션 전환 시에는 session-slice가 clearFlattenTreeCache()를 호출하여
- * 이전 세션 항목이 새 세션에 누설되지 않도록 한다.
+ * 이벤트 처리기만 고치는 트리임을 알린다. 이런 트리는 바뀐 자리만 다시 투영하고,
+ * 알리지 않은 트리는 어느 칸이 바뀌었는지 알 수 없어 매번 전부 투영한다.
  */
-const messageCache = new Map<string, ChatMessage>();
+export function trackEventTree(root: EventTreeNode | null): void {
+  if (root) eventTrees.add(root);
+}
 
 /** 캐시를 비운다. 세션 전환 시 호출. */
 export function clearFlattenTreeCache(): void {
-  messageCache.clear();
+  resetFlattenState(sharedState);
 }
 
 const REFERENCE_COMPARED_FIELDS = [
@@ -190,17 +184,6 @@ function sameEventTruncation(
     && a.attachment.preview_mime_type === b.attachment.preview_mime_type;
 }
 
-/**
- * 이벤트 트리를 flat한 ChatMessage 리스트로 변환합니다.
- *
- * - session 루트 노드는 skip (children만 순회)
- * - 각 노드 타입별 ChatMessage 변환
- * - children 재귀: Phase 2-A 평탄화 후엔 root.children 1depth 평면이라 결과적으로 1회 순회.
- *   재귀 코드는 안전망으로 유지 — 향후 옵션 A 전환(events 배열 직역)이나 다른 트리 구조
- *   재도입 시 호환성을 잃지 않도록.
- * - identity 보존: 같은 treeNodeId의 이전 ChatMessage가 shallowEqual이면 재사용
- *   (atom b0c41f5c — VirtualizedItem React.memo 동작에 필수, 평탄화 후에도 보존)
- */
 export interface FlattenTreeText {
   t: Translate;
   language: Language;
@@ -221,39 +204,136 @@ export interface FlattenTreeCache {
 
 /** A ChatView instance can own identity reuse without sharing event ids with another transcript. */
 export function createFlattenTreeCache(): FlattenTreeCache {
-  const cache = new Map<string, ChatMessage>();
+  const state = createFlattenState();
   return {
-    flattenTree: (root, options = {}) => flattenTreeWithCache(root, options, cache),
-    clear: () => cache.clear(),
+    flattenTree: (root, options = {}) => flattenTreeWithState(root, options, state),
+    clear: () => resetFlattenState(state),
   };
 }
 
+/** 이벤트 트리를 ChatMessage 목록으로 바꾼다. 같은 트리를 다시 부르면 바뀐 자리만 새로 만든다. */
 export function flattenTree(
   root: EventTreeNode | null,
   options: FlattenTreeOptions = {},
 ): ChatMessage[] {
-  return flattenTreeWithCache(root, options, messageCache);
+  return flattenTreeWithState(root, options, sharedState);
 }
 
-function flattenTreeWithCache(
+interface FlattenState {
+  messageById: Map<string, ChatMessage>;
+  projections: WeakMap<EventTreeNode, Projection>;
+}
+
+interface Projection {
+  settings: readonly unknown[];
+  slots: Slot[];
+  messages: ChatMessage[];
+}
+
+interface Slot {
+  node: EventTreeNode;
+  content: string;
+  completed: boolean;
+  volatile: boolean;
+  end: number;
+}
+
+function createFlattenState(): FlattenState {
+  return { messageById: new Map(), projections: new WeakMap() };
+}
+
+function resetFlattenState(state: FlattenState): void {
+  state.messageById.clear();
+  state.projections = new WeakMap();
+}
+
+function flattenTreeWithState(
   root: EventTreeNode | null,
   options: FlattenTreeOptions,
-  cache: Map<string, ChatMessage>,
+  state: FlattenState,
 ): ChatMessage[] {
   if (!root) return [];
 
-  const messages: ChatMessage[] = [];
-  collectMessages(root, messages, options, cache);
   return placePersistentInstructionRecordedAtTurnEnds(
     placePersistentJevCandidatesAtInputAnchors(
       placeTurnSummariesAtResponseAnchors(
-        placeAssignedCardContextsAtInputAnchors(messages),
+        placeAssignedCardContextsAtInputAnchors(collectTree(root, options, state)),
       ),
     ),
   );
 }
 
-/** 캐시 조회·갱신 후 reference를 반환한다. */
+function collectTree(root: EventTreeNode, options: FlattenTreeOptions, state: FlattenState): ChatMessage[] {
+  const messages: ChatMessage[] = [];
+  if (!eventTrees.has(root)) {
+    collectMessages(root, messages, options, state.messageById);
+    return messages;
+  }
+  collectOwnMessage(root, messages, options, state.messageById);
+  return messages.concat(projectChildren(root, options, state));
+}
+
+function projectChildren(root: EventTreeNode, options: FlattenTreeOptions, state: FlattenState): ChatMessage[] {
+  const settings = [
+    options.includePersistentTurnUsage,
+    options.hideCardStatusTimelineRows,
+    options.text?.t,
+    options.text?.language,
+  ];
+  let projection = state.projections.get(root);
+  if (!projection || projection.settings.some((value, index) => value !== settings[index])) {
+    projection = { settings, slots: [], messages: [] };
+    state.projections.set(root, projection);
+  }
+  const { slots, messages } = projection;
+  const { children } = root;
+
+  let kept = 0;
+  for (const limit = Math.min(slots.length, children.length); kept < limit; kept += 1) {
+    const slot = slots[kept]!;
+    const node = children[kept]!;
+    if (slot.node !== node) break;
+    if (isUnchanged(slot, node)) continue;
+    const start = slots[kept - 1]?.end ?? 0;
+    const fresh: ChatMessage[] = [];
+    collectMessages(node, fresh, options, state.messageById);
+    if (fresh.length !== slot.end - start) break;
+    fresh.forEach((message, offset) => { messages[start + offset] = message; });
+    slots[kept] = slotOf(node, slot.end);
+  }
+
+  slots.length = kept;
+  messages.length = slots[kept - 1]?.end ?? 0;
+  for (let index = kept; index < children.length; index += 1) {
+    collectMessages(children[index]!, messages, options, state.messageById);
+    slots.push(slotOf(children[index]!, messages.length));
+  }
+  return messages;
+}
+
+function slotOf(node: EventTreeNode, end: number): Slot {
+  return { node, content: node.content, completed: node.completed, volatile: changesWithoutTrace(node), end };
+}
+
+function isUnchanged(slot: Slot, node: EventTreeNode): boolean {
+  return !slot.volatile
+    && slot.content === node.content
+    && slot.completed === node.completed
+    && node.children.length === 0;
+}
+
+/** content와 completed가 그대로여도 출력이 달라질 수 있는 노드. 매번 다시 만든다. */
+function changesWithoutTrace(node: EventTreeNode): boolean {
+  switch (node.type) {
+    case "text": return node.eventId === undefined;
+    case "input_request": return !node.responded;
+    case "error":
+    case "session_notification": return node.resetsAt !== undefined;
+    default: return false;
+  }
+}
+
+/** 캐시 조회·갱신 후 reference를 반환한다. 같은 내용이면 React.memo가 재렌더를 건너뛰도록 이전 객체를 쓴다. */
 function intern(treeNodeId: string, fresh: ChatMessage, cache: Map<string, ChatMessage>): ChatMessage {
   const cached = cache.get(treeNodeId);
   if (cached && shallowEqualChatMessage(cached, fresh)) {
@@ -264,6 +344,18 @@ function intern(treeNodeId: string, fresh: ChatMessage, cache: Map<string, ChatM
 }
 
 function collectMessages(
+  node: EventTreeNode,
+  out: ChatMessage[],
+  options: FlattenTreeOptions,
+  cache: Map<string, ChatMessage>,
+): void {
+  collectOwnMessage(node, out, options, cache);
+  for (const child of node.children) {
+    collectMessages(child, out, options, cache);
+  }
+}
+
+function collectOwnMessage(
   node: EventTreeNode,
   out: ChatMessage[],
   options: FlattenTreeOptions,
@@ -291,10 +383,6 @@ function collectMessages(
       msg.eventId = extractNodeEventId(node);
       out.push(intern(msg.treeNodeId, msg, cache));
     }
-  }
-
-  for (const child of node.children) {
-    collectMessages(child, out, options, cache);
   }
 }
 
