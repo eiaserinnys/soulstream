@@ -124,6 +124,9 @@ describe("session-data host session_start_bundle", () => {
     expect(sessions.listRunningSessionsSummary).toHaveBeenCalledWith({
       limit: 200, excludeSessionId: "session-1",
     });
+    expect(sessions.listSessionsSummary).toHaveBeenCalledWith({
+      limit: 15, offset: 0, folderId: "folder-a",
+    });
   });
 
   it("skips the card role query for a session without a card", async () => {

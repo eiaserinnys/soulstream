@@ -103,7 +103,7 @@ export class SessionReadCompositeRepository {
     const sources = this.startSources;
     if (!sources) throw new Error("session start sources are not configured");
     const resumeContextRead = this.getResumeContext(
-      sessionId, Math.max(limit, SESSION_START_RUNNING_SESSION_LIMIT),
+      sessionId, limit, Math.max(limit, SESSION_START_RUNNING_SESSION_LIMIT),
     );
     const [resumeContext, folders, folderSessionCounts, cardRoleMeta, assignedCardContext] =
       await Promise.all([
@@ -141,11 +141,11 @@ export class SessionReadCompositeRepository {
     };
   }
 
-  async getResumeContext(sessionId: string, limit: number) {
+  async getResumeContext(sessionId: string, limit: number, runningLimit = limit) {
     const [session, runningSessions] = await Promise.all([
       this.sessions.getSession(sessionId),
       this.sessions.listRunningSessionsSummary({
-        limit,
+        limit: runningLimit,
         excludeSessionId: sessionId,
       }),
     ]);

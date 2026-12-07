@@ -833,12 +833,13 @@ describe("control-plane host routes", () => {
       story: ["storyReads", null, "getSessionStory"],
       turn_excerpt: ["sessionReadComposites", null, "getTurnExcerpt"],
       resume_context: ["sessionReadComposites", null, "getResumeContext"],
+      session_start_bundle: ["sessionReadComposites", null, "getSessionStartBundle"],
       generation_checkpoint_material: ["sessionReadComposites", null, "getGenerationCheckpointMaterial"],
       caller_chain: ["sessionReads", null, "getSessionCallerChain"],
       owner_node: ["sessionReads", null, "getSessionOwnerNode"],
       existing_session_ids: ["sessionReads", null, "listExistingSessionIds"],
     } as const;
-    expect(Object.keys(expectedOperations)).toHaveLength(29);
+    expect(Object.keys(expectedOperations)).toHaveLength(30);
     expect(sessionDataOperations).toEqual(expectedOperations);
 
     const repositories: Record<string, Record<string, ReturnType<typeof vi.fn>>> = {};
