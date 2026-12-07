@@ -59,32 +59,23 @@ describe("navigation snapshot", () => {
   });
 });
 
+const snapshot = (patch: State) => navigationSnapshot({ ...BASE, ...patch });
+
+function subscribed(patch: State = {}) {
+  const store = fakeStore({ ...BASE, ...patch });
+  const { events, track } = recorder();
+  const dispose = subscribeNavigationUiEvents(store, track);
+  return { store, events, dispose, before: events.length };
+}
+
 describe("navigation target", () => {
-  const snapshot = (patch: State) => navigationSnapshot({ ...BASE, ...patch });
-
-  it("prefers the session when a single update changes several fields", () => {
-    // openFolderWorkspace 류는 한 번의 set() 으로 여러 필드를 바꾼다.
-    expect(resolveNavigationTarget(
-      snapshot({}),
-      snapshot({ activeSessionKey: "s1", selectedFolderId: "f1", viewMode: "folder" }),
-    )).toEqual({ kind: "session", id: "s1" });
-  });
-
-  it("reports a folder board as a folder", () => {
-    expect(resolveNavigationTarget(
-      snapshot({}),
-      snapshot({ activeBoardContainer: { kind: "folder", id: "f1" }, viewMode: "folder" }),
-    )).toEqual({ kind: "folder", id: "f1" });
-  });
-
-  it("reports an opened document", () => {
-    expect(resolveNavigationTarget(snapshot({}), snapshot({ activeBoardDocumentId: "d1" })))
-      .toEqual({ kind: "document", id: "d1" });
-  });
-
-  it("reports a custom view", () => {
-    expect(resolveNavigationTarget(snapshot({}), snapshot({ activeCustomViewId: "v1" })))
-      .toEqual({ kind: "custom_view", id: "v1" });
+  it.each<[string, State, object]>([
+    ["prefers the session when a single update changes several fields", { activeSessionKey: "s1", selectedFolderId: "f1", viewMode: "folder" }, { kind: "session", id: "s1" }],
+    ["reports a folder board as a folder", { activeBoardContainer: { kind: "folder", id: "f1" }, viewMode: "folder" }, { kind: "folder", id: "f1" }],
+    ["reports an opened document", { activeBoardDocumentId: "d1" }, { kind: "document", id: "d1" }],
+    ["reports a custom view", { activeCustomViewId: "v1" }, { kind: "custom_view", id: "v1" }],
+  ])("%s", (_name, patch, target) => {
+    expect(resolveNavigationTarget(snapshot({}), snapshot(patch))).toEqual(target);
   });
 
   it("tracks the selected folder and ignores disconnected view modes", () => {
@@ -101,36 +92,19 @@ describe("navigation target", () => {
 });
 
 describe("initial screen", () => {
-  const snapshot = (patch: State) => navigationSnapshot({ ...BASE, ...patch });
-
-  it("uses the document that was already open rather than what is under it", () => {
-    expect(initialNavigationTarget(
-      snapshot({ activeSessionKey: "s1", activeBoardDocumentId: "d1" }),
-    )).toEqual({ kind: "document", id: "d1" });
-  });
-
-  it("uses the custom view that was already open", () => {
-    expect(initialNavigationTarget(
-      snapshot({ activeSessionKey: "s1", activeCustomViewId: "v1" }),
-    )).toEqual({ kind: "custom_view", id: "v1" });
-  });
-
-  it("falls back to the session when no overlay is open", () => {
-    expect(initialNavigationTarget(snapshot({ activeSessionKey: "s1" })))
-      .toEqual({ kind: "session", id: "s1" });
-  });
-
-  it("falls back to the view mode on a bare start", () => {
-    expect(initialNavigationTarget(snapshot({}))).toEqual({ kind: "view", id: "feed" });
+  it.each<[string, State, object]>([
+    ["uses the document that was already open rather than what is under it", { activeSessionKey: "s1", activeBoardDocumentId: "d1" }, { kind: "document", id: "d1" }],
+    ["uses the custom view that was already open", { activeSessionKey: "s1", activeCustomViewId: "v1" }, { kind: "custom_view", id: "v1" }],
+    ["falls back to the session when no overlay is open", { activeSessionKey: "s1" }, { kind: "session", id: "s1" }],
+    ["falls back to the view mode on a bare start", {}, { kind: "view", id: "feed" }],
+  ])("%s", (_name, patch, target) => {
+    expect(initialNavigationTarget(snapshot(patch))).toEqual(target);
   });
 });
 
 describe("navigation subscription", () => {
   it("records the screen that was already open when it starts listening", () => {
-    // 이것이 없으면 그 실행의 첫 화면이 타임라인에서 통째로 빠진다.
-    const store = fakeStore({ ...BASE, activeSessionKey: "s0" });
-    const { events, track } = recorder();
-    subscribeNavigationUiEvents(store, track);
+    const { events } = subscribed({ activeSessionKey: "s0" });
 
     expect(events).toHaveLength(1);
     expect(events[0]?.draft?.target).toEqual({ kind: "session", id: "s0" });
@@ -138,9 +112,7 @@ describe("navigation subscription", () => {
   });
 
   it("links the first move back to the screen it started from", () => {
-    const store = fakeStore({ ...BASE, activeSessionKey: "s0" });
-    const { events, track } = recorder();
-    subscribeNavigationUiEvents(store, track);
+    const { store, events } = subscribed({ activeSessionKey: "s0" });
 
     store.set({ activeSessionKey: "s1" });
 
@@ -148,14 +120,7 @@ describe("navigation subscription", () => {
   });
 
   it("records returning to the session when an open document is closed", () => {
-    // session-slice 는 같은 세션을 다시 고를 때 문서/커스텀 뷰를 비운다.
-    // 화면은 분명히 바뀌는데 바뀐 필드만 보면 아무 대상도 잡히지 않는다.
-    const store = fakeStore({
-      ...BASE, activeSessionKey: "s1", activeBoardDocumentId: "d1",
-    });
-    const { events, track } = recorder();
-    subscribeNavigationUiEvents(store, track);
-    const before = events.length;
+    const { store, events, before } = subscribed({ activeSessionKey: "s1", activeBoardDocumentId: "d1" });
 
     store.set({ activeBoardDocumentId: null });
 
@@ -164,12 +129,7 @@ describe("navigation subscription", () => {
   });
 
   it("records returning when a custom view is closed", () => {
-    const store = fakeStore({
-      ...BASE, activeSessionKey: "s1", activeCustomViewId: "v1",
-    });
-    const { events, track } = recorder();
-    subscribeNavigationUiEvents(store, track);
-    const before = events.length;
+    const { store, events, before } = subscribed({ activeSessionKey: "s1", activeCustomViewId: "v1" });
 
     store.set({ activeCustomViewId: null });
 
@@ -177,11 +137,7 @@ describe("navigation subscription", () => {
   });
 
   it("emits one view_open per move", () => {
-    const store = fakeStore({ ...BASE });
-    const { events, track } = recorder();
-    subscribeNavigationUiEvents(store, track);
-    // 구독 시점의 초기 화면 1건이 먼저 들어간다. 이후는 이동마다 1건.
-    const before = events.length;
+    const { store, events, before } = subscribed();
 
     store.set({ activeSessionKey: "s1" });
 
@@ -191,28 +147,18 @@ describe("navigation subscription", () => {
   });
 
   it("stays silent while streamed data churns the store", () => {
-    // SSE 수신이나 폴링으로 세션 목록이 갱신되는 것은 사용자 조작이 아니다.
-    const store = fakeStore({ ...BASE });
-    const { events, track } = recorder();
-    subscribeNavigationUiEvents(store, track);
-
-    const before = events.length;
+    const { store, events, before } = subscribed();
 
     store.set({ sessions: [1] });
     store.set({ sessions: [1, 2] });
     store.set({ catalog: { sessions: {} } });
     store.set({ pendingNotifications: [{ id: "n1" }] });
 
-    // 초기 1건 외에는 아무것도 늘지 않아야 한다.
     expect(events).toHaveLength(before);
   });
 
   it("does not repeat itself when the same screen is set again", () => {
-    const store = fakeStore({ ...BASE });
-    const { events, track } = recorder();
-    subscribeNavigationUiEvents(store, track);
-
-    const before = events.length;
+    const { store, events, before } = subscribed();
 
     store.set({ activeSessionKey: "s1" });
     store.set({ activeSessionKey: "s1" });
@@ -221,11 +167,7 @@ describe("navigation subscription", () => {
   });
 
   it("carries the previous screen as the origin of the next one", () => {
-    const store = fakeStore({ ...BASE });
-    const { events, track } = recorder();
-    subscribeNavigationUiEvents(store, track);
-
-    const before = events.length;
+    const { store, events, before } = subscribed();
 
     store.set({ activeSessionKey: "s1" });
     store.set({ activeSessionKey: "s2" });
@@ -236,21 +178,13 @@ describe("navigation subscription", () => {
   });
 
   it("leaves entry unset so the collector can apply the click hint", () => {
-    const store = fakeStore({ ...BASE });
-    const { events, track } = recorder();
-    subscribeNavigationUiEvents(store, track);
-    const before = events.length;
+    const { store, events, before } = subscribed();
     store.set({ activeSessionKey: "s1" });
-    // 초기 화면만 url 로 못 박고, 이후 이동은 수집기가 클릭 힌트를 붙이도록 비워 둔다.
     expect(events[before]?.draft?.entry).toBeUndefined();
   });
 
   it("collapses a multi field navigation into a single event", () => {
-    const store = fakeStore({ ...BASE });
-    const { events, track } = recorder();
-    subscribeNavigationUiEvents(store, track);
-
-    const before = events.length;
+    const { store, events, before } = subscribed();
 
     store.set({
       activeBoardContainer: { kind: "folder", id: "f1" },
@@ -263,10 +197,7 @@ describe("navigation subscription", () => {
   });
 
   it("stops listening once disposed", () => {
-    const store = fakeStore({ ...BASE });
-    const { events, track } = recorder();
-    const dispose = subscribeNavigationUiEvents(store, track);
-    const before = events.length;
+    const { store, events, dispose, before } = subscribed();
     dispose();
     store.set({ activeSessionKey: "s1" });
     expect(events).toHaveLength(before);
