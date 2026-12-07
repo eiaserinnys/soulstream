@@ -92,6 +92,44 @@ describe("session statistics stream notifications", () => {
       .rejects.toThrow("receipt insert failed");
     expect(listener).not.toHaveBeenCalled();
   });
+
+  it("announces a shared batch once, and only after a commit that actually happened", async () => {
+    const listener = vi.fn();
+    const callsAtCommit: number[] = [];
+    let commits = 0;
+    const sql = fakeSql(async (text) => {
+      if (text.includes("FROM sessions") && text.includes("FOR NO KEY UPDATE")) {
+        return [{ execution_registration_id: null }];
+      }
+      if (text.includes("SELECT event_append")) return [{ event_id: 41 }];
+      return [];
+    }, () => {
+      callsAtCommit.push(listener.mock.calls.length);
+      commits += 1;
+      if (commits === 1) throw new Error("connection lost before commit");
+    });
+    const repository = new EventIngressRepository(
+      { resolveSql: async () => sql },
+      undefined,
+      { find: async () => null, recordFailure: vi.fn() },
+      { modelCatalog: catalog, onSessionStatisticsFactsInserted: listener },
+    );
+    const first = usageBatch().events[0]!;
+    const twoEvents = {
+      ...usageBatch(),
+      events: [first, { ...first, source_seq: 2, session_id: "session-b" }],
+    };
+
+    await repository.commitBatch("node-a", twoEvents);
+
+    expect(callsAtCommit).toEqual([0, 0, 1]);
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    listener.mockClear();
+    await repository.commitBatch("node-a", twoEvents);
+
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
 });
 
 function usageBatch(): EventAppendBatch {

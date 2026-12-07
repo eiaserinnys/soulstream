@@ -1,5 +1,5 @@
 // The pump keeps delivery, ACK handling, and its watchdog in one lifecycle; splitting it would expose mutable in-flight state.
-import type { EventOutboxBatch, EventOutboxRecord } from "./event_outbox.js";
+import { buildBatch, type EventOutboxBatch, type EventOutboxRecord } from "./event_outbox.js";
 import type { EventOutboxQuarantineResult } from "./event_outbox_quarantine.js";
 import {
   deadLetterError,
@@ -41,11 +41,13 @@ const DEFAULT_RETRY_FLUSH_DELAY_MS = 1_000;
  * that no caller can be parked for the life of the process.
  */
 const DEFAULT_ACKNOWLEDGEMENT_TIMEOUT_MS = 30_000;
+const DEFAULT_MAX_IN_FLIGHT_BATCHES = 4;
 
 export class EventOutboxPump {
   private sender?: (batch: EventOutboxBatch) => Promise<void>;
-  private inFlight?: EventOutboxBatch;
-  private inFlightSentAt = 0;
+  private inFlightQueue: Array<{ batch: EventOutboxBatch; sentAt: number }> = [];
+  private replayBoundaries: number[] = [];
+  private responseTail: Promise<unknown> = Promise.resolve();
   private watchdogTimer?: ReturnType<typeof setInterval>;
   private watchdogSince?: number;
   private lastWatchdogPollAt = 0;
@@ -83,7 +85,7 @@ export class EventOutboxPump {
   constructor(
     private readonly outbox: EventOutboxPumpStore,
     private readonly onError: (error: unknown) => void,
-    private readonly options: EventOutboxPumpOptions = {},
+    private readonly options: EventOutboxPumpOptions & { maxInFlightBatches?: number } = {},
   ) {
     const threshold = options.rejectionThreshold ?? DEFAULT_REJECTION_THRESHOLD;
     if (!Number.isSafeInteger(threshold) || threshold <= 0) {
@@ -108,7 +110,7 @@ export class EventOutboxPump {
     if (this.watchdogTimer) clearInterval(this.watchdogTimer);
     this.generation += 1;
     this.sender = sender;
-    this.inFlight = undefined;
+    this.releaseInFlight();
     this.watchdogSince = undefined;
     this.lastWatchdogPollAt = this.nowMs();
     if (this.options.watchdog) {
@@ -127,7 +129,7 @@ export class EventOutboxPump {
     this.resolveReadiness(false);
     this.generation += 1;
     this.sender = undefined;
-    this.inFlight = undefined;
+    this.releaseInFlight();
     this.watchdogSince = undefined;
     if (this.watchdogTimer) clearInterval(this.watchdogTimer);
     this.watchdogTimer = undefined;
@@ -155,30 +157,39 @@ export class EventOutboxPump {
   async handleRejection(
     rejection: EventIngressRejection,
   ): Promise<EventOutboxQuarantineResult | null> {
+    return await this.respondInOrder(async () => await this.applyRejection(rejection));
+  }
+
+  private async applyRejection(
+    rejection: EventIngressRejection,
+  ): Promise<EventOutboxQuarantineResult | null> {
     if (!this.isRejection(rejection)) {
       throw new Error("invalid event ingress rejection frame");
     }
     if (rejection.stream_id !== this.outbox.streamId) {
       throw new Error("event ingress rejection stream mismatch");
     }
-    const batch = this.inFlight;
-    if (!batch) {
-      if (rejection.source_seq <= this.outbox.ackedSeq) return null;
+    if (rejection.source_seq <= this.outbox.ackedSeq) return null;
+    const head = this.inFlightQueue[0];
+    if (!head) {
+      if (rejection.retryable) return null;
       throw new Error("event ingress rejection has no in-flight batch");
     }
-    const first = batch.events[0]!;
-    const last = batch.events.at(-1)!;
-    if (rejection.source_seq < first.source_seq || rejection.source_seq > last.source_seq) {
+    const covered = this.inFlightQueue.some(({ batch }) =>
+      rejection.source_seq >= batch.events[0].source_seq
+      && rejection.source_seq <= lastSourceSeq(batch));
+    if (!covered) {
       throw new Error("event ingress rejection source_seq is outside the in-flight batch");
     }
+    const first = head.batch.events[0];
     if (rejection.retryable) {
       // Nothing clears an in-flight batch except an ACK or a reconnect, so a
       // retryable rejection would otherwise stall this stream until the socket
-      // happened to drop. We own the durable copy — reclaim the batch and send
-      // it again ourselves. orch must not retry its own copy; two owners of one
-      // retry produce two ACKs, and the second finds no batch to match.
+      // happened to drop. We own the durable copy — reclaim the whole window and
+      // send it again ourselves. orch must not retry its own copy; two owners of
+      // one retry produce two ACKs for one batch.
       this.rejectionState = undefined;
-      this.inFlight = undefined;
+      this.releaseInFlight();
       this.scheduleRetryFlush();
       return null;
     }
@@ -323,20 +334,28 @@ export class EventOutboxPump {
   }
 
   async handleAck(ack: EventAppendAck): Promise<void> {
+    await this.respondInOrder(async () => await this.applyAck(ack));
+  }
+
+  private respondInOrder<T>(apply: () => Promise<T>): Promise<T> {
+    const applied = this.responseTail.then(apply);
+    this.responseTail = applied.catch(() => undefined);
+    return applied;
+  }
+
+  private async applyAck(ack: EventAppendAck): Promise<void> {
     if (!isValidEventAppendAck(ack)) throw new Error("invalid event_append_ack frame");
     if (ack.stream_id !== this.outbox.streamId) {
       throw new Error("event_append_ack stream mismatch");
     }
     const durableAckedThrough = this.outbox.ackedSeq;
-    const batch = this.inFlight;
-    if (!batch) {
-      if (ack.acked_through <= durableAckedThrough) return;
-      throw new Error("event_append_ack has no in-flight batch");
-    }
-    const firstSeq = batch.events[0].source_seq;
-    if (ack.acked_through < firstSeq) return;
-    const lastSeq = batch.events.at(-1)!.source_seq;
-    if (ack.acked_through !== lastSeq || ack.events.length !== batch.events.length) {
+    const [head, ...later] = this.inFlightQueue;
+    if (!head) return;
+    const { batch } = head;
+    if (ack.acked_through < batch.events[0].source_seq) return;
+    // Advancing the cursor to a later batch would drop the unanswered records before it.
+    if (later.some((entry) => lastSourceSeq(entry.batch) === ack.acked_through)) return;
+    if (ack.acked_through !== lastSourceSeq(batch) || ack.events.length !== batch.events.length) {
       throw new Error("event_append_ack does not cover the in-flight batch");
     }
     for (let index = 0; index < batch.events.length; index += 1) {
@@ -379,7 +398,9 @@ export class EventOutboxPump {
       for (const waiter of waiters) waiter.resolve(acknowledgement);
     }
     this.trimRecentAcknowledgements();
-    this.inFlight = undefined;
+    this.inFlightQueue = this.inFlightQueue.filter(
+      (entry) => lastSourceSeq(entry.batch) > ack.acked_through,
+    );
     this.scheduleFlush();
   }
 
@@ -403,10 +424,11 @@ export class EventOutboxPump {
   private watchdogTick(): void {
     const watchdog = this.options.watchdog!;
     const now = this.nowMs();
-    if (this.inFlight) {
-      if (this.flushActive || now - this.inFlightSentAt < watchdog.retryAfterMs) return;
-      this.watchdogSince = this.inFlightSentAt;
-      this.inFlight = undefined;
+    const oldest = this.inFlightQueue[0];
+    if (oldest) {
+      if (this.flushActive || now - oldest.sentAt < watchdog.retryAfterMs) return;
+      this.watchdogSince = oldest.sentAt;
+      this.releaseInFlight();
     } else {
       this.watchdogSince ??= this.lastWatchdogPollAt;
     }
@@ -454,22 +476,40 @@ export class EventOutboxPump {
       return;
     }
     const sender = this.sender;
-    if (!sender || this.inFlight) return;
+    const windowSize = this.singleEventProbe
+      ? 1
+      : this.options.maxInFlightBatches ?? DEFAULT_MAX_IN_FLIGHT_BATCHES;
+    if (!sender || this.inFlightQueue.length >= windowSize) return;
     this.flushActive = true;
     try {
       const generation = this.generation;
-      const batch = await this.outbox.readBatch(this.singleEventProbe ? 1 : undefined);
+      const fromCursor = await this.outbox.readBatch(this.singleEventProbe ? 1 : undefined);
       if (sender !== this.sender || generation !== this.generation) return;
-      if (!batch) {
+      if (!fromCursor) {
         this.watchdogSince = undefined;
         this.resolveReadiness(true, generation);
         return;
       }
+      // readBatch always starts at the durable cursor, so the window spans at most one such read.
+      const sentThrough = this.sentThrough();
+      const unsent = fromCursor.events.filter((record) => record.source_seq > sentThrough);
+      const boundary = this.replayBoundaries.find((sourceSeq) => sourceSeq > sentThrough)
+        ?? Number.POSITIVE_INFINITY;
+      const [first, ...rest] = unsent.filter((record) => record.source_seq <= boundary);
+      if (!first) {
+        this.watchdogSince = undefined;
+        return;
+      }
+      const batch = buildBatch(fromCursor.stream_id, [first, ...rest]);
       await this.options.beforePublish?.(batch);
       if (sender !== this.sender || generation !== this.generation) return;
-      this.inFlight = batch;
+      if (this.sentThrough() !== sentThrough) {
+        this.flushAgain = true;
+        return;
+      }
+      if (unsent.length > batch.events.length) this.flushAgain = true;
       const sentAt = this.nowMs();
-      this.inFlightSentAt = sentAt;
+      this.inFlightQueue.push({ batch, sentAt });
       const watchdogSince = this.watchdogSince;
       this.watchdogSince = undefined;
       try {
@@ -493,6 +533,22 @@ export class EventOutboxPump {
     }
   }
 
+  private sentThrough(): number {
+    const newest = this.inFlightQueue.at(-1);
+    return newest ? lastSourceSeq(newest.batch) : this.outbox.ackedSeq;
+  }
+
+  private releaseInFlight(): void {
+    const released = this.inFlightQueue.map(({ batch }) => lastSourceSeq(batch));
+    const newest = released.at(-1);
+    if (newest === undefined) return;
+    this.replayBoundaries = [
+      ...released,
+      ...this.replayBoundaries.filter((sourceSeq) => sourceSeq > newest),
+    ];
+    this.inFlightQueue = [];
+  }
+
   private resolveReadiness(value: boolean, generation = this.generation): void {
     if (!this.readiness || this.readiness.generation !== generation) return;
     const readiness = this.readiness;
@@ -510,4 +566,8 @@ export class EventOutboxPump {
     this.acknowledgementWaiters.delete(sourceSeq);
     for (const waiter of waiters) waiter.reject(error);
   }
+}
+
+function lastSourceSeq(batch: EventOutboxBatch): number {
+  return batch.events.at(-1)!.source_seq;
 }

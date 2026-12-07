@@ -57,8 +57,13 @@ export type EventIngressSqlFragment = (
   ...values: unknown[]
 ) => unknown;
 
+export type EventIngressTransactionSql = EventIngressQuerySql & {
+  readonly unsafe?: (query: string) => Promise<unknown>;
+  readonly savepoint?: <T>(callback: (sql: EventIngressQuerySql) => Promise<T>) => Promise<T>;
+};
+
 export type EventIngressSql = EventIngressQuerySql & {
-  begin<T>(callback: (sql: EventIngressQuerySql) => Promise<T>): Promise<T>;
+  begin<T>(callback: (sql: EventIngressTransactionSql) => Promise<T>): Promise<T>;
 };
 
 export type EventIngressSqlProvider = {
@@ -128,6 +133,20 @@ type PendingIngressEntry = {
   transientAttempts: number;
 };
 
+type IngressBatchState = {
+  readonly nodeId: string;
+  readonly streamId: string;
+  readonly results: Array<EventIngressResult | undefined>;
+  /** 재시도 중 실패 기록이 있던 사건. 커밋이 성공하면 기록 파일을 지운다. */
+  readonly retryingRecords: Set<number>;
+};
+
+type SharedAttempt = { readonly item: PendingIngressEntry } & (
+  | { readonly kind: "committed"; readonly committed: CommittedEnvelope }
+  | { readonly kind: "failed"; readonly error: unknown }
+  | { readonly kind: "held" }
+);
+
 export class EventIngressProtocolConflict extends Error {
   readonly statusCode = 409;
 
@@ -171,81 +190,180 @@ export class EventIngressRepository {
     batch: EventAppendBatch,
   ): Promise<EventIngressResult[]> {
     const results = new Array<EventIngressResult | undefined>(batch.events.length);
+    const state: IngressBatchState = {
+      nodeId,
+      streamId: batch.stream_id,
+      results,
+      retryingRecords: new Set<number>(),
+    };
     let pending: PendingIngressEntry[] = [];
-    // 재시도 중 실패 기록이 있던 사건. 커밋이 성공하면 기록 파일을 지운다.
-    const retryingRecords = new Set<number>();
     for (let index = 0; index < batch.events.length; index += 1) {
       const envelope = batch.events[index]!;
       const existing = await this.deadLetterStore?.find({ nodeId, envelope }) ?? null;
       if (existing && !isRetryingFailure(existing)) {
         results[index] = deadLetterResult(envelope, existing);
       } else {
-        if (existing) retryingRecords.add(index);
+        if (existing) state.retryingRecords.add(index);
         pending.push({ index, envelope, failureCount: 0, transientAttempts: 0 });
       }
     }
     if (pending.length === 0) return completedIngressResults(results);
 
     const sql = await this.sqlProvider.resolveSql();
+    const attempts = await this.commitTogether(sql, state, pending);
+    if (attempts) {
+      pending = await this.settleSharedAttempts(sql, state, attempts);
+      await this.waitBeforeRetry(pending);
+    }
     while (pending.length > 0) {
-      const retry: PendingIngressEntry[] = [];
-      // A later event of a session must never overtake an earlier event of the
-      // same session that failed in this round. Events of other sessions keep
-      // going in this round.
-      const blockedSessions = new Set<string>();
-      for (const item of pending) {
-        if (blockedSessions.has(item.envelope.session_id)) {
-          retry.push(item);
-          continue;
-        }
-        try {
-          const committed = await sql.begin(async (transaction) =>
-            await this.commitEnvelope(transaction, nodeId, batch.stream_id, item.envelope));
-          results[item.index] = committed.result;
-          // Facts are announced only after their transaction has committed.
-          if (committed.statisticsFactsInserted) this.onSessionStatisticsFactsInserted?.();
-          if (retryingRecords.has(item.index) && results[item.index]?.outcome === "committed") {
-            await this.removeRetryingRecord(nodeId, item.envelope);
-          }
-        } catch (error) {
-          if (!this.deadLetterStore) throw error;
-          blockedSessions.add(item.envelope.session_id);
-          await this.retryPolicy.assertDatabaseReachable(sql, error);
-          if (classifyEventIngressFailure(error) === "transient") {
-            // Transient failures never advance the poison count; they keep the
-            // envelope in the retry loop on the existing delay stages.
-            retry.push({
-              ...item,
-              transientAttempts: item.transientAttempts + 1,
-            });
-            continue;
-          }
-          const decision = await this.deadLetterStore.recordFailure({
-            nodeId,
-            envelope: item.envelope,
-            failure: this.retryPolicy.failureDetail(error),
-            threshold: this.retryPolicy.failureThreshold,
-          });
-          if (decision.deadLetter) {
-            results[item.index] = deadLetterResult(item.envelope, decision.deadLetter);
-          } else {
-            // 이 수신 안에서 새로 쓴 재시도 중 기록도 커밋되면 지운다.
-            retryingRecords.add(item.index);
-            retry.push({
-              ...item,
-              failureCount: decision.failureCount,
-              transientAttempts: 0,
-            });
-          }
-        }
-      }
-      if (retry.length === 0) break;
-      await this.retryPolicy.waitForRetry(
-        retry.map((item) => Math.max(1, item.failureCount + item.transientAttempts)),
-      );
-      pending = retry;
+      pending = await this.commitOneByOne(sql, state, pending);
+      await this.waitBeforeRetry(pending);
     }
     return completedIngressResults(results);
+  }
+
+  /** null이면 공유 트랜잭션이 통째로 취소돼 어느 사건도 커밋되지 않았다. */
+  private async commitTogether(
+    sql: EventIngressSql,
+    state: IngressBatchState,
+    pending: readonly PendingIngressEntry[],
+  ): Promise<SharedAttempt[] | null> {
+    try {
+      return await sql.begin(async (transaction) => {
+        // 지연 제약 트리거의 오류가 COMMIT이 아니라 그 사건의 SAVEPOINT 안에서 나게 한다.
+        await transaction.unsafe?.("SET CONSTRAINTS ALL IMMEDIATE");
+        const attempts: SharedAttempt[] = [];
+        const blockedSessions = new Set<string>();
+        for (const item of pending) {
+          if (blockedSessions.has(item.envelope.session_id)) {
+            attempts.push({ kind: "held", item });
+            continue;
+          }
+          const commit = async (scope: EventIngressQuerySql) =>
+            await this.commitEnvelope(scope, state.nodeId, state.streamId, item.envelope);
+          try {
+            const committed = transaction.savepoint
+              ? await transaction.savepoint(commit)
+              : await commit(transaction);
+            attempts.push({ kind: "committed", item, committed });
+          } catch (error) {
+            if (!this.deadLetterStore) throw error;
+            blockedSessions.add(item.envelope.session_id);
+            attempts.push({ kind: "failed", item, error });
+          }
+        }
+        return attempts;
+      });
+    } catch (error) {
+      if (!this.deadLetterStore) throw error;
+      this.warn({
+        cause_code: "EVENT_INGRESS_SHARED_COMMIT_FAILED",
+        node_id: state.nodeId,
+        stream_id: state.streamId,
+        error: error instanceof Error ? error.message : String(error),
+      }, "event ingress shared commit failed");
+      return null;
+    }
+  }
+
+  private async settleSharedAttempts(
+    sql: EventIngressSql,
+    state: IngressBatchState,
+    attempts: readonly SharedAttempt[],
+  ): Promise<PendingIngressEntry[]> {
+    if (attempts.some((attempt) =>
+      attempt.kind === "committed" && attempt.committed.statisticsFactsInserted)) {
+      this.onSessionStatisticsFactsInserted?.();
+    }
+    const retry: PendingIngressEntry[] = [];
+    for (const attempt of attempts) {
+      if (attempt.kind === "committed") {
+        await this.settleCommitted(state, attempt.item, attempt.committed.result);
+      } else if (attempt.kind === "failed") {
+        const next = await this.settleFailure(sql, state, attempt.item, attempt.error);
+        if (next) retry.push(next);
+      } else {
+        retry.push(attempt.item);
+      }
+    }
+    return retry;
+  }
+
+  private async commitOneByOne(
+    sql: EventIngressSql,
+    state: IngressBatchState,
+    pending: readonly PendingIngressEntry[],
+  ): Promise<PendingIngressEntry[]> {
+    const retry: PendingIngressEntry[] = [];
+    // A later event of a session must never overtake an earlier event of the
+    // same session that failed in this round. Events of other sessions keep
+    // going in this round.
+    const blockedSessions = new Set<string>();
+    for (const item of pending) {
+      if (blockedSessions.has(item.envelope.session_id)) {
+        retry.push(item);
+        continue;
+      }
+      try {
+        const committed = await sql.begin(async (transaction) =>
+          await this.commitEnvelope(transaction, state.nodeId, state.streamId, item.envelope));
+        // Facts are announced only after their transaction has committed.
+        if (committed.statisticsFactsInserted) this.onSessionStatisticsFactsInserted?.();
+        await this.settleCommitted(state, item, committed.result);
+      } catch (error) {
+        blockedSessions.add(item.envelope.session_id);
+        const next = await this.settleFailure(sql, state, item, error);
+        if (next) retry.push(next);
+      }
+    }
+    return retry;
+  }
+
+  private async settleCommitted(
+    state: IngressBatchState,
+    item: PendingIngressEntry,
+    result: EventIngressResult,
+  ): Promise<void> {
+    state.results[item.index] = result;
+    if (state.retryingRecords.has(item.index) && result.outcome === "committed") {
+      await this.removeRetryingRecord(state.nodeId, item.envelope);
+    }
+  }
+
+  /** 다시 시도할 항목을 돌려준다. 영구 거절로 끝난 사건은 null이다. */
+  private async settleFailure(
+    sql: EventIngressSql,
+    state: IngressBatchState,
+    item: PendingIngressEntry,
+    error: unknown,
+  ): Promise<PendingIngressEntry | null> {
+    if (!this.deadLetterStore) throw error;
+    await this.retryPolicy.assertDatabaseReachable(sql, error);
+    if (classifyEventIngressFailure(error) === "transient") {
+      // Transient failures never advance the poison count; they keep the
+      // envelope in the retry loop on the existing delay stages.
+      return { ...item, transientAttempts: item.transientAttempts + 1 };
+    }
+    const decision = await this.deadLetterStore.recordFailure({
+      nodeId: state.nodeId,
+      envelope: item.envelope,
+      failure: this.retryPolicy.failureDetail(error),
+      threshold: this.retryPolicy.failureThreshold,
+    });
+    if (decision.deadLetter) {
+      state.results[item.index] = deadLetterResult(item.envelope, decision.deadLetter);
+      return null;
+    }
+    // 이 수신 안에서 새로 쓴 재시도 중 기록도 커밋되면 지운다.
+    state.retryingRecords.add(item.index);
+    return { ...item, failureCount: decision.failureCount, transientAttempts: 0 };
+  }
+
+  private async waitBeforeRetry(retry: readonly PendingIngressEntry[]): Promise<void> {
+    if (retry.length === 0) return;
+    await this.retryPolicy.waitForRetry(
+      retry.map((item) => Math.max(1, item.failureCount + item.transientAttempts)),
+    );
   }
 
   /** 지우기 실패는 수신 결과를 바꾸지 않는다. 경고만 남긴다. */
@@ -827,9 +945,26 @@ function createEventIngressSqlAdapter(sql: LivePostgresSql): EventIngressSql {
   }
   const query = createQueryAdapter(sql);
   return Object.assign(query, {
-    begin: <T>(callback: (transaction: EventIngressQuerySql) => Promise<T>) =>
-      candidate.begin!((transaction) => callback(createQueryAdapter(transaction))),
+    begin: <T>(callback: (transaction: EventIngressTransactionSql) => Promise<T>) =>
+      candidate.begin!((transaction) => callback(createTransactionAdapter(transaction))),
   }) as EventIngressSql;
+}
+
+function createTransactionAdapter(sql: LivePostgresSql): EventIngressTransactionSql {
+  const transaction = sql as LivePostgresSql & {
+    unsafe?: (query: string) => PromiseLike<unknown>;
+    savepoint?: <T>(callback: (sql: LivePostgresSql) => Promise<T>) => Promise<T>;
+  };
+  const { unsafe, savepoint } = transaction;
+  return Object.assign(createQueryAdapter(sql), {
+    ...(unsafe ? { unsafe: async (query: string) => await unsafe(query) } : {}),
+    ...(savepoint
+      ? {
+          savepoint: <T>(callback: (scope: EventIngressQuerySql) => Promise<T>) =>
+            savepoint((scope) => callback(createQueryAdapter(scope))),
+        }
+      : {}),
+  }) as EventIngressTransactionSql;
 }
 
 function createQueryAdapter(sql: LivePostgresSql): EventIngressQuerySql {
