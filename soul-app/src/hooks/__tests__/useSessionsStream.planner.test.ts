@@ -1,6 +1,10 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { useSessionsStream } from '../useSessionsStream';
 
+jest.mock('../../lib/optimistic/bootstrap', () => ({
+  hydrateFromCache: async () => {}, loadBootstrap: async () => null, persistFeedSessions: () => () => {},
+}));
+
 const callOrder: string[] = [];
 const mockRefreshCard = jest.fn().mockResolvedValue(undefined);
 var mockCardRows: Record<string, unknown>;

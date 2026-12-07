@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import * as Crypto from 'expo-crypto';
 import { translate } from '../../i18n/appI18n';
 import type { ApiClient } from '../../api/client';
 import { ApiHttpError } from '../../api/clientCore';
@@ -7,15 +8,24 @@ import type { Session } from '../../api/types';
 import { appendAttachmentPathNotes } from '../../../../packages/wire-schema/src/attachment_path_notes';
 import {
   useChatStore,
+  anchorPendingEvent,
   createOptimisticUserEvent,
   pickOptimisticVariant,
+  OPTIMISTIC_USER_ID_PREFIX,
   type PendingOptimisticAttachment,
   type PendingOptimisticEvent,
 } from '../../store/chatStore';
-// ChatAttachment 타입은 import하지 않는다. 전송 경로와 복원을 위한 path/name만 구조적으로
-// 받아 첨부 도메인의 lifecycle은 알지 않는다.
+import {
+  awaitChatDelivery,
+  chatFailureResult,
+  chatOutbox,
+  chatVerdictResult,
+  enqueueChatMessage,
+  getChatDraft,
+  retryChatMessage,
+  type ChatSender,
+} from '../../lib/optimistic/chat-outbox';
 
-/** 서버가 판의 카드 질문 답으로 접수했음을 알리는 이유. PAS 채팅 echo 없이 같은 요청 ID의 pending 슬롯을 정리한다. */
 export const CARD_QUESTION_ANSWERED_REASON = 'card_question_answered';
 
 export interface UseChatSendFlowDeps {
@@ -83,7 +93,7 @@ export interface UseChatSendFlowResult {
   handleSend: (text: string, onCleared: () => void, flowId?: string | null) => Promise<void>;
   /**
    * 전달 장부에서 실패로 닫힌 말풍선의 글을 같은 세션으로 다시 보낸다.
-   * 입력창·대기 첨부는 건드리지 않고, 기존 전송과 같은 pending 칸으로 보내는 중을 표시한다.
+   * 입력창·대기 첨부는 건드리지 않고, 기존 전송과 같은 대기열로 보내는 중을 표시한다.
    */
   retryFailedDelivery: (
     message: { text: string; attachmentPaths: readonly string[] },
@@ -97,18 +107,6 @@ const CHAT_SEND_ERROR_KEYS: Record<ChatSendErrorCode, string> = {
   disabled: 'app-chat:send.nodeWaiting',
 };
 
-/**
- * 채팅 송신 흐름의 비-React 부분을 캡슐화한 훅.
- *
- * § 추출 근거:
- * - design-principles §10(인터페이스가 테스트 표면) — ChatBody 풀 mount 비용 회피
- * - module-size-limit (ChatBody.tsx 497줄 → 본 추출로 안전 마진 확보)
- * - 사용자 송신 시점의 정본 snap을 외부 주입 가능한 형태로 표면화하여 회귀 방지 테스트 가능
- *
- * § 회귀 차단 invariant:
- * 사용자가 메시지를 송신하는 모든 경로(빈 입력 제외)에서 scrollToBottom이 정확히 1회 호출되어야 한다.
- * api.intervene 실패 분기에서도 호출됨 — 송신 직후 placeholder가 시각적으로 보였으므로 정렬은 의미 있다.
- */
 export function useChatSendFlow(
   deps: UseChatSendFlowDeps,
 ): UseChatSendFlowResult {
@@ -127,12 +125,6 @@ export function useChatSendFlow(
   disabledRef.current = disabled;
   useTranslation();
   const [sendErrorCode, setSendErrorCode] = useState<ChatSendErrorCode | null>(null);
-  const pendingOptimistic = useChatStore((state) =>
-    sessionId ? state.pendingOptimisticBySession[sessionId] : undefined,
-  );
-  const sending = pendingOptimistic?.pendingStatus === 'sending';
-  const hasPendingOptimistic = pendingOptimistic?.pendingStatus !== undefined;
-
   useEffect(() => {
     setSendErrorCode(null);
   }, [sessionId]);
@@ -152,48 +144,18 @@ export function useChatSendFlow(
       setSendErrorCode('sessionUnavailable');
       return;
     }
-    if (useChatStore.getState().pendingOptimisticBySession[sessionId]?.pendingStatus) {
-      return;
-    }
     if (disabledRef.current) {
       setSendErrorCode('disabled');
       return;
     }
     setSendErrorCode(null);
-    // optimistic insert: 사용자가 보낸 메시지를 즉시 채팅 뷰에 표시. events 배열이 아닌
-    // 별도 슬롯(pendingOptimisticBySession)에 보관하여 RN ScrollView Caveat 1 (reordering jank)
-    // 회피. 서버 user_message/intervention_sent SSE가 도착하면 mergeEvents가 텍스트 일치로
-    // 슬롯을 비운다 (시나리오 A, type-agnostic). 전송 실패는 같은 칸의 상태만 바꾼다.
-    //
-    // variant 결정: 서버 task_manager.add_intervention의 분기를 거울처럼 따른다.
-    // - RUNNING 세션: intervention_queue 경로 → 서버가 'intervention_sent'(주황) emit
-    // - 그 외(완료/오류/idle 등): create_task 경로 → 서버가 'user_message'(파랑) emit
-    // 색을 정합시켜 옵티미스틱 → 진짜 이벤트 전환 시 색 깜빡임을 제거한다.
-    // race(클릭 직후 status 전환)는 chatStore의 type-agnostic dedup이 받친다.
     const attachmentItems = attachments.map(({ path, name }) => ({ path, name }));
     const paths = attachmentItems.map((attachment) => attachment.path);
     const messageText = appendAttachmentPathNotes(
       msg,
       paths.length > 0 ? paths : undefined
     );
-    const variant = pickOptimisticVariant(session?.status);
-    const optimisticEvent = createOptimisticUserEvent(messageText, variant);
-    const optimistic: PendingOptimisticEvent = {
-      ...optimisticEvent,
-      data: {
-        ...optimisticEvent.data,
-        ...(paths.length > 0 ? { attachments: paths } : {}),
-        ...(session?.nodeId ? { node_id: session.nodeId } : {}),
-      },
-      pendingStatus: 'sending',
-      originalText: text,
-      attachmentItems,
-      usageFlowId,
-    };
-    useChatStore.getState().setPendingOptimistic(sessionId, optimistic, true);
-    // 사용자 액션 시점의 정본 snap 트리거 — typing indicator(=session.status='running'이
-    // 켜질 때 reversedItems[0]로 들어가는 항목)가 InputBar에 가려지는 회귀를 구조적으로 차단.
-    // (자세한 의미는 deps.scrollToBottom 주석 참조)
+    const deliveryId = enqueue(sessionId, messageText, text, attachmentItems, usageFlowId);
     scrollToBottom();
     reportUsage(onUsageEvent, {
       kind: 'submit',
@@ -202,7 +164,7 @@ export function useChatSendFlow(
     });
     onCleared();
     clearAttachments();
-    await sendPendingOptimistic(optimistic);
+    await awaitChatDelivery(sessionId, deliveryId);
   }
 
   async function retryFailedDelivery(
@@ -221,9 +183,6 @@ export function useChatSendFlow(
       setSendErrorCode('sessionUnavailable');
       return;
     }
-    if (useChatStore.getState().pendingOptimisticBySession[sessionId]?.pendingStatus) {
-      return;
-    }
     if (disabledRef.current) {
       setSendErrorCode('disabled');
       return;
@@ -234,119 +193,124 @@ export function useChatSendFlow(
       paths.length > 0 ? paths : undefined,
     );
     const attachmentItems = paths.map((path) => ({ path }));
-    const variant = pickOptimisticVariant(session?.status);
-    const optimisticEvent = createOptimisticUserEvent(messageText, variant);
-    const optimistic: PendingOptimisticEvent = {
-      ...optimisticEvent,
-      data: {
-        ...optimisticEvent.data,
-        ...(paths.length > 0 ? { attachments: paths } : {}),
-        ...(session?.nodeId ? { node_id: session.nodeId } : {}),
-      },
-      pendingStatus: 'sending',
-      originalText: message.text,
-      attachmentItems,
-    };
-    useChatStore.getState().setPendingOptimistic(sessionId, optimistic, true);
+    const deliveryId = enqueue(sessionId, messageText, message.text, attachmentItems);
     scrollToBottom();
     reportUsage(onUsageEvent, {
       kind: 'submit',
       draftLength: message.text.length,
     });
-    await sendPendingOptimistic(optimistic);
+    await awaitChatDelivery(sessionId, deliveryId);
+  }
+
+  function enqueue(
+    targetSessionId: string,
+    messageText: string,
+    originalText: string,
+    attachmentItems: PendingOptimisticAttachment[],
+    usageFlowId?: string | null,
+  ): string {
+    const deliveryId = Crypto.randomUUID();
+    const paths = attachmentItems.map((attachment) => attachment.path);
+    const optimistic = createOptimisticUserEvent(messageText, pickOptimisticVariant(session?.status));
+    const event: PendingOptimisticEvent = anchorPendingEvent({
+      ...optimistic,
+      id: `${OPTIMISTIC_USER_ID_PREFIX}${deliveryId}`,
+      data: {
+        ...optimistic.data,
+        ...(paths.length > 0 ? { attachments: paths } : {}),
+        ...(session?.nodeId ? { node_id: session.nodeId } : {}),
+      },
+      originalText,
+      attachmentItems,
+      usageFlowId,
+    }, useChatStore.getState().eventsBySession[targetSessionId] ?? []);
+    enqueueChatMessage(targetSessionId, deliveryId, { event, send: sender(event) });
+    return deliveryId;
+  }
+
+  function failedItem(eventId: string) {
+    if (!sessionId) return undefined;
+    const item = chatOutbox.getItems(sessionId)
+      .find((candidate) => `${OPTIMISTIC_USER_ID_PREFIX}${candidate.deliveryId}` === eventId);
+    const pending = useChatStore.getState().outboxBySession[sessionId]
+      ?.find((candidate) => candidate.id === eventId);
+    return item?.status === 'failed' && pending ? { item, pending, sessionId } : undefined;
   }
 
   async function retryPendingOptimistic(eventId: string): Promise<void> {
-    if (!api || !sessionId) return;
-    const pending = useChatStore.getState().pendingOptimisticBySession[sessionId];
-    if (!pending || pending.id !== eventId || pending.pendingStatus !== 'failed') {
-      return;
-    }
-    useChatStore.getState().updatePendingOptimisticStatus(sessionId, eventId, 'sending');
-    const text = pending.originalText ?? String(pending.data.text ?? '');
+    const failed = failedItem(eventId);
+    if (!api || !failed) return;
+    const { item, pending } = failed;
+    const text = pending.originalText ?? item.text;
     reportUsage(onUsageEvent, {
       kind: 'submit',
       draftLength: text.length,
       ...(pending.usageFlowId === undefined ? {} : { flowId: pending.usageFlowId }),
     });
-    await sendPendingOptimistic(pending);
+    retryChatMessage(failed.sessionId, item.deliveryId, sender(pending));
+    await awaitChatDelivery(failed.sessionId, item.deliveryId);
   }
 
   function restorePendingOptimistic(
     eventId: string,
     currentText: string,
   ): { inputText: string; attachments: PendingOptimisticAttachment[] } | undefined {
-    if (!sessionId) return undefined;
-    const pending = useChatStore.getState().pendingOptimisticBySession[sessionId];
-    if (!pending || pending.id !== eventId || pending.pendingStatus !== 'failed') {
-      return undefined;
-    }
-    useChatStore.getState().clearPendingOptimistic(sessionId, eventId);
-    const originalText = pending.originalText ?? '';
+    const failed = failedItem(eventId);
+    if (!failed) return undefined;
+    chatOutbox.remove(failed.sessionId, failed.item.deliveryId);
+    const originalText = failed.pending.originalText ?? '';
     return {
       inputText: currentText.length > 0 && currentText !== originalText
         ? `${originalText}\n\n${currentText}`
         : originalText,
-      attachments: pending.attachmentItems ?? [],
+      attachments: failed.pending.attachmentItems ?? [],
     };
   }
 
-  async function sendPendingOptimistic(pending: PendingOptimisticEvent): Promise<void> {
-    if (!api || !sessionId) return;
-    const sentAt = Date.now();
-    const messageText = String(pending.data.text ?? '');
-    const paths = pending.attachmentItems?.map((attachment) => attachment.path) ?? [];
-    try {
-      const verdict = await (pending.contextItems?.length
-        ? api.intervene(sessionId, messageText, paths.length > 0 ? paths : undefined, pending.contextItems)
-        : api.intervene(sessionId, messageText, paths.length > 0 ? paths : undefined));
-      if (verdict.delivered === null || verdict.outcome === 'unknown') {
-        useChatStore.getState().updatePendingOptimisticStatus(
-          sessionId,
-          pending.id,
-          'failed',
-          translate('app-chat:message.deliveryUnconfirmed'),
-        );
+  function sender(pending: PendingOptimisticEvent): ChatSender {
+    const client = api!;
+    return async (item) => {
+      const sentAt = Date.now();
+      const flow = pending.usageFlowId === undefined ? {} : { flowId: pending.usageFlowId };
+      const paths = item.attachments?.length ? [...item.attachments] : undefined;
+      try {
+        const verdict = await client.intervene(item.sessionId, item.text, paths, undefined, item.deliveryId);
+        const result = chatVerdictResult(verdict);
+        if (result.kind !== 'success') {
+          reportUsage(onUsageEvent, { kind: 'result', status: 'aborted', durationMs: Date.now() - sentAt, ...flow });
+          return result;
+        }
+        if (verdict.reason === CARD_QUESTION_ANSWERED_REASON) {
+          chatOutbox.remove(item.sessionId, item.deliveryId);
+        }
         reportUsage(onUsageEvent, {
           kind: 'result',
-          status: 'aborted',
+          status: 'ok',
           durationMs: Date.now() - sentAt,
-          ...(pending.usageFlowId === undefined ? {} : { flowId: pending.usageFlowId }),
+          ...flow,
+          ...(verdict.sessionEventId === undefined
+            ? {}
+            : { sessionEventId: verdict.sessionEventId }),
         });
-        return;
+        return result;
+      } catch (error) {
+        const draft = getChatDraft(item.deliveryId);
+        if (draft) draft.failureText = getSendFailureReason(error);
+        reportUsage(onUsageEvent, {
+          kind: 'result',
+          status: 'error',
+          durationMs: Date.now() - sentAt,
+          ...flow,
+          errorCode: usageErrorCode(error),
+        });
+        return chatFailureResult(error);
       }
-      if (verdict.reason === CARD_QUESTION_ANSWERED_REASON) {
-        useChatStore.getState().clearPendingOptimistic(sessionId, pending.id);
-      }
-      reportUsage(onUsageEvent, {
-        kind: 'result',
-        status: 'ok',
-        durationMs: Date.now() - sentAt,
-        ...(pending.usageFlowId === undefined ? {} : { flowId: pending.usageFlowId }),
-        ...(verdict.sessionEventId === undefined
-          ? {}
-          : { sessionEventId: verdict.sessionEventId }),
-      });
-    } catch (e: any) {
-      useChatStore.getState().updatePendingOptimisticStatus(
-        sessionId,
-        pending.id,
-        'failed',
-        getSendFailureReason(e),
-      );
-      reportUsage(onUsageEvent, {
-        kind: 'result',
-        status: 'error',
-        durationMs: Date.now() - sentAt,
-        ...(pending.usageFlowId === undefined ? {} : { flowId: pending.usageFlowId }),
-        errorCode: usageErrorCode(e),
-      });
-    }
+    };
   }
 
   return {
-    sending,
-    hasPendingOptimistic,
+    sending: false,
+    hasPendingOptimistic: false,
     sendError: sendErrorCode && translate(CHAT_SEND_ERROR_KEYS[sendErrorCode]),
     sendErrorCode,
     handleSend,

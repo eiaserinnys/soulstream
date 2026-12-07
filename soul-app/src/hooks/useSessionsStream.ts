@@ -14,7 +14,9 @@ import { useChatStore } from '../store/chatStore';
 import { useSSEStream, CATALOG_STREAM_EVENTS } from './useSSEStream';
 import { plannerSourceForStreamEvent } from '../lib/planner-invalidation';
 import { usePlannerStore } from '../store/plannerStore';
-import { refreshCard, useCardStore, updateCardSession, refreshCardForNewSession } from '../store/cardStore';
+import { applyCardDelta, refreshCard, useCardStore, updateCardSession, refreshCardForNewSession, type CardUpdate } from '../store/cardStore';
+import { hydrateFromCache, loadBootstrap, persistFeedSessions } from '../lib/optimistic/bootstrap';
+import { chatOutbox } from '../lib/optimistic/chat-outbox';
 import {
   captureAuthScope,
   isAuthScopeCurrent,
@@ -181,6 +183,14 @@ export function useSessionsStream() {
   }
 
   useEffect(() => abortAllHydrations, [abortAllHydrations, scopeGeneration]);
+
+  useEffect(() => {
+    if (!api) return;
+    const stopPersisting = persistFeedSessions();
+    void hydrateFromCache();
+    void loadBootstrap(api);
+    return stopPersisting;
+  }, [api]);
 
   const isCurrentScope = useCallback(
     () => isAuthScopeCurrent(scope),
@@ -378,9 +388,10 @@ export function useSessionsStream() {
       case 'card_updated':
         if (typeof data?.cardId === 'string') useLiveSignalStore.getState().cardUpdated(typeof data.folderId === 'string' ? data.folderId : null, data.cardId);
         if (api && typeof data?.cardId === 'string') {
-          // 화면이 이미 아는 카드만 상세를 다시 읽는다. 새 카드는 목록 무효화가 목록 조회로 데려온다.
+          const delta = data.card || data.removedFromScope || data.changeScopes?.includes('deleted')
+            ? applyCardDelta(data as CardUpdate) : null;
           const cards = useCardStore.getState();
-          if (cards.rows[data.cardId] || cards.details[data.cardId]) {
+          if (delta ? delta.refreshDetail : cards.rows[data.cardId] || cards.details[data.cardId]) {
             void refreshCard(api, data.cardId).catch((error) => {
               console.warn('[cards] card refresh failed', error);
             });
@@ -388,8 +399,10 @@ export function useSessionsStream() {
         }
         break;
       case 'session_delivery_failed': {
-        // 열려 있는 채팅만 자기 세션 몫을 다시 읽는다. 닫힌 세션은 열 때 첫 조회가 덮는다.
         const sessionId = data?.agent_session_id as string | undefined;
+        if (sessionId && typeof data.delivery_id === 'string') {
+          chatOutbox.handleDeliveryFailed(sessionId, data.delivery_id, typeof data.reason === 'string' ? data.reason : '');
+        }
         if (sessionId) useChatStore.getState().requestDeliveryFailureRefresh(sessionId);
         break;
       }

@@ -296,7 +296,7 @@ test('직접 변경과 커멘트, replay, 폴더 전환은 카드 병합 창을 
   hook.rerender({ folder: 'folder-2' });
   await flushPromises();
   expect(listCards).toHaveBeenCalledTimes(5);
-  expect(listCards).toHaveBeenLastCalledWith('folder-2', { includeCompleted: false });
+  expect(listCards).toHaveBeenLastCalledWith('folder-2', { includeCompleted: false,view:'summary' });
   await act(async () => { jest.advanceTimersByTime(CARD_REFRESH_WINDOW_MS); });
   expect(listCards).toHaveBeenCalledTimes(5);
 });

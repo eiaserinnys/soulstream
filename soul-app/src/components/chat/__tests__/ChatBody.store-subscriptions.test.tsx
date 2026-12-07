@@ -1,3 +1,7 @@
+jest.mock('expo-crypto', () => {
+  let serial = 0;
+  return { randomUUID: jest.fn(() => `body-delivery-${++serial}`) };
+});
 import type React from 'react';
 import { AppState, View } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
@@ -150,6 +154,8 @@ import { useSSEStream } from '../../../hooks/useSSEStream';
 import { useChatStore } from '../../../store/chatStore';
 import { useSessionStore } from '../../../store/sessionStore';
 import { useSettingsStore } from '../../../store/settingsStore';
+import { applyMinCacheSchemaVersion, resetSwrCacheForTest } from '../../../lib/optimistic/async-storage-adapter';
+import { resetChatOutboxForTest } from '../../../lib/optimistic/chat-outbox';
 import { useNodeConnectivityStore } from '../../../store/nodeConnectivityStore';
 import { useAuthStore } from '../../../store/authStore';
 import { useDraftStore } from '../../../store/draftStore';
@@ -188,6 +194,9 @@ function fireAppState(state: 'active' | 'background' | 'inactive') {
 
 function resetStores() {
   (AppState as { currentState: string }).currentState = 'active';
+  void applyMinCacheSchemaVersion(Number.MAX_SAFE_INTEGER);
+  resetSwrCacheForTest();
+  resetChatOutboxForTest();
   useChatStore.setState({
     eventsBySession: {},
     lastEventIdBySession: {},
@@ -1864,7 +1873,7 @@ describe('ChatBody store subscription boundary', () => {
     expect(useDraftStore.getState().drafts[persistentChatDraftKey(SID)]).toBe(message);
     fireEvent.press(view.getByTestId('chat-send-button'));
 
-    expect(mockApiClient.intervene).toHaveBeenCalledWith(SID, message, undefined);
+    expect(mockApiClient.intervene).toHaveBeenCalledWith(SID, message, undefined, undefined, expect.any(String));
     expect(view.getByTestId('chat-composer-input').props.value).toBe('');
     expect(useDraftStore.getState().drafts[persistentChatDraftKey(SID)]).toBeUndefined();
 
@@ -1897,7 +1906,7 @@ describe('ChatBody store subscription boundary', () => {
     fireEvent.changeText(view.getByTestId('chat-composer-input'), message);
     await act(async () => { fireEvent.press(view.getByTestId('chat-send-button')); });
 
-    expect(mockApiClient.intervene).toHaveBeenCalledWith(assignedSessionId, message, undefined);
+    expect(mockApiClient.intervene).toHaveBeenCalledWith(assignedSessionId, message, undefined, undefined, expect.any(String));
     expect(useUIStore.getState().activeSessionId).toBe('pas-background-session');
     view.unmount();
   });
@@ -1915,7 +1924,7 @@ describe('ChatBody store subscription boundary', () => {
       await mockSendPromise;
     });
 
-    const pending = useChatStore.getState().pendingOptimisticBySession[SID];
+    const pending = useChatStore.getState().outboxBySession[SID]?.[0];
     expect(pending?.pendingStatus).toBe('failed');
     mockRestorePendingEventId = pending?.id;
     fireEvent.press(view.getByTestId('chat-event-list-restore-pending'));

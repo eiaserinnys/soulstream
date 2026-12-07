@@ -24,11 +24,16 @@ jest.mock('../../components/AppModalSurface', () => ({ AppModalSurface: ({ child
 import { SettingsScreen } from '../../screens/SettingsScreen';
 import { DuoSideBandContext } from '../tabContract';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { applyMinCacheSchemaVersion, resetSwrCacheForTest } from '../../lib/optimistic/async-storage-adapter';
 let host: ReturnType<typeof usePersistentSessionHost>;
 let store: StoreApi<PersistentSessionScene>;
 function Probe() { host = usePersistentSessionHost(); store = host.store; return null; }
 const pas = (id: string) => ({ session_id: id, persistent: true, display_name: id, agent_id: 'agent-q', node_id: 'test' });
 const defaults = { node_id: 'test', preferred_agent_id: 'agent-q' };
+afterEach(async () => {
+  await applyMinCacheSchemaVersion(Number.MAX_SAFE_INTEGER);
+  resetSwrCacheForTest();
+});
 beforeEach(() => {
   mockList.mockReset();
   mockSideBandWidth.mockClear();

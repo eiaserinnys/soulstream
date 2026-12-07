@@ -26,6 +26,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import { useDuoSideBand } from './duoSideBand';
 import { useCardList } from '../hooks/useCardList';
 import { useCardUnread } from '../hooks/useCardUnread';
+import { fetchPersistentSessions, readCachedPersistentSessions } from '../lib/optimistic/bootstrap';
 import { groupCardDesk } from '../components/cardDesk/cardDeskGroups';
 import { DuoRailOverride } from '../components/navigation/DuoRailOverride';
 
@@ -101,33 +102,54 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
       setError(null);
       setLoading(true);
     }
+    let openedFromCache = false;
+    const applyList = (list: { sessions: PersistentSessionResource[]; create_defaults: PersistentSessionCreateDefaults }) => {
+      setSessions(list.sessions);
+      store.getState().setSessions(list.sessions);
+      setDefaults(list.create_defaults);
+    };
+    const resolveEntry = (list: PersistentSessionResource[]) => {
+      const preferredId = options?.preferredSessionId ?? (mode === 'startup' ? last : (store.getState().session?.session_id ?? last));
+      return resolvePersistentSessionEntry(list, preferredId, mode === 'startup', mode === 'choose');
+    };
     try {
       if (!api) throw new Error(translate('app-shell:persistentSessionContext.connectToAServer'));
       const reportState = useSessionStore.getState();
-      const result = await api.listPersistentSessions();
+      const cached = await readCachedPersistentSessions();
+      if (cached) {
+        applyList(cached);
+        const entry = mode === 'portrait' || pending.current !== mode || (mode === 'startup' && intent.current)
+          ? null : resolveEntry(cached.sessions);
+        if (entry?.kind === 'open') {
+          openedFromCache = true;
+          pending.current = null;
+          setLoading(false);
+          open(entry.session);
+        }
+      }
+      const result = await fetchPersistentSessions(api, mode === 'startup' || mode === 'portrait');
       for (const session of result.sessions) {
         if (session.persistent_report === undefined) continue;
         useSessionStore.getState().applyPersistentReport(session.session_id, session.persistent_report,
           { snapshot: reportState.persistentReportsBySession[session.session_id], generation: reportState.scopeGeneration });
       }
-      setSessions(result.sessions);
-      store.getState().setSessions(result.sessions);
-      setDefaults(result.create_defaults);
-      if (mode === 'portrait') return;
+      applyList(result);
+      if (mode === 'portrait' || openedFromCache) return;
       if (pending.current !== mode) return;
       if (mode === 'startup' && intent.current) { setSheet(null); return; }
-      const preferredId = options?.preferredSessionId ?? (mode === 'startup' ? last : (store.getState().session?.session_id ?? last));
-      const entry = resolvePersistentSessionEntry(result.sessions, preferredId, mode === 'startup', mode === 'choose');
+      const entry = resolveEntry(result.sessions);
       if (entry.kind === 'open') {
         open(entry.session);
       }
       else setSheet(entry.kind === 'home' ? null : entry.kind);
-    } catch {
-      if (mode === 'startup') {
+    } catch (failure) {
+      if (openedFromCache) {
+        console.warn('[persistent-session] refresh failed', failure);
+      } else if (mode === 'startup') {
         setSheet(null);
         if (!intent.current) useAppNoticeStore.getState().showNotice({ tone: 'error', title: translate('app-shell:persistentSessionContext.couldntLoadPersistentSessions'), message: translate('app-shell:persistentSessionContext.tryAgainFromTheSessionPicker') });
       } else if (mode !== 'portrait') { setError(translate('app-shell:persistentSessionContext.couldntLoadPersistentSessions')); setSheet('error'); }
-    } finally { if (mode !== 'portrait') { pending.current = null; setLoading(false); } }
+    } finally { if (mode !== 'portrait' && !openedFromCache) { pending.current = null; setLoading(false); } }
   }
   React.useLayoutEffect(() => {
     onReportOpenReady?.((sessionId, onOpen) => {
@@ -189,7 +211,6 @@ export function useOptionalPersistentSessionHost() {
 export function usePersistentSessionScene<T>(selector: (state: PersistentSessionScene) => T) {
   return useStore(usePersistentSessionHost().store, selector);
 }
-/** PAS의 초상. 세션 행에 저장된 주소를 쓰고, 없으면 에이전트 id로 사전에서 찾는다. 노드 id로 주소를 만들지 않는다. */
 export function usePersistentSessionAvatar(session: PersistentSessionHost['portrait']) {
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const portraits = useAgentPortraitResolver();

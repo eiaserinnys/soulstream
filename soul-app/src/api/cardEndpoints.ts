@@ -3,6 +3,7 @@ import type { CompletedCardParams } from '../../../packages/soul-ui/src/cards/co
 import type { CardAttachment } from '../../../packages/wire-schema/src/card_attachments';
 import type { CardStatus } from '../../../packages/wire-schema/generated/typescript/index';
 import type { CardDetail, CardDetailWire, CardMutationResult, CardDto, CardPatch, CardComment, CardAssignment, CardExecutionResult } from './cardTypes';
+import { completeCardSummary } from '../lib/optimistic/card-summary';
 
 export type CardQuestionAnswerInput =
   | { mode: 'choice'; option: string; idempotencyKey: string }
@@ -15,16 +16,20 @@ export const mapCardSession = (session: CardDetailWire['sessions'][number]) => (
   updatedAt: session.updatedAt ?? session.createdAt,
 });
 
+const completeCards = <T extends { cards: CardDto[] }>(result: T): T => ({
+  ...result, cards: result.cards.map(card => completeCardSummary(card)),
+});
+
 export function createCardEndpoints({ base, authFetch, readJson }: ApiRequestContext) {
   const path = (id: string) => `${base}/api/cards/${encodeURIComponent(id)}`;
   const write = (url: string, body: unknown, method = 'POST') => authFetch(url, {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   }).then((response) => readJson<CardMutationResult>(response, 'cardMutation'));
   return {
-    listCards: (folderId?: string, options?:{includeCompleted?:boolean;status?:string;limit?:number}) => authFetch(`${base}/api/cards?${new URLSearchParams({...folderId?{folderId}:{},...options?.includeCompleted!==undefined?{includeCompleted:String(options.includeCompleted)}:{},...options?.status?{status:options.status}:{},...options?.limit!==undefined?{limit:String(options.limit)}:{}})}`.replace(/\?$/,''))
-      .then((response) => readJson<{ cards: CardDto[] }>(response, 'listCards')),
-    listCompletedCards: (params:CompletedCardParams) => authFetch(`${base}/api/cards?${new URLSearchParams({status:'done',...Object.fromEntries(Object.entries(params).filter(([,value])=>value!==undefined).map(([key,value])=>[key,String(value)]))})}`)
-      .then(response=>readJson<{cards:CardDto[];nextCursor:string|null}>(response,'listCompletedCards')),
+    listCards: (folderId?: string, options?:{includeCompleted?:boolean;status?:string;limit?:number;view?:'summary'}) => authFetch(`${base}/api/cards?${new URLSearchParams({...folderId?{folderId}:{},...options?.includeCompleted!==undefined?{includeCompleted:String(options.includeCompleted)}:{},...options?.status?{status:options.status}:{},...options?.limit!==undefined?{limit:String(options.limit)}:{},...options?.view?{view:options.view}:{}})}`.replace(/\?$/,''))
+      .then((response) => readJson<{ cards: CardDto[] }>(response, 'listCards')).then(completeCards),
+    listCompletedCards: (params:CompletedCardParams & {view?:'summary'}) => authFetch(`${base}/api/cards?${new URLSearchParams({status:'done',...Object.fromEntries(Object.entries(params).filter(([,value])=>value!==undefined).map(([key,value])=>[key,String(value)]))})}`)
+      .then(response=>readJson<{cards:CardDto[];nextCursor:string|null}>(response,'listCompletedCards')).then(completeCards),
     getCard: (id: string) => authFetch(path(id)).then((response) => readJson<CardDetailWire>(response, 'getCard'))
       .then((raw): CardDetail => ({ ...raw, card: { ...raw.card, attachments: raw.card.attachments ?? [], items: raw.card.items ?? [], now: raw.card.now ?? null },
         notes: raw.notes ?? [], nowHistory: raw.nowHistory ?? [], sessions: raw.sessions.map(mapCardSession),
