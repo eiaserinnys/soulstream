@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { MESSAGE_BODY_LIMIT } from "../conversation/conversation_messages.js";
-import { allowed, cardAllowedFolderIds, CardNotFoundError, cardRouteErrorResponse, listCardRouteBody, mutateCardRouteBody, readCardRouteBody, sendCardMessageSchema } from "./card_route_body.js";
+import { allowed, cardAllowedFolderIds, cardMutationErrorResponse, CardNotFoundError, cardRouteErrorResponse, listCardRouteBody, mutateCardRouteBody, readCardRouteBody, readClientMutationId, sendCardMessageSchema } from "./card_route_body.js";
 import { serializeCardRow } from "../folders/folder_contracts.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type {
@@ -42,22 +42,23 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
         const detail=await service.getCard(request.params.id);
         if(!detail)throw Object.assign(new Error("Card not found"),{statusCode:404});
         await allowed(options,()=>options.accessProvider.resolveAccess(request),detail.card.folder_id);
-        const actor=await cardActor(request,options);
+        const {input,clientMutationId}=readClientMutationId(request.body,request.headers["x-client-mutation-id"]);
+        const actor=await cardActor(request,options,clientMutationId);
         if(actor.actorKind!=='user')throw Object.assign(new Error("사용자 실행 경로입니다."),{statusCode:403});
         if(operation==='execution-settings'){
-          const body=settings.parse(request.body);
+          const body=settings.parse(input);
           await allowed(options,()=>options.accessProvider.resolveAccess(request),body.folderId);
           await service.saveExecutionSettings({...body,...actor,cardId:request.params.id});
-          return {card:serializeCardRow((await service.getCard(request.params.id,await cardAllowedFolderIds(options,()=>options.accessProvider.resolveAccess(request))))!.card)};
+          return echoClientMutationId({card:serializeCardRow((await service.getCard(request.params.id,await cardAllowedFolderIds(options,()=>options.accessProvider.resolveAccess(request))))!.card)},clientMutationId);
         }
         if(!options.cardExecutionServiceProvider)throw Object.assign(new Error("Card execution unavailable"),{statusCode:503});
         const executor=await options.cardExecutionServiceProvider();
-        const result=operation==='execute'?await executor.execute({...mutation.parse(request.body),...actor,cardId:request.params.id})
+        const result=operation==='execute'?await executor.execute({...mutation.parse(input),...actor,cardId:request.params.id})
           :await executor.observe(request.params.id,z.string().min(1).parse(request.query.requestId),actor);
         const allowedIds=await cardAllowedFolderIds(options,()=>options.accessProvider.resolveAccess(request));
         const card=allowedIds===null?result.card:(await service.projectCards([result.card],allowedIds))[0]!;
-        return reply.code(result.execution.state==='pending'?202:200).send({...result,card:serializeCardRow(card)});
-      }catch(error){const failure=cardRouteErrorResponse(error);return reply.code(failure.status).send(failure.body);}
+        return reply.code(result.execution.state==='pending'?202:200).send(echoClientMutationId({...result,card:serializeCardRow(card)},clientMutationId));
+      }catch(error){const failure=await cardMutationErrorResponse(options,()=>options.accessProvider.resolveAccess(request),error);return reply.code(failure.status).send(failure.body);}
     }});
   }
   app.get<{ Querystring: { folderId?: string; status?: string } }>("/api/cards", async (request, reply) => {
@@ -132,22 +133,35 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
       ...(operation === "add_card_comment" ? { bodyLimit: MESSAGE_BODY_LIMIT } : {}), handler: async (request, reply) => {
       try {
         const confirm=operation === "confirm_card_item";
-        const parsedConfirm=confirm ? confirmBody.parse(request.body) : undefined;
-        const body=confirm ? { ...parsedConfirm!,idempotencyKey:parsedConfirm!.idempotencyKey ?? randomUUID() } : request.body;
+        const {input,clientMutationId}=readClientMutationId(request.body,request.headers["x-client-mutation-id"]);
+        const parsedConfirm=confirm ? confirmBody.parse(input) : undefined;
+        const body=confirm ? { ...parsedConfirm!,idempotencyKey:parsedConfirm!.idempotencyKey ?? randomUUID() } : input;
         const itemId=confirm ? confirmItemId.parse(request.params.itemId) : undefined;
         const uploadCommentAttachment: ((input: CardCommentAttachmentUploadInput) => Promise<CardCommentAttachmentUploadResult>) | undefined =
           options.uploadCardCommentAttachment === undefined
             ? undefined : input => options.uploadCardCommentAttachment!(request, input);
         const result = await mutateCardRouteBody(options, operation, request.params.id,
-          body, () => options.accessProvider.resolveAccess(request), () => cardActor(request, options), request.params.qid, itemId,
+          body, () => options.accessProvider.resolveAccess(request), () => cardActor(request, options, clientMutationId), request.params.qid, itemId,
           uploadCommentAttachment, true);
-        return reply.code(result.status).send(result.body);
-      } catch (error) { const failure = cardRouteErrorResponse(error); return reply.code(failure.status).send(failure.body); }
+        return reply.code(result.status).send(echoClientMutationId(result.body, clientMutationId));
+      } catch (error) {
+        const failure = await cardMutationErrorResponse(options, () => options.accessProvider.resolveAccess(request), error);
+        return reply.code(failure.status).send(failure.body);
+      }
     } });
   }
 }
 
-async function cardActor(request: FastifyRequest, options: FolderRouteOptions) {
+function echoClientMutationId<T extends object>(body: T, clientMutationId: string | undefined) {
+  return clientMutationId === undefined ? body : { ...body, clientMutationId };
+}
+
+async function cardActor(request: FastifyRequest, options: FolderRouteOptions, clientMutationId?: string) {
+  const actor = await authenticatedCardActor(request, options);
+  return clientMutationId === undefined ? actor : { ...actor, clientMutationId };
+}
+
+async function authenticatedCardActor(request: FastifyRequest, options: FolderRouteOptions) {
   const sessionId = request.headers["x-soulstream-agent-session-id"];
   if (typeof sessionId === "string" && sessionId) {
     const verification = verifyServiceBearerAuthorization(request.headers.authorization, {

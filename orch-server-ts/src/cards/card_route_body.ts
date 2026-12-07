@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { isRecord } from "@soulstream/wire-schema/json-record";
+import { CardVersionConflict } from "./control_plane/card_models.js";
 import { inlineUploadId } from "../attachments/upload_identity.js";
 import type {
   CardCommentAttachmentUploadInput,
@@ -46,6 +48,13 @@ export const sendCardMessageSchema = z
 export class CardNotFoundError extends Error {
   readonly statusCode = 404;
   readonly body = { detail: { error: { code: "CARD_NOT_FOUND" } } };
+}
+
+export function readClientMutationId(input: unknown, header: unknown): { input: unknown; clientMutationId?: string } {
+  const { clientMutationId, client_mutation_id, ...fields } = isRecord(input) ? input : {};
+  const found = [header, clientMutationId, client_mutation_id]
+    .find((value): value is string => typeof value === "string" && value.length > 0);
+  return { input: isRecord(input) ? fields : input, ...(found === undefined ? {} : { clientMutationId: found }) };
 }
 
 export async function listCardRouteBody(options: CardRouteBodyOptions, input: unknown, resolveAccess: ResolveAccess) {
@@ -158,7 +167,15 @@ async function commentOperationBody(
 export function cardRouteErrorResponse(error: unknown) {
   if (error instanceof CardNotFoundError) return { status: error.statusCode, body: error.body };
   const { status, ...detail } = describeFolderOperationError(error);
-  return { status, body: { detail: { error: detail } } };
+  return { status, body: { detail: { error: detail }, ...(detail.currentCard === undefined ? {} : { currentCard: detail.currentCard }) } };
+}
+
+export async function cardMutationErrorResponse(options: CardRouteBodyOptions, resolveAccess: ResolveAccess, error: unknown) {
+  if (error instanceof CardVersionConflict && error.targetKind === "card") {
+    const service = await options.cardServiceProvider!();
+    error.currentCard = await service.getCardSummary(error.targetId, await cardAllowedFolderIds(options, resolveAccess)) ?? undefined;
+  }
+  return cardRouteErrorResponse(error);
 }
 
 export async function cardAllowedFolderIds(options: CardRouteBodyOptions, resolveAccess: ResolveAccess): Promise<readonly string[] | null> {

@@ -3342,6 +3342,7 @@
         "attachments": { "type": "array", "items": { "type": "string" } },
         "purpose": {},
         "input_id": { "type": "string" },
+        "delivery_id": { "type": "string" },
         "caller_info": { "$ref": "#/$defs/CallerInfo" },
         "context": { "type": "array", "items": { "$ref": "#/$defs/ContextItem" } }
       }
@@ -3393,6 +3394,7 @@
         "text": { "type": "string" },
         "purpose": { "enum": ["cache_keepalive", "card_orchestration"] },
         "input_id": { "type": "string" },
+        "delivery_id": { "type": "string" },
         "caller_info": { "$ref": "#/$defs/CallerInfo" },
         "attachments": { "type": "array", "items": { "type": "string" } },
         "context": { "type": "array", "items": { "$ref": "#/$defs/ContextItem" } },

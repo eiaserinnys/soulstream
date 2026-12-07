@@ -264,7 +264,7 @@ export function createOrchestratorRuntimeServices(
             const limit = queryInteger(request.query, "limit");
             return sessionSnapshotService.loadSessionStreamSnapshot({
               feed_display: feedDisplay,
-              ...(feedDisplay && limit !== undefined ? { limit } : {}),
+              ...(limit !== undefined ? { limit } : {}),
             });
           }),
       },

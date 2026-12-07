@@ -113,10 +113,11 @@ export function folderOperationError(reply: FastifyReply, error: unknown) {
   return reply.code(failure.status).send({ detail: { error: { code: failure.code, message: failure.message } } });
 }
 
-export function describeFolderOperationError(error: unknown): { status: number; code: string; message: string; reason?: string; params?: CardErrorParams } {
+export function describeFolderOperationError(error: unknown): { status: number; code: string; message: string; reason?: string; params?: CardErrorParams; currentCard?: unknown } {
   if (error instanceof ZodError) return { status: 422, code: "INVALID_FOLDER_REQUEST", message: error.message };
   if (error instanceof CardVersionConflict) {
-    return { status: 409, code: error.targetKind === "folder" ? "FOLDER_VERSION_CONFLICT" : "CARD_VERSION_CONFLICT", message: error.message };
+    return { status: 409, code: error.targetKind === "folder" ? "FOLDER_VERSION_CONFLICT" : "CARD_VERSION_CONFLICT", message: error.message,
+      ...(error.currentCard === undefined ? {} : { currentCard: error.currentCard }) };
   }
   const code = (error as { code?: string })?.code ?? "FOLDER_OPERATION_FAILED";
   return {
