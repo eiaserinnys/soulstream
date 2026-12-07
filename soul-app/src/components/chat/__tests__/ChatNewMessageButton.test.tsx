@@ -1,8 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { fireEvent, render, renderHook } from '@testing-library/react-native';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 import { useTokens } from '../../../theme';
 import { ChatNewMessageButton } from '../ChatNewMessageButton';
 

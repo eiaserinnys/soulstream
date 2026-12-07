@@ -15,7 +15,6 @@ jest.mock('../../AttachmentPreviewModal', () => {
 jest.mock('react-native-enriched-markdown', () => ({
   EnrichedMarkdownText: (props: { markdown?: string }) => require('react').createElement(require('react-native').Text, null, props.markdown),
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 
 const asset = (type: 'image' | 'link', id: string) => ({
   type, label: id, url: `/api/attachments/${id}/content`, attachment_id: id,

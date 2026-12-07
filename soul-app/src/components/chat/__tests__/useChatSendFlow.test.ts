@@ -41,6 +41,23 @@ function makeApi(overrides: Partial<{ intervene: jest.Mock }> = {}) {
   };
 }
 
+function renderSendFlow({ status, ...overrides }: Partial<Omit<Parameters<typeof useChatSendFlow>[0], 'api'>>
+  & { api?: ReturnType<typeof makeApi> | null; status?: Session['status'] } = {}) {
+  const { api = makeApi(), ...options } = overrides;
+  const spies = { scrollToBottom: jest.fn(), clearAttachments: jest.fn(), onCleared: jest.fn() };
+  const hook = renderHook(() => useChatSendFlow({
+    api: api as any,
+    sessionId: SID,
+    session: makeSession(status),
+    attachments: [],
+    attachmentsReady: true,
+    clearAttachments: spies.clearAttachments,
+    scrollToBottom: spies.scrollToBottom,
+    ...options,
+  }));
+  return { api: api as ReturnType<typeof makeApi>, ...spies, ...hook };
+}
+
 function reset() {
   useChatStore.getState().clearSession(SID);
 }
@@ -57,21 +74,7 @@ describe('useChatSendFlow', () => {
   });
 
   test('정상 송신: scrollToBottom 1회 + api.intervene 1회 + onCleared·clearAttachments 호출', async () => {
-    const api = makeApi();
-    const scrollToBottom = jest.fn();
-    const clearAttachments = jest.fn();
-    const onCleared = jest.fn();
-    const { result } = renderHook(() =>
-      useChatSendFlow({
-        api: api as any,
-        sessionId: SID,
-        session: makeSession('idle'),
-        attachments: [],
-        attachmentsReady: true,
-        clearAttachments,
-        scrollToBottom,
-      })
-    );
+    const { api, result, scrollToBottom, clearAttachments, onCleared } = renderSendFlow();
     await act(async () => {
       await result.current.handleSend('안녕하세요', onCleared);
     });
@@ -97,16 +100,7 @@ describe('useChatSendFlow', () => {
       }),
     });
     const onUsageEvent = jest.fn();
-    const { result } = renderHook(() => useChatSendFlow({
-      api: api as any,
-      sessionId: SID,
-      session: makeSession(),
-      attachments: [],
-      attachmentsReady: true,
-      clearAttachments: jest.fn(),
-      scrollToBottom: jest.fn(),
-      onUsageEvent,
-    }));
+    const { result } = renderSendFlow({ api, onUsageEvent });
 
     await act(async () => {
       await result.current.handleSend('비밀 초안', jest.fn());
@@ -126,18 +120,8 @@ describe('useChatSendFlow', () => {
   });
 
   test('입력창을 비워도 submit·result 사용 로그가 원래 compose flow를 유지한다', async () => {
-    const api = makeApi();
     const onUsageEvent = jest.fn();
-    const { result } = renderHook(() => useChatSendFlow({
-      api: api as any,
-      sessionId: SID,
-      session: makeSession(),
-      attachments: [],
-      attachmentsReady: true,
-      clearAttachments: jest.fn(),
-      scrollToBottom: jest.fn(),
-      onUsageEvent,
-    }));
+    const { result } = renderSendFlow({ onUsageEvent });
     const clearComposer = jest.fn();
     await act(async () => {
       await result.current.handleSend('사용 로그 확인', clearComposer, 'compose-original');
@@ -157,21 +141,7 @@ describe('useChatSendFlow', () => {
   });
 
   test('빈 입력은 no-op (어떤 호출도 없음)', async () => {
-    const api = makeApi();
-    const scrollToBottom = jest.fn();
-    const clearAttachments = jest.fn();
-    const onCleared = jest.fn();
-    const { result } = renderHook(() =>
-      useChatSendFlow({
-        api: api as any,
-        sessionId: SID,
-        session: makeSession('idle'),
-        attachments: [],
-        attachmentsReady: true,
-        clearAttachments,
-        scrollToBottom,
-      })
-    );
+    const { api, result, scrollToBottom, clearAttachments, onCleared } = renderSendFlow();
     await act(async () => {
       await result.current.handleSend('   ', onCleared); // trim 결과 빈 문자열
     });
@@ -183,19 +153,10 @@ describe('useChatSendFlow', () => {
   });
 
   test.each(['running', 'idle'] as const)('%s 상태에서 준비된 첨부만 한 번 전송한다', async (status) => {
-    const api = makeApi();
-    const clearAttachments = jest.fn();
-    const onCleared = jest.fn();
-    const scrollToBottom = jest.fn();
-    const { result, unmount } = renderHook(() => useChatSendFlow({
-      api: api as any,
-      sessionId: SID,
-      session: makeSession(status),
+    const { api, result, unmount, scrollToBottom, clearAttachments, onCleared } = renderSendFlow({
+      status,
       attachments: [{ path: '/tmp/attachment.png', name: 'attachment.png' }],
-      attachmentsReady: true,
-      clearAttachments,
-      scrollToBottom,
-    }));
+    });
 
     await act(async () => result.current.handleSend('', onCleared));
 
@@ -216,19 +177,10 @@ describe('useChatSendFlow', () => {
   });
 
   test('첨부 업로드가 준비되지 않으면 본문이 있어도 전송 전 상태를 보존한다', async () => {
-    const api = makeApi();
-    const clearAttachments = jest.fn();
-    const onCleared = jest.fn();
-    const scrollToBottom = jest.fn();
-    const { result } = renderHook(() => useChatSendFlow({
-      api: api as any,
-      sessionId: SID,
-      session: makeSession('idle'),
+    const { api, result, scrollToBottom, clearAttachments, onCleared } = renderSendFlow({
       attachments: [{ path: '/tmp/uploading.png', name: 'uploading.png' }],
       attachmentsReady: false,
-      clearAttachments,
-      scrollToBottom,
-    }));
+    });
 
     await act(async () => result.current.handleSend('보낼 본문', onCleared));
 
@@ -240,20 +192,11 @@ describe('useChatSendFlow', () => {
   });
 
   test('offline disabled는 이유를 노출하고 초안·첨부를 보존한다', async () => {
-    const api = makeApi();
-    const scrollToBottom = jest.fn();
-    const clearAttachments = jest.fn();
-    const onCleared = jest.fn();
-    const { result } = renderHook(() => useChatSendFlow({
-      api: api as any,
-      sessionId: SID,
-      session: makeSession('running'),
+    const { api, result, scrollToBottom, clearAttachments, onCleared } = renderSendFlow({
+      status: 'running',
       attachments: [{ path: '/tmp/offline.png' }],
-      attachmentsReady: true,
-      clearAttachments,
-      scrollToBottom,
       disabled: true,
-    }));
+    });
     await act(async () => result.current.handleSend('전송 금지', onCleared));
     expect(api.intervene).not.toHaveBeenCalled();
     expect(scrollToBottom).not.toHaveBeenCalled();
@@ -298,21 +241,10 @@ describe('useChatSendFlow', () => {
   });
 
   test('api === null이면 재시도 가능한 이유를 노출하고 초안·첨부를 보존한다', async () => {
-    const scrollToBottom = jest.fn();
-    const onCleared = jest.fn();
-    const clearAttachments = jest.fn();
-
-    const { result } = renderHook(() =>
-      useChatSendFlow({
-        api: null,
-        sessionId: SID,
-        session: makeSession(),
-        attachments: [{ path: '/tmp/api-not-ready.png' }],
-        attachmentsReady: true,
-        clearAttachments,
-        scrollToBottom,
-      })
-    );
+    const { result, scrollToBottom, clearAttachments, onCleared } = renderSendFlow({
+      api: null,
+      attachments: [{ path: '/tmp/api-not-ready.png' }],
+    });
     await act(async () => {
       await result.current.handleSend('hello', onCleared);
     });
@@ -325,22 +257,11 @@ describe('useChatSendFlow', () => {
   });
 
   test('sessionId === undefined이면 이유를 노출하고 초안·첨부를 보존한다', async () => {
-    const scrollToBottom = jest.fn();
-    const onCleared = jest.fn();
-    const clearAttachments = jest.fn();
-
-    const api = makeApi();
-    const { result } = renderHook(() =>
-      useChatSendFlow({
-        api: api as any,
-        sessionId: undefined,
-        session: undefined,
-        attachments: [{ path: '/tmp/session-missing.png' }],
-        attachmentsReady: true,
-        clearAttachments,
-        scrollToBottom,
-      })
-    );
+    const { api, result, scrollToBottom, clearAttachments, onCleared } = renderSendFlow({
+      sessionId: undefined,
+      session: undefined,
+      attachments: [{ path: '/tmp/session-missing.png' }],
+    });
     await act(async () => {
       await result.current.handleSend('hello', onCleared);
     });
@@ -375,20 +296,7 @@ describe('useChatSendFlow', () => {
     },
   ])('$label는 입력창 대신 실패 말풍선에 남는다', async ({ error, reason }) => {
     const api = makeApi({ intervene: jest.fn().mockRejectedValue(error) });
-    const scrollToBottom = jest.fn();
-    const clearAttachments = jest.fn();
-    const onCleared = jest.fn();
-    const { result } = renderHook(() =>
-      useChatSendFlow({
-        api: api as any,
-        sessionId: SID,
-        session: makeSession('idle'),
-        attachments: [],
-        attachmentsReady: true,
-        clearAttachments,
-        scrollToBottom,
-      })
-    );
+    const { result, scrollToBottom, clearAttachments, onCleared } = renderSendFlow({ api });
     await act(async () => {
       await result.current.handleSend('실패할 메시지', onCleared);
     });
@@ -416,20 +324,11 @@ describe('useChatSendFlow', () => {
         consumeWhen: null,
       }),
     });
-    const scrollToBottom = jest.fn();
-    const clearAttachments = jest.fn();
-    const onCleared = jest.fn();
-    const { result } = renderHook(() =>
-      useChatSendFlow({
-        api: api as any,
-        sessionId: SID,
-        session: makeSession('running'),
-        attachments: [{ path: '/tmp/a.png' }],
-        attachmentsReady: true,
-        clearAttachments,
-        scrollToBottom,
-      })
-    );
+    const { result, clearAttachments, onCleared } = renderSendFlow({
+      api,
+      status: 'running',
+      attachments: [{ path: '/tmp/a.png' }],
+    });
 
     await act(async () => {
       await result.current.handleSend('전달 여부가 모를 메시지', onCleared);
@@ -466,19 +365,11 @@ describe('useChatSendFlow', () => {
     const api = makeApi({
       intervene: jest.fn().mockResolvedValue(response),
     });
-    const clearAttachments = jest.fn();
-    const onCleared = jest.fn();
-    const { result } = renderHook(() =>
-      useChatSendFlow({
-        api: api as any,
-        sessionId: SID,
-        session: makeSession('running'),
-        attachments: [{ path: '/tmp/a.png' }],
-        attachmentsReady: true,
-        clearAttachments,
-        scrollToBottom: jest.fn(),
-      })
-    );
+    const { result, clearAttachments, onCleared } = renderSendFlow({
+      api,
+      status: 'running',
+      attachments: [{ path: '/tmp/a.png' }],
+    });
 
     await act(async () => {
       await result.current.handleSend('기존 경로', onCleared);
@@ -492,21 +383,8 @@ describe('useChatSendFlow', () => {
   });
 
   test('세션에 pending cell이 있으면 두 번째 송신을 막는다', async () => {
-    const api = makeApi();
-    const scrollToBottom = jest.fn();
-    const clearAttachments = jest.fn();
-    const onCleared = jest.fn();
-    const { result } = renderHook(() =>
-      useChatSendFlow({
-        api: api as any,
-        sessionId: SID,
-        session: makeSession('running'), // 실제 시나리오: 첫 송신 후 status가 running으로 전환된 상태
-        attachments: [],
-        attachmentsReady: true,
-        clearAttachments,
-        scrollToBottom,
-      })
-    );
+    // 실제 시나리오: 첫 송신 후 status가 running으로 전환된 상태
+    const { api, result, scrollToBottom, onCleared } = renderSendFlow({ status: 'running' });
     await act(async () => {
       await result.current.handleSend('첫 메시지', onCleared);
       await result.current.handleSend('둘째 메시지', onCleared);
@@ -517,21 +395,9 @@ describe('useChatSendFlow', () => {
   });
 
   test('첨부가 있으면 api.intervene에 attachmentPaths 전달', async () => {
-    const api = makeApi();
-    const scrollToBottom = jest.fn();
-    const clearAttachments = jest.fn();
-    const onCleared = jest.fn();
-    const { result } = renderHook(() =>
-      useChatSendFlow({
-        api: api as any,
-        sessionId: SID,
-        session: makeSession('idle'),
-        attachments: [{ path: '/tmp/a.png' }, { path: '/tmp/b.pdf' }],
-        attachmentsReady: true,
-        clearAttachments,
-        scrollToBottom,
-      })
-    );
+    const { api, result, scrollToBottom, onCleared } = renderSendFlow({
+      attachments: [{ path: '/tmp/a.png' }, { path: '/tmp/b.pdf' }],
+    });
     await act(async () => {
       await result.current.handleSend('첨부 송신', onCleared);
     });
@@ -546,19 +412,7 @@ describe('useChatSendFlow', () => {
   });
 
   test('session.status === "running"이면 optimistic variant=intervention_sent (서버 분기 거울)', async () => {
-    const api = makeApi();
-    const scrollToBottom = jest.fn();
-    const { result } = renderHook(() =>
-      useChatSendFlow({
-        api: api as any,
-        sessionId: SID,
-        session: makeSession('running'),
-        attachments: [],
-        attachmentsReady: true,
-        clearAttachments: jest.fn(),
-        scrollToBottom,
-      })
-    );
+    const { result } = renderSendFlow({ status: 'running' });
     await act(async () => {
       await result.current.handleSend('송신', jest.fn());
     });
@@ -569,17 +423,10 @@ describe('useChatSendFlow', () => {
   test('보내기를 누르면 API 응답 전 입력창과 첨부를 비우고 sending cell을 둔다', async () => {
     const request = deferred<{ delivered: boolean; outcome: string }>();
     const api = makeApi({ intervene: jest.fn(() => request.promise) });
-    const onCleared = jest.fn();
-    const clearAttachments = jest.fn();
-    const { result } = renderHook(() => useChatSendFlow({
-      api: api as any,
-      sessionId: SID,
-      session: makeSession(),
+    const { result, clearAttachments, onCleared } = renderSendFlow({
+      api,
       attachments: [{ path: '/tmp/a.png', name: 'a.png' }],
-      attachmentsReady: true,
-      clearAttachments,
-      scrollToBottom: jest.fn(),
-    }));
+    });
     let pendingRequest!: Promise<void>;
 
     await act(async () => {
@@ -609,15 +456,7 @@ describe('useChatSendFlow', () => {
 
   test('실패 뒤 같은 문장의 서버 이벤트가 오면 failed cell도 정식 이벤트로 정리된다', async () => {
     const api = makeApi({ intervene: jest.fn().mockRejectedValue(new Error('network down')) });
-    const { result } = renderHook(() => useChatSendFlow({
-      api: api as any,
-      sessionId: SID,
-      session: makeSession(),
-      attachments: [],
-      attachmentsReady: true,
-      clearAttachments: jest.fn(),
-      scrollToBottom: jest.fn(),
-    }));
+    const { result } = renderSendFlow({ api });
     await act(async () => result.current.handleSend('전달된 문장', jest.fn()));
     expect((useChatStore.getState().pendingOptimisticBySession[SID] as any).pendingStatus).toBe('failed');
 
@@ -636,16 +475,7 @@ describe('useChatSendFlow', () => {
   test('서버 이벤트가 먼저 도착한 뒤 HTTP 실패하면 실패 표시를 다시 만들지 않는다', async () => {
     const request = deferred<never>();
     const api = makeApi({ intervene: jest.fn(() => request.promise) });
-    const onCleared = jest.fn();
-    const { result } = renderHook(() => useChatSendFlow({
-      api: api as any,
-      sessionId: SID,
-      session: makeSession(),
-      attachments: [],
-      attachmentsReady: true,
-      clearAttachments: jest.fn(),
-      scrollToBottom: jest.fn(),
-    }));
+    const { result, onCleared } = renderSendFlow({ api });
     let pendingRequest!: Promise<void>;
     await act(async () => { pendingRequest = result.current.handleSend('한 번만 보일 문장', onCleared); });
     act(() => useChatStore.getState().mergeEvents(SID, [
@@ -670,16 +500,11 @@ describe('useChatSendFlow', () => {
         .mockRejectedValueOnce(new Error('first request lost'))
         .mockRejectedValueOnce(new Error('retry request lost')),
     });
-    const { result } = renderHook(() => useChatSendFlow({
-      api: api as any,
-      sessionId: SID,
-      session: makeSession(),
+    const { result } = renderSendFlow({
+      api,
       attachments: [{ path: '/tmp/a.png', name: 'photo.png' }],
-      attachmentsReady: true,
-      clearAttachments: jest.fn(),
-      scrollToBottom: jest.fn(),
       onUsageEvent,
-    }));
+    });
     await act(async () => result.current.handleSend('실패한 초안', jest.fn(), 'compose-retry'));
     const failed = useChatStore.getState().pendingOptimisticBySession[SID] as any;
     expect(failed.data).toMatchObject({

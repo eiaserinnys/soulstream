@@ -19,7 +19,6 @@ const settleTimers = () => act(async () => { await new Promise(resolve => setTim
 
 // Existing ChatBody/AssistantMessage test patterns: replace OS transport and
 // native markdown/slider only. History, SSE gate, store, list and draft are real.
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native-enriched-markdown', () => {
   const React = require('react'); const { Text, TextInput } = require('react-native');
   return {

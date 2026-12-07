@@ -2,7 +2,6 @@ import React from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text } from 'react-native';
 import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),

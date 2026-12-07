@@ -27,6 +27,15 @@ import { FolderSessionHistory } from '../FolderSessionHistory';
 // promises) must settle inside act before RNTL's cleanup yields to the event loop.
 const settleTimers = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
 
+function mockFolderRuns(...sessionIds: string[]) {
+  mockUsePlannerFolderRuns.mockReturnValue({
+    data: { items: sessionIds.map((agentSessionId) => ({ agentSessionId })), nextCursor: null, total: sessionIds.length },
+    loading: false,
+    error: null,
+    loadMore: jest.fn(),
+  });
+}
+
 test('첫 요청이 끝나기 전에 겹치는 세션이 노출되어도 새 ID만 요청하고 앞선 응답을 반영한다', async () => {
   useSessionStore.setState({ sessions: {} });
   let resolveFirst!: (sessions: Session[]) => void;
@@ -55,21 +64,7 @@ test('첫 요청이 끝나기 전에 겹치는 세션이 노출되어도 새 ID�
 
 beforeEach(() => {
   useNodeConnectivityStore.getState().reset();
-  mockUsePlannerFolderRuns.mockReturnValue({
-    data: {
-      items: [
-        { agentSessionId: 'display-session' },
-        { agentSessionId: 'preview-session' },
-        { agentSessionId: 'planner-session' },
-        { agentSessionId: 'partial-session' },
-      ],
-      nextCursor: null,
-      total: 4,
-    },
-    loading: false,
-    error: null,
-    loadMore: jest.fn(),
-  });
+  mockFolderRuns('display-session', 'preview-session', 'planner-session', 'partial-session');
   useSessionStore.setState({
     sessions: {
       'display-session': {
@@ -95,12 +90,7 @@ beforeEach(() => {
 });
 
 test('offline running row만 숨기고 source를 보존하며 reconnect에 즉시 복구한다', () => {
-  mockUsePlannerFolderRuns.mockReturnValue({
-    data: { items: [{ agentSessionId: 'display-session' }], nextCursor: null, total: 1 },
-    loading: false,
-    error: null,
-    loadMore: jest.fn(),
-  });
+  mockFolderRuns('display-session');
   useNodeConnectivityStore.getState().applySnapshot([{ nodeId: 'another-node' }]);
   const screen = render(<FolderSessionHistory api={null} folderId="task-1" />);
 
@@ -142,12 +132,7 @@ test('세션 카드 컴포넌트는 상위 섹션 제목을 중복 렌더하지 
 });
 
 test('task run 페이지에 아직 없는 hydrate projection 세션도 누락하지 않는다', () => {
-  mockUsePlannerFolderRuns.mockReturnValue({
-    data: { items: [], nextCursor: null, total: 0 },
-    loading: false,
-    error: null,
-    loadMore: jest.fn(),
-  });
+  mockFolderRuns();
   const screen = render(
     <FolderSessionHistory
       api={null}
@@ -166,16 +151,7 @@ test('task run 페이지에 아직 없는 hydrate projection 세션도 누락하
 });
 
 test('catalog caller 관계는 같은 SessionCard를 depth indentation으로 렌더한다', () => {
-  mockUsePlannerFolderRuns.mockReturnValue({
-    data: {
-      items: [{ agentSessionId: 'parent' }, { agentSessionId: 'child' }],
-      nextCursor: null,
-      total: 2,
-    },
-    loading: false,
-    error: null,
-    loadMore: jest.fn(),
-  });
+  mockFolderRuns('parent', 'child');
   useSessionStore.setState({
     sessions: {
       parent: {
@@ -214,16 +190,7 @@ test('catalog caller 관계는 같은 SessionCard를 depth indentation으로 렌
 });
 
 test('hydrate된 업무 projection의 caller 관계도 catalog 도착 전 즉시 트리로 렌더한다', () => {
-  mockUsePlannerFolderRuns.mockReturnValue({
-    data: {
-      items: [{ agentSessionId: 'parent' }, { agentSessionId: 'child' }],
-      nextCursor: null,
-      total: 2,
-    },
-    loading: false,
-    error: null,
-    loadMore: jest.fn(),
-  });
+  mockFolderRuns('parent', 'child');
   useSessionStore.setState({ sessions: {} });
 
   const screen = render(
@@ -251,16 +218,7 @@ test('hydrate된 업무 projection의 caller 관계도 catalog 도착 전 즉시
 });
 
 test('cache miss 실행 세션은 기존 targeted GET으로 hydrate한 뒤 caller 트리를 복원한다', async () => {
-  mockUsePlannerFolderRuns.mockReturnValue({
-    data: {
-      items: [{ agentSessionId: 'parent' }, { agentSessionId: 'child' }],
-      nextCursor: null,
-      total: 2,
-    },
-    loading: false,
-    error: null,
-    loadMore: jest.fn(),
-  });
+  mockFolderRuns('parent', 'child');
   useSessionStore.setState({ sessions: {} });
   const api = {
     getSessionsByIds: jest.fn(async () => [{
@@ -286,10 +244,7 @@ test('cache miss 실행 세션은 기존 targeted GET으로 hydrate한 뒤 calle
 });
 
 test('응답 ID가 일치해도 store에 남지 않으면 로딩 대신 재시도를 표시한다', async () => {
-  mockUsePlannerFolderRuns.mockReturnValue({
-    data: { items: [{ agentSessionId: 'cold-session' }], nextCursor: null, total: 1 },
-    loading: false, error: null, loadMore: jest.fn(),
-  });
+  mockFolderRuns('cold-session');
   useSessionStore.setState({ sessions: {} });
   const merge = jest.spyOn(useSessionStore.getState(), 'mergeSessions').mockImplementation(() => undefined);
   const api = { getSessionsByIds: jest.fn(async () => [{
@@ -306,12 +261,7 @@ test('응답 ID가 일치해도 store에 남지 않으면 로딩 대신 재시�
 });
 
 test('세션 상세 GET 실패는 가짜 idle SessionCard 대신 오류와 재시도를 보존한다', async () => {
-  mockUsePlannerFolderRuns.mockReturnValue({
-    data: { items: [{ agentSessionId: 'cold-session' }], nextCursor: null, total: 1 },
-    loading: false,
-    error: null,
-    loadMore: jest.fn(),
-  });
+  mockFolderRuns('cold-session');
   useSessionStore.setState({ sessions: {} });
   const hydrated = {
     agentSessionId: 'cold-session', displayName: '복원된 세션', status: 'completed',

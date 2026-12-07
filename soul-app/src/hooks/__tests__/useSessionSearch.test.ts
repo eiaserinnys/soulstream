@@ -7,6 +7,7 @@ import {
   createUiUsageFlowId,
   recordUiUsageEvent,
 } from '../../lib/ui-usage-events';
+import { advanceTimersInAct, flushInAct } from '../../test-support/act';
 
 jest.mock('../../lib/ui-usage-events', () => ({
   createUiUsageFlowId: jest.fn(() => 'search-flow'),
@@ -48,6 +49,42 @@ function apiMock() {
   } as unknown as ApiClient;
 }
 
+const skippedExpansion = {
+  queryExpansion: { status: 'skipped', latencyMs: 0 }, searchLatencyMs: 110, dbCancelFailed: false,
+};
+const filteredHit = {
+  folderId: 'folder-a', nodeId: 'node-a', status: 'completed', backend: 'codex', updatedAt: '2026-09-22T12:00:00.000Z',
+};
+
+function sessionHit(
+  sessionId: string,
+  title: string,
+  eventId: number | null,
+  matchSource: string,
+  excerpt: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    sessionId, title, excerpt, updatedAt: null, folderId: null, nodeId: null, status: null,
+    backend: null, folderTitle: null, parentSessionId: null,
+    bestMatch: { eventId, matchSource, excerpt },
+    sessionUrl: `/?session=${sessionId}${eventId === null ? '' : `&event=${eventId}`}`,
+    ...overrides,
+  };
+}
+
+function searchResponse(sessionResults: object[] = [], searchStatus: object | null = null) {
+  return { results: [], navigationResults: [], sessionResults, searchStatus } as unknown as
+    Awaited<ReturnType<ApiClient['searchSessionMessages']>>;
+}
+
+async function finishDebounce(settleTicks = 0) {
+  await act(async () => {
+    jest.advanceTimersByTime(300);
+    for (let tick = 0; tick < settleTicks; tick += 1) await Promise.resolve();
+  });
+}
+
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
@@ -73,16 +110,10 @@ test('300ms 뒤 lexical session projection을 먼저 요청하고 세션 수화�
   useSearchStore.getState().setQuery('alpha');
   const { result } = renderHook(() => useSessionSearch(api));
 
-  await act(async () => {
-    jest.advanceTimersByTime(299);
-  });
+  await advanceTimersInAct(299);
   expect(api.searchSessions).not.toHaveBeenCalled();
 
-  await act(async () => {
-    jest.advanceTimersByTime(1);
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await advanceTimersInAct(1, 2);
 
   expect(api.searchSessions).not.toHaveBeenCalled();
   expect(api.searchSessionMessages).toHaveBeenNthCalledWith(1,
@@ -125,23 +156,7 @@ test('session projection is immediate, hydrates in the background, and removes i
       score: 0.8,
     }],
     navigationResults: [],
-    sessionResults: [{
-      sessionId: 'body-1',
-      title: 'body-1',
-      excerpt: 'matching session',
-      updatedAt: null,
-      folderId: null,
-      nodeId: null,
-      status: null,
-      backend: null,
-      parentSessionId: null,
-      bestMatch: {
-        eventId: 7,
-        matchSource: 'message',
-        excerpt: 'duplicate excerpt',
-      },
-      sessionUrl: '/?session=body-1&event=7',
-    }],
+    sessionResults: [sessionHit('body-1', 'body-1', 7, 'message', 'duplicate excerpt')],
     searchStatus: {
       queryExpansion: { status: 'partial', reason: 'timeout', latencyMs: 3000 },
       searchLatencyMs: 4900,
@@ -155,12 +170,7 @@ test('session projection is immediate, hydrates in the background, and removes i
   useSearchStore.getState().setQuery('alpha');
   const { result } = renderHook(() => useSessionSearch(api));
 
-  await act(async () => {
-    jest.advanceTimersByTime(300);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await finishDebounce(3);
 
   expect(api.getSessionsByIds).toHaveBeenCalledWith(
     ['body-1', 'body-2'],
@@ -180,12 +190,7 @@ test('실제 검색 요청 하나를 flowId로 짝짓고 입력 원문을 보존
   useSearchStore.getState().setQuery('  alpha  ');
   const { result } = renderHook(() => useSessionSearch(api));
 
-  await act(async () => {
-    jest.advanceTimersByTime(300);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await finishDebounce(3);
 
   expect(createUiUsageFlowId).toHaveBeenCalledTimes(1);
   expect(recordUiUsageEvent).toHaveBeenCalledWith({
@@ -203,12 +208,7 @@ test('실제 검색 요청 하나를 flowId로 짝짓고 입력 원문을 보존
 
 test('쿼리가 바뀌면 lexical과 expanded 요청을 abort하고 늦은 결과를 버린다', async () => {
   const api = apiMock();
-  let resolveMessages!: (value: {
-    results: never[];
-    navigationResults: never[];
-    sessionResults: never[];
-    searchStatus: null;
-  }) => void;
+  let resolveMessages!: (value: Awaited<ReturnType<ApiClient['searchSessionMessages']>>) => void;
   (api.searchSessionMessages as jest.Mock).mockReturnValueOnce(
     new Promise((resolve) => {
       resolveMessages = resolve;
@@ -217,9 +217,7 @@ test('쿼리가 바뀌면 lexical과 expanded 요청을 abort하고 늦은 결�
   useSearchStore.getState().setQuery('first');
   const { rerender } = renderHook(() => useSessionSearch(api));
 
-  await act(async () => {
-    jest.advanceTimersByTime(300);
-  });
+  await finishDebounce();
   const firstSignal = (api.searchSessionMessages as jest.Mock).mock.calls[0][1] as AbortSignal;
   expect(firstSignal.aborted).toBe(false);
 
@@ -230,27 +228,18 @@ test('쿼리가 바뀌면 lexical과 expanded 요청을 abort하고 늦은 결�
   expect(firstSignal.aborted).toBe(true);
 
   await act(async () => {
-    resolveMessages({ results: [], navigationResults: [], sessionResults: [], searchStatus: null });
+    resolveMessages(searchResponse());
     await Promise.resolve();
   });
 });
 
 test('본문 결과가 없으면 빈 세션 수화 요청을 만들지 않는다', async () => {
   const api = apiMock();
-  (api.searchSessionMessages as jest.Mock).mockResolvedValue({
-    results: [],
-    navigationResults: [],
-    sessionResults: [],
-    searchStatus: null,
-  });
+  (api.searchSessionMessages as jest.Mock).mockResolvedValue(searchResponse());
   useSearchStore.getState().setQuery('missing');
   renderHook(() => useSessionSearch(api));
 
-  await act(async () => {
-    jest.advanceTimersByTime(300);
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await finishDebounce(2);
 
   expect(api.getSessionsByIds).not.toHaveBeenCalled();
 });
@@ -259,35 +248,14 @@ test('의역 확장 중에도 lexical projection이 보이고 실패해도 유�
   const api = apiMock();
   let rejectExpanded!: (error: Error) => void;
   (api.searchSessionMessages as jest.Mock)
-    .mockResolvedValueOnce({
-      results: [],
-      navigationResults: [],
-      sessionResults: [{
-        sessionId: 'lexical-session',
-        title: 'Different title',
-        excerpt: 'Lexical excerpt',
-        updatedAt: null,
-        folderId: null,
-        nodeId: null,
-        status: null,
-        backend: null,
-        folderTitle: null,
-        parentSessionId: null,
-        bestMatch: { eventId: 19, matchSource: 'session_title', excerpt: 'Lexical excerpt' },
-        sessionUrl: '/?session=lexical-session&event=19',
-      }],
-      searchStatus: { queryExpansion: { status: 'skipped', latencyMs: 0 }, searchLatencyMs: 110, dbCancelFailed: false },
-    })
+    .mockResolvedValueOnce(searchResponse([
+      sessionHit('lexical-session', 'Different title', 19, 'session_title', 'Lexical excerpt'),
+    ], skippedExpansion))
     .mockReturnValueOnce(new Promise((_, reject) => { rejectExpanded = reject; }));
   useSearchStore.getState().setQuery('a paraphrase');
   const { result } = renderHook(() => useSessionSearch(api));
 
-  await act(async () => {
-    jest.advanceTimersByTime(300);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await finishDebounce(3);
 
   expect(result.current.sessionMatches.map((match) => match.sessionId)).toEqual(['lexical-session']);
   expect(result.current.loading).toBe(false);
@@ -311,57 +279,20 @@ test('의역 확장 중에도 lexical projection이 보이고 실패해도 유�
 test('expanded HTTP 성공이 partial이면 lexical 결과를 유지한다', async () => {
   const api = apiMock();
   (api.searchSessionMessages as jest.Mock)
-    .mockResolvedValueOnce({
-      results: [],
-      navigationResults: [],
-      sessionResults: [{
-        sessionId: 'lexical-session',
-        title: 'Different title',
-        excerpt: 'Lexical excerpt',
-        updatedAt: null,
-        folderId: null,
-        nodeId: null,
-        status: null,
-        backend: null,
-        folderTitle: null,
-        parentSessionId: null,
-        bestMatch: { eventId: 19, matchSource: 'initial_request', excerpt: 'Lexical excerpt' },
-        sessionUrl: '/?session=lexical-session&event=19',
-      }],
-      searchStatus: { queryExpansion: { status: 'skipped', latencyMs: 0 }, searchLatencyMs: 110, dbCancelFailed: false },
-    })
-    .mockResolvedValueOnce({
-      results: [],
-      navigationResults: [],
-      sessionResults: [{
-        sessionId: 'partial-replacement',
-        title: '부분 응답',
-        excerpt: '',
-        updatedAt: null,
-        folderId: null,
-        nodeId: null,
-        status: null,
-        backend: null,
-        folderTitle: null,
-        parentSessionId: null,
-        bestMatch: { eventId: 20, matchSource: 'assistant_message', excerpt: '' },
-        sessionUrl: '/?session=partial-replacement&event=20',
-      }],
-      searchStatus: {
+    .mockResolvedValueOnce(searchResponse([
+      sessionHit('lexical-session', 'Different title', 19, 'initial_request', 'Lexical excerpt'),
+    ], skippedExpansion))
+    .mockResolvedValueOnce(searchResponse([
+      sessionHit('partial-replacement', '부분 응답', 20, 'assistant_message', ''),
+    ], {
         queryExpansion: { status: 'partial', reason: 'timeout', latencyMs: 4500 },
         searchLatencyMs: 4500,
         dbCancelFailed: false,
-      },
-    });
+      }));
   useSearchStore.getState().setQuery('a paraphrase');
   const { result } = renderHook(() => useSessionSearch(api));
 
-  await act(async () => {
-    jest.advanceTimersByTime(300);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await finishDebounce(3);
 
   expect(result.current.sessionMatches.map((match) => match.sessionId)).toEqual(['lexical-session']);
   expect(result.current.expansionFailed).toBe(true);
@@ -372,53 +303,16 @@ test('expanded HTTP 성공이 partial이면 lexical 결과를 유지한다', asy
 test('expanded projection은 갱신하되 기존 세션 event anchor를 유지한다', async () => {
   const api = apiMock();
   (api.searchSessionMessages as jest.Mock)
-    .mockResolvedValueOnce({
-      results: [],
-      navigationResults: [],
-      sessionResults: [{
-        sessionId: 'same-session',
-        title: '다른 제목',
-        excerpt: 'lexical excerpt',
-        updatedAt: null,
-        folderId: null,
-        nodeId: null,
-        status: null,
-        backend: null,
-        folderTitle: null,
-        parentSessionId: null,
-        bestMatch: { eventId: 11, matchSource: 'message', excerpt: 'lexical excerpt' },
-        sessionUrl: '/?session=same-session&event=11',
-      }],
-      searchStatus: null,
-    })
-    .mockResolvedValueOnce({
-      results: [],
-      navigationResults: [],
-      sessionResults: [{
-        sessionId: 'same-session',
-        title: '의미 결과 제목',
-        excerpt: 'expanded excerpt',
-        updatedAt: null,
-        folderId: null,
-        nodeId: null,
-        status: null,
-        backend: null,
-        folderTitle: null,
-        parentSessionId: null,
-        bestMatch: { eventId: 22, matchSource: 'assistant_message', excerpt: 'expanded excerpt' },
-        sessionUrl: '/?session=same-session&event=22',
-      }],
-      searchStatus: null,
-    });
+    .mockResolvedValueOnce(searchResponse([
+      sessionHit('same-session', '다른 제목', 11, 'message', 'lexical excerpt'),
+    ]))
+    .mockResolvedValueOnce(searchResponse([
+      sessionHit('same-session', '의미 결과 제목', 22, 'assistant_message', 'expanded excerpt'),
+    ]));
   useSearchStore.getState().setQuery('의역 질의');
   const { result } = renderHook(() => useSessionSearch(api));
 
-  await act(async () => {
-    jest.advanceTimersByTime(300);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await finishDebounce(3);
 
   expect(result.current.sessionMatches).toMatchObject([{
     sessionId: 'same-session',
@@ -430,33 +324,13 @@ test('expanded projection은 갱신하되 기존 세션 event anchor를 유지�
 
 test('정규화한 제목이 정확히 일치할 때만 expanded 후속을 생략한다', async () => {
   const api = apiMock();
-  (api.searchSessionMessages as jest.Mock).mockResolvedValue({
-    results: [],
-    navigationResults: [],
-    sessionResults: [{
-      sessionId: 'exact-title',
-      title: '피드 검색',
-      excerpt: '',
-      updatedAt: null,
-      folderId: null,
-      nodeId: null,
-      status: null,
-      backend: null,
-      parentSessionId: null,
-      bestMatch: { eventId: null, matchSource: 'session_title', excerpt: '' },
-      sessionUrl: '/?session=exact-title',
-    }],
-    searchStatus: null,
-  });
+  (api.searchSessionMessages as jest.Mock).mockResolvedValue(searchResponse([
+    sessionHit('exact-title', '피드 검색', null, 'session_title', ''),
+  ]));
   useSearchStore.getState().setQuery('피드·검색');
   const { result } = renderHook(() => useSessionSearch(api));
 
-  await act(async () => {
-    jest.advanceTimersByTime(300);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await finishDebounce(3);
 
   expect(api.searchSessionMessages).toHaveBeenCalledTimes(1);
   expect(result.current.sessionMatches[0]?.sessionId).toBe('exact-title');
@@ -471,25 +345,9 @@ test('server filters reach both modes and unresolved session hydration cannot bl
     resolveHydration = resolve;
   }));
   (api.searchSessionMessages as jest.Mock)
-    .mockResolvedValueOnce({
-      results: [],
-      navigationResults: [],
-      sessionResults: [{
-        sessionId: 'lexical-filtered',
-        title: '실제 요청 결과',
-        excerpt: '',
-        folderId: 'folder-a',
-        nodeId: 'node-a',
-        status: 'completed',
-        backend: 'codex',
-        updatedAt: '2026-09-22T12:00:00.000Z',
-        folderTitle: null,
-        parentSessionId: null,
-        bestMatch: { eventId: null, matchSource: 'initial_request', excerpt: '' },
-        sessionUrl: '/?session=lexical-filtered',
-      }],
-      searchStatus: null,
-    })
+    .mockResolvedValueOnce(searchResponse([
+      sessionHit('lexical-filtered', '실제 요청 결과', null, 'initial_request', '', filteredHit),
+    ]))
     .mockReturnValueOnce(new Promise((resolve) => { resolveExpanded = resolve; }));
   useSearchStore.getState().setFilters({
     folderId: 'folder-a',
@@ -501,11 +359,7 @@ test('server filters reach both modes and unresolved session hydration cannot bl
   useSearchStore.getState().setQuery('예전 대화를 찾아 이어서 작업');
   const { result } = renderHook(() => useSessionSearch(api));
 
-  await act(async () => {
-    jest.advanceTimersByTime(300);
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await finishDebounce(2);
 
   expect(api.searchSessionMessages).toHaveBeenCalledTimes(2);
   const lexicalFilters = (api.searchSessionMessages as jest.Mock).mock.calls[0][0].sessionFilters;
@@ -523,35 +377,16 @@ test('server filters reach both modes and unresolved session hydration cannot bl
   expect(result.current.sessionMatches.map((match) => match.sessionId))
     .toEqual(['lexical-filtered']);
 
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await flushInAct(2);
 
   expect(result.current.sessionMatches.map((match) => match.sessionId))
     .toEqual(['lexical-filtered']);
   expect(result.current.expansionPending).toBe(true);
 
   await act(async () => {
-    resolveExpanded({
-      results: [],
-      navigationResults: [],
-      sessionResults: [{
-        sessionId: 'expanded-filtered',
-        title: '확장 결과',
-        excerpt: '',
-        folderId: 'folder-a',
-        nodeId: 'node-a',
-        status: 'completed',
-        backend: 'codex',
-        updatedAt: '2026-09-22T12:00:00.000Z',
-        folderTitle: null,
-        parentSessionId: null,
-        bestMatch: { eventId: null, matchSource: 'session_title', excerpt: '' },
-        sessionUrl: '/?session=expanded-filtered',
-      }],
-      searchStatus: null,
-    });
+    resolveExpanded(searchResponse([
+      sessionHit('expanded-filtered', '확장 결과', null, 'session_title', '', filteredHit),
+    ]));
     await Promise.resolve();
     await Promise.resolve();
   });

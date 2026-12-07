@@ -10,7 +10,6 @@ import { ReviewChat, persistentChatEvents } from '../ReviewChat';
 import { AssistantMessage } from '../../components/events/AssistantMessage';
 import { TodayCardComposer } from '../../components/planner/TodayCardComposer';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../components/chat/ChatBody', () => ({ ChatBody: () => null }));
 jest.mock('../../components/events/AssistantMessage', () => ({ AssistantMessage: jest.fn(() => null) }));
 

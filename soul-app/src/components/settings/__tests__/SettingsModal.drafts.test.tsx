@@ -6,7 +6,6 @@ import { createApiClient } from '../../../api/client';
 import { useAuthStore } from '../../../store/authStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../api/client', () => ({ createApiClient: jest.fn() }));
 jest.mock('expo-image-picker', () => ({ MediaTypeOptions: { Images: 'Images' }, requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
 // Unrelated runtime/diagnostic services are outside this local settings interaction.

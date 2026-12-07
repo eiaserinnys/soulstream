@@ -12,7 +12,6 @@ jest.mock('react-native-enriched-markdown', () => {
   const React = require('react'); const { Text } = require('react-native');
   return { EnrichedMarkdownText: (props: any) => React.createElement(Text, { ...props, testID: 'assistant-markdown' }, props.markdown) };
 });
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve()) }));
 jest.mock('react-native-svg', () => {
   const React = require('react'); const { View } = require('react-native');

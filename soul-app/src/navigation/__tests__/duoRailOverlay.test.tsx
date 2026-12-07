@@ -1,5 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 jest.mock('@react-navigation/native-stack', () => ({
   createNativeStackNavigator: require('./navigationCaptureMock').createNativeStackNavigatorCapture,
 }));

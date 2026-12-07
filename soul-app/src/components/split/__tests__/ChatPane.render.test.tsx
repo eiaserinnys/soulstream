@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 const mockOpenSessionMenu = jest.fn();
 jest.mock('../../../hooks/usePlannerContextMenus', () => ({
   usePlannerContextMenus: () => ({

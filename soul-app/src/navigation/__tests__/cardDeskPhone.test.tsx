@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useIsFocused: () => true, useFocusEffect: jest.fn(), usePreventRemove: jest.fn() }));
 jest.mock('../PersistentSessionContext', () => ({ useCardDeskVisibility: jest.fn(), useOptionalPersistentSessionHost: () => ({ cardDesk: mockDesk }) }));
 let mockRealDetail = false;

@@ -5,7 +5,6 @@ import { useTokens } from '../../../theme';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 let mockDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => mockDimensions }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../api/client', () => ({ createApiClient: jest.fn() }));
 import { SettingsSurface } from '../SettingsSurface';
 import { SettingsModal } from '../SettingsModal';

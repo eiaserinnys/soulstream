@@ -3,8 +3,6 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
 import { CardItemCheckbox } from '../CardItemCheckbox';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 test.each(['ios', 'web'] as const)('채팅 체크 줄은 %s에서 왼쪽 내용 폭을 유지한다', platform => {
   const originalPlatform = Platform.OS;
   (Platform as any).OS = platform;

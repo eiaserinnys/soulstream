@@ -10,8 +10,6 @@ const mockOpenChildFolderManagement = jest.fn();
 const mockUsePlannerProject = jest.fn();
 const mockToggleFolderCardCreate = jest.fn();
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 jest.mock('../../../api/client', () => ({ createApiClient: jest.fn(() => ({})) }));
 jest.mock('../../../hooks/usePlannerReads', () => ({
   usePlannerPageDetail: () => ({ data: { blocks: [] }, loading: false, error: null }),

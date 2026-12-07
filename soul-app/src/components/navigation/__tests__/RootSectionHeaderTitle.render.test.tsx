@@ -1,5 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 let mockDimensions = { width: 390, height: 844, scale: 3, fontScale: 1 };
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,

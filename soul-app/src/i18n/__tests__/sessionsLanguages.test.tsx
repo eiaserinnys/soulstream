@@ -1,5 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 jest.mock('expo-crypto', () => { let n = 0; return { randomUUID: jest.fn(() => `sessions-lang-${++n}`) }; });
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));

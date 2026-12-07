@@ -7,7 +7,6 @@ jest.mock('../../theme/useDeviceType', () => ({
   ...jest.requireActual('../../theme/useDeviceType'),
   useDeviceType: () => 'tabletPortrait',
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../api/client', () => ({
   createApiClient: () => new Proxy({
     listPersistentSessions: async () => ({ sessions: [], create_defaults: { node_id: 'test', preferred_agent_id: 'agent-q' } }),

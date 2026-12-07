@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 let mockDeviceType = 'tabletLandscape';
 let mockWindowDimensions = { width: 1024, height: 1366, scale: 1, fontScale: 1 };
 let mockOpenedSession = 'selected-session';

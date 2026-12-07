@@ -1,7 +1,6 @@
 import { fireEvent, render, within } from '@testing-library/react-native';
 import { CardEvidenceStrip } from '../CardEvidenceStrip';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 jest.mock('../../AttachmentPreviewModal', () => ({ AttachmentPreviewModal: (props: any) => require('react').createElement('Preview', props) }));
 

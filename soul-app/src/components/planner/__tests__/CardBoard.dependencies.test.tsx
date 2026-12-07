@@ -1,5 +1,4 @@
 jest.mock('react-native-enriched-markdown', () => ({ EnrichedMarkdownText: (props: any) => require('react').createElement(require('react-native').Text, props, props.markdown) }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { Alert } from 'react-native';

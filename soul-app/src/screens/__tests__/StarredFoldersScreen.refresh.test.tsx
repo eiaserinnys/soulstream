@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../hooks/usePlannerStarred', () => ({ usePlannerStarred: () => mockState }));
 jest.mock('../../hooks/usePlannerContextMenus', () => ({ usePlannerContextMenus: () => ({ openFolderMenu: jest.fn() }) }));
 import { act, render } from '@testing-library/react-native';

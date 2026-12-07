@@ -3,7 +3,6 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { ReviewAttachments } from '../ReviewAttachments';
 import { createAttachmentReviewApi } from '../fixture-client';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../lib/attachment-image-size', () => ({
   getAttachmentImageSize: jest.fn(() => new Promise(() => {})),
 }));

@@ -17,8 +17,6 @@ jest.mock('../../components/SessionCard', () => {
   };
 });
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 import { act, fireEvent, render, waitFor, type RenderAPI } from '@testing-library/react-native';
 import type { Session } from '../../api/types';
 import { SessionCard } from '../../components/SessionCard';

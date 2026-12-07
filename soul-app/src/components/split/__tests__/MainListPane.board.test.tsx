@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native-gesture-handler', () => ({ ...jest.requireActual('react-native-gesture-handler'), GestureHandlerRootView: require('react-native').View }));
 jest.mock('../../planner/FolderWorkspace', () => ({ FolderWorkspace: (props: any) => {
   const React = require('react'); const { Text, Pressable } = require('react-native');

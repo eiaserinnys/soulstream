@@ -6,7 +6,6 @@ const mockBuildPlannerContextPresentation = jest.fn();
 const mockCreateFolderSession = jest.fn();
 const mockReportSanitizedEasObserveError = jest.fn();
 let mockDiagnosticFallbackShouldThrow = false;
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 const mockUseNewSessionSelection = jest.fn((_input?: unknown) => ({
   selectedFolderId: null,
   setSelectedFolderId: jest.fn(),

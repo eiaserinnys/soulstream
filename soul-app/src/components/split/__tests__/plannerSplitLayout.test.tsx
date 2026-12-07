@@ -21,7 +21,6 @@ import { PersistentSessionProvider } from '../../../navigation/PersistentSession
 const mockOpenPlannerSessionWorkspace = jest.fn();
 const mockOpenFeedSessionCardWorkspace = jest.fn();
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../navigation/TabletPersistentEntry', () => ({ TabletPersistentEntry: () => require('react').createElement(require('react-native').View, { testID: 'tablet-persistent-entry' }) }));
 jest.mock('../SidebarPane', () => ({
   SidebarPane: ({ active }: { active?: boolean }) => require('react').createElement(require('react-native').View, { testID: 'planner-navigation', accessibilityState: { expanded: active } }),

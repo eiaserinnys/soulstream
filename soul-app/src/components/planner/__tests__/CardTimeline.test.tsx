@@ -2,7 +2,6 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { CardTimeline } from '../CardTimeline';
 import { cardFixture } from '../../../test-support/cards';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../PlannerMarkdownText', () => ({ PlannerMarkdownText: ({ markdown }: { markdown: string }) => require('react').createElement(require('react-native').Text, null, markdown) }));
 
 it('중간 작업을 접고 담당에 닿는 실행 세션만 아래 트리에 둔다', () => {

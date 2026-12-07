@@ -13,6 +13,7 @@ import {
   SID_A,
   useFakeTimersForTest,
 } from '../test-helpers/useChatHistoryPagination';
+import { advanceTimersInAct, flushInAct } from '../../../test-support/act';
 
 describe('useChatHistoryPagination pagination', () => {
   beforeEach(resetChatHistoryTestScope);
@@ -32,10 +33,7 @@ describe('useChatHistoryPagination pagination', () => {
     const deps = makeDeps({ api, sessionId: SID_A, mergeEvents, setLastEventId });
 
     renderHook(() => useChatHistoryPagination(deps));
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
 
     expect(api.getTimeline).toHaveBeenCalledTimes(1);
     expect(api.getTimeline).toHaveBeenCalledWith(
@@ -57,10 +55,7 @@ describe('useChatHistoryPagination pagination', () => {
     const deps = makeDeps({ api, sessionId: SID_A, timelineEventTypes: eventTypes });
 
     renderHook(() => useChatHistoryPagination(deps));
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
 
     expect(api.getTimeline).toHaveBeenCalledWith(
       SID_A,
@@ -86,10 +81,7 @@ describe('useChatHistoryPagination pagination', () => {
     const deps = makeDeps({ api, sessionId: SID_A, mergeEvents });
 
     renderHook(() => useChatHistoryPagination(deps));
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
 
     const passedEvents = mergeEvents.mock.calls[0][1] as SessionEvent[];
     expect(passedEvents).toHaveLength(1);
@@ -143,10 +135,7 @@ describe('useChatHistoryPagination pagination', () => {
     });
 
     renderHook(() => useChatHistoryPagination(deps));
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
 
     const passedEvents = mergeEvents.mock.calls[0][1] as SessionEvent[];
     expect(passedEvents.map((event) => event.type)).toEqual([
@@ -171,9 +160,7 @@ describe('useChatHistoryPagination pagination', () => {
     const deps = makeDeps({ api, sessionId: SID_A });
 
     const { result } = renderHook(() => useChatHistoryPagination(deps));
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
 
     expect(result.current.reachedTop).toBe(true);
     expect(result.current.mvcpEnabled).toBe(true);
@@ -196,12 +183,7 @@ describe('useChatHistoryPagination pagination', () => {
 
     const { result } = renderHook(() => useChatHistoryPagination(deps));
     // 마운트 fetch + autoSupplement fetch 모두 처리
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(4);
     const callsAfterAutoSupplement = api.getTimeline.mock.calls.length;
     expect(callsAfterAutoSupplement).toBe(2);
     // historyCursor='cursor-2' (두 번째 응답의 next_cursor)
@@ -258,11 +240,7 @@ describe('useChatHistoryPagination pagination', () => {
 
     const { result, unmount } = renderHook(() => useChatHistoryPagination(deps));
     // 첫 페이지 응답 처리 — setTimeout 0
-    await act(async () => {
-      jest.advanceTimersByTime(0);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await advanceTimersInAct(0, 2);
 
     // requestOlder 발사 — 첫 onScroll로 lastScrollOffset=500 set
     act(() => {
@@ -294,10 +272,7 @@ describe('useChatHistoryPagination pagination', () => {
     act(() => {
       unmount();
     });
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
     // unmount/abort 뒤에는 callback을 실행할 이유가 없다. RN rAF까지 명시적으로
     // 폐기한 뒤 real timer로 돌아가야 jest.now callback이 teardown 뒤 남지 않는다.
     jest.clearAllTimers();
@@ -358,12 +333,7 @@ describe('useChatHistoryPagination pagination', () => {
       useChatHistoryPagination(makeDeps({ api, sessionId: SID_A })),
     );
 
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(4);
 
     expect(api.getTimeline).toHaveBeenCalledTimes(2);
     expect(api.getTimeline.mock.calls[1][1]).toMatchObject({ before: 'cursor-1' });
@@ -388,12 +358,7 @@ describe('useChatHistoryPagination pagination', () => {
       useChatHistoryPagination(makeDeps({ api, sessionId: SID_A })),
     );
 
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(4);
     expect(api.getTimeline).toHaveBeenCalledTimes(2);
     await act(async () => {
       result.current.requestOlder();

@@ -10,7 +10,6 @@ import { useCardStore } from '../../../store/cardStore';
 import type { CardDto } from '../../../api/cardTypes';
 import { useLiveSignalStore } from '../../../store/liveSignalStore';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve()) }));
 const mockOpenLink = jest.fn(() => Promise.resolve());
 jest.mock('../../../hooks/useOpenContentLink', () => ({ useOpenContentLink: () => mockOpenLink }));

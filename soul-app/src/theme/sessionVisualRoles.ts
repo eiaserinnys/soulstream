@@ -67,5 +67,3 @@ export function createSessionVisualRoles(t: DesignTokens) {
     },
   } as const;
 }
-
-export type SessionVisualRoles = ReturnType<typeof createSessionVisualRoles>;

@@ -8,8 +8,6 @@ import { useSettingsStore } from '../../../store/settingsStore';
 import type { ManuscriptActivityRenderItem } from '../manuscriptActivityProjection';
 import { ManuscriptActivitySegment } from '../ManuscriptActivitySegment';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 const ev = (id: string, type: SessionEvent['type'], data: Record<string, unknown> = {}): SessionEvent => ({
   id,
   type,

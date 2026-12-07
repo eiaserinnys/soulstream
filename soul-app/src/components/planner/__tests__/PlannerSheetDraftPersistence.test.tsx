@@ -4,7 +4,6 @@ import type { Folder } from '../../../api/types';
 import type { PlannerFolder } from '../../../api/plannerTypes';
 
 let mockDimensions = { width: 390, height: 844, scale: 3, fontScale: 1 };
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: () => mockDimensions,

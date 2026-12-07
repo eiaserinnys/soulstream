@@ -12,7 +12,6 @@ import { createApiClient } from '../../../api/client';
 import { restoreAttachmentFocus } from '../../../lib/attachment-focus';
 import { extractCardBodyLinks } from '../../../lib/card-body-attachments';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../lib/attachment-focus', () => ({ restoreAttachmentFocus: jest.fn() }));
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
 jest.mock('../../../api/client', () => ({ createApiClient: jest.fn() }));

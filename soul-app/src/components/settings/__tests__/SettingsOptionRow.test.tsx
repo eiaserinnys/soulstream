@@ -3,8 +3,6 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { SettingsOptionRow, type SettingsOption } from '../SettingsOptionRow';
 import { PHONE_CHAT_TYPOGRAPHY, PHONE_FOUNDATION, TABLET_CHAT_TYPOGRAPHY } from '../../../theme';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 test('짧은 목록은 기본 칩을 유지하고 pickerMode 지정 때만 기존 picker를 쓴다', () => {
   const options = [{ id: 'all', label: '전체' }, { id: 'one', label: '하나' }];
   const onSelect = jest.fn();

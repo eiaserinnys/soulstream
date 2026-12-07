@@ -14,7 +14,6 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: () => mockDimensions,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../hooks/usePlannerActions', () => ({
   usePlannerActions: () => ({ createRootFolder: jest.fn(), createFolder: jest.fn() }),
 }));

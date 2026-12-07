@@ -2,7 +2,6 @@ const mockOpenSessionMenu = jest.fn();
 const mockChatBody = jest.fn((_props: unknown) => null);
 let mockIsFocused = true;
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('@react-navigation/elements', () => ({ useHeaderHeight: () => 44 }));
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: jest.fn(),

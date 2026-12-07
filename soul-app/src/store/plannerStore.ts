@@ -141,10 +141,6 @@ export const usePlannerStore = create<PlannerStore>((set) => ({
   resetForTest: () => set(initialState()),
 }));
 
-export const selectProject = (pageId: string) => (state: PlannerStore) =>
-  state.folderByPageId[pageId];
-export const selectFolderChildren = (pageId: string) => (state: PlannerStore) =>
-  state.folderChildPages[pageId];
 export const selectFolderSessions = (pageId: string) => (state: PlannerStore) =>
   state.folderSessionPages[pageId];
 export const selectPlannerFolder = (pageId: string) => (state: PlannerStore) => {

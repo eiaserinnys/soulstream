@@ -10,6 +10,7 @@ import {
   SID_A,
   useFakeTimersForTest,
 } from '../test-helpers/useChatHistoryPagination';
+import { advanceTimersInAct, flushInAct } from '../../../test-support/act';
 
 describe('useChatHistoryPagination retry', () => {
   beforeEach(resetChatHistoryTestScope);
@@ -27,18 +28,11 @@ describe('useChatHistoryPagination retry', () => {
 
     renderHook(() => useChatHistoryPagination(deps));
     // 첫 페이지 fetch 발사 + reject 처리
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
     expect(api.getTimeline).toHaveBeenCalledTimes(1);
 
     // 1초 advance → retry 발화
-    await act(async () => {
-      jest.advanceTimersByTime(1000);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await advanceTimersInAct(1000, 2);
     expect(api.getTimeline).toHaveBeenCalledTimes(2);
 
     consoleWarnSpy.mockRestore();
@@ -53,26 +47,16 @@ describe('useChatHistoryPagination retry', () => {
     const deps = makeDeps({ api, sessionId: SID_A });
 
     renderHook(() => useChatHistoryPagination(deps));
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
     // 1차 fetch 실패 → retry 예약
     expect(api.getTimeline).toHaveBeenCalledTimes(1);
 
     // 1초 advance → retry 발화 → 또 실패
-    await act(async () => {
-      jest.advanceTimersByTime(1000);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await advanceTimersInAct(1000, 2);
     expect(api.getTimeline).toHaveBeenCalledTimes(2);
 
     // 추가 시간이 지나도 더 이상 호출 없음 (retryCountRef === 1로 가드)
-    await act(async () => {
-      jest.advanceTimersByTime(5000);
-      await Promise.resolve();
-    });
+    await advanceTimersInAct(5000, 1);
     expect(api.getTimeline).toHaveBeenCalledTimes(2);
 
     consoleWarnSpy.mockRestore();
@@ -88,19 +72,12 @@ describe('useChatHistoryPagination retry', () => {
 
     const { result } = renderHook(() => useChatHistoryPagination(deps));
     // 1차 fetch 실패 → retry 예약 — 이 시점 hasFetchError=false (자동 retry 진행 예정)
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
     expect(api.getTimeline).toHaveBeenCalledTimes(1);
     expect(result.current.hasFetchError).toBe(false);
 
     // 1초 advance → retry 발화 → 또 실패 → 이제 hasFetchError=true
-    await act(async () => {
-      jest.advanceTimersByTime(1000);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await advanceTimersInAct(1000, 2);
     expect(api.getTimeline).toHaveBeenCalledTimes(2);
     expect(result.current.hasFetchError).toBe(true);
 
@@ -140,11 +117,7 @@ describe('useChatHistoryPagination retry', () => {
     expect(api.getTimeline.mock.calls.length).toBe(callsBeforeRetry + 1);
 
     // retryCountRef = 0 reset 검증: 새 fetch 또 실패 시 1초 후 자동 retry 다시 가능
-    await act(async () => {
-      jest.advanceTimersByTime(1000);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await advanceTimersInAct(1000, 2);
     // 수동 fetch + 자동 retry 1회 = 2회 추가
     expect(api.getTimeline.mock.calls.length).toBe(callsBeforeRetry + 2);
 

@@ -10,7 +10,6 @@ const mockRead = jest.fn();
 let mockStreamOptions: { onEvent: () => void } | undefined;
 jest.mock('../../api/client', () => ({ createApiClient: () => ({ getSessionWorkspace: mockGet, readSessionWorkspaceText: mockRead, sessionEventsUrl: () => '' }) }));
 jest.mock('../../hooks/useSSEStream', () => ({ useSSEStream: (options: { onEvent: () => void }) => { mockStreamOptions = options; } }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../components/AttachmentPreviewModal', () => ({ AttachmentPreviewModal: () => null }));
 
 beforeEach(() => { mockGet.mockReset(); mockRead.mockReset(); });

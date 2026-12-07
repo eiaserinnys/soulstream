@@ -30,6 +30,23 @@ function createErrorUtils() {
   return { errorUtils, original, getHandler: () => handler };
 }
 
+function installWithObserve(
+  errorUtils: ErrorUtilsLike,
+  rawObserveHandler: Parameters<ErrorUtilsLike['setGlobalHandler']>[0] | null,
+  Observe: object,
+  { AppMetrics = { reportError: jest.fn() }, log = jest.fn() }: { AppMetrics?: object; log?: jest.Mock } = {},
+) {
+  return installEasObserveCrashReporting({
+    errorUtils,
+    isDev: false,
+    loadObserve: () => {
+      errorUtils.setGlobalHandler(rawObserveHandler!);
+      return { Observe, AppMetrics } as any;
+    },
+    log,
+  });
+}
+
 function expectNoOriginalData(value: string) {
   expect(value).not.toContain('session-7d214d3f');
   expect(value).not.toContain('Bearer very-secret-token');
@@ -202,24 +219,11 @@ test('requests a startup flush only after the sanitized bridge replaces the raw 
     return Promise.resolve();
   });
 
-  expect(
-    installEasObserveCrashReporting({
-      errorUtils,
-      isDev: false,
-      loadObserve: () => {
-        errorUtils.setGlobalHandler(rawObserveHandler);
-        return {
-          Observe: {
-            configure: observeConfigure,
-            reportError: jest.fn(),
-            dispatchEvents,
-          },
-          AppMetrics: { reportError: jest.fn() },
-        };
-      },
-      log: jest.fn(),
-    }),
-  ).toBe(true);
+  expect(installWithObserve(
+    errorUtils,
+    rawObserveHandler,
+    { configure: observeConfigure, reportError: jest.fn(), dispatchEvents },
+  )).toBe(true);
 
   await waitFor(() => expect(dispatchEvents).toHaveBeenCalledTimes(1));
   expect(sequence).toEqual(['configure', 'dispatch']);
@@ -237,20 +241,7 @@ test('puts diagnostic chunks in a fixed Observe attribute visible to the pinned 
     dispatchEvents,
   };
 
-  expect(
-    installEasObserveCrashReporting({
-      errorUtils,
-      isDev: false,
-      loadObserve: () => {
-        errorUtils.setGlobalHandler(rawObserveHandler);
-        return {
-          Observe: observe,
-          AppMetrics: { reportError: jest.fn() },
-        };
-      },
-      log: jest.fn(),
-    }),
-  ).toBe(true);
+  expect(installWithObserve(errorUtils, rawObserveHandler, observe)).toBe(true);
   await waitFor(() => expect(dispatchEvents).toHaveBeenCalledTimes(1));
 
   const payload = '{"report_id":"00000000-0000-4000-8000-000000000001","chunk_index":1}';
@@ -269,24 +260,12 @@ test.each([
   const log = jest.fn();
   const appMetricsReportError = jest.fn();
 
-  expect(
-    installEasObserveCrashReporting({
-      errorUtils,
-      isDev: false,
-      loadObserve: () => {
-        errorUtils.setGlobalHandler(rawObserveHandler);
-        return {
-          Observe: {
-            configure: jest.fn(),
-            reportError: jest.fn(),
-            dispatchEvents: dispatch,
-          },
-          AppMetrics: { reportError: appMetricsReportError },
-        };
-      },
-      log,
-    }),
-  ).toBe(true);
+  expect(installWithObserve(
+    errorUtils,
+    rawObserveHandler,
+    { configure: jest.fn(), reportError: jest.fn(), dispatchEvents: dispatch },
+    { AppMetrics: { reportError: appMetricsReportError }, log },
+  )).toBe(true);
 
   await waitFor(() => {
     expect(log).toHaveBeenCalledWith(

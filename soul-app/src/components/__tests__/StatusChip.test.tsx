@@ -5,8 +5,6 @@ import { LIGHT_COLORS } from '../../theme/colors';
 import { withAlphaColor } from '../StatusPulseDecoration';
 import { STATUS_DOT_SIZE } from '../chat/StatusDot';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 test('CardStatusChip detail은 범용 칩으로 옮긴 뒤에도 같은 바탕, 곡률, 여백, 점, 굵기다', () => {
   const screen = render(<CardStatusChip detail testID="chip" card={{ id: 'card-1', status: 'running', blockedKind: null }} />);
   const chip = screen.getByTestId('chip');

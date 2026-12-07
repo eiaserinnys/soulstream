@@ -29,15 +29,6 @@ export interface PendingAttention {
   requiresDetail: boolean;
 }
 
-export interface PendingAttentionDeltaEntry {
-  revision: number;
-  value: PendingAttention | null;
-}
-
-export type PendingAttentionsDelta = Readonly<
-  Record<string, PendingAttentionDeltaEntry>
->;
-
 export interface LiveTextSnapshotStream {
   streamIdentity: string;
   text: string | null;
@@ -330,15 +321,6 @@ export interface ToolApprovalResolvedPayload {
   source?: 'tap' | 'voice';
   call_id?: string;
   callId?: string;
-}
-
-export interface RealtimeStatusPayload {
-  status: string;
-  call_id?: string;
-  callId?: string;
-  message?: string;
-  raw_event_type?: string;
-  timestamp?: number;
 }
 
 export interface RealtimeTranscriptPayload {

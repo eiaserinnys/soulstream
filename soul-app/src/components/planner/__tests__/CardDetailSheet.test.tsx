@@ -12,7 +12,6 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esM
 jest.mock('../../../theme', () => ({ ...jest.requireActual('../../../theme'), useDeviceType: () => mockDevice }));
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import React from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { act, fireEvent, render, renderHook, userEvent, waitFor, within } from '@testing-library/react-native';

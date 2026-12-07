@@ -94,6 +94,20 @@ function deps(href: string, overrides: Record<string, unknown> = {}) {
   };
 }
 
+async function openAndLoadMetadata(state: ReturnType<typeof deps>) {
+  await openContentLinkNavigation(state.input);
+  if (state.openAttachment.mock.calls.length) {
+    const [view] = state.openAttachment.mock.calls.at(-1)!;
+    await view.loadMetadata().then(state.resolvedAttachment, () => {});
+  }
+}
+
+const originalFetch = global.fetch;
+
+afterEach(() => {
+  global.fetch = originalFetch;
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   useUIStore.setState({ activeSessionId: null });
@@ -105,11 +119,7 @@ test.each([
 ])('문서는 조회 전에 현재 stack의 MarkdownDocument 화면으로 연다 (%s)', async (href) => {
   const state = deps(href);
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(state.api.getMarkdownDocument).not.toHaveBeenCalled();
   expect(state.navigation.push).toHaveBeenCalledWith('MarkdownDocument', { documentId: 'doc-1' });
@@ -120,11 +130,7 @@ test('same-origin ID content links resolve metadata with URL context and open th
   const context = { type: 'card' as const, id: 'card-1' };
   const state = deps('https://soulstream.test/api/attachments/asset-1/content?context_type=card&context_id=card-1');
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(state.api.getAttachmentMetadata).toHaveBeenCalledWith('asset-1', context);
   expect(state.resolvedAttachment).toHaveBeenCalledWith(expect.objectContaining({
@@ -143,11 +149,7 @@ test('same-origin ID content links use the nearest attachment context when the U
   const context = { type: 'session' as const, id: 'session-7' };
   const state = deps('https://soulstream.test/api/attachments/asset-1/content', { readContext: context });
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(state.api.getAttachmentMetadata).toHaveBeenCalledWith('asset-1', context);
   expect(state.resolvedAttachment).toHaveBeenCalledWith(expect.objectContaining({
@@ -162,11 +164,7 @@ test('same-origin ID content links use the nearest attachment context when the U
 test('attachment content without URL or provider read context fails inside the app', async () => {
   const state = deps('https://soulstream.test/api/attachments/asset-1/content');
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(state.api.getAttachmentMetadata).not.toHaveBeenCalled();
   expect(state.openAttachment).not.toHaveBeenCalled();
@@ -180,11 +178,7 @@ test.each([403, 404, 503])('attachment metadata HTTP %i opens a lazy viewer and 
     { api: makeApi({ getAttachmentMetadata: jest.fn().mockRejectedValue({ status }) }) },
   );
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(state.openExternal).not.toHaveBeenCalled();
   expect(state.openAttachment).toHaveBeenCalledTimes(1);
@@ -195,11 +189,7 @@ test.each([403, 404, 503])('attachment metadata HTTP %i opens a lazy viewer and 
 test('outside-origin attachment-like URL receives no internal metadata request', async () => {
   const state = deps('https://outside.test/api/attachments/asset-1/content?context_type=card&context_id=card-1');
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(state.api.getAttachmentMetadata).not.toHaveBeenCalled();
   expect(state.openAttachment).not.toHaveBeenCalled();
@@ -207,7 +197,6 @@ test('outside-origin attachment-like URL receives no internal metadata request',
 });
 
 test('legacy same-origin image links use authenticated HEAD metadata and preserve their card context', async () => {
-  const originalFetch = global.fetch;
   const fetchMock = jest.fn().mockResolvedValue({
     ok: true,
     status: 200,
@@ -220,15 +209,7 @@ test('legacy same-origin image links use authenticated HEAD metadata and preserv
   global.fetch = fetchMock;
   const state = deps('/api/attachments/files?nodeId=node-1&path=%2Fincoming%2Fphoto.png&context_type=card&context_id=card-1');
 
-  try {
-    await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
-  } finally {
-    global.fetch = originalFetch;
-  }
+  await openAndLoadMetadata(state);
 
   expect(fetchMock).toHaveBeenCalledWith(
     'https://soulstream.test/api/attachments/files?nodeId=node-1&path=%2Fincoming%2Fphoto.png&context_type=card&context_id=card-1',
@@ -244,33 +225,22 @@ test('legacy same-origin image links use authenticated HEAD metadata and preserv
 // SVG joins the server's image set (card #429): the RN Image cannot draw it, but
 // react-native-svg does, so the legacy hint resolves to an image view.
 test.each([['svg', 'image'], ['heic', 'image']] as const)('legacy %s uses %s without a descriptor, with or without an alias', async (extension, previewKind) => {
-  const originalFetch = global.fetch;
   const state = deps(`/api/attachments/files?nodeId=node-1&path=%2Fincoming%2Fphoto.${extension}&context_type=card&context_id=card-1`);
-  try {
-    for (const alias of [false, true]) {
-      global.fetch = jest.fn().mockResolvedValue({ ok: true, headers: new Headers({
-        'content-type': extension === 'svg' ? 'image/svg+xml' : 'image/heic',
-        ...(alias ? { 'x-attachment-id': 'asset-1' } : {}),
-      }) });
-      await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
+  for (const alias of [false, true]) {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, headers: new Headers({
+      'content-type': extension === 'svg' ? 'image/svg+xml' : 'image/heic',
+      ...(alias ? { 'x-attachment-id': 'asset-1' } : {}),
+    }) });
+    await openAndLoadMetadata(state);
+    expect(state.resolvedAttachment).toHaveBeenLastCalledWith(expect.objectContaining({ previewKind }));
   }
-      expect(state.resolvedAttachment).toHaveBeenLastCalledWith(expect.objectContaining({ previewKind }));
-    }
-  } finally { global.fetch = originalFetch; }
 });
 
 test('현재 맨 위와 같은 문서는 두 번 push하지 않는다', async () => {
   const navigation = makeNavigation('MarkdownDocument', { documentId: 'doc-1' });
   const state = deps('https://soulstream.test/?document=doc-1', { navigation });
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(state.api.getMarkdownDocument).not.toHaveBeenCalled();
   expect(state.navigation.push).not.toHaveBeenCalled();
@@ -279,11 +249,7 @@ test('현재 맨 위와 같은 문서는 두 번 push하지 않는다', async ()
 test('세션은 phone의 기존 검색 세션 opener에 숫자 eventId를 전달하고 미리 조회하지 않는다', async () => {
   const state = deps('https://soulstream.test/?session=session-1&event=42');
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(openPhoneSearchSession).toHaveBeenCalledWith(state.navigation, 'session-1', 42);
   expect(state.api.getCard).not.toHaveBeenCalled();
@@ -296,11 +262,7 @@ test('태블릿 Main의 세션 링크는 기존 workspace opener에 eventId를 �
     device: 'tabletLandscape',
   });
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(openPlannerSessionWorkspace).toHaveBeenCalledWith('session-2', 58, undefined, 'nav');
   expect(openTabletSessionFromRoot).not.toHaveBeenCalled();
@@ -311,11 +273,7 @@ test('태블릿의 stack 화면에서 세션 링크는 기존 root opener를 쓴
     device: 'tabletPortrait', navigation: makeNavigation('CardDetail'),
   });
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(openTabletSessionFromRoot).toHaveBeenCalledTimes(1);
   const [navigation, leavePersistent, sessionId, eventId, storyOpenRequestId, source] =
@@ -368,11 +326,7 @@ test('현재 맨 위와 같은 카드는 두 번 push하지 않는다', async ()
   const navigation = makeNavigation('CardDetail', { cardId: 'card-1' });
   const state = deps('https://soulstream.test/?card=card-1', { navigation });
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(state.navigation.push).not.toHaveBeenCalled();
   expect(state.api.getCard).not.toHaveBeenCalled();
@@ -381,11 +335,7 @@ test('현재 맨 위와 같은 카드는 두 번 push하지 않는다', async ()
 test('폴더는 includeCompleted=false로 읽고 phone의 FolderTab workspace를 연다', async () => {
   const state = deps('https://soulstream.test/?folder=folder-1');
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(state.api.getPlannerFolder).toHaveBeenCalledWith('folder-1', { includeCompleted: false });
   expect(state.navigation.tabs.navigate).toHaveBeenCalledWith('FolderTab', {
@@ -412,11 +362,7 @@ test.each([
 ])('맥락 없는 legacy 첨부는 이미지 뷰어 또는 첨부 창으로 간다 (%s)', async (href, image) => {
   const state = deps(href);
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   if (image) {
     expect(state.openImage).toHaveBeenCalledWith({
@@ -437,11 +383,7 @@ test.each([
 ])('분류되지 않은 주소는 절대 주소로 기존 브라우저를 연다 (%s)', async (href) => {
   const state = deps(href);
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(state.openExternal).toHaveBeenCalledWith(new URL(href, 'https://soulstream.test').href);
   expect(state.navigation.push).not.toHaveBeenCalled();
@@ -450,16 +392,11 @@ test.each([
 test('내부 링크를 단독 렌더에서 열어도 browser를 호출하지 않는다', async () => {
   const state = deps('https://soulstream.test/?document=doc-1', { navigation: null });
 
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
 
   expect(state.openExternal).not.toHaveBeenCalled();
   expect(state.alert).not.toHaveBeenCalled();
 });
-
 
 test('descriptor HEIC honors the server info preview kind', async () => {
   const state = deps('/api/attachments/asset-1/content?context_type=card&context_id=card-1');
@@ -467,16 +404,11 @@ test('descriptor HEIC honors the server info preview kind', async () => {
   (state.api.getAttachmentMetadata as jest.Mock).mockResolvedValue({ ...response, descriptor: {
     ...response.descriptor, name: 'IMG_0001.heic', mime_type: 'image/heic', preview_kind: 'info',
   } });
-  await openContentLinkNavigation(state.input);
-  if (state.openAttachment.mock.calls.length) {
-    const [view] = state.openAttachment.mock.calls.at(-1)!;
-    await view.loadMetadata().then(state.resolvedAttachment, () => {});
-  }
+  await openAndLoadMetadata(state);
   expect(state.resolvedAttachment).toHaveBeenCalledWith(expect.objectContaining({ name: 'IMG_0001.heic', previewKind: 'info' }));
 });
 
 test.each(['proposal.html', 'proposal.htm'])('legacy %s 링크는 HEAD 전에 문서 힌트를 주고 원문 URL로 본문을 읽는다', async (filename) => {
-  const originalFetch = global.fetch;
   const href = `/api/attachments/files?nodeId=node-1&path=%2Fincoming%2F${filename}&context_type=card&context_id=card-1`;
   global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers({
     'content-type': 'text/html; charset=utf-8',
@@ -484,55 +416,47 @@ test.each(['proposal.html', 'proposal.htm'])('legacy %s 링크는 HEAD 전에 �
   }) } as Response);
   const readLegacyAttachmentText = jest.fn().mockResolvedValue({ text: '<h1>문서 본문</h1>', truncated: false });
   const state = deps(href, { api: makeApi({ readLegacyAttachmentText }) });
-  try {
-    await openContentLinkNavigation(state.input);
-    const [pending] = state.openAttachment.mock.calls.at(-1)!;
-    // The document hint exists before the HEAD resolves so the preview opens wide.
-    expect(pending.mimeType).toBe('text/html');
-    expect(pending.previewKind).toBe('info');
+  await openContentLinkNavigation(state.input);
+  const [pending] = state.openAttachment.mock.calls.at(-1)!;
+  // The document hint exists before the HEAD resolves so the preview opens wide.
+  expect(pending.mimeType).toBe('text/html');
+  expect(pending.previewKind).toBe('info');
 
-    const resolved = await pending.loadMetadata();
-    expect(resolved).toMatchObject({ name: filename, mimeType: 'text/html', previewKind: 'text' });
-    const signal = new AbortController().signal;
-    await expect(resolved.loadText(signal)).resolves.toEqual({ text: '<h1>문서 본문</h1>', truncated: false });
-    expect(readLegacyAttachmentText).toHaveBeenCalledWith(`https://soulstream.test${href}`, signal);
-    expect(state.api.getAttachmentMetadata).not.toHaveBeenCalled();
-  } finally { global.fetch = originalFetch; }
+  const resolved = await pending.loadMetadata();
+  expect(resolved).toMatchObject({ name: filename, mimeType: 'text/html', previewKind: 'text' });
+  const signal = new AbortController().signal;
+  await expect(resolved.loadText(signal)).resolves.toEqual({ text: '<h1>문서 본문</h1>', truncated: false });
+  expect(readLegacyAttachmentText).toHaveBeenCalledWith(`https://soulstream.test${href}`, signal);
+  expect(state.api.getAttachmentMetadata).not.toHaveBeenCalled();
 });
 
 test('legacy 평문 링크에는 문서 힌트를 붙이지 않는다', async () => {
-  const originalFetch = global.fetch;
   const href = '/api/attachments/files?nodeId=node-1&path=%2Fincoming%2Fnotes.txt&context_type=card&context_id=card-1';
   global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers({
     'content-type': 'text/plain', 'content-disposition': 'inline; filename="notes.txt"',
   }) } as Response);
   const state = deps(href);
-  try {
-    await openContentLinkNavigation(state.input);
-    const [pending] = state.openAttachment.mock.calls.at(-1)!;
-    expect(pending.mimeType).toBeNull();
-    const resolved = await pending.loadMetadata();
-    expect(resolved.previewKind).toBe('text');
-  } finally { global.fetch = originalFetch; }
+  await openContentLinkNavigation(state.input);
+  const [pending] = state.openAttachment.mock.calls.at(-1)!;
+  expect(pending.mimeType).toBeNull();
+  const resolved = await pending.loadMetadata();
+  expect(resolved.previewKind).toBe('text');
 });
 
 test('legacy 문서는 content-type이 octet-stream이어도 이름으로 문서를 판별해 loadText를 붙인다', async () => {
-  const originalFetch = global.fetch;
   const href = '/api/attachments/files?nodeId=node-1&path=%2Fincoming%2Freports%2Fq3.html&context_type=card&context_id=card-1';
   global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers({
     'content-type': 'application/octet-stream',
   }) } as Response);
   const readLegacyAttachmentText = jest.fn().mockResolvedValue({ text: '<p>분기 보고서</p>', truncated: true });
   const state = deps(href, { api: makeApi({ readLegacyAttachmentText }) });
-  try {
-    await openContentLinkNavigation(state.input);
-    const [pending] = state.openAttachment.mock.calls.at(-1)!;
-    expect(pending.mimeType).toBe('text/html');
+  await openContentLinkNavigation(state.input);
+  const [pending] = state.openAttachment.mock.calls.at(-1)!;
+  expect(pending.mimeType).toBe('text/html');
 
-    const resolved = await pending.loadMetadata();
-    expect(resolved).toMatchObject({ name: 'q3.html', previewKind: 'text' });
-    await expect(resolved.loadText(new AbortController().signal)).resolves.toEqual({ text: '<p>분기 보고서</p>', truncated: true });
-  } finally { global.fetch = originalFetch; }
+  const resolved = await pending.loadMetadata();
+  expect(resolved).toMatchObject({ name: 'q3.html', previewKind: 'text' });
+  await expect(resolved.loadText(new AbortController().signal)).resolves.toEqual({ text: '<p>분기 보고서</p>', truncated: true });
 });
 
 test('attachment 쿼리는 ID와 읽기 맥락으로 보기 창을 연다', async () => {

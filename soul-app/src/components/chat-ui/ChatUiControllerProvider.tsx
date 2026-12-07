@@ -78,10 +78,6 @@ function publicationKey(sessionId: string, publication: ChatUiRichPublication) {
   return JSON.stringify([sessionId, publication.uiId, publication.hash]);
 }
 export function useChatUiNotice() { return useControllerContext().notice; }
-export function useChatUiActions() {
-  const { sessionId, appendGeneratedText, setNotice } = useControllerContext();
-  return { sessionId, appendGeneratedText, setNotice };
-}
 export function useChatUiNoticeLine() {
   const { noticeLineOpen, closeNoticeLine } = useControllerContext();
   return { noticeLineOpen, closeNoticeLine };

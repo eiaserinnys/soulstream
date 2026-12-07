@@ -4,6 +4,7 @@ import { render, act, fireEvent } from '@testing-library/react-native';
 import { SessionCard } from '../SessionCard';
 import type { Session } from '../../api/types';
 import { useSettingsStore } from '../../store/settingsStore';
+import { flushInAct } from '../../test-support/act';
 
 jest.spyOn(Animated, 'loop').mockImplementation(() => ({
   start: jest.fn(),
@@ -78,9 +79,7 @@ describe('SessionCard', () => {
     // onLayout 콜백을 수동 호출 — RN test renderer는 자동 layout 측정 안 함.
     // pulse/shimmer useEffect와 reduced-motion Promise가 모두 settle될 때까지
     // microtask flush + layout 시뮬레이션을 act() 안에서 수행.
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
 
     // displayName 렌더 확인
     expect(getByText('테스트 세션')).toBeTruthy();
@@ -98,9 +97,7 @@ describe('SessionCard', () => {
       <SessionCard session={makeSession({ status: 'running' })} onPress={jest.fn()} />,
     );
 
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
 
     expect(queryByTestId('session-card-shimmer-layer')).toBeNull();
   });

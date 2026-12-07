@@ -4,7 +4,6 @@ import type { ApiClient } from '../../../api/client';
 import type { Folder } from '../../../api/types';
 import type { PlannerBlock, PlannerFolder } from '../../../api/plannerTypes';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
 const mockRenameFolder = jest.fn().mockResolvedValue(undefined);
 const mockSaveFolderDescription = jest.fn().mockResolvedValue(undefined);

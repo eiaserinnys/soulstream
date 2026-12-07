@@ -1,7 +1,6 @@
 import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { CardDetailContent } from '../CardDetailSheet';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('react-native-webview', () => ({ WebView: () => null }));

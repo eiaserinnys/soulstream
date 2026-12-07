@@ -5,7 +5,6 @@ import { createApiClient } from '../../../api/client';
 import { useAuthStore } from '../../../store/authStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../api/client', () => ({ createApiClient: jest.fn() }));
 let mockDeviceType = 'tabletLandscape';
 let mockDimensions = { width: 1210, height: 834, scale: 1, fontScale: 1 };

@@ -12,7 +12,6 @@ jest.mock('../useDeviceType', () => ({
   useDeviceType: () => mockDeviceType,
   deviceTypeToBaseKey: (device: string) => device === 'phone' ? 'phone' : 'tablet',
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 
 import { SessionCard } from '../../components/SessionCard';
 import { ToolEvent } from '../../components/events/ToolEvent';

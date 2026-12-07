@@ -11,7 +11,6 @@ jest.mock('../useDeviceType', () => ({
   useDeviceType: () => mockDeviceType,
   deviceTypeToBaseKey: (device: string) => device === 'phone' ? 'phone' : 'tablet',
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../hooks/usePlannerReads', () => ({
   usePlannerFolderSessions: (...args: unknown[]) => mockUsePlannerTaskRuns(...args),
 }));

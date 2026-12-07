@@ -1,3 +1,4 @@
+import type React from 'react';
 import { AppState, View } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
@@ -45,8 +46,6 @@ const mockUseChatHistoryPagination = jest.fn((_options: unknown) => ({
   onScroll: jest.fn(),
   historyLoadingRef: mockHistoryLoadingRef,
 }));
-
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 
 jest.mock('../ChatEventList', () => {
   const React = require('react');
@@ -156,6 +155,7 @@ import { useAuthStore } from '../../../store/authStore';
 import { useDraftStore } from '../../../store/draftStore';
 import { useUIStore } from '../../../store/uiStore';
 import { PERSISTENT_HISTORY_EVENT_TYPES } from '../../../api/persistentHistoryEventTypes';
+import { flushInAct } from '../../../test-support/act';
 
 const realUseChatSendFlow = jest.requireActual('../useChatSendFlow').useChatSendFlow as
   typeof import('../useChatSendFlow').useChatSendFlow;
@@ -168,6 +168,16 @@ const originalReplaceAssistantStreamingEvents =
   useChatStore.getState().replaceAssistantStreamingEvents;
 const originalClearStreamingEvents = useChatStore.getState().clearStreamingEvents;
 const originalClearStreamingEvent = useChatStore.getState().clearStreamingEvent;
+
+const testSession = (agentSessionId: string, overrides: Record<string, unknown> = {}) => ({
+  agentSessionId,
+  nodeId: 'node-1',
+  displayName: 'Test session',
+  status: 'idle' as const,
+  createdAt: '2026-05-23T00:00:00Z',
+  updatedAt: '2026-05-23T00:00:00Z',
+  ...overrides,
+});
 
 function fireAppState(state: 'active' | 'background' | 'inactive') {
   (AppState as { currentState: string }).currentState = state;
@@ -192,14 +202,7 @@ function resetStores() {
   });
   useSessionStore.setState({
     sessions: {
-      [SID]: {
-        agentSessionId: SID,
-        nodeId: 'node-1',
-        displayName: 'Test session',
-        status: 'idle',
-        createdAt: '2026-05-23T00:00:00Z',
-        updatedAt: '2026-05-23T00:00:00Z',
-      },
+      [SID]: testSession(SID),
     },
     catalog: { folders: [], sessions: {} },
     feedMembership: {},
@@ -233,14 +236,7 @@ function persistentChatDraftKey(sessionId: string) {
 }
 
 async function renderSettled() {
-  const view = render(
-    <View>
-      <ChatBody sessionId={SID} />
-    </View>,
-  );
-  await act(async () => {
-    await Promise.resolve();
-  });
+  const view = await mountChat(<ChatBody sessionId={SID} />);
   mockRenderChatEventList.mockClear();
   return view;
 }
@@ -258,7 +254,82 @@ function latestSseOptions() {
   };
 }
 
+async function mountChat(chat: React.ReactElement) {
+  const view = render(<View>{chat}</View>);
+  await flushInAct();
+  return view;
+}
+
+async function openChat() {
+  const view = await renderSettled();
+  return { view, sse: latestSseOptions() };
+}
+
+function rerenderInactive(view: ReturnType<typeof render>) {
+  view.rerender(<View><ChatBody sessionId={SID} active={false} /></View>);
+}
+
+type Sse = ReturnType<typeof latestSseOptions>;
+
+function openLive(sse: Sse, lastEventId: number) {
+  sse.onOpen?.();
+  sse.onEvent('history_sync', { is_live: true, last_event_id: lastEventId }, '');
+}
+
+function liveStream(streamIdentity: string, text: string) {
+  return { streamIdentity, text, updatedAt: '2026-08-06T00:00:05.000Z',
+    truncated: false, resetRequired: false, recovery: 'none' };
+}
+
+function cappedStream(streamIdentity: string) {
+  return { streamIdentity, text: null, updatedAt: '2026-08-06T00:00:06.000Z',
+    truncated: true, resetRequired: true, recovery: 'durable_final' };
+}
+
+function emitSnapshot(sse: Sse, basedOnEventId: number, throughLiveSeq: number, ...streams: object[]) {
+  sse.onEvent('text_snapshot', { type: 'text_snapshot', basedOnEventId, throughLiveSeq, streams }, '');
+}
+
+function emitSync(sse: Sse, lastEventId: number, reset: object = { reset_required: false }) {
+  sse.onEvent('history_sync', { type: 'history_sync', last_event_id: lastEventId, is_live: true, ...reset }, '');
+}
+
+function emitGapSync(sse: Sse, lastEventId: number) {
+  emitSync(sse, lastEventId, { reset_required: true, reset_reason: 'history_gap' });
+}
+
+function emitDelta(sse: Sse, streamIdentity: string, liveSeq: number, text: string,
+  liveTextMode = 'append', eventId = '') {
+  sse.onEvent('text_delta', { type: 'text_delta', text, streamIdentity, liveSeq, liveTextMode }, eventId);
+}
+
+function captureConnectionFailure(sse: Sse) {
+  const failConnection = jest.fn();
+  if (!sse.consumerFailureRef) throw new Error('consumerFailureRef missing');
+  sse.consumerFailureRef.current = failConnection;
+  return failConnection;
+}
+
+function latestHistoryOptions() {
+  return mockUseChatHistoryPagination.mock.calls.at(-1)?.[0] as any;
+}
+
+function latestItems() {
+  return mockRenderChatEventList.mock.calls.at(-1)?.[0].items;
+}
+
+function commitInitialPage() {
+  const historyOptions = latestHistoryOptions();
+  act(() => {
+    historyOptions.onInitialPageCommitted(SID);
+  });
+}
+
 describe('ChatBody store subscription boundary', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockRealChatEventList = false;
@@ -321,8 +392,7 @@ describe('ChatBody store subscription boundary', () => {
     const store = useChatStore.getState();
     const requestId = store.beginPersistentDisplaySettingsLoad(assignedSessionId);
     store.finishPersistentDisplaySettingsLoad(assignedSessionId, requestId, settings);
-    const view = render(<View><ChatBody sessionId={undefined} /></View>);
-    await act(async () => { await Promise.resolve(); });
+    const view = await mountChat(<ChatBody sessionId={undefined} />);
 
     expect(useChatStore.getState().persistentDisplaySettingsBySession[assignedSessionId]?.settings).toEqual(settings);
     view.unmount();
@@ -334,7 +404,7 @@ describe('ChatBody store subscription boundary', () => {
     useChatStore.setState({ clearStreamingEvents, clearStreamingEvent });
 
     const view = render(<View><ChatBody sessionId={SID} active ownsSessionConnection={false} /></View>);
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     expect((useSSEStream as jest.Mock).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ enabled: false }));
     expect(mockUseChatHistoryPagination.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ active: false }));
@@ -350,11 +420,10 @@ describe('ChatBody store subscription boundary', () => {
     const store = useChatStore.getState();
     const requestId = store.beginPersistentDisplaySettingsLoad(pasSessionId);
     store.finishPersistentDisplaySettingsLoad(pasSessionId, requestId, settings);
-    const view = render(<View><ChatBody sessionId={undefined} /></View>);
-    await act(async () => { await Promise.resolve(); });
+    const view = await mountChat(<ChatBody sessionId={undefined} />);
 
     view.rerender(<View><ChatBody sessionId={SID} /></View>);
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     expect(useChatStore.getState().persistentDisplaySettingsBySession[pasSessionId]?.settings).toEqual(settings);
     view.unmount();
@@ -394,7 +463,7 @@ describe('ChatBody store subscription boundary', () => {
     view.rerender(<View><ChatBody sessionId={OTHER_SID} active={false} /></View>);
     expect(useChatStore.getState().persistentDisplaySettingsBySession[SID]).toBeUndefined();
     view.rerender(<View><ChatBody sessionId={OTHER_SID} active /></View>);
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
     expect(useChatStore.getState().persistentDisplaySettingsBySession[OTHER_SID]?.sessionId).toBe(OTHER_SID);
     await act(async () => { useSettingsStore.setState({ serverUrl: '' }); });
     expect(useChatStore.getState().persistentDisplaySettingsBySession).toEqual({});
@@ -410,7 +479,7 @@ describe('ChatBody store subscription boundary', () => {
       </View>,
     );
 
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     expect(mockRenderChatEventList.mock.calls.at(-1)?.[0].presentation).toBe('manuscript');
     expect(mockRenderChatComposer.mock.calls.at(-1)?.[0].presentation).toBe('manuscript');
@@ -434,14 +503,13 @@ describe('ChatBody store subscription boundary', () => {
 
   test('기본 채팅은 history eventTypes를 생략하고 원고형만 정본 목록과 complete를 요청한다', async () => {
     await preparePersistentChatDrafts();
-    const view = render(<View><ChatBody sessionId={SID} /></View>);
-    await act(async () => { await Promise.resolve(); });
+    const view = await mountChat(<ChatBody sessionId={SID} />);
 
     const defaultOptions = mockUseChatHistoryPagination.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(defaultOptions).not.toHaveProperty('timelineEventTypes');
 
     view.rerender(<View><ChatBody sessionId={SID} presentation="manuscript" /></View>);
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     const manuscriptOptions = mockUseChatHistoryPagination.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(manuscriptOptions.timelineEventTypes).toEqual([...PERSISTENT_HISTORY_EVENT_TYPES]);
@@ -462,10 +530,7 @@ describe('ChatBody store subscription boundary', () => {
     }]);
 
     const view = render(<View><ChatBody sessionId={SID} /></View>);
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
 
     expect(mockApiClient.getSessionsByIds).toHaveBeenCalledTimes(1);
     expect(mockApiClient.getSessionsByIds).toHaveBeenCalledWith([SID]);
@@ -520,10 +585,7 @@ describe('ChatBody store subscription boundary', () => {
   test('session preview and timestamp updates render neither the composer nor existing rows', async () => {
     await preparePersistentChatDrafts();
     mockRealChatEventList = true;
-    useSessionStore.getState().upsertSession({
-      agentSessionId: SID, nodeId: 'node-1', displayName: 'Test session', status: 'running',
-      createdAt: '2026-05-23T00:00:00Z', updatedAt: '2026-05-23T00:00:00Z',
-    });
+    useSessionStore.getState().upsertSession(testSession(SID, { status: 'running' }));
     useChatStore.getState().mergeEvents(SID, [
       { id: '1', type: 'user_message', data: { text: '질문' } },
       { id: '2', type: 'assistant_message', data: { text: '답변' } },
@@ -553,10 +615,7 @@ describe('ChatBody store subscription boundary', () => {
   test('running to idle to running keeps interrupt and running indicators in sync', async () => {
     await preparePersistentChatDrafts();
     mockRealChatEventList = true;
-    useSessionStore.getState().upsertSession({
-      agentSessionId: SID, nodeId: 'node-1', displayName: 'Test session', status: 'running',
-      createdAt: '2026-05-23T00:00:00Z', updatedAt: '2026-05-23T00:00:00Z',
-    });
+    useSessionStore.getState().upsertSession(testSession(SID, { status: 'running' }));
     const view = await renderSettled();
     expect(view.getByTestId('test-chat-interrupt')).toBeTruthy();
     expect(view.getByTestId('test-chat-running')).toBeTruthy();
@@ -630,14 +689,7 @@ describe('ChatBody store subscription boundary', () => {
       { id: '1', type: 'user_message', data: { text: 'cached' } },
     ]);
 
-    const view = render(
-      <View>
-        <ChatBody sessionId={SID} />
-      </View>,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const view = await mountChat(<ChatBody sessionId={SID} />);
 
     expect(useChatStore.getState().eventsBySession[SID]).toEqual([
       { id: '1', type: 'user_message', data: { text: 'cached' } },
@@ -654,14 +706,7 @@ describe('ChatBody store subscription boundary', () => {
       mvcpEnabled: true,
       hasFetchError: false,
     };
-    const view = render(
-      <View>
-        <ChatBody sessionId={SID} focusEventId={42} />
-      </View>,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const view = await mountChat(<ChatBody sessionId={SID} focusEventId={42} />);
 
     expect(mockRequestOlder).toHaveBeenCalledTimes(1);
 
@@ -670,9 +715,7 @@ describe('ChatBody store subscription boundary', () => {
         { id: '900', type: 'user_message', data: { text: 'older page' } },
       ]);
     });
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
     expect(mockRequestOlder).toHaveBeenCalledTimes(2);
 
     act(() => {
@@ -680,9 +723,7 @@ describe('ChatBody store subscription boundary', () => {
         { id: '42', type: 'user_message', data: { text: 'search result' } },
       ]);
     });
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
 
     const latestProps = mockRenderChatEventList.mock.calls.at(-1)?.[0];
     expect(latestProps.items.some((item: any) => item.key.includes('42'))).toBe(true);
@@ -707,14 +748,7 @@ describe('ChatBody store subscription boundary', () => {
     useSessionStore.setState((state) => ({
       sessions: {
         ...state.sessions,
-        [OTHER_SID]: {
-          agentSessionId: OTHER_SID,
-          nodeId: 'node-1',
-          displayName: 'Other session',
-          status: 'idle',
-          createdAt: '2026-05-23T00:00:00Z',
-          updatedAt: '2026-05-23T00:00:00Z',
-        },
+        [OTHER_SID]: testSession(OTHER_SID, { displayName: 'Other session' }),
       },
     }));
     const staleHandled = jest.fn();
@@ -722,13 +756,13 @@ describe('ChatBody store subscription boundary', () => {
     const view = render(
       <ChatBody sessionId={SID} focusEventId={42} onFocusEventHandled={staleHandled} />,
     );
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
     const staleFrames = callbacks.slice();
 
     view.rerender(
       <ChatBody sessionId={OTHER_SID} focusEventId={7} onFocusEventHandled={latestHandled} />,
     );
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     await act(async () => {
       staleFrames.forEach((callback) => callback(16));
@@ -745,14 +779,7 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('검색 이벤트가 과거 기록에도 없으면 끝에 도달한 상태를 알린다', async () => {
-    const view = render(
-      <View>
-        <ChatBody sessionId={SID} focusEventId={42} />
-      </View>,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const view = await mountChat(<ChatBody sessionId={SID} focusEventId={42} />);
 
     expect(view.getByText('검색 결과 이벤트를 대화에서 찾을 수 없습니다.'))
       .toBeTruthy();
@@ -781,14 +808,7 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('active=false는 history와 detailed SSE만 중단하고 사용자 시작 voice 종료 신호는 보내지 않는다', async () => {
-    const view = render(
-      <View>
-        <ChatBody sessionId={SID} active={false} />
-      </View>,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const view = await mountChat(<ChatBody sessionId={SID} active={false} />);
 
     expect(mockUseChatHistoryPagination).toHaveBeenLastCalledWith(
       expect.objectContaining({ active: false }),
@@ -839,42 +859,31 @@ describe('ChatBody store subscription boundary', () => {
 
   test('thinking delta 수신 직후 active=false는 미커밋 cursor를 넘기지 않고 transient slot을 버린다', async () => {
     jest.useFakeTimers();
-    try {
-      const view = await renderSettled();
-      const sse = latestSseOptions();
+    const { view, sse } = await openChat();
 
-      act(() => {
-        sse.onOpen?.();
-        sse.onEvent('history_sync', { is_live: true, last_event_id: 100 }, '');
-        sse.onEvent(
-          'thinking_delta',
-          {
-            thinking: '아직 미커밋',
-            item_id: 'thinking-pending',
-            raw_event_type: 'item/reasoning/delta',
-            _live_only: true,
-          },
-          '101',
-        );
-        view.rerender(
-          <View>
-            <ChatBody sessionId={SID} active={false} />
-          </View>,
-        );
-        jest.runOnlyPendingTimers();
-      });
+    act(() => {
+      openLive(sse, 100);
+      sse.onEvent(
+        'thinking_delta',
+        {
+          thinking: '아직 미커밋',
+          item_id: 'thinking-pending',
+          raw_event_type: 'item/reasoning/delta',
+          _live_only: true,
+        },
+        '101',
+      );
+      rerenderInactive(view);
+      jest.runOnlyPendingTimers();
+    });
 
-      const state = useChatStore.getState();
-      expect(state.lastEventIdBySession[SID]).toBe('100');
-      expect(state.streamingSlotsBySession[SID]).toBeUndefined();
-    } finally {
-      jest.useRealTimers();
-    }
+    const state = useChatStore.getState();
+    expect(state.lastEventIdBySession[SID]).toBe('100');
+    expect(state.streamingSlotsBySession[SID]).toBeUndefined();
   });
 
   test('catchup replay text_delta는 live streaming slot을 만들지 않고 history_sync 후 history 경로로 들어간다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
 
     act(() => {
       sse.onOpen?.();
@@ -896,11 +905,9 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('live durable event reaches the chat store with its cursor in one notification', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     act(() => {
-      sse.onOpen?.();
-      sse.onEvent('history_sync', { is_live: true, last_event_id: 100 }, '');
+      openLive(sse, 100);
     });
     let notifications = 0;
     const unsubscribe = useChatStore.subscribe(() => { notifications += 1; });
@@ -913,8 +920,7 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('catchup replay text_delta는 history_sync 전까지 store에 건별 merge되지 않고 sync 후 batch로 들어간다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
 
     act(() => {
       sse.onOpen?.();
@@ -938,8 +944,7 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('catchup 중 state-only 이벤트는 앞선 미커밋 chat event를 넘는 cursor를 만들지 않는다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
 
     act(() => {
       sse.onOpen?.();
@@ -963,54 +968,38 @@ describe('ChatBody store subscription boundary', () => {
 
   test('live runtime cursor는 pending thinking delta commit을 추월하지 않는다', async () => {
     jest.useFakeTimers();
-    try {
-      const view = await renderSettled();
-      const sse = latestSseOptions();
-      act(() => {
-        sse.onOpen?.();
-        sse.onEvent('history_sync', {
-          type: 'history_sync',
-          last_event_id: 20,
-          is_live: true,
-          reset_required: false,
-        }, '');
-        sse.onEvent('thinking_delta', {
-          type: 'thinking_delta',
-          thinking: 'committed before runtime',
-          _live_only: true,
-        }, '21');
-        sse.onEvent('claude_runtime_mode_state', {
-          type: 'claude_runtime_mode_state',
-          mode: 'plan',
-          active: true,
-        }, '22');
-      });
+    const { view, sse } = await openChat();
+    act(() => {
+      sse.onOpen?.();
+      emitSync(sse, 20);
+      sse.onEvent('thinking_delta', {
+        type: 'thinking_delta',
+        thinking: 'committed before runtime',
+        _live_only: true,
+      }, '21');
+      sse.onEvent('claude_runtime_mode_state', {
+        type: 'claude_runtime_mode_state',
+        mode: 'plan',
+        active: true,
+      }, '22');
+    });
 
-      expect(useChatStore.getState().streamingSlotsBySession[SID]
-        ?.thinking?.data.thinking).toBe('committed before runtime');
-      expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('22');
+    expect(useChatStore.getState().streamingSlotsBySession[SID]
+      ?.thinking?.data.thinking).toBe('committed before runtime');
+    expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('22');
 
-      act(() => {
-        view.rerender(
-          <View>
-            <ChatBody sessionId={SID} active={false} />
-          </View>,
-        );
-        jest.runOnlyPendingTimers();
-      });
-      expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('22');
-    } finally {
-      jest.useRealTimers();
-    }
+    act(() => {
+      rerenderInactive(view);
+      jest.runOnlyPendingTimers();
+    });
+    expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('22');
   });
 
   test('history_sync last_event_id를 반영한 뒤 live-only text_delta만 즉시 streaming slot에 표시한다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
 
     act(() => {
-      sse.onOpen?.();
-      sse.onEvent('history_sync', { is_live: true, last_event_id: 200 }, '');
+      openLive(sse, 200);
       sse.onEvent(
         'text_delta',
         {
@@ -1030,8 +1019,7 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('legacy live slot은 동일 본문의 실제 chunk를 보존하고 동일 payload 재수신만 dedupe한다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const payload = {
       type: 'text_delta',
       text: 'x',
@@ -1041,8 +1029,7 @@ describe('ChatBody store subscription boundary', () => {
     };
 
     act(() => {
-      sse.onOpen?.();
-      sse.onEvent('history_sync', { is_live: true, last_event_id: 200 }, '');
+      openLive(sse, 200);
       sse.onEvent('text_delta', { ...payload, timestamp: 100.001 }, '200');
       sse.onEvent('text_delta', { ...payload, timestamp: 100.002 }, '200');
       sse.onEvent('text_delta', { ...payload, timestamp: 100.002 }, '200');
@@ -1055,8 +1042,7 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('Antigravity mid-response entry restores one bubble and replaces it with the durable final', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const streamIdentity = 'antigravity:conversation:turn-a:0';
     const identity = { streamIdentity, liveTextMode: 'append', item_id: '0',
       thread_id: 'conversation', turn_id: 'turn-a', raw_event_type: 'antigravity/agent_response' };
@@ -1077,7 +1063,7 @@ describe('ChatBody store subscription boundary', () => {
     expect(liveState.eventsBySession[SID]).toBeUndefined();
     expect(Object.values(liveState.streamingSlotsBySession[SID]?.assistantByStream ?? {})).toHaveLength(1);
     expect(liveState.streamingSlotsBySession[SID]?.assistantByStream?.[streamIdentity]?.data.text).toBe(content);
-    expect(mockRenderChatEventList.mock.calls.at(-1)?.[0].items.filter((item: any) => item.kind === 'event')).toHaveLength(1);
+    expect(latestItems().filter((item: any) => item.kind === 'event')).toHaveLength(1);
     act(() => {
       sse.onEvent('assistant_message', { type: 'assistant_message', ...identity, content,
         liveSeq: 5, _event_id: 201, _final_for_live_stream: true }, '201');
@@ -1087,49 +1073,19 @@ describe('ChatBody store subscription boundary', () => {
     expect(finalState.streamingSlotsBySession[SID]?.assistantByStream?.[streamIdentity]).toBeUndefined();
     expect(finalState.eventsBySession[SID]?.filter((event) => event.type === 'assistant_message')).toHaveLength(1);
     expect(finalState.eventsBySession[SID]?.[0].data.content).toBe(content);
-    expect(mockRenderChatEventList.mock.calls.at(-1)?.[0].items.filter((item: any) => item.kind === 'event')).toHaveLength(1);
+    expect(latestItems().filter((item: any) => item.kind === 'event')).toHaveLength(1);
   });
 
   test('v2 text snapshot prefix 뒤 seq boundary를 버리고 다음 append를 정확히 한 번 합친다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const streamIdentity = 'codex_app_server:dGhyZWFkLTE:dHVybi0y:aXRlbS0z';
 
     act(() => {
       sse.onOpen?.();
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 1003,
-        throughLiveSeq: 41,
-        streams: [{
-          streamIdentity,
-          text: 'prefix already captured',
-          updatedAt: '2026-08-06T00:00:05.000Z',
-          truncated: false,
-          resetRequired: false,
-          recovery: 'none',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 1003,
-        is_live: true,
-        reset_required: false,
-      }, '');
-      sse.onEvent('text_delta', {
-        type: 'text_delta',
-        text: ' already captured',
-        streamIdentity,
-        liveSeq: 41,
-        liveTextMode: 'append',
-      }, '');
-      sse.onEvent('text_delta', {
-        type: 'text_delta',
-        text: ' then live',
-        streamIdentity,
-        liveSeq: 42,
-        liveTextMode: 'append',
-      }, '');
+      emitSnapshot(sse, 1003, 41, liveStream(streamIdentity, 'prefix already captured'));
+      emitSync(sse, 1003);
+      emitDelta(sse, streamIdentity, 41, ' already captured');
+      emitDelta(sse, streamIdentity, 42, ' then live');
     });
 
     const state = useChatStore.getState();
@@ -1140,39 +1096,15 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('REST history loading 중에도 v2 live text는 history 배열이 아닌 recovered slot을 갱신한다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const streamIdentity = 'codex_sdk:aXRlbS0x';
 
     act(() => {
       sse.onOpen?.();
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 50,
-        throughLiveSeq: 7,
-        streams: [{
-          streamIdentity,
-          text: 'old',
-          updatedAt: '2026-08-06T00:00:05.000Z',
-          truncated: false,
-          resetRequired: false,
-          recovery: 'none',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 50,
-        is_live: true,
-        reset_required: false,
-      }, '');
+      emitSnapshot(sse, 50, 7, liveStream(streamIdentity, 'old'));
+      emitSync(sse, 50);
       mockHistoryLoadingRef.current = true;
-      sse.onEvent('text_delta', {
-        type: 'text_delta',
-        text: 'new cumulative',
-        streamIdentity,
-        liveSeq: 8,
-        liveTextMode: 'replace',
-      }, '51');
+      emitDelta(sse, streamIdentity, 8, 'new cumulative', 'replace', '51');
     });
 
     expect(useChatStore.getState().streamingSlotsBySession[SID]
@@ -1183,30 +1115,12 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('text snapshot durable baseline이 history_sync와 다르면 partial을 승격하지 않는다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const streamIdentity = 'codex_sdk:stale-baseline';
     act(() => {
       sse.onOpen?.();
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 49,
-        throughLiveSeq: 7,
-        streams: [{
-          streamIdentity,
-          text: 'stale partial',
-          updatedAt: '2026-08-06T00:00:05.000Z',
-          truncated: false,
-          resetRequired: false,
-          recovery: 'none',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 50,
-        is_live: true,
-        reset_required: false,
-      }, '');
+      emitSnapshot(sse, 49, 7, liveStream(streamIdentity, 'stale partial'));
+      emitSync(sse, 50);
     });
 
     expect(useChatStore.getState().streamingSlotsBySession[SID]).toBeUndefined();
@@ -1214,38 +1128,13 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('history gap reset은 timeline commit 전 기존 prefix와 suffix를 노출하지 않는다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const streamIdentity = 'codex_app_server:history-gap';
     act(() => {
       sse.onOpen?.();
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 50,
-        throughLiveSeq: 7,
-        streams: [{
-          streamIdentity,
-          text: 'unsafe prefix',
-          updatedAt: '2026-08-06T00:00:05.000Z',
-          truncated: false,
-          resetRequired: false,
-          recovery: 'none',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 50,
-        is_live: true,
-        reset_required: true,
-        reset_reason: 'history_gap',
-      }, '');
-      sse.onEvent('text_delta', {
-        type: 'text_delta',
-        text: ' suffix without prefix',
-        streamIdentity,
-        liveSeq: 8,
-        liveTextMode: 'append',
-      }, '');
+      emitSnapshot(sse, 50, 7, liveStream(streamIdentity, 'unsafe prefix'));
+      emitGapSync(sse, 50);
+      emitDelta(sse, streamIdentity, 8, ' suffix without prefix');
     });
 
     expect(useChatStore.getState().streamingSlotsBySession[SID]).toBeUndefined();
@@ -1253,52 +1142,18 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('history gap reset은 정상 snapshot을 timeline commit 뒤 복원하고 queued append를 한 번만 합친다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const streamIdentity = 'codex_app_server:history-gap-recovery';
     act(() => {
       sse.onOpen?.();
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 50,
-        throughLiveSeq: 7,
-        streams: [{
-          streamIdentity,
-          text: 'safe prefix',
-          updatedAt: '2026-08-06T00:00:05.000Z',
-          truncated: false,
-          resetRequired: false,
-          recovery: 'none',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 50,
-        is_live: true,
-        reset_required: true,
-        reset_reason: 'history_gap',
-      }, '');
-      sse.onEvent('text_delta', {
-        type: 'text_delta',
-        text: ' must not duplicate',
-        streamIdentity,
-        liveSeq: 7,
-        liveTextMode: 'append',
-      }, '');
-      sse.onEvent('text_delta', {
-        type: 'text_delta',
-        text: ' + queued live',
-        streamIdentity,
-        liveSeq: 8,
-        liveTextMode: 'append',
-      }, '');
+      emitSnapshot(sse, 50, 7, liveStream(streamIdentity, 'safe prefix'));
+      emitGapSync(sse, 50);
+      emitDelta(sse, streamIdentity, 7, ' must not duplicate');
+      emitDelta(sse, streamIdentity, 8, ' + queued live');
     });
 
     expect(useChatStore.getState().streamingSlotsBySession[SID]).toBeUndefined();
-    const historyOptions = mockUseChatHistoryPagination.mock.calls.at(-1)?.[0] as any;
-    act(() => {
-      historyOptions.onInitialPageCommitted(SID);
-    });
+    commitInitialPage();
 
     expect(useChatStore.getState().streamingSlotsBySession[SID]
       ?.assistantByStream?.[streamIdentity]?.data.text).toBe(
@@ -1316,36 +1171,15 @@ describe('ChatBody store subscription boundary', () => {
       });
     });
     const sse = latestSseOptions();
-    const failConnection = jest.fn();
-    if (!sse.consumerFailureRef) throw new Error('consumerFailureRef missing');
-    sse.consumerFailureRef.current = failConnection;
+    const failConnection = captureConnectionFailure(sse);
 
     act(() => {
       sse.onOpen?.();
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 50,
-        throughLiveSeq: 7,
-        streams: [{
-          streamIdentity: 'codex_app_server:commit-failure',
-          text: 'must replay',
-          updatedAt: '2026-08-06T00:00:05.000Z',
-          truncated: false,
-          resetRequired: false,
-          recovery: 'none',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 50,
-        is_live: true,
-        reset_required: true,
-        reset_reason: 'history_gap',
-      }, '');
+      emitSnapshot(sse, 50, 7, liveStream('codex_app_server:commit-failure', 'must replay'));
+      emitGapSync(sse, 50);
     });
 
-    const historyOptions = mockUseChatHistoryPagination.mock.calls.at(-1)?.[0] as any;
-    act(() => { historyOptions.onInitialPageCommitted(SID); });
+    commitInitialPage();
 
     expect(failConnection).toHaveBeenCalledWith(failure);
     expect(useChatStore.getState().lastEventIdBySession[SID]).toBeUndefined();
@@ -1353,31 +1187,12 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('history gap reset도 snapshot보다 새 durable replay suffix를 timeline 뒤 복원한다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const streamIdentity = 'codex_app_server:reset-durable-race';
     act(() => {
       sse.onOpen?.();
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 51,
-        throughLiveSeq: 7,
-        streams: [{
-          streamIdentity,
-          text: 'safe prefix',
-          updatedAt: '2026-08-06T00:00:05.000Z',
-          truncated: false,
-          resetRequired: false,
-          recovery: 'none',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 51,
-        is_live: true,
-        reset_required: true,
-        reset_reason: 'history_gap',
-      }, '');
+      emitSnapshot(sse, 51, 7, liveStream(streamIdentity, 'safe prefix'));
+      emitGapSync(sse, 51);
       sse.onEvent('text_delta', {
         type: 'text_delta',
         text: ' + durable suffix',
@@ -1391,7 +1206,7 @@ describe('ChatBody store subscription boundary', () => {
       }, '51');
     });
 
-    const historyOptions = mockUseChatHistoryPagination.mock.calls.at(-1)?.[0] as any;
+    const historyOptions = latestHistoryOptions();
     act(() => {
       // Production timeline은 hub가 붙이는 v2 metadata 이전의 raw durable payload다.
       useChatStore.getState().mergeEvents(SID, [{
@@ -1414,14 +1229,13 @@ describe('ChatBody store subscription boundary', () => {
         'safe prefix + durable suffix',
       );
     expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('51');
-    const rendered = mockRenderChatEventList.mock.calls.at(-1)?.[0].items;
+    const rendered = latestItems();
     expect(rendered).toHaveLength(1);
     expect(rendered[0].event.data.text).toBe('safe prefix + durable suffix');
   });
 
   test('history gap reset의 raw durable final과 id 없는 decorated final은 한 행만 남긴다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const streamIdentity = 'codex_sdk:cmVzZXQtZmluYWw';
     const rawFinal = {
       type: 'assistant_message',
@@ -1432,26 +1246,8 @@ describe('ChatBody store subscription boundary', () => {
     };
     act(() => {
       sse.onOpen?.();
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 60,
-        throughLiveSeq: 10,
-        streams: [{
-          streamIdentity,
-          text: 'stale reset partial',
-          updatedAt: '2026-08-06T00:00:05.000Z',
-          truncated: false,
-          resetRequired: false,
-          recovery: 'none',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 60,
-        is_live: true,
-        reset_required: true,
-        reset_reason: 'history_gap',
-      }, '');
+      emitSnapshot(sse, 60, 10, liveStream(streamIdentity, 'stale reset partial'));
+      emitGapSync(sse, 60);
       sse.onEvent('assistant_message', {
         ...rawFinal,
         streamIdentity,
@@ -1461,7 +1257,7 @@ describe('ChatBody store subscription boundary', () => {
       }, '60');
     });
 
-    const historyOptions = mockUseChatHistoryPagination.mock.calls.at(-1)?.[0] as any;
+    const historyOptions = latestHistoryOptions();
     act(() => {
       useChatStore.getState().mergeEvents(SID, [{
         id: '59',
@@ -1476,65 +1272,24 @@ describe('ChatBody store subscription boundary', () => {
 
     expect(useChatStore.getState().eventsBySession[SID]).toHaveLength(1);
     expect(useChatStore.getState().streamingSlotsBySession[SID]).toBeUndefined();
-    const rendered = mockRenderChatEventList.mock.calls.at(-1)?.[0].items;
+    const rendered = latestItems();
     expect(rendered).toHaveLength(1);
     expect(rendered[0].event.data.content).toBe('reset durable final');
   });
 
   test('history gap reset 뒤에도 capped stream만 final 대기하고 정상 stream은 즉시 복원한다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const normalIdentity = 'codex_app_server:normal-after-gap';
     const cappedIdentity = 'codex_app_server:capped-after-gap';
     act(() => {
       sse.onOpen?.();
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 60,
-        throughLiveSeq: 10,
-        streams: [{
-          streamIdentity: normalIdentity,
-          text: 'normal prefix',
-          updatedAt: '2026-08-06T00:00:05.000Z',
-          truncated: false,
-          resetRequired: false,
-          recovery: 'none',
-        }, {
-          streamIdentity: cappedIdentity,
-          text: null,
-          updatedAt: '2026-08-06T00:00:06.000Z',
-          truncated: true,
-          resetRequired: true,
-          recovery: 'durable_final',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 60,
-        is_live: true,
-        reset_required: true,
-        reset_reason: 'history_gap',
-      }, '');
-      sse.onEvent('text_delta', {
-        type: 'text_delta',
-        text: 'must remain hidden',
-        streamIdentity: cappedIdentity,
-        liveSeq: 11,
-        liveTextMode: 'append',
-      }, '');
-      sse.onEvent('text_delta', {
-        type: 'text_delta',
-        text: ' + live',
-        streamIdentity: normalIdentity,
-        liveSeq: 12,
-        liveTextMode: 'append',
-      }, '');
+      emitSnapshot(sse, 60, 10, liveStream(normalIdentity, 'normal prefix'), cappedStream(cappedIdentity));
+      emitGapSync(sse, 60);
+      emitDelta(sse, cappedIdentity, 11, 'must remain hidden');
+      emitDelta(sse, normalIdentity, 12, ' + live');
     });
 
-    const historyOptions = mockUseChatHistoryPagination.mock.calls.at(-1)?.[0] as any;
-    act(() => {
-      historyOptions.onInitialPageCommitted(SID);
-    });
+    commitInitialPage();
 
     const recovered = useChatStore.getState().streamingSlotsBySession[SID]
       ?.assistantByStream;
@@ -1543,8 +1298,7 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('snapshot 캡처 뒤 durable replay에 포함된 더 높은 liveSeq suffix를 다시 합친다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const streamIdentity = 'codex_app_server:durable-race-suffix';
     act(() => {
       sse.onOpen?.();
@@ -1556,25 +1310,8 @@ describe('ChatBody store subscription boundary', () => {
         raw_event_type: 'item/agentMessage/delta',
         _live_only: true,
       }, '70');
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 70,
-        throughLiveSeq: 41,
-        streams: [{
-          streamIdentity,
-          text: 'snapshot prefix',
-          updatedAt: '2026-08-06T00:00:05.000Z',
-          truncated: false,
-          resetRequired: false,
-          recovery: 'none',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 70,
-        is_live: true,
-        reset_required: false,
-      }, '');
+      emitSnapshot(sse, 70, 41, liveStream(streamIdentity, 'snapshot prefix'));
+      emitSync(sse, 70);
       // 7caf0414 producer는 snapshot 경계 뒤 tail을 marker 다음에 의미 재방출한다.
       sse.onEvent('text_delta', {
         type: 'text_delta',
@@ -1595,7 +1332,7 @@ describe('ChatBody store subscription boundary', () => {
         'snapshot prefix + durable suffix',
       );
     expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('70');
-    const rendered = mockRenderChatEventList.mock.calls.at(-1)?.[0].items;
+    const rendered = latestItems();
     expect(rendered).toHaveLength(1);
     expect(rendered[0].event.data.text).toBe(
       'snapshot prefix + durable suffix',
@@ -1615,14 +1352,13 @@ describe('ChatBody store subscription boundary', () => {
     });
 
     expect(useChatStore.getState().streamingSlotsBySession[SID]).toBeUndefined();
-    const finalized = mockRenderChatEventList.mock.calls.at(-1)?.[0].items;
+    const finalized = latestItems();
     expect(finalized).toHaveLength(1);
     expect(finalized[0].event.data.content).toBe('complete response');
   });
 
   test('snapshot 캡처 뒤 durable final은 stale snapshot partial을 다시 노출하지 않는다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const streamIdentity = 'codex_app_server:durable-race-final';
     act(() => {
       sse.onOpen?.();
@@ -1633,25 +1369,8 @@ describe('ChatBody store subscription boundary', () => {
         item_id: 'item-durable-final',
         _final_for_live_stream: true,
       }, '79');
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 80,
-        throughLiveSeq: 51,
-        streams: [{
-          streamIdentity,
-          text: 'stale partial',
-          updatedAt: '2026-08-06T00:00:05.000Z',
-          truncated: false,
-          resetRequired: false,
-          recovery: 'none',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 80,
-        is_live: true,
-        reset_required: false,
-      }, '');
+      emitSnapshot(sse, 80, 51, liveStream(streamIdentity, 'stale partial'));
+      emitSync(sse, 80);
       // 과거 durable ID(79)는 server가 cursor 역행 방지를 위해 id 없이 재방출한다.
       sse.onEvent('assistant_message', {
         type: 'assistant_message',
@@ -1669,194 +1388,135 @@ describe('ChatBody store subscription boundary', () => {
     expect(useChatStore.getState().eventsBySession[SID]).toHaveLength(1);
     expect(useChatStore.getState().streamingSlotsBySession[SID]).toBeUndefined();
     expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('80');
-    const rendered = mockRenderChatEventList.mock.calls.at(-1)?.[0].items;
+    const rendered = latestItems();
     expect(rendered).toHaveLength(1);
     expect(rendered[0].event.data.content).toBe('durable final');
   });
 
   test('history_sync 비동기 drain 중에도 marker 뒤 carried-cursor live를 snapshot 다음에 적용한다', async () => {
     jest.useFakeTimers();
-    try {
-      await renderSettled();
-      const sse = latestSseOptions();
-      const streamIdentity = 'codex_app_server:stream-drain';
+    const { sse } = await openChat();
+    const streamIdentity = 'codex_app_server:stream-drain';
 
-      act(() => {
-        sse.onOpen?.();
-        for (let id = 1; id <= 51; id += 1) {
-          sse.onEvent('system', { message: `replay-${id}` }, String(id));
-        }
-        sse.onEvent('text_snapshot', {
-          type: 'text_snapshot',
-          basedOnEventId: 1003,
-          throughLiveSeq: 41,
-          streams: [{
-            streamIdentity,
-            text: 'prefix',
-            updatedAt: '2026-08-06T00:00:05.000Z',
-            truncated: false,
-            resetRequired: false,
-            recovery: 'none',
-          }],
-        }, '');
-        sse.onEvent('history_sync', {
-          type: 'history_sync',
-          last_event_id: 1003,
-          is_live: true,
-          reset_required: false,
-        }, '');
-        // id: line이 없는 marker 뒤 live frame도 RN EventSource는 cursor 1003을 유지한다.
-        sse.onEvent('text_delta', {
-          type: 'text_delta',
-          text: '+live',
-          raw_event_type: 'item/agentMessage/delta',
-          item_id: 'item-after-marker',
-          streamIdentity,
-          liveSeq: 42,
-          liveTextMode: 'append',
-          _live_only: true,
-        }, '1003');
-      });
+    act(() => {
+      sse.onOpen?.();
+      for (let id = 1; id <= 51; id += 1) {
+        sse.onEvent('system', { message: `replay-${id}` }, String(id));
+      }
+      emitSnapshot(sse, 1003, 41, liveStream(streamIdentity, 'prefix'));
+      emitSync(sse, 1003);
+      // id: line이 없는 marker 뒤 live frame도 RN EventSource는 cursor 1003을 유지한다.
+      sse.onEvent('text_delta', {
+        type: 'text_delta',
+        text: '+live',
+        raw_event_type: 'item/agentMessage/delta',
+        item_id: 'item-after-marker',
+        streamIdentity,
+        liveSeq: 42,
+        liveTextMode: 'append',
+        _live_only: true,
+      }, '1003');
+    });
 
-      expect(useChatStore.getState().eventsBySession[SID]).toHaveLength(50);
-      expect(useChatStore.getState().streamingSlotsBySession[SID]).toBeUndefined();
+    expect(useChatStore.getState().eventsBySession[SID]).toHaveLength(50);
+    expect(useChatStore.getState().streamingSlotsBySession[SID]).toBeUndefined();
 
-      act(() => { jest.runOnlyPendingTimers(); });
-      expect(useChatStore.getState().eventsBySession[SID]).toHaveLength(51);
-      expect(useChatStore.getState().streamingSlotsBySession[SID]
-        ?.assistantByStream?.[streamIdentity]?.data.text).toBe('prefix+live');
-      expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('1003');
-    } finally {
-      jest.useRealTimers();
-    }
+    act(() => { jest.runOnlyPendingTimers(); });
+    expect(useChatStore.getState().eventsBySession[SID]).toHaveLength(51);
+    expect(useChatStore.getState().streamingSlotsBySession[SID]
+      ?.assistantByStream?.[streamIdentity]?.data.text).toBe('prefix+live');
+    expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('1003');
   });
 
   test('동일 append chunk 두 건이 catchup 50/51 경계에서도 서로 다른 durable id로 보존된다', async () => {
     jest.useFakeTimers();
-    try {
-      await renderSettled();
-      const sse = latestSseOptions();
-      act(() => {
-        sse.onOpen?.();
-        for (let id = 1; id <= 49; id += 1) {
-          sse.onEvent('system', { message: `replay-${id}` }, String(id));
-        }
-        const identicalAppend = {
-          type: 'text_delta',
-          text: 'x',
-          _live_only: true,
-          tool_use_id: 'item-identical-append',
-          raw_event_type: 'item/agentMessage/delta',
-        };
-        sse.onEvent('text_delta', identicalAppend, '50');
-        sse.onEvent('text_delta', identicalAppend, '51');
-        sse.onEvent('history_sync', {
-          type: 'history_sync',
-          last_event_id: 51,
-          is_live: true,
-          reset_required: false,
-        }, '');
-      });
-      act(() => { jest.runOnlyPendingTimers(); });
+    const { sse } = await openChat();
+    act(() => {
+      sse.onOpen?.();
+      for (let id = 1; id <= 49; id += 1) {
+        sse.onEvent('system', { message: `replay-${id}` }, String(id));
+      }
+      const identicalAppend = {
+        type: 'text_delta',
+        text: 'x',
+        _live_only: true,
+        tool_use_id: 'item-identical-append',
+        raw_event_type: 'item/agentMessage/delta',
+      };
+      sse.onEvent('text_delta', identicalAppend, '50');
+      sse.onEvent('text_delta', identicalAppend, '51');
+      emitSync(sse, 51);
+    });
+    act(() => { jest.runOnlyPendingTimers(); });
 
-      const textEvents = useChatStore.getState().eventsBySession[SID]
-        ?.filter((event) => event.type === 'text_delta');
-      expect(textEvents?.map((event) => event.id)).toEqual(['50', '51']);
-      const rendered = mockRenderChatEventList.mock.calls.at(-1)?.[0].items;
-      const textItem = rendered.find((item: any) => item.event?.data?.text === 'xx');
-      expect(textItem).toBeDefined();
-      expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('51');
-    } finally {
-      jest.useRealTimers();
-    }
+    const textEvents = useChatStore.getState().eventsBySession[SID]
+      ?.filter((event) => event.type === 'text_delta');
+    expect(textEvents?.map((event) => event.id)).toEqual(['50', '51']);
+    const rendered = latestItems();
+    const textItem = rendered.find((item: any) => item.event?.data?.text === 'xx');
+    expect(textItem).toBeDefined();
+    expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('51');
   });
 
   test('두 번째 catchup chunk commit 실패는 committed cursor에서 상세 SSE를 재시작한다', async () => {
     jest.useFakeTimers();
-    try {
-      let commitCount = 0;
-      useChatStore.setState({
-        mergeEvents: (sessionId, events, cursor) => {
-          commitCount += 1;
-          if (commitCount === 2) throw new Error('second chunk failed');
-          originalMergeEvents(sessionId, events, cursor);
-        },
-      });
-      await renderSettled();
-      const sse = latestSseOptions();
-      const failConnection = jest.fn();
-      if (!sse.consumerFailureRef) throw new Error('consumerFailureRef missing');
-      sse.consumerFailureRef.current = failConnection;
-      act(() => {
-        sse.onOpen?.();
-        for (let id = 1; id <= 51; id += 1) {
-          sse.onEvent('system', { message: `replay-${id}` }, String(id));
-        }
-        sse.onEvent('history_sync', {
-          type: 'history_sync',
-          last_event_id: 60,
-          is_live: true,
-          reset_required: false,
-        }, '');
-      });
+    let commitCount = 0;
+    useChatStore.setState({
+      mergeEvents: (sessionId, events, cursor) => {
+        commitCount += 1;
+        if (commitCount === 2) throw new Error('second chunk failed');
+        originalMergeEvents(sessionId, events, cursor);
+      },
+    });
+    const { sse } = await openChat();
+    const failConnection = captureConnectionFailure(sse);
+    act(() => {
+      sse.onOpen?.();
+      for (let id = 1; id <= 51; id += 1) {
+        sse.onEvent('system', { message: `replay-${id}` }, String(id));
+      }
+      emitSync(sse, 60);
+    });
 
-      expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('50');
-      act(() => { jest.runOnlyPendingTimers(); });
+    expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('50');
+    act(() => { jest.runOnlyPendingTimers(); });
 
-      expect(failConnection).toHaveBeenCalledWith(expect.objectContaining({
-        message: 'second chunk failed',
-      }));
-      expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('50');
-    } finally {
-      jest.useRealTimers();
-    }
+    expect(failConnection).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'second chunk failed',
+    }));
+    expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('50');
   });
 
   test('thinking timer commit 실패도 cursor를 넘기지 않고 상세 SSE를 재시작한다', async () => {
     jest.useFakeTimers();
-    try {
-      useChatStore.setState({
-        setStreamingEvent: () => { throw new Error('thinking commit failed'); },
-      });
-      await renderSettled();
-      const sse = latestSseOptions();
-      const failConnection = jest.fn();
-      if (!sse.consumerFailureRef) throw new Error('consumerFailureRef missing');
-      sse.consumerFailureRef.current = failConnection;
-      act(() => {
-        sse.onOpen?.();
-        sse.onEvent('history_sync', {
-          type: 'history_sync',
-          last_event_id: 20,
-          is_live: true,
-          reset_required: false,
-        }, '');
-        sse.onEvent('thinking_delta', {
-          type: 'thinking_delta',
-          thinking: 'must replay',
-          _live_only: true,
-        }, '21');
-      });
+    useChatStore.setState({
+      setStreamingEvent: () => { throw new Error('thinking commit failed'); },
+    });
+    const { sse } = await openChat();
+    const failConnection = captureConnectionFailure(sse);
+    act(() => {
+      sse.onOpen?.();
+      emitSync(sse, 20);
+      sse.onEvent('thinking_delta', {
+        type: 'thinking_delta',
+        thinking: 'must replay',
+        _live_only: true,
+      }, '21');
+    });
 
-      expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('20');
-      act(() => { jest.runOnlyPendingTimers(); });
+    expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('20');
+    act(() => { jest.runOnlyPendingTimers(); });
 
-      expect(failConnection).toHaveBeenCalledWith(expect.objectContaining({
-        message: 'thinking commit failed',
-      }));
-      expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('20');
-    } finally {
-      jest.useRealTimers();
-    }
+    expect(failConnection).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'thinking commit failed',
+    }));
+    expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('20');
   });
 
   test('history finally commit 실패도 같은 상세 SSE failure bridge를 사용한다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
-    const failConnection = jest.fn();
-    if (!sse.consumerFailureRef) throw new Error('consumerFailureRef missing');
-    sse.consumerFailureRef.current = failConnection;
-    const historyOptions = mockUseChatHistoryPagination.mock.calls.at(-1)?.[0] as any;
+    const { sse } = await openChat();
+    const failConnection = captureConnectionFailure(sse);
+    const historyOptions = latestHistoryOptions();
     const error = new Error('history queue commit failed');
 
     act(() => {
@@ -1868,94 +1528,40 @@ describe('ChatBody store subscription boundary', () => {
 
   test('text snapshot drain 도중 active=false면 미커밋 snapshot/live/cursor를 모두 버린다', async () => {
     jest.useFakeTimers();
-    try {
-      const view = await renderSettled();
-      const sse = latestSseOptions();
-      const streamIdentity = 'codex_app_server:inactive-race';
-      act(() => {
-        sse.onOpen?.();
-        for (let id = 1; id <= 51; id += 1) {
-          sse.onEvent('system', { message: `replay-${id}` }, String(id));
-        }
-        sse.onEvent('text_snapshot', {
-          type: 'text_snapshot',
-          basedOnEventId: 1003,
-          throughLiveSeq: 41,
-          streams: [{
-            streamIdentity,
-            text: 'uncommitted prefix',
-            updatedAt: '2026-08-06T00:00:05.000Z',
-            truncated: false,
-            resetRequired: false,
-            recovery: 'none',
-          }],
-        }, '');
-        sse.onEvent('history_sync', {
-          type: 'history_sync',
-          last_event_id: 1003,
-          is_live: true,
-          reset_required: false,
-        }, '');
-        sse.onEvent('text_delta', {
-          type: 'text_delta',
-          text: '+uncommitted live',
-          streamIdentity,
-          liveSeq: 42,
-          liveTextMode: 'append',
-        }, '');
-      });
-      act(() => {
-        view.rerender(
-          <View><ChatBody sessionId={SID} active={false} /></View>,
-        );
-      });
-      act(() => { jest.runOnlyPendingTimers(); });
+    const { view, sse } = await openChat();
+    const streamIdentity = 'codex_app_server:inactive-race';
+    act(() => {
+      sse.onOpen?.();
+      for (let id = 1; id <= 51; id += 1) {
+        sse.onEvent('system', { message: `replay-${id}` }, String(id));
+      }
+      emitSnapshot(sse, 1003, 41, liveStream(streamIdentity, 'uncommitted prefix'));
+      emitSync(sse, 1003);
+      emitDelta(sse, streamIdentity, 42, '+uncommitted live');
+    });
+    act(() => {
+      rerenderInactive(view);
+    });
+    act(() => { jest.runOnlyPendingTimers(); });
 
-      expect(useChatStore.getState().eventsBySession[SID]).toHaveLength(50);
-      expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('50');
-      expect(useChatStore.getState().streamingSlotsBySession[SID]).toBeUndefined();
-    } finally {
-      jest.useRealTimers();
-    }
+    expect(useChatStore.getState().eventsBySession[SID]).toHaveLength(50);
+    expect(useChatStore.getState().lastEventIdBySession[SID]).toBe('50');
+    expect(useChatStore.getState().streamingSlotsBySession[SID]).toBeUndefined();
   });
 
   test('truncated/resetRequired snapshot은 partial을 숨기고 일치하는 durable final만 복구한다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const streamIdentity = 'codex_sdk:aXRlbS1iaWc';
 
     act(() => {
       sse.onOpen?.();
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 1003,
-        throughLiveSeq: 99,
-        streams: [{
-          streamIdentity,
-          text: null,
-          updatedAt: '2026-08-06T00:00:06.000Z',
-          truncated: true,
-          resetRequired: true,
-          recovery: 'durable_final',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 1003,
-        is_live: true,
-        reset_required: false,
-      }, '');
-      sse.onEvent('text_delta', {
-        type: 'text_delta',
-        text: 'must stay hidden',
-        streamIdentity,
-        liveSeq: 100,
-        liveTextMode: 'replace',
-      }, '');
+      emitSnapshot(sse, 1003, 99, cappedStream(streamIdentity));
+      emitSync(sse, 1003);
+      emitDelta(sse, streamIdentity, 100, 'must stay hidden', 'replace');
     });
     expect(useChatStore.getState().streamingSlotsBySession[SID]
       ?.assistantByStream).toBeUndefined();
-    const hiddenItems = mockRenderChatEventList.mock.calls.at(-1)?.[0].items;
+    const hiddenItems = latestItems();
     expect(hiddenItems).toHaveLength(0);
 
     act(() => {
@@ -1979,32 +1585,14 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('capped snapshot A가 남아 있어도 새 stream B의 text_end와 final은 숨기지 않는다', async () => {
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
     const cappedIdentity = 'codex_sdk:Y2FwcGVkLWE';
     const nextIdentity = 'codex_app_server:dGhyZWFkOnR1cm46aXRlbS1i';
 
     act(() => {
       sse.onOpen?.();
-      sse.onEvent('text_snapshot', {
-        type: 'text_snapshot',
-        basedOnEventId: 1100,
-        throughLiveSeq: 20,
-        streams: [{
-          streamIdentity: cappedIdentity,
-          text: null,
-          updatedAt: '2026-08-06T00:00:06.000Z',
-          truncated: true,
-          resetRequired: true,
-          recovery: 'durable_final',
-        }],
-      }, '');
-      sse.onEvent('history_sync', {
-        type: 'history_sync',
-        last_event_id: 1100,
-        is_live: true,
-        reset_required: false,
-      }, '');
+      emitSnapshot(sse, 1100, 20, cappedStream(cappedIdentity));
+      emitSync(sse, 1100);
       sse.onEvent('text_delta', {
         type: 'text_delta',
         text: 'stream B partial',
@@ -2024,7 +1612,7 @@ describe('ChatBody store subscription boundary', () => {
       }, '1102');
     });
 
-    const endedItems = mockRenderChatEventList.mock.calls.at(-1)?.[0].items;
+    const endedItems = latestItems();
     expect(endedItems).toHaveLength(1);
     expect(endedItems[0].event.data.text).toBe('stream B partial');
     expect(useChatStore.getState().streamingSlotsBySession[SID]
@@ -2043,7 +1631,7 @@ describe('ChatBody store subscription boundary', () => {
       }, '1103');
     });
 
-    const finalItems = mockRenderChatEventList.mock.calls.at(-1)?.[0].items;
+    const finalItems = latestItems();
     expect(finalItems).toHaveLength(1);
     expect(finalItems[0].event.data.content).toBe('stream B final');
     expect(useChatStore.getState().streamingSlotsBySession[SID]
@@ -2055,8 +1643,7 @@ describe('ChatBody store subscription boundary', () => {
       { id: '100', type: 'assistant_message', data: { content: 'cached' } },
     ]);
     useChatStore.getState().setLastEventId(SID, '100');
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
 
     act(() => {
       sse.onOpen?.();
@@ -2072,7 +1659,7 @@ describe('ChatBody store subscription boundary', () => {
     expect(state.streamingSlotsBySession[SID]).toBeUndefined();
     expect(state.lastEventIdBySession[SID]).toBeUndefined();
     expect(mockHistoryLoadingRef.current).toBe(true);
-    const historyOptions = mockUseChatHistoryPagination.mock.calls.at(-1)?.[0] as any;
+    const historyOptions = latestHistoryOptions();
     expect(historyOptions).toEqual(
       expect.objectContaining({ snapshotGeneration: 1 }),
     );
@@ -2085,16 +1672,11 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('result 이벤트는 /api/sessions/stream 갱신 없이 세션 status를 바꾸지 않는다', async () => {
-    useSessionStore.getState().upsertSession({
-      agentSessionId: SID, nodeId: 'node-1', displayName: 'Test session', status: 'running',
-      createdAt: '2026-05-23T00:00:00Z', updatedAt: '2026-05-23T00:00:00Z',
-    });
-    await renderSettled();
-    const sse = latestSseOptions();
+    useSessionStore.getState().upsertSession(testSession(SID, { status: 'running' }));
+    const { sse } = await openChat();
 
     act(() => {
-      sse.onOpen?.();
-      sse.onEvent('history_sync', { is_live: true, last_event_id: 300 }, '');
+      openLive(sse, 300);
       sse.onEvent('result', { output: 'done' }, '301');
     });
 
@@ -2102,18 +1684,11 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('session_ended는 더 새로운 종료 상태와 종료 메타를 세션에 조정한다', async () => {
-    useSessionStore.getState().upsertSession({
-      agentSessionId: SID, nodeId: 'node-1', displayName: 'Test session',
-      status: 'running',
-      createdAt: '2026-05-23T00:00:00Z', updatedAt: '2026-05-23T00:00:00Z',
-      lastEventId: 300,
-    });
-    await renderSettled();
-    const sse = latestSseOptions();
+    useSessionStore.getState().upsertSession(testSession(SID, { status: 'running', lastEventId: 300 }));
+    const { sse } = await openChat();
 
     act(() => {
-      sse.onOpen?.();
-      sse.onEvent('history_sync', { is_live: true, last_event_id: 300 }, '');
+      openLive(sse, 300);
       sse.onEvent('session_ended', {
         status: 'completed',
         termination_reason: 'completed_ok',
@@ -2131,26 +1706,14 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('payload _event_id가 없는 session_ended replay도 SSE id로 상태와 생각 중 표시를 조정한다', async () => {
-    useSessionStore.getState().upsertSession({
-      agentSessionId: SID,
-      nodeId: 'node-1',
-      displayName: 'Test session',
-      status: 'running',
-      createdAt: '2026-05-23T00:00:00Z',
-      updatedAt: '2026-05-23T00:00:00Z',
-      lastEventId: 300,
-    });
-    const view = render(<View><ChatBody sessionId={SID} /></View>);
-    await act(async () => {
-      await Promise.resolve();
-    });
+    useSessionStore.getState().upsertSession(testSession(SID, { status: 'running', lastEventId: 300 }));
+    const view = await mountChat(<ChatBody sessionId={SID} />);
     const visibleItems = () => mockRenderChatEventList.mock.calls.at(-1)?.[0].items ?? [];
     expect(visibleItems()).toContainEqual(expect.objectContaining({ kind: 'typing' }));
     const sse = latestSseOptions();
 
     act(() => {
-      sse.onOpen?.();
-      sse.onEvent('history_sync', { is_live: true, last_event_id: 300 }, '');
+      openLive(sse, 300);
       sse.onEvent('session_ended', {
         status: 'completed',
         termination_reason: 'completed_ok',
@@ -2169,18 +1732,11 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('session_ended 뒤 더 새로운 session_updated running 신호가 다시 이긴다', async () => {
-    useSessionStore.getState().upsertSession({
-      agentSessionId: SID, nodeId: 'node-1', displayName: 'Test session',
-      status: 'running',
-      createdAt: '2026-05-23T00:00:00Z', updatedAt: '2026-05-23T00:00:00Z',
-      lastEventId: 400,
-    });
-    await renderSettled();
-    const sse = latestSseOptions();
+    useSessionStore.getState().upsertSession(testSession(SID, { status: 'running', lastEventId: 400 }));
+    const { sse } = await openChat();
 
     act(() => {
-      sse.onOpen?.();
-      sse.onEvent('history_sync', { is_live: true, last_event_id: 400 }, '');
+      openLive(sse, 400);
       sse.onEvent('session_ended', {
         status: 'completed',
         termination_reason: 'completed_ok',
@@ -2207,19 +1763,13 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('낡은 session_ended는 더 새로운 running 상태를 덮어쓰지 않는다', async () => {
-    useSessionStore.getState().upsertSession({
-      agentSessionId: SID, nodeId: 'node-1', displayName: 'Test session',
-      status: 'running',
-      terminationReason: 'running_transition',
-      createdAt: '2026-05-23T00:00:00Z', updatedAt: '2026-05-23T00:00:00Z',
-      lastEventId: 502,
-    });
-    await renderSettled();
-    const sse = latestSseOptions();
+    useSessionStore.getState().upsertSession(testSession(SID, {
+      status: 'running', terminationReason: 'running_transition', lastEventId: 502,
+    }));
+    const { sse } = await openChat();
 
     act(() => {
-      sse.onOpen?.();
-      sse.onEvent('history_sync', { is_live: true, last_event_id: 502 }, '');
+      openLive(sse, 502);
       sse.onEvent('session_ended', {
         status: 'completed',
         termination_reason: 'completed_ok',
@@ -2237,12 +1787,10 @@ describe('ChatBody store subscription boundary', () => {
 
   test('새 user_message 이벤트도 /api/sessions/stream 갱신 없이 lifecycle을 바꾸지 않는다', async () => {
     useSessionStore.getState().updateSession(SID, { status: 'completed' });
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
 
     act(() => {
-      sse.onOpen?.();
-      sse.onEvent('history_sync', { is_live: true, last_event_id: 400 }, '');
+      openLive(sse, 400);
       sse.onEvent('user_message', { text: 'again' }, '401');
     });
 
@@ -2251,12 +1799,10 @@ describe('ChatBody store subscription boundary', () => {
 
   test('live-only text_delta 경로도 chat tree만 갱신한다', async () => {
     useSessionStore.getState().updateSession(SID, { status: 'completed' });
-    await renderSettled();
-    const sse = latestSseOptions();
+    const { sse } = await openChat();
 
     act(() => {
-      sse.onOpen?.();
-      sse.onEvent('history_sync', { is_live: true, last_event_id: 500 }, '');
+      openLive(sse, 500);
       sse.onEvent(
         'text_delta',
         {
@@ -2312,14 +1858,7 @@ describe('ChatBody store subscription boundary', () => {
     mockUseChatSendFlow.mockImplementation(((options: any) => realUseChatSendFlow(options)) as any);
 
     const message = '유휴 세션으로 보낸 원문';
-    const view = render(
-      <View>
-        <ChatBody sessionId={SID} />
-      </View>,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const view = await mountChat(<ChatBody sessionId={SID} />);
 
     fireEvent.changeText(view.getByTestId('chat-composer-input'), message);
     expect(useDraftStore.getState().drafts[persistentChatDraftKey(SID)]).toBe(message);
@@ -2335,14 +1874,7 @@ describe('ChatBody store subscription boundary', () => {
     });
     view.unmount();
 
-    const reopened = render(
-      <View>
-        <ChatBody sessionId={SID} />
-      </View>,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const reopened = await mountChat(<ChatBody sessionId={SID} />);
 
     expect(reopened.getByTestId('chat-composer-input').props.value).toBe('');
     reopened.unmount();
@@ -2353,21 +1885,14 @@ describe('ChatBody store subscription boundary', () => {
     const assignedSessionId = 'assigned-overlay-session';
     useSessionStore.setState(state => ({ sessions: {
       ...state.sessions,
-      [assignedSessionId]: {
-        agentSessionId: assignedSessionId,
-        nodeId: 'node-1',
-        displayName: '담당 세션',
-        status: 'idle',
-        createdAt: '2026-05-23T00:00:00Z',
-        updatedAt: '2026-05-23T00:00:00Z',
-      },
+      [assignedSessionId]: testSession(assignedSessionId, { displayName: '담당 세션' }),
     } }));
     useUIStore.setState({ activeSessionId: 'pas-background-session' });
     mockApiClient.intervene.mockResolvedValue({ delivered: true, outcome: 'delivered' });
     mockUseChatSendFlow.mockImplementation(((options: any) => realUseChatSendFlow(options)) as any);
 
     const view = render(<ChatBody sessionId={assignedSessionId} />);
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
     const message = '담당 세션에 전달할 내용';
     fireEvent.changeText(view.getByTestId('chat-composer-input'), message);
     await act(async () => { fireEvent.press(view.getByTestId('chat-send-button')); });
@@ -2383,14 +1908,7 @@ describe('ChatBody store subscription boundary', () => {
     mockUseChatSendFlow.mockImplementation(((options: any) => realUseChatSendFlow(options)) as any);
 
     const message = '되돌릴 실패 원문';
-    const view = render(
-      <View>
-        <ChatBody sessionId={SID} />
-      </View>,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const view = await mountChat(<ChatBody sessionId={SID} />);
     fireEvent.changeText(view.getByTestId('chat-composer-input'), message);
     fireEvent.press(view.getByTestId('chat-send-button'));
     await act(async () => {
@@ -2406,14 +1924,7 @@ describe('ChatBody store subscription boundary', () => {
     expect(useDraftStore.getState().drafts[persistentChatDraftKey(SID)]).toBe(message);
     view.unmount();
 
-    const reopened = render(
-      <View>
-        <ChatBody sessionId={SID} />
-      </View>,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const reopened = await mountChat(<ChatBody sessionId={SID} />);
     expect(reopened.getByTestId('chat-composer-input').props.value).toBe(message);
     reopened.unmount();
   });
@@ -2423,36 +1934,15 @@ describe('ChatBody store subscription boundary', () => {
     useSessionStore.setState((state) => ({
       sessions: {
         ...state.sessions,
-        [OTHER_SID]: {
-          agentSessionId: OTHER_SID,
-          nodeId: 'node-1',
-          displayName: 'Other session',
-          status: 'idle',
-          createdAt: '2026-05-23T00:00:00Z',
-          updatedAt: '2026-05-23T00:00:00Z',
-        },
+        [OTHER_SID]: testSession(OTHER_SID, { displayName: 'Other session' }),
       },
     }));
 
-    const view = render(
-      <View>
-        <ChatBody sessionId={SID} />
-      </View>,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const view = await mountChat(<ChatBody sessionId={SID} />);
     fireEvent.changeText(view.getByTestId('chat-composer-input'), '세션 A 초안');
     view.unmount();
 
-    const reopened = render(
-      <View>
-        <ChatBody sessionId={SID} />
-      </View>,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const reopened = await mountChat(<ChatBody sessionId={SID} />);
     expect(reopened.getByTestId('chat-composer-input').props.value).toBe('세션 A 초안');
     reopened.rerender(
       <View>
@@ -2481,30 +1971,14 @@ describe('ChatBody store subscription boundary', () => {
     useSessionStore.setState((state) => ({
       sessions: {
         ...state.sessions,
-        [OTHER_SID]: {
-          agentSessionId: OTHER_SID,
-          nodeId: 'node-1',
-          displayName: 'Other session',
-          status: 'idle',
-          createdAt: '2026-05-23T00:00:00Z',
-          updatedAt: '2026-05-23T00:00:00Z',
-        },
+        [OTHER_SID]: testSession(OTHER_SID, { displayName: 'Other session' }),
       },
     }));
     useDraftStore.getState().write(persistentChatDraftKey(OTHER_SID), '세션 B 짧은 초안');
 
-    const view = render(
-      <View>
-        <ChatBody sessionId={SID} />
-      </View>,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    const view = await mountChat(<ChatBody sessionId={SID} />);
     fireEvent.changeText(view.getByTestId('chat-composer-input'), '세션 A 첫 줄\n둘째 줄');
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
     expect(view.getByTestId('chat-composer-content-row').props.style.flexWrap).toBe('wrap');
 
     view.rerender(
@@ -2512,9 +1986,7 @@ describe('ChatBody store subscription boundary', () => {
         <ChatBody sessionId={OTHER_SID} />
       </View>,
     );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
     expect(view.getByTestId('chat-composer-input').props.value).toBe('세션 B 짧은 초안');
     expect(view.getByTestId('chat-composer-content-row').props.style.flexWrap).toBe('nowrap');
     view.unmount();

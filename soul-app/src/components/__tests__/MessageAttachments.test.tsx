@@ -5,7 +5,6 @@ import { createSessionVisualRoles, useTokens } from '../../theme';
 import { ChatRefinedImageGallery } from '../AttachmentImage';
 import { MessageAttachments } from '../MessageAttachments';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../lib/attachment-image-size', () => ({
   getAttachmentImageSize: jest.fn(() => new Promise(() => {})),
 }));

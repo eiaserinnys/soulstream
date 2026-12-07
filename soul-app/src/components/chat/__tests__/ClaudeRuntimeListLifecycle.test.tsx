@@ -12,7 +12,6 @@ import { SessionSuccessionHost } from '../../planner/SessionSuccessionHost';
 import { ClaudeRuntimeSchedulesStrip } from '../ClaudeRuntimeSchedulesStrip';
 import { ClaudeRuntimeTasksStrip } from '../ClaudeRuntimeTasksStrip';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../planner/SessionSuccessionSheet', () => {
   const ReactModule = require('react');
   const { TouchableOpacity: MockTouchableOpacity } = require('react-native');

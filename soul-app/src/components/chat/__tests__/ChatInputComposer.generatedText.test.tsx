@@ -8,8 +8,6 @@ import { useDraftStore } from '../../../store/draftStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { ChatInputComposer, type ChatInputComposerHandle } from '../ChatInputComposer';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 const mockClearAttachments = jest.fn();
 const mockRestoreAttachments = jest.fn();
 const mockRemoveAttachment = jest.fn();

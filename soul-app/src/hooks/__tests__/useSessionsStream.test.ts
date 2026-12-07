@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useSessionStore } from '../../store/sessionStore';
 import { useSessionsStream } from '../useSessionsStream';
+import { emptyFeedState, jsonResponse } from '../../test-support/sessions-stream';
 
 const mockUseSSEStream = jest.fn();
 const originalFetch = global.fetch;
@@ -13,30 +14,9 @@ jest.mock('../useSSEStream', () => ({
   useSSEStream: (options: unknown) => mockUseSSEStream(options),
 }));
 
-jest.mock('../../store/settingsStore', () => ({
-  useSettingsStore: Object.assign(
-    (selector: (state: { serverUrl: string }) => unknown) => selector({ serverUrl: 'https://feed.test' }),
-    { getState: () => ({ serverUrl: 'https://feed.test' }), subscribe: () => () => undefined },
-  ),
-}));
+jest.mock('../../store/settingsStore', () => require('../../test-support/sessions-stream').feedSettingsStoreMock());
 
-jest.mock('../../store/authStore', () => ({
-  useAuthStore: Object.assign(jest.fn(), {
-    getState: () => ({ jwt: null, rejectAuth: jest.fn() }),
-    subscribe: () => () => undefined,
-  }),
-}));
-
-function jsonResponse(body: unknown, ok = true): Response {
-  return {
-    ok,
-    status: ok ? 200 : 500,
-    statusText: ok ? 'OK' : 'Error',
-    json: async () => body,
-    text: async () => JSON.stringify(body),
-    headers: new Headers({ 'Content-Type': 'application/json' }),
-  } as Response;
-}
+jest.mock('../../store/authStore', () => require('../../test-support/sessions-stream').signedOutAuthStoreMock());
 
 function session(id: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -84,17 +64,7 @@ function mountWithEmptySnapshot() {
 beforeEach(() => {
   mockUseSSEStream.mockReset();
   global.fetch = jest.fn();
-  useSessionStore.setState({
-    sessions: {},
-    catalog: { folders: [], sessions: {} },
-    feedMembership: {},
-    feedSessionIds: [],
-    feedPage: { hasMore: false, nextCursor: null, status: 'idle' },
-    catalogReady: false,
-    catalogLoadState: 'loading',
-    catalogRetryRequest: 0,
-    pendingAttentionVersionsBySession: {},
-  });
+  useSessionStore.setState(emptyFeedState());
 });
 
 afterEach(() => {

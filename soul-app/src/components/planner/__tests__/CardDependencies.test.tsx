@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import { ScrollView } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import type { CardDependency } from '../../../../../packages/wire-schema/src/card_dependency_display';

@@ -6,8 +6,6 @@ import { useAuthStore } from '../../../store/authStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { resetAuthScopeForTest } from '../../../lib/auth-scope';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 jest.mock('expo-file-system', () => ({
   File: jest.fn().mockImplementation((uri: string) => {
     const bytes = new TextEncoder().encode(

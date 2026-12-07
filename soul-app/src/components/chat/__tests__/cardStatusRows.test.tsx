@@ -4,7 +4,6 @@ import { useChatStore } from '../../../store/chatStore';
 import { useSessionStore } from '../../../store/sessionStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native-enriched-markdown', () => ({ EnrichedMarkdownText: 'Text', EnrichedMarkdownTextInput: 'TextInput' }));
 jest.mock('@react-native-community/slider', () => 'View');
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
