@@ -150,7 +150,6 @@ export class RunnerProcessSpawner {
       codexAdapterMode: input.codexAdapterMode,
       ...(input.codexCliPath ? { codexCliPath: input.codexCliPath } : {}),
       ...(input.antigravityCliPath ? { antigravityCliPath: input.antigravityCliPath } : {}),
-      ...(input.opencodeCliPath ? { opencodeCliPath: input.opencodeCliPath } : {}),
       codexDetachedResultRetentionMs: input.codexDetachedResultRetentionMs,
       ...(input.codexAppServerRequestTimeoutMs === undefined
         ? {}

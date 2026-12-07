@@ -35,16 +35,13 @@ describe("agent MCP preview", () => {
     ]));
   });
 
-  it("uses backend selectors for SSE and OpenCode tool restrictions", () => {
+  it("uses backend selectors for SSE", () => {
     const sse = { id: "legacy", name: "legacy", type: "sse", url: "https://example.test/sse" };
     for (const backend of ["codex", "antigravity"] as const) {
       const result = previewAgentMcp({ agent, backend, mode: "local", revision: 0, servers: [sse],
         isolationEnabled: true, nodeId: "test", localMcpPolicy: policy });
       expect(result.normal.servers).toMatchObject([{ server_id: "legacy", included: false, excluded_reason: expect.any(String) }]);
     }
-    const result = previewAgentMcp({ agent, backend: "opencode", mode: "local", revision: 0, servers: [server], allowlist: { catalog: [] },
-      isolationEnabled: true, nodeId: "test", localMcpPolicy: policy });
-    expect(result.normal.servers).toMatchObject([{ server_id: "atom", included: false }]);
   });
 
   it("uses display data for current and virtual profiles, and rejects unknown agents", async () => {

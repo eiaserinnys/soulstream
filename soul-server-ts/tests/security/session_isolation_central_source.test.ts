@@ -74,7 +74,7 @@ const restrictedTurn = {
     },
   },
   agent: { workspace_dir: "/tmp/a/workspace" },
-  backend: "opencode",
+  backend: "codex",
 } as never;
 
 describe("central session isolation source", () => {

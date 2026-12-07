@@ -71,6 +71,22 @@ describe("createEngineFactory", () => {
     }
   });
 
+  it("rejects the retired OpenCode backend explicitly", () => {
+    const factory = createEngineFactory({
+      env: factoryEnv,
+      logger,
+      getModelCatalog,
+      codexProcessEnv: {},
+      antigravityProcessEnv: {},
+      buildClaudeProcessEnv: () => ({}),
+      mcpConfigService: new McpConfigService({ agentsConfigPath: "/workspace/agents.yaml" }),
+    });
+    const profile: AgentProfile = { id: "agent-q", name: "라온빈", backend: "claude", workspace_dir: "/workspace/agent-q" };
+
+    expect(() => factory(profile, "opencode"))
+      .toThrow('Agent agent-q: the OpenCode backend ("opencode") is no longer supported');
+  });
+
   it("uses a preset backend override without mutating the agent profile", () => {
     const workspaceDir = makeTempDirSync("preset-backend-workspace-");
     const factory = createEngineFactory({

@@ -697,20 +697,18 @@ describe("prepareIsolationPlan", () => {
       writable: true,
     });
 
-    for (const backend of ["claude", "opencode"] as const) {
-      const fixture = await makeFixture({
-        backend,
-        authPreparation: { kind: "apikey-env" },
-      });
-      const prepared = await prepareIsolationPlan(fixture.input, fixture.ports);
-      expect(prepared.spec.masks).toContainEqual({
-        path: credentialRootOf(fixture),
-        kind: "directory",
-      });
-      expect(
-        bindingOf(prepared.spec.bindings, fixture.canonicalCodex),
-      ).toBeUndefined();
-    }
+    const fixture = await makeFixture({
+      backend: "claude",
+      authPreparation: { kind: "apikey-env" },
+    });
+    const prepared = await prepareIsolationPlan(fixture.input, fixture.ports);
+    expect(prepared.spec.masks).toContainEqual({
+      path: credentialRootOf(fixture),
+      kind: "directory",
+    });
+    expect(
+      bindingOf(prepared.spec.bindings, fixture.canonicalCodex),
+    ).toBeUndefined();
   });
 
   it("masks service env files and backups under the dotenv directory recursively", async () => {

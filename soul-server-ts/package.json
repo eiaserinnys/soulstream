@@ -2,7 +2,7 @@
   "name": "@soulstream/soul-server-ts",
   "version": "0.0.1",
   "private": true,
-  "description": "Soulstream TypeScript execution worker for Claude, Codex, Antigravity, OpenCode, MCP, and realtime services.",
+  "description": "Soulstream TypeScript execution worker for Claude, Codex, Antigravity, MCP, and realtime services.",
   "type": "module",
   "engines": {
     "node": ">=24"

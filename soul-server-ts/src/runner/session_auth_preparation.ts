@@ -103,11 +103,6 @@ async function prepareClaude(
   return { kind: "claude-oauth-token", env, bindings: [], masks: [] };
 }
 
-function prepareOpenCodeApiKey(): RestrictedAuthPlan {
-  // OpenCode free는 무인증 provider 동작을 유지한다. 없는 key를 요구하지 않는다.
-  return { kind: "apikey-env", env: {}, bindings: [], masks: [] };
-}
-
 /** backend별 restricted 인증 재료를 준비한다. 값은 env에만 담는다. */
 export async function prepareRestrictedAuth(
   input: IsolationPreparationInput,
@@ -119,8 +114,6 @@ export async function prepareRestrictedAuth(
       return prepareCodexGrant(input, ports, sandboxDirectory);
     case "claude":
       return prepareClaude(input, ports, sandboxDirectory);
-    case "opencode":
-      return prepareOpenCodeApiKey();
     case "antigravity":
       throw new IsolationAuthUnavailableError(
         "restricted Antigravity 세션은 지원하지 않습니다",

@@ -22,10 +22,7 @@ import {
 } from "../model_preset_env.js";
 import type { ModelCatalog } from "../model_catalog.js";
 import type { Task } from "./task_models.js";
-import {
-  effectiveTaskBackend,
-  resolveOpenCodeMcpToolAllowlist,
-} from "./task_model_preset.js";
+import { effectiveTaskBackend } from "./task_model_preset.js";
 import { resolveTurnReasoningEffort } from "./session_effort_storage.js";
 import { claudeAccountPoolParams, isClaudeAccountPoolTarget, usageProviderForExecution } from "./usage_provider.js";
 
@@ -70,7 +67,6 @@ interface ResolvedTurnPolicy {
   effectiveAllowedTools: AgentProfile["allowed_tools"];
   effectiveDisallowedTools: AgentProfile["disallowed_tools"];
   effectiveClaudePermissionMode: AgentProfile["claude_permission_mode"];
-  opencodeMcpToolAllowlist: ReturnType<typeof resolveOpenCodeMcpToolAllowlist>;
   claudeAccountPoolTarget: boolean;
   extraEnv: Record<string, string> | undefined;
 }
@@ -107,11 +103,6 @@ export class TaskEngineTurnRunner {
       task.modelPreset,
       this.deps.modelCatalog?.snapshot(),
     );
-    const opencodeMcpToolAllowlist = resolveOpenCodeMcpToolAllowlist(
-      task,
-      agent,
-      this.deps.modelCatalog,
-    );
     const hasResolvedPreset = task.modelPresetBackend !== undefined;
     const claudeProfileEnv = engineBackendId === "claude"
       ? resolveModelPresetEnv(
@@ -144,7 +135,6 @@ export class TaskEngineTurnRunner {
       effectiveAllowedTools: task.allowedTools ?? agent.allowed_tools,
       effectiveDisallowedTools: task.disallowedTools ?? agent.disallowed_tools,
       effectiveClaudePermissionMode: task.claudePermissionMode ?? agent.claude_permission_mode,
-      opencodeMcpToolAllowlist,
       claudeAccountPoolTarget,
       extraEnv,
     };
@@ -191,9 +181,6 @@ export class TaskEngineTurnRunner {
         ? { disallowedTools: policy.effectiveDisallowedTools }
         : {}),
       ...(task.useMcp !== undefined ? { useMcp: task.useMcp } : {}),
-      ...(policy.opencodeMcpToolAllowlist !== undefined
-        ? { opencodeMcpToolAllowlist: policy.opencodeMcpToolAllowlist }
-        : {}),
       ...(policy.effectiveClaudePermissionMode !== undefined
         ? { claudePermissionMode: policy.effectiveClaudePermissionMode }
         : {}),
@@ -228,7 +215,6 @@ export class TaskEngineTurnRunner {
       effectiveAllowedTools,
       effectiveDisallowedTools,
       effectiveClaudePermissionMode,
-      opencodeMcpToolAllowlist,
       claudeAccountPoolTarget,
       extraEnv,
     } = policy;
@@ -284,9 +270,6 @@ export class TaskEngineTurnRunner {
         ? { disallowedTools: effectiveDisallowedTools }
         : {}),
       ...(task.useMcp !== undefined ? { useMcp: task.useMcp } : {}),
-      ...(opencodeMcpToolAllowlist !== undefined
-        ? { opencodeMcpToolAllowlist }
-        : {}),
       ...(effectiveClaudePermissionMode !== undefined
         ? { claudePermissionMode: effectiveClaudePermissionMode }
         : {}),

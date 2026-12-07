@@ -240,7 +240,7 @@ export function prepareGenerationTurnInput(
     context: message.context?.filter((item) => item.key !== "assigned_cards"),
   })));
   const backend = effectiveTaskBackend(task, agent);
-  const usesSeparateSystemPrompt = backend === "claude" || backend === "antigravity" || backend === "opencode";
+  const usesSeparateSystemPrompt = backend === "claude" || backend === "antigravity";
   const composedPrompt = composeFirstTurnPromptWithMaterial({
     ...context,
     effectiveSystemPrompt: usesSeparateSystemPrompt ? undefined : context.effectiveSystemPrompt,
@@ -248,7 +248,7 @@ export function prepareGenerationTurnInput(
   }, composed.inputMaterialParts);
   const systemPrompt = backend === "claude"
     ? context.effectiveSystemPrompt
-    : backend === "antigravity" || backend === "opencode"
+    : backend === "antigravity"
       ? context.effectiveSystemPrompt ?? ""
       : undefined;
   const claudeSystemPromptBlocks =

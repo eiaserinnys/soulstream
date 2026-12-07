@@ -43,7 +43,7 @@ export type McpPrincipal =
   | { tier: "full"; sessionId?: string }
   | { tier: "restricted"; sessionId: string };
 
-export type IsolationBackend = "claude" | "codex" | "opencode" | "antigravity";
+export type IsolationBackend = "claude" | "codex" | "antigravity";
 
 export interface MountBinding {
   source: string;

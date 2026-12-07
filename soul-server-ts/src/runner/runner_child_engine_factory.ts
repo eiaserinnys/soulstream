@@ -13,7 +13,6 @@ import type {
 import { join } from "node:path";
 
 import { AntigravityEngineAdapter } from "../engine/antigravity/adapter.js";
-import { OpenCodeEngineAdapter } from "../engine/opencode/adapter.js";
 import {
   ClaudeEngineAdapter,
   ClaudeSdkClient,
@@ -42,6 +41,9 @@ export function createRunnerChildEngine(
   host: RunnerHostRequestClient,
   logger: Logger,
 ): EnginePort {
+  if (config.backend === "opencode") {
+    throw new Error(`Agent ${config.agent.id}: the OpenCode backend ("opencode") is no longer supported`);
+  }
   assertIsolatableBackend(config);
   const engine = createRunnerChildEnginePort(config, host, logger);
   return config.isolation
@@ -86,22 +88,6 @@ function createRunnerChildEnginePort(
         : {}),
       profileWorkspaceDir: config.agent.workspace_dir,
       ...(getModelCatalog ? { getModelCatalog } : {}),
-    }, logger);
-  }
-  if (config.backend === "opencode") {
-    return new OpenCodeEngineAdapter({
-      workspaceDir: config.agent.workspace_dir,
-      agentId: config.agent.id,
-      // B2는 runner state를 가리고 sandbox만 다시 연다. restricted CLI의
-      // 설정·지시·XDG 디렉터리는 그 sandbox 안에서 만들어야 읽힌다.
-      sessionDirectory: config.isolation
-        ? join(config.isolation.spec.sandboxDirectory, "opencode")
-        : config.paths.sessionDirectory,
-      executablePath: config.opencodeCliPath,
-      processEnv: process.env,
-      resolvedMcpServers: config.resolvedMcpServers,
-      internalMcpUrl: config.internalMcpUrl,
-      ...(config.isolation ? { isolation: config.isolation } : {}),
     }, logger);
   }
   if (config.backend === "codex") {
@@ -231,7 +217,7 @@ function createRunnerChildEnginePort(
 function assertIsolatableBackend(config: RunnerChildConfig): void {
   if (!config.isolation) return;
   const { backend } = config;
-  if (backend === "claude" || backend === "opencode" || backend === "codex") return;
+  if (backend === "claude" || backend === "codex") return;
   throw new SessionIsolationUnavailableError(
     `SESSION_ISOLATION_UNAVAILABLE: backend ${config.backend} has no isolated runner path`,
   );

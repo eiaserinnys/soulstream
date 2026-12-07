@@ -81,7 +81,7 @@ async function observeTaskOutput(
 
 describe("runtime_followup consumption proof", () => {
   it.each([
-    "opencode_rate_limit_exceeded",
+    "codex_usage_limit_exceeded",
     "claude_rate_limit_stop_failure",
   ])("usage-limit fatal error %s consumes an ordinary delivery", async (errorCode) => {
     const intervention: InterventionMessage = {
@@ -131,7 +131,7 @@ describe("runtime_followup consumption proof", () => {
     await receipt.observe(makeTask(), {
       type: "error",
       fatal: true,
-      error_code: "opencode_rate_limit_exceeded",
+      error_code: "codex_usage_limit_exceeded",
       message: "usage limit reached",
     } as SSEEventPayload);
 

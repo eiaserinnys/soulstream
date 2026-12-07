@@ -21,28 +21,28 @@ afterEach(async () => {
   ));
 });
 
-function makeOpenCodeChildConfig(isolation?: Record<string, unknown>) {
+function makeChildConfig() {
   return parseRunnerChildConfig({
     schemaVersion: 1,
-    sessionId: "session-opencode",
-    backend: "opencode",
+    sessionId: "session-a",
+    backend: "claude",
     agent: {
-      id: "agent-opencode",
-      name: "OpenCode Agent",
-      backend: "opencode",
-      workspace_dir: "/workspace/opencode",
+      id: "agent-a",
+      name: "Agent A",
+      backend: "claude",
+      workspace_dir: "/workspace/agent-a",
     },
     paths: {
-      sessionDirectory: "/runner/session-opencode",
-      databasePath: "/runner/session-opencode/runner.sqlite",
-      socketPath: "/runner/session-opencode/runner.sock",
-      pidPath: "/runner/session-opencode/runner.pid",
-      lockPath: "/runner/session-opencode/runner.lock",
-      configPath: "/runner/session-opencode/runner-config.json",
-      logPath: "/runner/session-opencode/runner.log",
+      sessionDirectory: "/runner/session-a",
+      databasePath: "/runner/session-a/runner.sqlite",
+      socketPath: "/runner/session-a/runner.sock",
+      pidPath: "/runner/session-a/runner.pid",
+      lockPath: "/runner/session-a/runner.lock",
+      configPath: "/runner/session-a/runner-config.json",
+      logPath: "/runner/session-a/runner.log",
     },
-    codeSha: "sha-opencode",
-    snapshotPath: "/release/sha-opencode/soul-server-ts",
+    codeSha: "sha-a",
+    snapshotPath: "/release/sha-a/soul-server-ts",
     codexAdapterMode: "sdk",
     claudeRuntimeV2Enabled: false,
     claudeRuntimeIdleTtlMs: 300_000,
@@ -51,7 +51,6 @@ function makeOpenCodeChildConfig(isolation?: Record<string, unknown>) {
     internalMcpUrl: "http://127.0.0.1:4308/mcp/internal",
     codexHome: null,
     rolloutRoot: null,
-    ...(isolation ? { isolation } : {}),
   });
 }
 
@@ -60,10 +59,10 @@ function restrictedIsolation() {
     spec: {
       version: 1,
       enabled: true,
-      sessionId: "session-opencode",
-      backend: "opencode",
-      workspaceDir: "/workspace/opencode",
-      scratchWorkspaceDir: "/workspace/opencode",
+      sessionId: "session-a",
+      backend: "claude",
+      workspaceDir: "/workspace/agent-a",
+      scratchWorkspaceDir: "/workspace/agent-a",
       sandboxDirectory: "/sandbox/restricted",
       sessionWorktreeRoot: "/sandbox/restricted/worktrees",
       authKind: "apikey-env",
@@ -95,34 +94,13 @@ function restrictedIsolation() {
   };
 }
 
-describe("createRunnerChildEngine OpenCode session directory", () => {
-  it("puts the restricted OpenCode settings under the reopened sandbox", () => {
-    const config = makeOpenCodeChildConfig(restrictedIsolation());
-    const engine = createRunnerChildEngine(
-      config,
-      { call: vi.fn() } as never,
-      pino({ level: "silent" }),
-    );
-    const options = (engine as unknown as {
-      options: { sessionDirectory?: string };
-    }).options;
+describe("createRunnerChildEngine retired backend", () => {
+  it("rejects the retired OpenCode backend explicitly", () => {
+    const base = makeChildConfig();
+    const config = parseRunnerChildConfig({ ...base, backend: "opencode" });
 
-    // B2가 runner state를 가리므로 설정·지시·XDG는 sandbox 안이어야 읽힌다.
-    expect(options.sessionDirectory).toBe("/sandbox/restricted/opencode");
-  });
-
-  it("keeps the runner state session directory without isolation", () => {
-    const config = makeOpenCodeChildConfig();
-    const engine = createRunnerChildEngine(
-      config,
-      { call: vi.fn() } as never,
-      pino({ level: "silent" }),
-    );
-    const options = (engine as unknown as {
-      options: { sessionDirectory?: string };
-    }).options;
-
-    expect(options.sessionDirectory).toBe("/runner/session-opencode");
+    expect(() => createRunnerChildEngine(config, { call: vi.fn() } as never, pino({ level: "silent" })))
+      .toThrow('Agent agent-a: the OpenCode backend ("opencode") is no longer supported');
   });
 });
 
@@ -130,7 +108,7 @@ describe("createRunnerChildEngine Codex shell hook", () => {
   it("attaches the hook when the runner backend is Codex for a Claude profile", async () => {
     const codex = fakeCodex();
     const sessionDirectory = makeTempDirSync("runner-codex-hook-");
-    const base = makeOpenCodeChildConfig();
+    const base = makeChildConfig();
     const config = parseRunnerChildConfig({
       ...base,
       sessionId: "session-codex",

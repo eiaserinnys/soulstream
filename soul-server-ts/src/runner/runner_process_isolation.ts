@@ -69,7 +69,7 @@ export interface RunnerIsolationHost {
 
 /** restricted 실행을 실제로 지원하는 백엔드만 통과시킨다. */
 export function restrictedIsolationBackend(backend: BackendId): IsolationBackend {
-  if (backend === "claude" || backend === "codex" || backend === "opencode") {
+  if (backend === "claude" || backend === "codex") {
     return backend;
   }
   throw new SessionIsolationUnavailableError(

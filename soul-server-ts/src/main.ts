@@ -175,16 +175,6 @@ async function main(): Promise<void> {
   const configuredBackends = new Set(env.SOULSTREAM_BACKENDS);
   const hasClaudeBackend = configuredBackends.has("claude");
   const hasCodexBackend = configuredBackends.has("codex");
-  if (configuredBackends.has("opencode") && (
-    agentRegistry.supportedBackends().includes("opencode")
-    || modelCatalog.list().some((preset) => preset.backend === "opencode")
-  )) {
-    if (env.OPENCODE_CLI_PATH) {
-      logger.info("OpenCode CLI path configured");
-    } else {
-      logger.warn("OPENCODE_CLI_PATH is unset; OpenCode turns will fail explicitly");
-    }
-  }
   if (
     agentRegistry.supportedBackends().includes("claude") &&
     !env.CLAUDE_ACCOUNT_POOL_ENABLED &&
