@@ -2568,6 +2568,7 @@ export interface SetPersistentSessionSettings {
     show_turn_usage?: boolean;
     animate_character?: boolean;
     show_work_details?: boolean;
+    notify_node_connected?: boolean;
   };
   requestId?: string;
   request_id?: string;

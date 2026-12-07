@@ -26,6 +26,8 @@ export type PersistentSessionSettings = {
   animate_character: boolean;
   /** PAS 화면의 요약, 도구, 맥락, 예약 줄을 보일지 여부. */
   show_work_details: boolean;
+  /** 노드가 연결되면 이 PAS에 시스템 메시지로 알릴지 여부. */
+  notify_node_connected: boolean;
 };
 
 /** 부분 입력. 생략한 키는 저장된 값을 보존한다. */
@@ -48,6 +50,7 @@ export const PERSISTENT_SETTINGS_DEFAULTS = {
   show_turn_usage: false,
   animate_character: true,
   show_work_details: false,
+  notify_node_connected: true,
 } as const satisfies Omit<PersistentSessionSettings, "default_model" | "fallback_models">;
 
 export type PersistentPendingTarget = {
@@ -68,6 +71,7 @@ const SETTINGS_KEYS = [
   "show_turn_usage",
   "animate_character",
   "show_work_details",
+  "notify_node_connected",
 ] as const;
 
 export function parsePersistentSettingsPatch(input: unknown): ParseResult<PersistentSettingsPatch> {
@@ -122,6 +126,7 @@ export function parsePersistentSettingsPatch(input: unknown): ParseResult<Persis
     "show_turn_usage",
     "animate_character",
     "show_work_details",
+    "notify_node_connected",
   ] as const) {
     const value = input[key];
     if (value === undefined) continue;
@@ -186,6 +191,9 @@ export function readStoredPersistentSettings(
     show_work_details: typeof record.show_work_details === "boolean"
       ? record.show_work_details
       : PERSISTENT_SETTINGS_DEFAULTS.show_work_details,
+    notify_node_connected: typeof record.notify_node_connected === "boolean"
+      ? record.notify_node_connected
+      : PERSISTENT_SETTINGS_DEFAULTS.notify_node_connected,
   };
 }
 

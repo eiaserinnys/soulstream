@@ -727,6 +727,7 @@ export class PersistentSessionSettingsService {
         show_turn_usage: PERSISTENT_SETTINGS_DEFAULTS.show_turn_usage,
         animate_character: PERSISTENT_SETTINGS_DEFAULTS.animate_character,
         show_work_details: PERSISTENT_SETTINGS_DEFAULTS.show_work_details,
+        notify_node_connected: PERSISTENT_SETTINGS_DEFAULTS.notify_node_connected,
       },
       initial_instruction: persistentFirstMessage(this.deps.installLanguage).instruction,
       unavailable_reason: reasons.map(reason => reason.message).join(" ") || null,

@@ -67,6 +67,7 @@ export function buildPersistentSessionResource(
         show_turn_usage: PERSISTENT_SETTINGS_DEFAULTS.show_turn_usage,
         animate_character: PERSISTENT_SETTINGS_DEFAULTS.animate_character,
         show_work_details: PERSISTENT_SETTINGS_DEFAULTS.show_work_details,
+        notify_node_connected: PERSISTENT_SETTINGS_DEFAULTS.notify_node_connected,
       }
     : {
         default_model: stored.default_model ?? { model_preset: null, reasoning_effort: null },
@@ -82,6 +83,7 @@ export function buildPersistentSessionResource(
         show_turn_usage: stored.show_turn_usage,
         animate_character: stored.animate_character,
         show_work_details: stored.show_work_details,
+        notify_node_connected: stored.notify_node_connected,
       };
   const agentId = stringOrNull(row.agent_id);
   return {
