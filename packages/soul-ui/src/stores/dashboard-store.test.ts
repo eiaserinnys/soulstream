@@ -9,22 +9,47 @@ import {
 import type { PendingChatSend } from "./dashboard-store-types";
 import { flattenTree } from "../lib/flatten-tree";
 import { projectPersistentChatDisplayMessages } from "../lib/persistent-jev-candidates";
+import type { SessionPage } from "../hooks/session-stream-helpers";
+import type {
+  SessionSummary,
+  CatalogState,
+  SessionEvent,
+  ProgressEvent,
+  EventTreeNode,
+  SoulSSEEvent,
+  ToolNode,
+  SessionNode,
+  ResultNode,
+} from "../shared/types";
+import {
+  at, complete, historyUser, interventionSent, jevCandidatesEvent, subagentStart, subagentStop, textDelta, textEnd,
+  textStart, thinking, toolResult, toolStart, userMessage, wire,
+} from "./event-fixtures.test-fixture";
 
-/**
- * 평탄화 후(Phase 2-A §11.1 옵션 C) tree-utils.ts가 폐기되어 본 테스트는
- * 로컬 헬퍼로 노드를 lookup한다. 평탄화 후엔 root.children이 1depth 평면이라
- * 재귀가 1회만 도는 단순 순회이지만, 기존 테스트의 부모-자식 검증 표현을
- * 보존하기 위해 재귀 함수 형태를 유지한다.
- */
-function findTreeNode(root: EventTreeNode | null, id: string): EventTreeNode | null {
-  if (!root) return null;
-  if (root.id === id) return root;
-  for (const child of root.children) {
-    const found = findTreeNode(child, id);
-    if (found) return found;
-  }
-  return null;
+function collectNodes(node: EventTreeNode | null, type?: EventTreeNode["type"]): EventTreeNode[] {
+  if (!node) return [];
+  const own = !type || node.type === type ? [node] : [];
+  return [...own, ...node.children.flatMap((child) => collectNodes(child, type))];
 }
+
+const findTreeNode = (root: EventTreeNode | null, id: string): EventTreeNode | null =>
+  collectNodes(root).find((node) => node.id === id) ?? null;
+
+function feed(...events: SoulSSEEvent[]) {
+  events.forEach((event, eventId) => useDashboardStore.getState().processEvent(event, eventId));
+}
+
+const displaySettings = (overrides: Record<string, unknown> = {}) => ({
+  show_generation_separator: true,
+  show_jev_candidates: true,
+  show_character: true,
+  animate_character: true,
+  turn_usage_mode: "collapsed" as const,
+  ...overrides,
+});
+
+const folder = (id: string, name: string, sortOrder: number, fields: Partial<CatalogState["folders"][number]> = {}) =>
+  ({ status: "open" as const, version: 1, archived: false, id, name, sortOrder, ...fields });
 
 describe("feed unread coordinate", () => {
   it("uses the semantic watermark when known, preserves 0, and keeps read ACK raw", () => {
@@ -81,13 +106,8 @@ describe("session-scoped search event focus", () => {
 describe("persistent session display settings", () => {
   it("stores character and turn usage settings for the active session", () => {
     useDashboardStore.getState().setActiveSession("persistent-session-settings");
-    useDashboardStore.getState().setPersistentSessionDisplaySettings("persistent-session-settings", {
-      show_generation_separator: true,
-      show_jev_candidates: true,
-      show_character: false,
-      animate_character: false,
-      turn_usage_mode: "hidden",
-    });
+    useDashboardStore.getState().setPersistentSessionDisplaySettings("persistent-session-settings",
+      displaySettings({ show_character: false, animate_character: false, turn_usage_mode: "hidden" }));
 
     expect(useDashboardStore.getState().persistentSessionDisplaySettings).toEqual({
       sessionId: "persistent-session-settings",
@@ -101,64 +121,14 @@ describe("persistent session display settings", () => {
   });
 
   it("maps show_work_details to showWorkDetails and defaults to false when absent", () => {
-    useDashboardStore.getState().setPersistentSessionDisplaySettings("persistent-session-settings", {
-      show_generation_separator: true,
-      show_jev_candidates: true,
-      show_character: true,
-      animate_character: true,
-      turn_usage_mode: "collapsed",
-      show_work_details: true,
-    });
+    useDashboardStore.getState().setPersistentSessionDisplaySettings("persistent-session-settings",
+      displaySettings({ show_work_details: true }));
     expect(useDashboardStore.getState().persistentSessionDisplaySettings?.showWorkDetails).toBe(true);
 
-    useDashboardStore.getState().setPersistentSessionDisplaySettings("persistent-session-settings", {
-      show_generation_separator: true,
-      show_jev_candidates: true,
-      show_character: true,
-      animate_character: true,
-      turn_usage_mode: "collapsed",
-    });
+    useDashboardStore.getState().setPersistentSessionDisplaySettings("persistent-session-settings", displaySettings());
     expect(useDashboardStore.getState().persistentSessionDisplaySettings?.showWorkDetails).toBe(false);
   });
 });
-import type { SessionPage } from "../hooks/session-stream-helpers";
-import type {
-  TextStartEvent,
-  TextDeltaEvent,
-  TextEndEvent,
-  ToolStartEvent,
-  ToolResultEvent,
-  CompleteEvent,
-  SessionSummary,
-  CatalogState,
-  SessionEvent,
-  InterventionSentEvent,
-  UserMessageEvent,
-  ProgressEvent,
-  EventTreeNode,
-  SubagentStartEvent,
-  SubagentStopEvent,
-  ResultEvent,
-  ThinkingEvent,
-  ToolNode,
-  SessionNode,
-  ResultNode,
-} from "../shared/types";
-
-/** 트리에서 특정 타입의 모든 노드를 수집하는 헬퍼 */
-function collectNodes(
-  node: EventTreeNode | null,
-  type?: EventTreeNode["type"],
-): EventTreeNode[] {
-  if (!node) return [];
-  const result: EventTreeNode[] = [];
-  if (!type || node.type === type) result.push(node);
-  for (const child of node.children) {
-    result.push(...collectNodes(child, type));
-  }
-  return result;
-}
-
 // === QueryClient 테스트 헬퍼 ===
 
 /** addOptimisticSession 테스트용 QueryClient 생성 */
@@ -166,55 +136,32 @@ function makeTestQueryClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
 
-function seedQueryClient(qc: QueryClient, sessions: SessionSummary[]) {
-  qc.setQueryData<InfiniteData<SessionPage>>(["sessions"], {
-    pages: [{ sessions, total: sessions.length }],
-    pageParams: [0],
-  });
-}
-
 /** QueryClient에 특정 세션 목록 queryKey로 초기 데이터를 시드 */
-function seedQueryClientAt(
-  qc: QueryClient,
-  queryKey: readonly unknown[],
-  sessions: SessionSummary[],
-) {
+function seedQueryClientAt(qc: QueryClient, queryKey: readonly unknown[], sessions: SessionSummary[]) {
   qc.setQueryData<InfiniteData<SessionPage>>(queryKey, {
     pages: [{ sessions, total: sessions.length }],
     pageParams: [0],
   });
 }
 
-function getQuerySessions(qc: QueryClient): SessionSummary[] {
-  const data = qc.getQueryData<InfiniteData<SessionPage>>(["sessions"]);
-  return data?.pages.flatMap((p) => p.sessions) ?? [];
-}
+const seedQueryClient = (qc: QueryClient, sessions: SessionSummary[]) => seedQueryClientAt(qc, ["sessions"], sessions);
 
 /** QueryClient 특정 queryKey 캐시에서 세션 목록 조회 */
-function getQuerySessionsAt(
-  qc: QueryClient,
-  queryKey: readonly unknown[],
-): SessionSummary[] {
+function getQuerySessionsAt(qc: QueryClient, queryKey: readonly unknown[]): SessionSummary[] {
   const data = qc.getQueryData<InfiniteData<SessionPage>>(queryKey);
   return data?.pages.flatMap((p) => p.sessions) ?? [];
 }
+
+const getQuerySessions = (qc: QueryClient) => getQuerySessionsAt(qc, ["sessions"]);
 
 describe("dashboard-store", () => {
   beforeEach(() => {
     useDashboardStore.getState().reset();
   });
 
-  // === 세션 관리 ===
-
-  // === 활성 세션 ===
-
   describe("active session", () => {
     it("should set active session and clear tree", () => {
-      useDashboardStore.getState().processEvent(
-        { type: "user_message", user: "u", text: "hi" } as UserMessageEvent,
-        0,
-      );
-      useDashboardStore.getState().processEvent({ type: "text_start" } as TextStartEvent, 1);
+      feed(userMessage(), textStart());
       expect(useDashboardStore.getState().tree).not.toBeNull();
 
       useDashboardStore.getState().setActiveSession("sess-abc");
@@ -229,29 +176,19 @@ describe("dashboard-store", () => {
       expect(useDashboardStore.getState().activeSessionKey).toBeNull();
     });
 
-    it("should clear board document overlay when reselecting the active session", () => {
+    it.each([
+      ["board document", "setActiveBoardDocument", "doc-1", "activeBoardDocumentId"],
+      ["custom view", "setActiveCustomView", "view-1", "activeCustomViewId"],
+    ] as const)("should clear %s overlay when reselecting the active session", (_label, open, id, field) => {
       const store = useDashboardStore.getState();
       store.setActiveSession("sess-abc");
-      store.setActiveBoardDocument("doc-1");
+      store[open](id);
 
       useDashboardStore.getState().setActiveSession("sess-abc");
 
       const state = useDashboardStore.getState();
       expect(state.activeSessionKey).toBe("sess-abc");
-      expect(state.activeBoardDocumentId).toBeNull();
-      expect(state.activeRightTab).toBe("chat");
-    });
-
-    it("should clear custom view overlay when reselecting the active session", () => {
-      const store = useDashboardStore.getState();
-      store.setActiveSession("sess-abc");
-      store.setActiveCustomView("view-1");
-
-      useDashboardStore.getState().setActiveSession("sess-abc");
-
-      const state = useDashboardStore.getState();
-      expect(state.activeSessionKey).toBe("sess-abc");
-      expect(state.activeCustomViewId).toBeNull();
+      expect(state[field]).toBeNull();
       expect(state.activeRightTab).toBe("chat");
     });
 
@@ -275,8 +212,8 @@ describe("dashboard-store", () => {
     it("should not rewrite selected folder when selecting a session", () => {
       useDashboardStore.getState().setCatalog({
         folders: [
-          { status: "open", version: 1, archived: false, id: "folder-a", name: "Folder A", sortOrder: 0 },
-          { status: "open", version: 1, archived: false, id: "folder-b", name: "Folder B", sortOrder: 1 },
+          folder("folder-a", "Folder A", 0),
+          folder("folder-b", "Folder B", 1),
         ],
         sessions: {
           "sess-b": { folderId: "folder-b", displayName: null },
@@ -297,11 +234,7 @@ describe("dashboard-store", () => {
 
   describe("processEvent - text card lifecycle", () => {
     it("should create text node on text_start", () => {
-      useDashboardStore.getState().processEvent(
-        { type: "user_message", user: "u", text: "hi" } as UserMessageEvent,
-        0,
-      );
-      useDashboardStore.getState().processEvent({ type: "text_start" } as TextStartEvent, 1);
+      feed(userMessage(), textStart());
 
       const tree = useDashboardStore.getState().tree;
       expect(tree).not.toBeNull();
@@ -314,11 +247,7 @@ describe("dashboard-store", () => {
     });
 
     it("should accumulate text on text_delta", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_delta", text: "Hello " } as TextDeltaEvent, 2);
-      processEvent({ type: "text_delta", text: "World" } as TextDeltaEvent, 3);
+      feed(userMessage(), textStart(), textDelta("Hello "), textDelta("World"));
 
       const textNode = findTreeNode(useDashboardStore.getState().tree, "text-1");
       expect(textNode?.content).toBe("Hello World");
@@ -326,11 +255,7 @@ describe("dashboard-store", () => {
     });
 
     it("should mark completed on text_end", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_delta", text: "Done" } as TextDeltaEvent, 2);
-      processEvent({ type: "text_end" } as TextEndEvent, 3);
+      feed(userMessage(), textStart(), textDelta("Done"), textEnd());
 
       const textNode = findTreeNode(useDashboardStore.getState().tree, "text-1");
       expect(textNode?.content).toBe("Done");
@@ -344,17 +269,9 @@ describe("dashboard-store", () => {
   describe("processEvent - tool card lifecycle", () => {
     it("should create tool node on tool_start", () => {
       const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
+      feed(userMessage(), textStart());
 
-      const event: ToolStartEvent = {
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Read",
-        tool_input: { file_path: "/test.ts" },
-        tool_use_id: "toolu_abc",
-      } as ToolStartEvent;
-      processEvent(event, 10);
+      processEvent(toolStart("Read", "toolu_abc", { file_path: "/test.ts" }), 10);
 
       const toolNode = findTreeNode(useDashboardStore.getState().tree, "tool-10");
       expect(toolNode).not.toBeNull();
@@ -366,24 +283,10 @@ describe("dashboard-store", () => {
     });
 
     it("should complete tool node on tool_result", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Bash",
-        tool_input: { command: "ls" },
-        tool_use_id: "toolu_bash1",
-      } as ToolStartEvent, 2);
-      processEvent({
-        type: "tool_result",
-        tool_name: "Bash",
-        result: "file1.txt\nfile2.txt",
-        is_error: false,
-        tool_use_id: "toolu_bash1",
-      } as ToolResultEvent, 3);
+      feed(
+        userMessage(), textStart(), toolStart("Bash", "toolu_bash1", { command: "ls" }),
+        toolResult("Bash", "file1.txt\nfile2.txt", "toolu_bash1"),
+      );
 
       const toolNode = findTreeNode(useDashboardStore.getState().tree, "tool-2");
       expect((toolNode as ToolNode).toolResult).toBe("file1.txt\nfile2.txt");
@@ -392,24 +295,10 @@ describe("dashboard-store", () => {
     });
 
     it("should handle tool error", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Bash",
-        tool_input: { command: "invalid" },
-        tool_use_id: "toolu_bash2",
-      } as ToolStartEvent, 2);
-      processEvent({
-        type: "tool_result",
-        tool_name: "Bash",
-        result: "command not found",
-        is_error: true,
-        tool_use_id: "toolu_bash2",
-      } as ToolResultEvent, 3);
+      feed(
+        userMessage(), textStart(), toolStart("Bash", "toolu_bash2", { command: "invalid" }),
+        toolResult("Bash", "command not found", "toolu_bash2", true),
+      );
 
       const toolNode = findTreeNode(useDashboardStore.getState().tree, "tool-2");
       expect((toolNode as ToolNode).isError).toBe(true);
@@ -418,14 +307,8 @@ describe("dashboard-store", () => {
 
     it("tool_start → root.children에 배치", () => {
       const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Read",
-        tool_input: {},
-      } as ToolStartEvent, 42);
+      feed(userMessage(), textStart());
+      processEvent(toolStart("Read"), 42);
 
       const tree = useDashboardStore.getState().tree!;
       const toolNode = findTreeNode(tree, "tool-42");
@@ -443,23 +326,11 @@ describe("dashboard-store", () => {
 
     it("tool_result without tool_use_id is silently ignored (no fallback matching)", () => {
       const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
+      feed(userMessage(), textStart());
 
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Bash",
-        tool_input: { command: "echo hello" },
-        tool_use_id: "tu1",
-      } as ToolStartEvent, 10);
+      processEvent(toolStart("Bash", "tu1", { command: "echo hello" }), 10);
 
-      processEvent({
-        type: "tool_result",
-        tool_name: "Bash",
-        result: "hello",
-        is_error: false,
-      } as ToolResultEvent, 11);
+      processEvent(toolResult("Bash", "hello"), 11);
 
       const toolNodes = collectNodes(useDashboardStore.getState().tree, "tool");
       expect(toolNodes).toHaveLength(1);
@@ -469,25 +340,7 @@ describe("dashboard-store", () => {
     });
 
     it("tool_result with matching tool_use_id completes the tool", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Bash",
-        tool_input: {},
-        tool_use_id: "tu1",
-      } as ToolStartEvent, 2);
-
-      processEvent({
-        type: "tool_result",
-        tool_name: "Bash",
-        result: "done",
-        is_error: false,
-        tool_use_id: "tu1",
-      } as ToolResultEvent, 3);
+      feed(userMessage(), textStart(), toolStart("Bash", "tu1"), toolResult("Bash", "done", "tu1"));
 
       const toolNodes = collectNodes(useDashboardStore.getState().tree, "tool");
       expect(toolNodes).toHaveLength(1);
@@ -512,31 +365,11 @@ describe("dashboard-store", () => {
 
   describe("mixed card sequence", () => {
     it("should handle interleaved text and tool cards", () => {
-      const { processEvent } = useDashboardStore.getState();
-
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_delta", text: "Analyzing..." } as TextDeltaEvent, 2);
-      processEvent({ type: "text_end" } as TextEndEvent, 3);
-
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Bash",
-        tool_input: { command: "ls" },
-        tool_use_id: "toolu_bash1",
-      } as ToolStartEvent, 4);
-      processEvent({
-        type: "tool_result",
-        tool_name: "Bash",
-        result: "ok",
-        is_error: false,
-        tool_use_id: "toolu_bash1",
-      } as ToolResultEvent, 5);
-
-      processEvent({ type: "text_start" } as TextStartEvent, 6);
-      processEvent({ type: "text_delta", text: "Done!" } as TextDeltaEvent, 7);
+      feed(
+        userMessage(), textStart(), textDelta("Analyzing..."), textEnd(),
+        toolStart("Bash", "toolu_bash1", { command: "ls" }), toolResult("Bash", "ok", "toolu_bash1"), textStart(),
+        textDelta("Done!"),
+      );
 
       const tree = useDashboardStore.getState().tree!;
       const textNodes = collectNodes(tree, "text");
@@ -563,7 +396,7 @@ describe("dashboard-store", () => {
   describe("tree structure", () => {
     it("user_message is root's child", () => {
       const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hello" } as UserMessageEvent, 1);
+      processEvent(userMessage("hello"), 1);
 
       const tree = useDashboardStore.getState().tree!;
       expect(tree.type).toBe("session");
@@ -573,9 +406,7 @@ describe("dashboard-store", () => {
     });
 
     it("Phase 2-A 평탄화: text는 root.children에 user_message와 형제로 push", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
+      feed(userMessage(), textStart());
 
       const tree = useDashboardStore.getState().tree!;
       expect(tree.children).toHaveLength(2);
@@ -584,33 +415,21 @@ describe("dashboard-store", () => {
     });
 
     it("Phase 2-A 평탄화: tool은 root.children에 push", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Bash",
-        tool_input: {},
-      } as ToolStartEvent, 2);
+      feed(userMessage(), textStart(), toolStart("Bash"));
 
       const tree = useDashboardStore.getState().tree!;
       expect(tree.children.some(c => c.type === "tool")).toBe(true);
     });
 
     it("Phase 2-A 평탄화: complete은 root.children에 push", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "complete", result: "done", attachments: [] } as CompleteEvent, 1);
+      feed(userMessage(), complete());
 
       const tree = useDashboardStore.getState().tree!;
       expect(tree.children.some((c) => c.type === "complete")).toBe(true);
     });
 
     it("intervention is root's child (sibling of user_message)", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "intervention_sent", user: "admin", text: "stop" } as InterventionSentEvent, 1);
+      feed(userMessage(), interventionSent({ user: "admin", text: "stop" }));
 
       const tree = useDashboardStore.getState().tree!;
       expect(tree.children).toHaveLength(2);
@@ -619,14 +438,7 @@ describe("dashboard-store", () => {
     });
 
     it("resume creates a sibling user_message", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "first" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_end" } as TextEndEvent, 2);
-      processEvent({ type: "complete", result: "done", attachments: [] } as CompleteEvent, 3);
-
-      processEvent({ type: "user_message", user: "u", text: "resume" } as UserMessageEvent, 4);
-      processEvent({ type: "text_start" } as TextStartEvent, 5);
+      feed(userMessage("first"), textStart(), textEnd(), complete(), userMessage("resume"), textStart());
 
       const tree = useDashboardStore.getState().tree!;
       const userMsgs = tree.children.filter((c) => c.type === "user_message");
@@ -647,7 +459,6 @@ describe("dashboard-store", () => {
     });
   });
 
-
   // === New Session 모달 ===
 
   describe("openNewSessionModal / closeNewSessionModal", () => {
@@ -662,19 +473,10 @@ describe("dashboard-store", () => {
     });
 
     it("should keep and clear new session defaults", () => {
-      useDashboardStore.getState().openNewSessionModal({
-        folderId: "folder-parent",
-        nodeId: "node-parent",
-        agentId: "agent-parent",
-        modelPreset: "preset-parent",
-      });
+      const defaults = { folderId: "folder-parent", nodeId: "node-parent", agentId: "agent-parent", modelPreset: "preset-parent" };
+      useDashboardStore.getState().openNewSessionModal({ ...defaults });
 
-      expect(useDashboardStore.getState().newSessionDefaults).toEqual({
-        folderId: "folder-parent",
-        nodeId: "node-parent",
-        agentId: "agent-parent",
-        modelPreset: "preset-parent",
-      });
+      expect(useDashboardStore.getState().newSessionDefaults).toEqual(defaults);
 
       useDashboardStore.getState().closeNewSessionModal();
       expect(useDashboardStore.getState().newSessionDefaults).toBeNull();
@@ -708,12 +510,7 @@ describe("dashboard-store", () => {
 
   describe("clearTree", () => {
     it("should clear tree and related state", () => {
-      const { processEvent } = useDashboardStore.getState();
-
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_delta", text: "content" } as TextDeltaEvent, 2);
-      processEvent({ type: "session", session_id: "s1" } as SessionEvent, 3);
+      feed(userMessage(), textStart(), textDelta("content"), { type: "session", session_id: "s1" } as SessionEvent);
       expect(useDashboardStore.getState().tree).not.toBeNull();
       expect(useDashboardStore.getState().lastEventId).toBeGreaterThan(0);
 
@@ -727,11 +524,7 @@ describe("dashboard-store", () => {
 
     it("should not affect activeSessionKey", () => {
       useDashboardStore.getState().setActiveSession("sess-abc");
-      useDashboardStore.getState().processEvent(
-        { type: "user_message", user: "u", text: "hi" } as UserMessageEvent,
-        0,
-      );
-      useDashboardStore.getState().processEvent({ type: "text_start" } as TextStartEvent, 1);
+      feed(userMessage(), textStart());
 
       useDashboardStore.getState().clearTree();
 
@@ -770,27 +563,20 @@ describe("dashboard-store", () => {
     });
 
     it("should assign folderId in catalog.sessions when folderId is provided", () => {
-      const catalog: CatalogState = {
-        folders: [{ status: "open", version: 1, archived: false, id: "folder-1", name: "Test Folder", sortOrder: 0 }],
-        sessions: {},
-      };
-      useDashboardStore.getState().setCatalog(catalog);
+      useDashboardStore.getState().setCatalog({ folders: [folder("folder-1", "Test Folder", 0)], sessions: {} });
 
       const qc = makeTestQueryClient();
       useDashboardStore.getState().addOptimisticSession(qc, "sess-folder", "hi", "folder-1");
       const state = useDashboardStore.getState();
 
-      expect(state.catalog?.sessions["sess-folder"]).toEqual({
-        folderId: "folder-1",
-        displayName: null,
-      });
+      expect(state.catalog?.sessions["sess-folder"]).toEqual({ folderId: "folder-1", displayName: null });
       // activeSessionSummary로 새 세션 확인
       expect(state.activeSessionSummary?.agentSessionId).toBe("sess-folder");
     });
 
     it("should not modify catalog.sessions when folderId is null/undefined", () => {
       const catalog: CatalogState = {
-        folders: [{ status: "open", version: 1, archived: false, id: "folder-1", name: "Test Folder", sortOrder: 0 }],
+        folders: [folder("folder-1", "Test Folder", 0)],
         sessions: { "sess-existing": { folderId: "folder-1", displayName: null } },
       };
       useDashboardStore.getState().setCatalog(catalog);
@@ -801,10 +587,7 @@ describe("dashboard-store", () => {
 
       // 기존 catalog.sessions는 그대로, 새 세션에 대한 할당은 없음
       expect(state.catalog?.sessions["sess-no-folder"]).toBeUndefined();
-      expect(state.catalog?.sessions["sess-existing"]).toEqual({
-        folderId: "folder-1",
-        displayName: null,
-      });
+      expect(state.catalog?.sessions["sess-existing"]).toEqual({ folderId: "folder-1", displayName: null });
     });
 
     it("should include nodeId when provided", () => {
@@ -820,15 +603,8 @@ describe("dashboard-store", () => {
       seedQueryClient(qc, []);
 
       useDashboardStore.getState().addOptimisticSession(
-        qc,
-        "sess-backend",
-        "hi",
-        "folder-1",
-        "node-1",
-        "codex-default",
-        "Codex Default",
-        "/api/nodes/node-1/agents/codex-default/portrait",
-        "codex",
+        qc, "sess-backend", "hi", "folder-1", "node-1", "codex-default", "Codex Default",
+        "/api/nodes/node-1/agents/codex-default/portrait", "codex",
       );
 
       expect(useDashboardStore.getState().activeSessionSummary?.backend).toBe("codex");
@@ -844,16 +620,10 @@ describe("dashboard-store", () => {
       seedQueryClientAt(qc, folderAKey, []);
       seedQueryClientAt(qc, folderBKey, []);
 
-      useDashboardStore
-        .getState()
-        .addOptimisticSession(qc, "sess-folder-a", "hi", "folder-A");
+      useDashboardStore.getState().addOptimisticSession(qc, "sess-folder-a", "hi", "folder-A");
 
-      expect(getQuerySessionsAt(qc, feedKey).map((s) => s.agentSessionId)).toEqual([
-        "sess-folder-a",
-      ]);
-      expect(getQuerySessionsAt(qc, folderAKey).map((s) => s.agentSessionId)).toEqual([
-        "sess-folder-a",
-      ]);
+      expect(getQuerySessionsAt(qc, feedKey).map((s) => s.agentSessionId)).toEqual(["sess-folder-a"]);
+      expect(getQuerySessionsAt(qc, folderAKey).map((s) => s.agentSessionId)).toEqual(["sess-folder-a"]);
       expect(getQuerySessionsAt(qc, folderBKey)).toHaveLength(0);
     });
 
@@ -864,28 +634,14 @@ describe("dashboard-store", () => {
       seedQueryClientAt(qc, feedKey, []);
       seedQueryClientAt(qc, hiddenFolderKey, []);
       useDashboardStore.getState().setCatalog({
-        folders: [
-          {
-            status: "open",
-            version: 1,
-            archived: false,
-            id: "hidden-folder",
-            name: "Hidden",
-            sortOrder: 0,
-            settings: { excludeFromFeed: true },
-          },
-        ],
+        folders: [folder("hidden-folder", "Hidden", 0, { settings: { excludeFromFeed: true } })],
         sessions: {},
       });
 
-      useDashboardStore
-        .getState()
-        .addOptimisticSession(qc, "sess-hidden", "hi", "hidden-folder");
+      useDashboardStore.getState().addOptimisticSession(qc, "sess-hidden", "hi", "hidden-folder");
 
       expect(getQuerySessionsAt(qc, feedKey)).toHaveLength(0);
-      expect(getQuerySessionsAt(qc, hiddenFolderKey).map((s) => s.agentSessionId)).toEqual([
-        "sess-hidden",
-      ]);
+      expect(getQuerySessionsAt(qc, hiddenFolderKey).map((s) => s.agentSessionId)).toEqual(["sess-hidden"]);
     });
 
     it("should not include nodeId when not provided", () => {
@@ -897,11 +653,7 @@ describe("dashboard-store", () => {
     });
 
     it("should place session in correct folder via catalog assignment", () => {
-      const catalog: CatalogState = {
-        folders: [{ status: "open", version: 1, archived: false, id: "folder-1", name: "Test Folder", sortOrder: 0 }],
-        sessions: {},
-      };
-      useDashboardStore.getState().setCatalog(catalog);
+      useDashboardStore.getState().setCatalog({ folders: [folder("folder-1", "Test Folder", 0)], sessions: {} });
 
       const qc = makeTestQueryClient();
       // queryClient에 빈 페이지를 시드해야 setQueriesData updater가 동작함
@@ -913,30 +665,18 @@ describe("dashboard-store", () => {
       expect(getQuerySessions(qc).map((s) => s.agentSessionId)).toContain("sess-in-folder");
     });
 
-    it("should switch selectedFolderId to the new session's folder", () => {
-      // 초기 폴더 선택: 'other-folder'
-      useDashboardStore.getState().selectFolder("other-folder");
-      expect(useDashboardStore.getState().selectedFolderId).toBe("other-folder");
+    it.each([
+      ["to the new session's folder", "other-folder", "folder-1"],
+      ["to null when folderId is null (uncategorized)", "folder-1", null],
+    ] as const)("should switch selectedFolderId %s", (_label, initialFolderId, folderId) => {
+      useDashboardStore.getState().selectFolder(initialFolderId);
+      expect(useDashboardStore.getState().selectedFolderId).toBe(initialFolderId);
 
       const qc = makeTestQueryClient();
-      useDashboardStore.getState().addOptimisticSession(qc, "sess-new", "hi", "folder-1");
+      useDashboardStore.getState().addOptimisticSession(qc, "sess-new", "hi", folderId);
 
       const state = useDashboardStore.getState();
-      expect(state.selectedFolderId).toBe("folder-1");
-      expect(state.viewMode).toBe("folder");
-      expect(state.leftNavigationMode).toBe("folders");
-    });
-
-    it("should switch selectedFolderId to null when folderId is null (uncategorized)", () => {
-      // 초기 폴더 선택: 'folder-1'
-      useDashboardStore.getState().selectFolder("folder-1");
-      expect(useDashboardStore.getState().selectedFolderId).toBe("folder-1");
-
-      const qc = makeTestQueryClient();
-      useDashboardStore.getState().addOptimisticSession(qc, "sess-new", "hi", null);
-
-      const state = useDashboardStore.getState();
-      expect(state.selectedFolderId).toBeNull();
+      expect(state.selectedFolderId).toBe(folderId);
       expect(state.viewMode).toBe("folder");
       expect(state.leftNavigationMode).toBe("folders");
     });
@@ -958,24 +698,9 @@ describe("dashboard-store", () => {
 
   describe("processEvent - R4: subagent events ignored", () => {
     it("subagent_start is silently ignored (no node created)", () => {
-      const { processEvent } = useDashboardStore.getState();
-
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Task",
-        tool_input: { subagent_type: "Explore" },
-        tool_use_id: "toolu_task_1",
-      } as ToolStartEvent, 2);
-
-      processEvent({
-        type: "subagent_start",
-        agent_id: "agent-1",
-        agent_type: "Explore",
-      } as SubagentStartEvent, 3);
+      feed(
+        userMessage(), textStart(), toolStart("Task", "toolu_task_1", { subagent_type: "Explore" }), subagentStart(),
+      );
 
       const tree = useDashboardStore.getState().tree!;
       // No error nodes
@@ -987,29 +712,7 @@ describe("dashboard-store", () => {
     });
 
     it("subagent_stop is silently ignored", () => {
-      const { processEvent } = useDashboardStore.getState();
-
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Task",
-        tool_input: {},
-        tool_use_id: "toolu_task_1",
-      } as ToolStartEvent, 2);
-
-      processEvent({
-        type: "subagent_start",
-        agent_id: "agent-1",
-        agent_type: "Explore",
-      } as SubagentStartEvent, 3);
-
-      processEvent({
-        type: "subagent_stop",
-        agent_id: "agent-1",
-      } as SubagentStopEvent, 4);
+      feed(userMessage(), textStart(), toolStart("Task", "toolu_task_1"), subagentStart(), subagentStop());
 
       const tree = useDashboardStore.getState().tree!;
       expect(collectNodes(tree, "error")).toHaveLength(0);
@@ -1018,12 +721,7 @@ describe("dashboard-store", () => {
 
   describe("processEvent - thinking + text lifecycle", () => {
     it("thinking 노드 생성 → user_message와 형제로 배치", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({
-        type: "thinking",
-        thinking: "Let me think...",
-      } as ThinkingEvent, 1);
+      feed(userMessage(), thinking("Let me think..."));
 
       const tree = useDashboardStore.getState().tree!;
       // Phase 2-A 평탄화: thinking은 root.children에 user_message와 형제로 push
@@ -1035,13 +733,7 @@ describe("dashboard-store", () => {
     });
 
     it("text_start가 독립 TextNode를 생성 (thinking과 형제)", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({
-        type: "thinking",
-        thinking: "Reasoning...",
-      } as ThinkingEvent, 1);
-      processEvent({ type: "text_start" } as TextStartEvent, 2);
+      feed(userMessage(), thinking("Reasoning..."), textStart());
 
       const tree = useDashboardStore.getState().tree!;
       expect(tree.children).toHaveLength(3);
@@ -1051,15 +743,7 @@ describe("dashboard-store", () => {
     });
 
     it("text_delta가 독립 TextNode의 content를 갱신", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({
-        type: "thinking",
-        thinking: "Deep thought",
-      } as ThinkingEvent, 1);
-      processEvent({ type: "text_start" } as TextStartEvent, 2);
-      processEvent({ type: "text_delta", text: "Here is " } as TextDeltaEvent, 3);
-      processEvent({ type: "text_delta", text: "the answer." } as TextDeltaEvent, 4);
+      feed(userMessage(), thinking("Deep thought"), textStart(), textDelta("Here is "), textDelta("the answer."));
 
       const textNode = findTreeNode(useDashboardStore.getState().tree, "text-2")!;
       expect(textNode.type).toBe("text");
@@ -1070,15 +754,7 @@ describe("dashboard-store", () => {
     });
 
     it("text_end가 독립 TextNode의 completed를 설정", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({
-        type: "thinking",
-        thinking: "Pondering",
-      } as ThinkingEvent, 1);
-      processEvent({ type: "text_start" } as TextStartEvent, 2);
-      processEvent({ type: "text_delta", text: "Answer" } as TextDeltaEvent, 3);
-      processEvent({ type: "text_end" } as TextEndEvent, 4);
+      feed(userMessage(), thinking("Pondering"), textStart(), textDelta("Answer"), textEnd());
 
       const textNode = findTreeNode(useDashboardStore.getState().tree, "text-2")!;
       expect(textNode.completed).toBe(true);
@@ -1088,19 +764,9 @@ describe("dashboard-store", () => {
     });
 
     it("tool_start → thinking과 형제로 배치", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({
-        type: "thinking",
-        thinking: "Planning to read file",
-      } as ThinkingEvent, 1);
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Read",
-        tool_input: { file_path: "/test.ts" },
-        tool_use_id: "toolu_read1",
-      } as ToolStartEvent, 2);
+      feed(
+        userMessage(), thinking("Planning to read file"), toolStart("Read", "toolu_read1", { file_path: "/test.ts" }),
+      );
 
       const tree = useDashboardStore.getState().tree!;
       // Phase 2-A 평탄화: tool과 thinking 모두 root.children에 user_message와 형제
@@ -1109,11 +775,7 @@ describe("dashboard-store", () => {
     });
 
     it("thinking 없이 text_start → 독립 text 노드 생성", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_delta", text: "Direct text" } as TextDeltaEvent, 2);
-      processEvent({ type: "text_end" } as TextEndEvent, 3);
+      feed(userMessage(), textStart(), textDelta("Direct text"), textEnd());
 
       const tree = useDashboardStore.getState().tree!;
       // Phase 2-A 평탄화: text 노드는 root.children에 push (collectNodes는 root에서 시작)
@@ -1125,8 +787,7 @@ describe("dashboard-store", () => {
 
     it("text_start → 독립 text 노드 생성, text_delta로 activeTextTarget 갱신", () => {
       const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
+      feed(userMessage(), textStart());
 
       const tree = useDashboardStore.getState().tree!;
       const textNodes = collectNodes(tree, "text");
@@ -1134,47 +795,29 @@ describe("dashboard-store", () => {
       expect(textNodes[0].id).toBe("text-1");
 
       // text_delta는 activeTextTarget을 통해 정상 갱신
-      processEvent({ type: "text_delta", text: "hello" } as TextDeltaEvent, 2);
+      processEvent(textDelta("hello"), 2);
       const updatedTextNode = findTreeNode(useDashboardStore.getState().tree, "text-1");
       expect(updatedTextNode?.content).toBe("hello");
     });
 
     it("연속 thinking 블록이 각각 독립 노드로 배치", () => {
       const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
+      processEvent(userMessage(), 0);
 
       // 첫 번째 thinking
-      processEvent({
-        type: "thinking",
-        thinking: "First thought",
-      } as ThinkingEvent, 1);
-      processEvent({ type: "text_start" } as TextStartEvent, 2);
-      processEvent({ type: "text_delta", text: "Response 1" } as TextDeltaEvent, 3);
-      processEvent({ type: "text_end" } as TextEndEvent, 4);
+      processEvent(thinking("First thought"), 1);
+      processEvent(textStart(), 2);
+      processEvent(textDelta("Response 1"), 3);
+      processEvent(textEnd(), 4);
 
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Read",
-        tool_input: {},
-        tool_use_id: "toolu_1",
-      } as ToolStartEvent, 5);
-      processEvent({
-        type: "tool_result",
-        tool_name: "Read",
-        result: "file content",
-        is_error: false,
-        tool_use_id: "toolu_1",
-      } as ToolResultEvent, 6);
+      processEvent(toolStart("Read", "toolu_1"), 5);
+      processEvent(toolResult("Read", "file content", "toolu_1"), 6);
 
       // 두 번째 thinking
-      processEvent({
-        type: "thinking",
-        thinking: "Second thought",
-      } as ThinkingEvent, 7);
-      processEvent({ type: "text_start" } as TextStartEvent, 8);
-      processEvent({ type: "text_delta", text: "Response 2" } as TextDeltaEvent, 9);
-      processEvent({ type: "text_end" } as TextEndEvent, 10);
+      processEvent(thinking("Second thought"), 7);
+      processEvent(textStart(), 8);
+      processEvent(textDelta("Response 2"), 9);
+      processEvent(textEnd(), 10);
 
       const tree = useDashboardStore.getState().tree!;
       // Phase 2-A 평탄화: 모든 노드는 root.children에 평면 push
@@ -1201,18 +844,12 @@ describe("dashboard-store", () => {
     it("result 이벤트가 root의 자식으로 배치", () => {
       const { processEvent } = useDashboardStore.getState();
 
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_end" } as TextEndEvent, 2);
+      feed(userMessage(), textStart(), textEnd());
 
-      processEvent({
-        type: "result",
-        timestamp: 1000.0,
-        success: true,
-        output: "Task completed successfully",
-        usage: { input_tokens: 1000, output_tokens: 500 },
-        total_cost_usd: 0.01,
-      } as ResultEvent, 3);
+      processEvent(wire("result", {
+        timestamp: 1000.0, success: true, output: "Task completed successfully",
+        usage: { input_tokens: 1000, output_tokens: 500 }, total_cost_usd: 0.01,
+      }), 3);
 
       const tree = useDashboardStore.getState().tree!;
       const resultNodes = collectNodes(tree, "result");
@@ -1227,25 +864,16 @@ describe("dashboard-store", () => {
   // === 세션 재오픈 무결성 ===
 
   describe("processEvent - session reopen integrity", () => {
-    function replaySessionA(processEvent: (event: any, eventId: number) => void) {
-      processEvent({ type: "user_message", user: "u", text: "Session A" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_delta", text: "Analyzing..." } as TextDeltaEvent, 2);
-      processEvent({ type: "text_end" } as TextEndEvent, 3);
-      processEvent({ type: "tool_start", timestamp: 0, tool_name: "Read", tool_input: { file_path: "/test.ts" }, tool_use_id: "tu-a1" } as ToolStartEvent, 4);
-      processEvent({ type: "tool_result", tool_name: "Read", result: "content", is_error: false, tool_use_id: "tu-a1" } as ToolResultEvent, 5);
-      processEvent({ type: "text_start" } as TextStartEvent, 6);
-      processEvent({ type: "text_delta", text: "Done." } as TextDeltaEvent, 7);
-      processEvent({ type: "text_end" } as TextEndEvent, 8);
-      processEvent({ type: "complete", result: "Session A done", attachments: [] } as CompleteEvent, 9);
+    function replaySessionA() {
+      feed(
+        userMessage("Session A"), textStart(), textDelta("Analyzing..."), textEnd(),
+        toolStart("Read", "tu-a1", { file_path: "/test.ts" }), toolResult("Read", "content", "tu-a1"), textStart(),
+        textDelta("Done."), textEnd(), complete("Session A done"),
+      );
     }
 
-    function replaySessionB(processEvent: (event: any, eventId: number) => void) {
-      processEvent({ type: "user_message", user: "u", text: "Session B" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_delta", text: "Simple answer." } as TextDeltaEvent, 2);
-      processEvent({ type: "text_end" } as TextEndEvent, 3);
-      processEvent({ type: "complete", result: "Session B done", attachments: [] } as CompleteEvent, 4);
+    function replaySessionB() {
+      feed(userMessage("Session B"), textStart(), textDelta("Simple answer."), textEnd(), complete("Session B done"));
     }
 
     function snapshotTree(tree: EventTreeNode | null): Record<string, number> {
@@ -1257,16 +885,16 @@ describe("dashboard-store", () => {
     }
 
     it("A→B→A roundtrip: tree should match first load", () => {
-      const { processEvent, setActiveSession } = useDashboardStore.getState();
+      const { setActiveSession } = useDashboardStore.getState();
 
       // Session A: first load
       setActiveSession("sess-A");
-      replaySessionA(processEvent);
+      replaySessionA();
       const snapA1 = snapshotTree(useDashboardStore.getState().tree);
 
       // Switch to B
       setActiveSession("sess-B");
-      replaySessionB(processEvent);
+      replaySessionB();
       const snapB = snapshotTree(useDashboardStore.getState().tree);
 
       // B should differ from A (no tool nodes)
@@ -1275,7 +903,7 @@ describe("dashboard-store", () => {
 
       // Switch back to A (cache replay)
       setActiveSession("sess-A");
-      replaySessionA(processEvent);
+      replaySessionA();
       const snapA2 = snapshotTree(useDashboardStore.getState().tree);
 
       // A2 should match A1
@@ -1288,19 +916,17 @@ describe("dashboard-store", () => {
     });
 
     it("fast switch: no duplicate nodes from incomplete replay", () => {
-      const { processEvent, setActiveSession } = useDashboardStore.getState();
+      const { setActiveSession } = useDashboardStore.getState();
 
       setActiveSession("sess-A");
-      processEvent({ type: "user_message", user: "u", text: "Session A" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "tool_start", timestamp: 0, tool_name: "Read", tool_input: {}, tool_use_id: "tu-a1" } as ToolStartEvent, 2);
+      feed(userMessage("Session A"), textStart(), toolStart("Read", "tu-a1"));
 
       setActiveSession("sess-B");
-      replaySessionB(processEvent);
+      replaySessionB();
 
       // Immediately switch back to A — full replay
       setActiveSession("sess-A");
-      replaySessionA(processEvent);
+      replaySessionA();
 
       // Should have exactly 1 user_message and 1 tool (no leftover from partial replay)
       const tree = useDashboardStore.getState().tree!;
@@ -1314,24 +940,21 @@ describe("dashboard-store", () => {
       const { processEvent, setActiveSession } = useDashboardStore.getState();
 
       setActiveSession("sess-A");
-      processEvent({ type: "user_message", user: "u", text: "A" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "tool_start", timestamp: 0, tool_name: "Read", tool_input: {}, tool_use_id: "tu-a1" } as ToolStartEvent, 4);
-      processEvent({ type: "tool_result", tool_name: "Read", result: "ok", is_error: false, tool_use_id: "tu-a1" } as ToolResultEvent, 5);
-      processEvent({ type: "complete", result: "done", attachments: [] } as CompleteEvent, 9);
+      feed(userMessage("A"), textStart());
+      processEvent(toolStart("Read", "tu-a1"), 4);
+      processEvent(toolResult("Read", "ok", "tu-a1"), 5);
+      processEvent(complete(), 9);
 
       setActiveSession("sess-B");
-      processEvent({ type: "user_message", user: "u", text: "B" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_end" } as TextEndEvent, 3);
-      processEvent({ type: "complete", result: "B done", attachments: [] } as CompleteEvent, 4);
+      feed(userMessage("B"), textStart());
+      processEvent(textEnd(), 3);
+      processEvent(complete("B done"), 4);
 
       setActiveSession("sess-A");
-      processEvent({ type: "user_message", user: "u", text: "A" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "tool_start", timestamp: 0, tool_name: "Read", tool_input: {}, tool_use_id: "tu-a1" } as ToolStartEvent, 4);
-      processEvent({ type: "tool_result", tool_name: "Read", result: "ok", is_error: false, tool_use_id: "tu-a1" } as ToolResultEvent, 5);
-      processEvent({ type: "complete", result: "done", attachments: [] } as CompleteEvent, 9);
+      feed(userMessage("A"), textStart());
+      processEvent(toolStart("Read", "tu-a1"), 4);
+      processEvent(toolResult("Read", "ok", "tu-a1"), 5);
+      processEvent(complete(), 9);
 
       const tree = useDashboardStore.getState().tree!;
       const toolNode = findTreeNode(tree, "tool-4");
@@ -1345,31 +968,14 @@ describe("dashboard-store", () => {
 
   describe("processEvent - multi-turn (subagent events ignored)", () => {
     it("멀티턴 시퀀스에서 subagent 이벤트가 무시되고 나머지가 정상 동작", () => {
-      const { processEvent } = useDashboardStore.getState();
-      let id = 0;
-
-      processEvent({ type: "user_message", user: "u", text: "Load skill" } as UserMessageEvent, id++);
-      processEvent({ type: "text_start" } as TextStartEvent, id++);
-      processEvent({ type: "tool_start", timestamp: 0, tool_name: "Skill", tool_input: { skill: "dialogue" }, tool_use_id: "tu-skill" } as ToolStartEvent, id++);
-      processEvent({ type: "tool_result", tool_name: "Skill", result: "ok", is_error: false, tool_use_id: "tu-skill" } as ToolResultEvent, id++);
-      processEvent({ type: "text_delta", text: "Loaded." } as TextDeltaEvent, id++);
-      processEvent({ type: "text_end" } as TextEndEvent, id++);
-      processEvent({ type: "complete", result: "Skill loaded", attachments: [] } as CompleteEvent, id++);
-
-      processEvent({ type: "user_message", user: "u", text: "Analyze" } as UserMessageEvent, id++);
-      processEvent({ type: "text_start" } as TextStartEvent, id++);
-      processEvent({ type: "text_delta", text: "Exploring..." } as TextDeltaEvent, id++);
-      processEvent({ type: "text_end" } as TextEndEvent, id++);
-      processEvent({ type: "tool_start", timestamp: 0, tool_name: "Task", tool_input: { subagent_type: "Explore" }, tool_use_id: "tu-task1" } as ToolStartEvent, id++);
-      processEvent({ type: "subagent_start", agent_id: "agent-1", agent_type: "Explore" } as SubagentStartEvent, id++);
-      processEvent({ type: "tool_start", timestamp: 0, tool_name: "Grep", tool_input: {}, tool_use_id: "tu-sub-grep" } as ToolStartEvent, id++);
-      processEvent({ type: "tool_result", tool_name: "Grep", result: "found", is_error: false, tool_use_id: "tu-sub-grep" } as ToolResultEvent, id++);
-      processEvent({ type: "subagent_stop", agent_id: "agent-1" } as SubagentStopEvent, id++);
-      processEvent({ type: "tool_result", tool_name: "Task", result: "Explored", is_error: false, tool_use_id: "tu-task1" } as ToolResultEvent, id++);
-      processEvent({ type: "text_start" } as TextStartEvent, id++);
-      processEvent({ type: "text_delta", text: "Found results." } as TextDeltaEvent, id++);
-      processEvent({ type: "text_end" } as TextEndEvent, id++);
-      processEvent({ type: "complete", result: "Done", attachments: [] } as CompleteEvent, id++);
+      feed(
+        userMessage("Load skill"), textStart(), toolStart("Skill", "tu-skill", { skill: "dialogue" }),
+        toolResult("Skill", "ok", "tu-skill"), textDelta("Loaded."), textEnd(), complete("Skill loaded"),
+        userMessage("Analyze"), textStart(), textDelta("Exploring..."), textEnd(),
+        toolStart("Task", "tu-task1", { subagent_type: "Explore" }), subagentStart(), toolStart("Grep", "tu-sub-grep"),
+        toolResult("Grep", "found", "tu-sub-grep"), subagentStop(), toolResult("Task", "Explored", "tu-task1"),
+        textStart(), textDelta("Found results."), textEnd(), complete("Done"),
+      );
 
       const tree = useDashboardStore.getState().tree!;
 
@@ -1394,21 +1000,11 @@ describe("dashboard-store", () => {
     });
 
     it("tool은 Task tool의 자식으로 배치 (subagent 없이)", () => {
-      const { processEvent } = useDashboardStore.getState();
-
-      processEvent({ type: "user_message", user: "u", text: "Turn 1" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_end" } as TextEndEvent, 2);
-      processEvent({ type: "complete", result: "done", attachments: [] } as CompleteEvent, 3);
-
-      processEvent({ type: "user_message", user: "u", text: "Turn 2" } as UserMessageEvent, 4);
-      processEvent({ type: "text_start" } as TextStartEvent, 5);
-      processEvent({ type: "text_end" } as TextEndEvent, 6);
-      processEvent({ type: "tool_start", timestamp: 0, tool_name: "Task", tool_input: {}, tool_use_id: "tu-task" } as ToolStartEvent, 7);
-      processEvent({ type: "tool_start", timestamp: 0, tool_name: "Grep", tool_input: {}, tool_use_id: "tu-grep" } as ToolStartEvent, 8);
-      processEvent({ type: "tool_result", tool_name: "Grep", result: "ok", is_error: false, tool_use_id: "tu-grep" } as ToolResultEvent, 9);
-      processEvent({ type: "tool_result", tool_name: "Task", result: "done", is_error: false, tool_use_id: "tu-task" } as ToolResultEvent, 10);
-      processEvent({ type: "complete", result: "done", attachments: [] } as CompleteEvent, 11);
+      feed(
+        userMessage("Turn 1"), textStart(), textEnd(), complete(), userMessage("Turn 2"), textStart(), textEnd(),
+        toolStart("Task", "tu-task"), toolStart("Grep", "tu-grep"), toolResult("Grep", "ok", "tu-grep"),
+        toolResult("Task", "done", "tu-task"), complete(),
+      );
 
       const tree = useDashboardStore.getState().tree!;
 
@@ -1430,64 +1026,14 @@ describe("dashboard-store", () => {
 
   describe("processEvent - sequential subagent isolation (R4)", () => {
     it("서브에이전트 내부 이벤트가 tool 노드에 배치, 후속 Task는 user_message에 배치", () => {
-      const { processEvent } = useDashboardStore.getState();
-      let id = 0;
-
-      processEvent({ type: "user_message", user: "u", text: "Run tasks" } as UserMessageEvent, id++);
-      processEvent({ type: "text_start" } as TextStartEvent, id++);
-      processEvent({ type: "text_delta", text: "Planning..." } as TextDeltaEvent, id++);
-      processEvent({ type: "text_end" } as TextEndEvent, id++);
-
-      // Task-1
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Task",
-        tool_input: { prompt: "Explore" },
-        tool_use_id: "toolu_task_1",
-      } as ToolStartEvent, id++);
-
-      processEvent({
-        type: "subagent_start",
-        agent_id: "agent-1",
-        agent_type: "Explore",
-      } as SubagentStartEvent, id++);
-
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Grep",
-        tool_input: {},
-        tool_use_id: "toolu_grep",
-      } as ToolStartEvent, id++);
-      processEvent({
-        type: "tool_result",
-        tool_name: "Grep",
-        result: "found",
-        is_error: false,
-        tool_use_id: "toolu_grep",
-      } as ToolResultEvent, id++);
-
-      processEvent({
-        type: "subagent_stop",
-        agent_id: "agent-1",
-      } as SubagentStopEvent, id++);
-      processEvent({
-        type: "tool_result",
-        tool_name: "Task",
-        result: "Explored",
-        is_error: false,
-        tool_use_id: "toolu_task_1",
-      } as ToolResultEvent, id++);
-
-      // Task-2: user_message level
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Task",
-        tool_input: { prompt: "Review" },
-        tool_use_id: "toolu_task_2",
-      } as ToolStartEvent, id++);
+      feed(
+        userMessage("Run tasks"), textStart(), textDelta("Planning..."), textEnd(),
+        // Task-1
+        toolStart("Task", "toolu_task_1", { prompt: "Explore" }), subagentStart(), toolStart("Grep", "toolu_grep"),
+        toolResult("Grep", "found", "toolu_grep"), subagentStop(), toolResult("Task", "Explored", "toolu_task_1"),
+        // Task-2: user_message level
+        toolStart("Task", "toolu_task_2", { prompt: "Review" }),
+      );
 
       const tree = useDashboardStore.getState().tree!;
 
@@ -1504,15 +1050,7 @@ describe("dashboard-store", () => {
 
   describe("processEvent - orphan error node insertion", () => {
     it("tool이 root.children에 배치", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Read",
-        tool_input: {},
-      } as ToolStartEvent, 2);
+      feed(userMessage(), textStart(), toolStart("Read"));
 
       const tree = useDashboardStore.getState().tree!;
       // Phase 2-A 평탄화: tool은 root.children에 push
@@ -1526,16 +1064,7 @@ describe("dashboard-store", () => {
     });
 
     it("복수 tool이 모두 root.children에 push (Phase 2-A 평면)", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
-      processEvent({ type: "text_start" } as TextStartEvent, 2);
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Read",
-        tool_input: {},
-      } as ToolStartEvent, 3);
+      feed(userMessage(), textStart(), textStart(), toolStart("Read"));
 
       const tree = useDashboardStore.getState().tree!;
 
@@ -1549,10 +1078,7 @@ describe("dashboard-store", () => {
       const { processEvent } = useDashboardStore.getState();
 
       // user_message 없이 바로 thinking 이벤트
-      processEvent({
-        type: "thinking",
-        thinking: "Analyzing...",
-      } as ThinkingEvent, 0);
+      processEvent(thinking("Analyzing..."), 0);
 
       const tree = useDashboardStore.getState().tree!;
 
@@ -1568,11 +1094,8 @@ describe("dashboard-store", () => {
     });
 
     it("currentTurnNode 없이 text_start → root 직접 배치 (implicit turn 생성 안 함)", () => {
-      const { processEvent } = useDashboardStore.getState();
-
       // user_message 없이 바로 text_start 이벤트
-      processEvent({ type: "text_start" } as TextStartEvent, 0);
-      processEvent({ type: "text_delta", text: "hello" } as TextDeltaEvent, 1);
+      feed(textStart(), textDelta("hello"));
 
       const tree = useDashboardStore.getState().tree!;
 
@@ -1589,12 +1112,10 @@ describe("dashboard-store", () => {
 
   describe("reset", () => {
     it("should reset all state to initial values", () => {
-      const { processEvent, setActiveSession } =
-        useDashboardStore.getState();
+      const { setActiveSession } = useDashboardStore.getState();
 
       setActiveSession("sess-abc");
-      processEvent({ type: "user_message", user: "u", text: "hi" } as UserMessageEvent, 0);
-      processEvent({ type: "text_start" } as TextStartEvent, 1);
+      feed(userMessage(), textStart());
       useDashboardStore.getState().reset();
       const state = useDashboardStore.getState();
 
@@ -1613,16 +1134,14 @@ describe("dashboard-store", () => {
       store.setActiveSession("sess-dedup");
 
       // 이벤트를 처리하여 lastEventId를 5로 설정
-      const userMsg: UserMessageEvent = { type: "user_message", user: "test", text: "hello" };
-      store.processEvent(userMsg, 5);
+      store.processEvent(userMessage("hello", { user: "test" }), 5);
       expect(useDashboardStore.getState().lastEventId).toBe(5);
 
       // treeVersion 기록
       const versionBefore = useDashboardStore.getState().treeVersion;
 
       // eventId=3 (이미 처리된 것) → 건너뛰어야 함
-      const textStart: TextStartEvent = { type: "text_start", timestamp: 0 };
-      store.processEvent(textStart, 3);
+      store.processEvent(textStart({ timestamp: 0 }), 3);
 
       // treeVersion이 변하지 않아야 함 (노드가 추가되지 않음)
       expect(useDashboardStore.getState().treeVersion).toBe(versionBefore);
@@ -1635,13 +1154,11 @@ describe("dashboard-store", () => {
       store.setActiveSession("sess-dedup2");
 
       // lastEventId를 10으로 설정
-      const userMsg: UserMessageEvent = { type: "user_message", user: "test", text: "hello" };
-      store.processEvent(userMsg, 10);
+      store.processEvent(userMessage("hello", { user: "test" }), 10);
       expect(useDashboardStore.getState().lastEventId).toBe(10);
 
       // history_sync (eventId=0) → 건너뛰지 않아야 함
-      const historySync = { type: "history_sync", last_event_id: 10, is_live: true } as unknown as import("../shared/types").SoulSSEEvent;
-      store.processEvent(historySync, 0);
+      store.processEvent(wire("history_sync", { last_event_id: 10, is_live: true }), 0);
 
       // lastEventId는 그대로 (history_sync는 eventId=0)
       // 중요한 것은 에러 없이 처리되는 것
@@ -1654,17 +1171,16 @@ describe("dashboard-store", () => {
       store.setActiveSession("sess-batch");
 
       // lastEventId를 5로 설정
-      const userMsg: UserMessageEvent = { type: "user_message", user: "test", text: "hello" };
-      store.processEvent(userMsg, 5);
+      store.processEvent(userMessage("hello", { user: "test" }), 5);
 
       const versionBefore = useDashboardStore.getState().treeVersion;
 
       // 배치: eventId 3, 4 (이미 처리됨) + 6, 7 (새 이벤트)
       store.processEvents([
-        { event: { type: "text_start", timestamp: 0 } as TextStartEvent, eventId: 3 },
-        { event: { type: "text_delta", text: "dup", timestamp: 0 } as TextDeltaEvent, eventId: 4 },
-        { event: { type: "text_start", timestamp: 0 } as TextStartEvent, eventId: 6 },
-        { event: { type: "text_delta", text: "new", timestamp: 0 } as TextDeltaEvent, eventId: 7 },
+        at(3, textStart({ timestamp: 0 })),
+        at(4, textDelta("dup", { timestamp: 0 })),
+        at(6, textStart({ timestamp: 0 })),
+        at(7, textDelta("new", { timestamp: 0 })),
       ]);
 
       // lastEventId는 7이어야 함 (새 이벤트의 최대값)
@@ -1679,63 +1195,34 @@ describe("dashboard-store", () => {
       store.setActiveSession("sess-sync");
 
       // lastEventId를 5로 설정
-      store.processEvent(
-        { type: "user_message", user: "test", text: "hello", timestamp: 0 } as UserMessageEvent,
-        5,
-      );
+      store.processEvent(userMessage("hello", { timestamp: 0, user: "test" }), 5);
 
       // history_sync (eventId=0)를 배치로 처리 → 건너뛰지 않아야 함
-      store.processEvents([
-        { event: { type: "history_sync", last_event_id: 5, is_live: true } as unknown as import("../shared/types").SoulSSEEvent, eventId: 0 },
-      ]);
+      store.processEvents([at(0, wire("history_sync", { last_event_id: 5, is_live: true }))]);
 
       // 에러 없이 처리되고, processingCtx.historySynced가 true가 되어야 함
       expect(useDashboardStore.getState().processingCtx.historySynced).toBe(true);
     });
 
-    it("processEvents should not crash when system_message is the first event (tree=null)", () => {
+    it.each([
+      ["system_message", { text: "init", timestamp: 0 }],
+      ["compact", { trigger: "manual", message: "Context compacted" }],
+    ] as const)("processEvents should not crash when %s is the first event (tree=null)", (type, fields) => {
       const store = useDashboardStore.getState();
       store.clearTree(); // tree=null, nodeMap=empty
 
-      // system_message가 root 없는 상태에서 첫 번째로 도착
-      store.processEvents([
-        {
-          event: { type: "system_message", text: "init", timestamp: 0 } as import("../shared/types").SystemMessageEvent,
-          eventId: 1,
-        },
-      ]);
+      store.processEvents([at(1, wire(type, fields))]);
 
       const tree = useDashboardStore.getState().tree;
       expect(tree).not.toBeNull();
       expect(tree!.children).toHaveLength(1);
-      expect(tree!.children[0].type).toBe("system_message");
-    });
-
-    it("processEvents should not crash when compact is the first event (tree=null)", () => {
-      const store = useDashboardStore.getState();
-      store.clearTree();
-
-      store.processEvents([
-        {
-          event: { type: "compact", trigger: "manual", message: "Context compacted" } as import("../shared/types").CompactEvent,
-          eventId: 1,
-        },
-      ]);
-
-      const tree = useDashboardStore.getState().tree;
-      expect(tree).not.toBeNull();
-      expect(tree!.children).toHaveLength(1);
-      expect(tree!.children[0].type).toBe("compact");
+      expect(tree!.children[0].type).toBe(type);
     });
   });
 
   describe("reorderFolders", () => {
-    const makeFolder = (id: string, name: string, sortOrder: number): CatalogState["folders"][number] => ({ status: "open", version: 1, archived: false,
-      id,
-      name,
-      sortOrder,
-      createdAt: "2026-01-01T00:00:00Z",
-    });
+    const makeFolder = (id: string, name: string, sortOrder: number) =>
+      folder(id, name, sortOrder, { createdAt: "2026-01-01T00:00:00Z" });
 
     it("시스템 폴더와 일반 폴더가 혼재할 때 reorderFolders 호출 후 시스템 폴더가 보존된다", () => {
       const store = useDashboardStore.getState();
@@ -1786,8 +1273,8 @@ describe("dashboard-store", () => {
 
       store.setCatalog({
         folders: [
-          { status: "open", version: 1, archived: false, id: "parent", name: "Parent", sortOrder: 0, parentFolderId: null },
-          { status: "open", version: 1, archived: false, id: "child", name: "Child", sortOrder: 1, parentFolderId: "parent" },
+          folder("parent", "Parent", 0, { parentFolderId: null }),
+          folder("child", "Child", 1, { parentFolderId: "parent" }),
         ],
         sessions: {},
       });
@@ -1859,28 +1346,16 @@ describe("dashboard-store", () => {
     it("activeTextTarget이 호출 후 복원됨 (라이브 text 스트림 격리)", () => {
       // Phase 2-A 평탄화 후: historyMode 토글은 폐기. activeTextTarget 격리만 try/finally로 보존.
       // 라이브 SSE로 진행 중인 text 시퀀스 시뮬레이션
-      useDashboardStore.getState().processEvent(
-        { type: "user_message", content: "u" } as UserMessageEvent,
-        100,
-      );
-      useDashboardStore.getState().processEvent(
-        { type: "text_start" } as TextStartEvent,
-        101,
-      );
+      useDashboardStore.getState().processEvent(historyUser(), 100);
+      useDashboardStore.getState().processEvent(textStart(), 101);
       const ctx = useDashboardStore.getState().processingCtx;
       const liveTextTarget = ctx.activeTextTarget;
       expect(liveTextTarget).not.toBeNull();
 
       // history 페이지 처리 (페이지에 다른 text_start 포함)
       useDashboardStore.getState().processHistoryEvents([
-        {
-          event: { type: "user_message", content: "old-u" } as UserMessageEvent,
-          eventId: 50,
-        },
-        {
-          event: { type: "text_start" } as TextStartEvent,
-          eventId: 51,
-        },
+        at(50, historyUser("old-u")),
+        at(51, textStart()),
       ]);
 
       // 라이브 text 노드가 보호되어야 함 (try/finally로 복원)
@@ -1888,12 +1363,7 @@ describe("dashboard-store", () => {
     });
 
     it("동일 eventId 중복 호출 시 두 번째는 dedup으로 addedCount 0", () => {
-      const events = [
-        {
-          event: { type: "user_message", content: "u" } as UserMessageEvent,
-          eventId: 1000,
-        },
-      ];
+      const events = [at(1000, historyUser())];
 
       const first = useDashboardStore.getState().processHistoryEvents(events);
       expect(first.addedCount).toBeGreaterThan(0);
@@ -1906,28 +1376,10 @@ describe("dashboard-store", () => {
     it("라이브 후보를 과거 이력 입력에 붙이고 재요청·표시 토글에서도 객체와 자리를 보존한다", () => {
       const sessionId = "session-pas-candidate-history";
       useDashboardStore.getState().setActiveSession(sessionId);
-      const candidateEvent = {
-        type: "debug",
-        kind: "persistent_jev_candidates",
-        timestamp: 15,
-        observation: {
-          input_id: "input-from-history",
-          selected: [{ kind: "card", card_id: "card-412", label: "#412", line: "카드 한 줄", score: 2, raw_score: 2.3 }],
-          candidate_counts: { turn_summaries: 0, cards: 1, search_sessions: 0, recent_completed_sessions: 0 },
-          model: "jev-latest",
-          latency_ms: 1,
-          top_raw_score: 2.3,
-        },
-      } as unknown as import("../shared/types").SoulSSEEvent;
-      useDashboardStore.getState().processEvent(candidateEvent, 15);
+      useDashboardStore.getState().processEvent(jevCandidatesEvent("input-from-history"), 15);
       expect(flattenTree(useDashboardStore.getState().tree)).toEqual([]);
 
-      const page = [{
-        event: {
-          type: "user_message", timestamp: 10, text: "내 입력", input_id: "input-from-history",
-        } as unknown as import("../shared/types").SoulSSEEvent,
-        eventId: 10,
-      }];
+      const page = [at(10, wire("user_message", { timestamp: 10, text: "내 입력", input_id: "input-from-history" }))];
       expect(useDashboardStore.getState().processHistoryEvents(page).addedCount).toBeGreaterThan(0);
       const afterPage = flattenTree(useDashboardStore.getState().tree);
       expect(afterPage.map((message) => [message.treeNodeType, message.inputId ?? message.preparedInputId])).toEqual([
@@ -1942,22 +1394,10 @@ describe("dashboard-store", () => {
       expect(afterRepeat[1]).toBe(candidate);
 
       const store = useDashboardStore.getState();
-      store.setPersistentSessionDisplaySettings(sessionId, {
-        show_generation_separator: true,
-        show_jev_candidates: true,
-        show_character: true,
-        animate_character: true,
-        turn_usage_mode: "collapsed",
-      });
+      store.setPersistentSessionDisplaySettings(sessionId, displaySettings());
       const hidden = projectPersistentChatDisplayMessages(afterRepeat, { show_generation_separator: false, show_jev_candidates: false });
       expect(hidden).toHaveLength(1);
-      store.setPersistentSessionDisplaySettings(sessionId, {
-        show_generation_separator: true,
-        show_jev_candidates: true,
-        show_character: true,
-        animate_character: true,
-        turn_usage_mode: "collapsed",
-      });
+      store.setPersistentSessionDisplaySettings(sessionId, displaySettings());
       const restored = projectPersistentChatDisplayMessages(afterRepeat, { show_generation_separator: true, show_jev_candidates: true });
       expect(restored[1]).toBe(candidate);
     });
@@ -1966,35 +1406,20 @@ describe("dashboard-store", () => {
   // === 좌표 단위 통일 — grouped 차분 + atomic chatPrependedCount ===
 
   describe("processHistoryEvents - grouped 차분 + chatPrependedCount atomic", () => {
+    function seedLiveTurn(userEventId: number, toolEventId: number, toolUseId: string) {
+      useDashboardStore.getState().processEvent(historyUser("live-u"), userEventId);
+      useDashboardStore.getState().processEvent(toolStart("Read", toolUseId), toolEventId);
+    }
+
     it("케이스 A — 단순: 기존 [user, tool] + prepend [tool_new] → grouped 3, addedCount=1", () => {
       // 라이브 SSE: user(eventId=200) + tool(eventId=210)을 트리에 깐다
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", content: "live-u" } as UserMessageEvent, 200);
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Read",
-        tool_input: {},
-        tool_use_id: "tu_live",
-      } as ToolStartEvent, 210);
+      seedLiveTurn(200, 210, "tu_live");
 
       const beforeChat = useDashboardStore.getState().chatPrependedCount;
 
       const events = [
-        {
-          event: { type: "user_message", content: "old-u" } as UserMessageEvent,
-          eventId: 50,
-        },
-        {
-          event: {
-            type: "tool_start",
-            timestamp: 0,
-            tool_name: "Bash",
-            tool_input: {},
-            tool_use_id: "tu_old",
-          } as ToolStartEvent,
-          eventId: 60,
-        },
+        at(50, historyUser("old-u")),
+        at(60, toolStart("Bash", "tu_old")),
       ];
 
       const result = useDashboardStore.getState().processHistoryEvents(events);
@@ -2010,25 +1435,12 @@ describe("dashboard-store", () => {
       const tree = useDashboardStore.getState().tree;
       expect(tree).not.toBeNull();
       const childrenIds = tree!.children.map((n) => n.id);
-      expect(childrenIds).toEqual([
-        "user-msg-50",
-        "tool-60",
-        "user-msg-200",
-        "tool-210",
-      ]);
+      expect(childrenIds).toEqual(["user-msg-50", "tool-60", "user-msg-200", "tool-210"]);
     });
 
     it("케이스 B (핵심) — tool 연속 병합: 기존 [tool] + prepend [tool, tool] → grouped 1, addedCount=0", () => {
-      const { processEvent } = useDashboardStore.getState();
       // 라이브: user_message(부모) + tool 1개
-      processEvent({ type: "user_message", content: "live-u" } as UserMessageEvent, 100);
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Read",
-        tool_input: {},
-        tool_use_id: "tu_1",
-      } as ToolStartEvent, 110);
+      seedLiveTurn(100, 110, "tu_1");
 
       const beforeChat = useDashboardStore.getState().chatPrependedCount;
 
@@ -2036,26 +1448,8 @@ describe("dashboard-store", () => {
       // grouping은 형제 tool 메시지를 모두 1 group으로 합침
       // → grouped.length 변화 없음
       const events = [
-        {
-          event: {
-            type: "tool_start",
-            timestamp: 0,
-            tool_name: "Bash",
-            tool_input: {},
-            tool_use_id: "tu_2",
-          } as ToolStartEvent,
-          eventId: 120,
-        },
-        {
-          event: {
-            type: "tool_start",
-            timestamp: 0,
-            tool_name: "Glob",
-            tool_input: {},
-            tool_use_id: "tu_3",
-          } as ToolStartEvent,
-          eventId: 130,
-        },
+        at(120, toolStart("Bash", "tu_2")),
+        at(130, toolStart("Glob", "tu_3")),
       ];
 
       const result = useDashboardStore.getState().processHistoryEvents(events);
@@ -2067,47 +1461,15 @@ describe("dashboard-store", () => {
     });
 
     it("케이스 C — 비연속: 기존 [user, tool] + prepend [user, tool] → grouped 4, addedCount=2", () => {
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", content: "live-u" } as UserMessageEvent, 200);
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Read",
-        tool_input: {},
-        tool_use_id: "tu_live",
-      } as ToolStartEvent, 210);
+      seedLiveTurn(200, 210, "tu_live");
 
       const beforeChat = useDashboardStore.getState().chatPrependedCount;
 
       const events = [
-        {
-          event: { type: "user_message", content: "old-u1" } as UserMessageEvent,
-          eventId: 50,
-        },
-        {
-          event: {
-            type: "tool_start",
-            timestamp: 0,
-            tool_name: "Bash",
-            tool_input: {},
-            tool_use_id: "tu_old1",
-          } as ToolStartEvent,
-          eventId: 60,
-        },
-        {
-          event: { type: "user_message", content: "old-u2" } as UserMessageEvent,
-          eventId: 70,
-        },
-        {
-          event: {
-            type: "tool_start",
-            timestamp: 0,
-            tool_name: "Glob",
-            tool_input: {},
-            tool_use_id: "tu_old2",
-          } as ToolStartEvent,
-          eventId: 80,
-        },
+        at(50, historyUser("old-u1")),
+        at(60, toolStart("Bash", "tu_old1")),
+        at(70, historyUser("old-u2")),
+        at(80, toolStart("Glob", "tu_old2")),
       ];
 
       const result = useDashboardStore.getState().processHistoryEvents(events);
@@ -2120,14 +1482,7 @@ describe("dashboard-store", () => {
       const tree = useDashboardStore.getState().tree;
       expect(tree).not.toBeNull();
       const childrenIds = tree!.children.map((n) => n.id);
-      expect(childrenIds).toEqual([
-        "user-msg-50",
-        "tool-60",
-        "user-msg-70",
-        "tool-80",
-        "user-msg-200",
-        "tool-210",
-      ]);
+      expect(childrenIds).toEqual(["user-msg-50", "tool-60", "user-msg-70", "tool-80", "user-msg-200", "tool-210"]);
     });
 
     it("케이스 D — 빈 events: addedCount=0, chatPrependedCount 변화 없음", () => {
@@ -2138,12 +1493,7 @@ describe("dashboard-store", () => {
     });
 
     it("케이스 E — dedup: 동일 eventId 두 번째 호출 시 addedCount=0, chatPrependedCount 불변", () => {
-      const events = [
-        {
-          event: { type: "user_message", content: "u" } as UserMessageEvent,
-          eventId: 5000,
-        },
-      ];
+      const events = [at(5000, historyUser())];
 
       useDashboardStore.getState().processHistoryEvents(events);
       const afterFirst = useDashboardStore.getState().chatPrependedCount;
@@ -2155,12 +1505,7 @@ describe("dashboard-store", () => {
 
     it("케이스 F — 세션 리셋: setActiveSession 호출 시 chatPrependedCount=0", () => {
       // 먼저 prepend 누적
-      useDashboardStore.getState().processHistoryEvents([
-        {
-          event: { type: "user_message", content: "u" } as UserMessageEvent,
-          eventId: 999,
-        },
-      ]);
+      useDashboardStore.getState().processHistoryEvents([at(999, historyUser())]);
       expect(useDashboardStore.getState().chatPrependedCount).toBeGreaterThan(0);
 
       // 세션 전환
@@ -2170,17 +1515,9 @@ describe("dashboard-store", () => {
 
     it("케이스 G — atomic 갱신: tree와 chatPrependedCount가 한 set() 안에서 갱신됨", () => {
       // 라이브 트리 셋업
-      useDashboardStore.getState().processEvent(
-        { type: "user_message", content: "live-u" } as UserMessageEvent,
-        100,
-      );
+      useDashboardStore.getState().processEvent(historyUser("live-u"), 100);
 
-      const events = [
-        {
-          event: { type: "user_message", content: "old-u" } as UserMessageEvent,
-          eventId: 50,
-        },
-      ];
+      const events = [at(50, historyUser("old-u"))];
 
       // subscribe로 알림 횟수 측정
       const listener = vi.fn();
@@ -2200,77 +1537,33 @@ describe("dashboard-store", () => {
 
     it("케이스 H — 다중 페이지 prepend: 페이지 경계마다 시간순 보존", () => {
       // 라이브 SSE: u300, t310 (가장 최근)
-      const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "user_message", content: "live-u" } as UserMessageEvent, 300);
-      processEvent({
-        type: "tool_start",
-        timestamp: 0,
-        tool_name: "Read",
-        tool_input: {},
-        tool_use_id: "tu_live",
-      } as ToolStartEvent, 310);
+      seedLiveTurn(300, 310, "tu_live");
 
       useDashboardStore.getState().processHistoryEvents([
-        {
-          event: { type: "user_message", content: "mid-u" } as UserMessageEvent,
-          eventId: 100,
-        },
-        {
-          event: {
-            type: "tool_start",
-            timestamp: 0,
-            tool_name: "Bash",
-            tool_input: {},
-            tool_use_id: "tu_m",
-          } as ToolStartEvent,
-          eventId: 110,
-        },
+        at(100, historyUser("mid-u")),
+        at(110, toolStart("Bash", "tu_m")),
       ]);
 
       // 2차 prepend (가장 오래된 페이지): u10, t20
       useDashboardStore.getState().processHistoryEvents([
-        {
-          event: { type: "user_message", content: "old-u" } as UserMessageEvent,
-          eventId: 10,
-        },
-        {
-          event: {
-            type: "tool_start",
-            timestamp: 0,
-            tool_name: "Glob",
-            tool_input: {},
-            tool_use_id: "tu_o",
-          } as ToolStartEvent,
-          eventId: 20,
-        },
+        at(10, historyUser("old-u")),
+        at(20, toolStart("Glob", "tu_o")),
       ]);
 
       const tree = useDashboardStore.getState().tree;
       expect(tree).not.toBeNull();
       const childrenIds = tree!.children.map((n) => n.id);
       // 두 페이지 경계를 거쳐도 root.children 은 항상 eventId ASC 순서.
-      expect(childrenIds).toEqual([
-        "user-msg-10",
-        "tool-20",
-        "user-msg-100",
-        "tool-110",
-        "user-msg-300",
-        "tool-310",
-      ]);
+      expect(childrenIds).toEqual(["user-msg-10", "tool-20", "user-msg-100", "tool-110", "user-msg-300", "tool-310"]);
     });
 
     it("케이스 I — text_start prepend 시간순: handleTextStart 도 sorted insert", () => {
       // 라이브 text_start (eventId=400)
       const { processEvent } = useDashboardStore.getState();
-      processEvent({ type: "text_start", timestamp: 0 } as TextStartEvent, 400);
+      processEvent(textStart({ timestamp: 0 }), 400);
 
       // 과거 text_start (eventId=50) prepend
-      const result = useDashboardStore.getState().processHistoryEvents([
-        {
-          event: { type: "text_start", timestamp: 0 } as TextStartEvent,
-          eventId: 50,
-        },
-      ]);
+      const result = useDashboardStore.getState().processHistoryEvents([at(50, textStart({ timestamp: 0 }))]);
       // 빈 text_start는 트리에는 남지만 표시 행으로는 추가되지 않는다.
       expect(result.addedCount).toBe(0);
 
@@ -2300,119 +1593,57 @@ describe("dashboard-store", () => {
       useDashboardStore.getState().setPendingChatSend("session-pending", pending);
     });
 
+    const scene = (timestamp: number) => ({ timestamp, attachments: ["/tmp/scene.png"] });
+    const setSending = () =>
+      useDashboardStore.getState().setPendingChatSend("session-pending", { ...pending, status: "sending" });
+    const expectDelivered = (type: "intervention" | "user_message") => {
+      expect(useDashboardStore.getState().pendingChatSends["session-pending"]).toBeUndefined();
+      expect(useDashboardStore.getState().tree?.children[0]).toMatchObject({ type, content: messageText });
+    };
+
     it("clears the failed cell when a real-shaped intervention_sent event enters the live path", () => {
-      const event = {
-        type: "intervention_sent",
-        user: "dashboard",
-        text: messageText,
-        timestamp: 1_790_000_000,
-        attachments: ["/tmp/scene.png"],
-      } as unknown as import("../shared/types").SoulSSEEvent;
+      const event = interventionSent({ user: "dashboard", text: messageText, ...scene(1_790_000_000) });
 
       useDashboardStore.getState().processEvent(event, 10);
 
-      expect(useDashboardStore.getState().pendingChatSends["session-pending"]).toBeUndefined();
-      expect(useDashboardStore.getState().tree?.children[0]).toMatchObject({
-        type: "intervention",
-        content: messageText,
-      });
+      expectDelivered("intervention");
     });
 
     it("clears the sending cell for a real-shaped user_message in the batch path", () => {
-      useDashboardStore.getState().setPendingChatSend("session-pending", {
-        ...pending,
-        status: "sending",
-      });
+      setSending();
 
-      useDashboardStore.getState().processEvents([{
-        event: {
-          type: "user_message",
-          user: "director",
-          text: messageText,
-          timestamp: 1_790_000_001,
-          attachments: ["/tmp/scene.png"],
-        } as unknown as import("../shared/types").SoulSSEEvent,
-        eventId: 11,
-      }]);
+      useDashboardStore.getState().processEvents([
+        at(11, userMessage(messageText, { user: "director", ...scene(1_790_000_001) })),
+      ]);
 
-      expect(useDashboardStore.getState().pendingChatSends["session-pending"]).toBeUndefined();
-      expect(useDashboardStore.getState().tree?.children[0]).toMatchObject({
-        type: "user_message",
-        content: messageText,
-      });
+      expectDelivered("user_message");
     });
 
-    it("clears a sending cell when user_message stores attachment paths separately", () => {
-      useDashboardStore.getState().setPendingChatSend("session-pending", {
-        ...pending,
-        status: "sending",
-      });
+    it.each([
+      ["user_message", "director", 1_790_000_003, 13],
+      ["intervention_sent", "dashboard", 1_790_000_004, 14],
+    ] as const)("clears a sending cell when %s stores attachment paths separately", (type, user, timestamp, eventId) => {
+      setSending();
 
-      useDashboardStore.getState().processEvents([{
-        event: {
-          type: "user_message",
-          user: "director",
-          text: "처리해 주세요",
-          context: [{
-            key: "persistent_report_visible",
-            content: { key: "card-example", title: "보고서" },
-          }],
-          input_id: "input-example",
-          timestamp: 1_790_000_003,
-          attachments: ["/tmp/scene.png"],
-          attachment_ids: ["attachment-example"],
-          attachment_count: 1,
-        } as unknown as import("../shared/types").SoulSSEEvent,
-        eventId: 13,
-      }]);
-
-      expect(useDashboardStore.getState().pendingChatSends["session-pending"]).toBeUndefined();
-    });
-
-    it("clears a sending cell when intervention_sent stores attachment paths separately", () => {
-      useDashboardStore.getState().setPendingChatSend("session-pending", {
-        ...pending,
-        status: "sending",
-      });
-
-      useDashboardStore.getState().processEvents([{
-        event: {
-          type: "intervention_sent",
-          user: "dashboard",
-          text: "처리해 주세요",
-          context: [{
-            key: "persistent_report_visible",
-            content: { key: "card-example", title: "보고서" },
-          }],
-          input_id: "input-example",
-          timestamp: 1_790_000_004,
-          attachments: ["/tmp/scene.png"],
-          attachment_ids: ["attachment-example"],
-          attachment_count: 1,
-        } as unknown as import("../shared/types").SoulSSEEvent,
-        eventId: 14,
-      }]);
+      useDashboardStore.getState().processEvents([at(eventId, wire(type, {
+        user,
+        text: "처리해 주세요",
+        context: [{ key: "persistent_report_visible", content: { key: "card-example", title: "보고서" } }],
+        input_id: "input-example",
+        attachment_ids: ["attachment-example"],
+        attachment_count: 1,
+        ...scene(timestamp),
+      }))]);
 
       expect(useDashboardStore.getState().pendingChatSends["session-pending"]).toBeUndefined();
     });
 
     it("clears the cell for a matching user_message loaded from history", () => {
-      useDashboardStore.getState().processHistoryEvents([{
-        event: {
-          type: "user_message",
-          user: "director",
-          text: messageText,
-          timestamp: 1_790_000_002,
-          attachments: ["/tmp/scene.png"],
-        } as unknown as import("../shared/types").SoulSSEEvent,
-        eventId: 12,
-      }]);
+      useDashboardStore.getState().processHistoryEvents([
+        at(12, userMessage(messageText, { user: "director", ...scene(1_790_000_002) })),
+      ]);
 
-      expect(useDashboardStore.getState().pendingChatSends["session-pending"]).toBeUndefined();
-      expect(useDashboardStore.getState().tree?.children[0]).toMatchObject({
-        type: "user_message",
-        content: messageText,
-      });
+      expectDelivered("user_message");
     });
   });
 });
