@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { installSummary, waitAndCreateWorkspace } from '../windows/finish.mjs';
@@ -9,11 +9,16 @@ import { readInstallerText } from '../seed/locales/installer-text.mjs';
 
 const COOKIE = 'soul_dashboard_auth=fake-finish-session';
 const SEED_NODE = '00000000-aaaa-4bbb-8ccc-000000000001';
+const PAS = JSON.parse(readFileSync(new URL('../seed/default-pas-agent.json', import.meta.url), 'utf8'));
+const PAS_PATH = `/api/agent-profiles/${PAS.agent_id}`;
+const PAS_CONTEXTS = PAS.atom_contexts.filter((item) => item !== '{backend_rules}').map((item) => item.split(':'));
+const SEED_MAP = Object.fromEntries(PAS_CONTEXTS.map(([name], i) => [name, `00000000-aaaa-4bbb-8ccc-0000000001${String(i).padStart(2, '0')}`]));
+SEED_MAP.common_rules = SEED_NODE;
 
-async function startFakeOrch({ profileStatus } = {}) {
+async function startFakeOrch({ profileStatus, existing = [] } = {}) {
   const requests = [];
   const folders = [];
-  const profiles = new Map();
+  const profiles = new Map(existing.map((id) => [id, {}]));
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -30,6 +35,7 @@ async function startFakeOrch({ profileStatus } = {}) {
       return send(200, { folders });
     }
     if (path.startsWith('/api/agent-profiles/') && req.method === 'PUT') {
+      if (path.endsWith('/portrait')) return send(200, {});
       if (profileStatus) return send(profileStatus, {});
       const id = path.slice('/api/agent-profiles/'.length);
       if (profiles.has(id)) return send(409, { code: 'agent_profile_version_conflict' });
@@ -45,7 +51,7 @@ async function startFakeOrch({ profileStatus } = {}) {
 function context(dir, port) {
   const soulDir = join(dir, 'soulstream');
   mkdirSync(join(soulDir, 'config'), { recursive: true });
-  writeFileSync(join(soulDir, 'config', '.atom-seed-map.json'), JSON.stringify({ common_rules: SEED_NODE }));
+  writeFileSync(join(soulDir, 'config', '.atom-seed-map.json'), JSON.stringify(SEED_MAP));
   mkdirSync(join(dir, 'logs'), { recursive: true });
   writeFileSync(join(soulDir, '.admin-password'), 'adminpass1\n');
   writeFileSync(join(soulDir, '.env.orch'), 'AUTH_BEARER_TOKEN=bearer\n');
@@ -54,7 +60,7 @@ function context(dir, port) {
 
 const writes = (orch) => orch.requests.filter((request) => request.method !== 'GET' && /^\/api\/(agent-profiles|recurring-jobs)/.test(request.path));
 
-test('finish creates the workspace folder and one default agent per backend, and a rerun writes nothing over them', async () => {
+test('finish creates the workspace folder, one default agent per backend and the default PAS, and a rerun writes nothing over them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
   const orch = await startFakeOrch();
   try {
@@ -69,12 +75,29 @@ test('finish creates the workspace folder and one default agent per backend, and
         atom_contexts: [{ node_id: SEED_NODE, depth: 5, titles_only: false, include_ids: false }],
       },
     });
+    const pas = {
+      method: 'PUT',
+      path: PAS_PATH,
+      body: {
+        expected_version: null, name: PAS.name.ko, backend: 'claude', mcp_profile: PAS.mcp_profile, context_scope: PAS.context_scope,
+        claude_auto_memory_enabled: PAS.claude_auto_memory_enabled, disallowed_tools: PAS.disallowed_tools,
+        node_bindings: [{ node_id: 'local', workspace_dir: ctx.workspace }],
+        atom_contexts: PAS_CONTEXTS.map(([name, depth]) => (depth === 'index'
+          ? { node_id: SEED_MAP[name], depth: 1, titles_only: false, mode: 'index' }
+          : { node_id: SEED_MAP[name], depth: Number(depth), titles_only: false, include_ids: false })),
+      },
+    };
+    const portrait = {
+      method: 'PUT',
+      path: `${PAS_PATH}/portrait`,
+      body: { data_base64: readFileSync(new URL(`../${PAS.portrait.path}`, import.meta.url)).toString('base64'), mime: PAS.portrait.mime },
+    };
     assert.deepEqual(writes(orch).map(({ method, path, body }) => ({ method, path, body: JSON.parse(body) })),
-      [expected('claude', 'Claude'), expected('codex', 'Codex')]);
+      [expected('claude', 'Claude'), expected('codex', 'Codex'), pas, portrait]);
     const original = structuredClone([...orch.profiles]);
     await waitAndCreateWorkspace(ctx);
-    assert.equal(writes(orch).length, 4);
-    assert.equal(orch.profiles.size, 2);
+    assert.equal(writes(orch).length, 7);
+    assert.equal(orch.profiles.size, 3);
     assert.deepEqual([...orch.profiles], original);
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
 });
@@ -84,8 +107,19 @@ test('finish keeps going when the server refuses a default agent', async () => {
   const orch = await startFakeOrch({ profileStatus: 422 });
   try {
     await waitAndCreateWorkspace(context(dir, orch.port));
-    assert.equal(writes(orch).length, 2);
+    assert.equal(writes(orch).length, 3);
     assert.equal(orch.profiles.size, 0);
+  } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('finish leaves an existing default PAS profile alone and uploads no portrait', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
+  const orch = await startFakeOrch({ existing: [PAS.agent_id] });
+  try {
+    await waitAndCreateWorkspace(context(dir, orch.port));
+    assert.deepEqual(writes(orch).map((write) => write.path),
+      ['/api/agent-profiles/claude-default', '/api/agent-profiles/codex-default', PAS_PATH]);
+    assert.deepEqual(orch.profiles.get(PAS.agent_id), {});
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -98,8 +132,8 @@ test('finish preserves central agents across reruns when agents.yaml exists', as
     await waitAndCreateWorkspace(ctx);
     const original = structuredClone([...orch.profiles]);
     await waitAndCreateWorkspace(ctx);
-    assert.equal(writes(orch).length, 4);
-    assert.equal(orch.profiles.size, 2);
+    assert.equal(writes(orch).length, 7);
+    assert.equal(orch.profiles.size, 3);
     assert.deepEqual([...orch.profiles], original);
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
 });

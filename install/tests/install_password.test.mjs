@@ -192,11 +192,14 @@ test('the value rule: allowed values are kept byte for byte, everything else is 
 }));
 
 // A fake Soulstream orchestrator on an ephemeral port. Only what wait_and_create_workspace calls.
-async function startFakeOrch(password, { profileStatus } = {}) {
+const PAS = JSON.parse(readFileSync(resolve('install/seed/default-pas-agent.json'), 'utf8'));
+const PAS_PATH = `/api/agent-profiles/${PAS.agent_id}`;
+
+async function startFakeOrch(password, { profileStatus, existing = [] } = {}) {
   const requests = [];
   const COOKIE = 'soul_dashboard_auth=fake-orch-session';
   const folders = [];
-  const profiles = new Map();
+  const profiles = new Map(existing.map((id) => [id, {}]));
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -218,6 +221,7 @@ async function startFakeOrch(password, { profileStatus } = {}) {
     }
     if (path.startsWith('/api/agent-profiles/') && req.method === 'PUT') {
       if (req.headers.cookie !== COOKIE) return send(401, {});
+      if (path.endsWith('/portrait')) return send(200, {});
       if (profileStatus) return send(profileStatus, { error: 'refused' });
       const id = path.slice('/api/agent-profiles/'.length);
       if (profiles.has(id)) return send(409, { error: 'agent_profile_version_conflict' });
@@ -284,8 +288,30 @@ printf 'orch=%s\\n' "$(read_env_value "$ROOT/.env.orch" DASHBOARD_ADMIN_PASSWORD
 const FINISH_NODES = { common_rules: '00000000-aaaa-4bbb-8ccc-000000000001', common_rules_extra: '00000000-aaaa-4bbb-8ccc-000000000002',
   coding_common_rules: '00000000-aaaa-4bbb-8ccc-000000000003', coding_common_rules_extra: '00000000-aaaa-4bbb-8ccc-000000000004',
   claude_common_rules: '00000000-aaaa-4bbb-8ccc-000000000005', codex_rules: '00000000-aaaa-4bbb-8ccc-000000000006' };
+const BACKEND_RULES = '{backend_rules}';
+PAS.atom_contexts.filter((item) => item !== BACKEND_RULES).forEach((item, i) => {
+  FINISH_NODES[item.split(':')[0]] ??= `00000000-aaaa-4bbb-8ccc-0000000001${String(i).padStart(2, '0')}`;
+});
 const full = (name) => ({ node_id: FINISH_NODES[name], depth: 5, titles_only: false, include_ids: false });
 const index = (name) => ({ node_id: FINISH_NODES[name], depth: 1, titles_only: false, mode: 'index' });
+const pasWrites = (workspace_dir, backend, rules) => [{
+  method: 'PUT',
+  path: PAS_PATH,
+  body: {
+    expected_version: null, name: PAS.name.ko, backend, mcp_profile: PAS.mcp_profile, context_scope: PAS.context_scope,
+    claude_auto_memory_enabled: PAS.claude_auto_memory_enabled, disallowed_tools: PAS.disallowed_tools,
+    node_bindings: [{ node_id: 'local', workspace_dir }],
+    atom_contexts: PAS.atom_contexts.map((item) => {
+      const [name, depth] = (item === BACKEND_RULES ? `${rules}:5` : item).split(':');
+      return depth === 'index' ? index(name) : { ...full(name), depth: Number(depth) };
+    }),
+  },
+}, {
+  method: 'PUT',
+  path: `${PAS_PATH}/portrait`,
+  body: { data_base64: readFileSync(resolve('install', PAS.portrait.path)).toString('base64'), mime: PAS.portrait.mime },
+}];
+const REGISTERED = ['PUT /api/agent-profiles/claude-default', 'PUT /api/agent-profiles/codex-default', `PUT ${PAS_PATH}`];
 
 async function finishInstall(orchOptions, { prepare, runs = 1 } = {}) {
   const t = setup();
@@ -303,7 +329,7 @@ ${'wait_and_create_workspace "$ROOT"\n'.repeat(runs)}`, { PW_FILE: pwFile, ...or
   return { t, orch, result, writes, cleanup: async () => { await orch.close(); t.cleanup(); } };
 }
 
-test('an install against an empty orchestrator creates one default agent per backend and writes nothing else', () => withFixture(() => finishInstall({}), async (run) => {
+test('an install against an empty orchestrator creates one default agent per backend and the default PAS with its portrait', () => withFixture(() => finishInstall({}), async (run) => {
   assert.equal(run.result.status, 0, run.result.stderr);
   const workspace_dir = join(run.t.home, 'workspace');
   const expected = (backend, name, rules) => ({
@@ -315,15 +341,15 @@ test('an install against an empty orchestrator creates one default agent per bac
         { ...full('coding_common_rules_extra'), depth: 0 }, full(rules)],
     },
   });
-  assert.deepEqual(run.writes, [expected('claude', 'Claude', 'claude_common_rules'), expected('codex', 'Codex', 'codex_rules')]);
+  assert.deepEqual(run.writes, [expected('claude', 'Claude', 'claude_common_rules'), expected('codex', 'Codex', 'codex_rules'),
+    ...pasWrites(workspace_dir, 'claude', 'claude_common_rules')]);
 }));
 
 test('a rerun that meets existing agents succeeds without further writes, and another refusal only warns', async () => {
   for (const [profileStatus, warns] of [[409, false], [422, true]]) {
     await withFixture(() => finishInstall({ profileStatus }, { runs: 2 }), async (run) => {
       assert.equal(run.result.status, 0, run.result.stderr);
-      assert.deepEqual(run.writes.map((write) => `${write.method} ${write.path}`),
-        Array(2).fill(['PUT /api/agent-profiles/claude-default', 'PUT /api/agent-profiles/codex-default']).flat());
+      assert.deepEqual(run.writes.map((write) => `${write.method} ${write.path}`), Array(2).fill(REGISTERED).flat());
       assert.equal(/Could not create the default agent claude-default \(HTTP 422\)\. Create it in the dashboard settings\./.test(run.result.stderr), warns);
     });
   }
@@ -335,11 +361,18 @@ test('an installation that already has agents.yaml registers central agents and 
   await withFixture(() => finishInstall({}, { prepare: (t) => writeFileSync(agents(t), yaml), runs: 2 }), async (run) => {
     assert.equal(run.result.status, 0, run.result.stderr);
     assert.deepEqual(run.writes.map((write) => `${write.method} ${write.path}`),
-      Array(2).fill(['PUT /api/agent-profiles/claude-default', 'PUT /api/agent-profiles/codex-default']).flat());
+      [...REGISTERED, `PUT ${PAS_PATH}/portrait`, ...REGISTERED]);
     assert.equal(readFileSync(agents(run.t), 'utf8'), yaml);
     assert.ok(!existsSync(`${agents(run.t)}.installer-new`));
   });
 });
+
+test('an existing default PAS profile is left alone: no portrait upload and the install succeeds', () => withFixture(() => finishInstall({ existing: [PAS.agent_id] }), async (run) => {
+  assert.equal(run.result.status, 0, run.result.stderr);
+  assert.deepEqual(run.writes.map((write) => `${write.method} ${write.path}`), REGISTERED);
+  assert.deepEqual(run.orch.profiles.get(PAS.agent_id), {});
+  assert.ok(!run.result.stderr.includes(PAS.agent_id), run.result.stderr);
+}));
 
 const seedFiles = (t, { admin, orch, atomEnv, token = true }) => {
   if (admin !== undefined) writeFileSync(join(t.root, '.admin-password'), admin);

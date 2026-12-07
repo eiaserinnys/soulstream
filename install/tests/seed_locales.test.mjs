@@ -16,8 +16,8 @@ const inventory = chunkInventory(seed);
 const fixtureDir = new URL('./fixtures/seed-locales/', import.meta.url);
 const fixtureOverlay = JSON.parse(readFileSync(new URL('en/core.json', fixtureDir)));
 
-test('the four chunks assign each seed entry exactly once', () => {
-  assert.deepEqual([...inventory.keys()], ['core', 'catalogs', 'skills-a', 'skills-b']);
+test('the five chunks assign each seed entry exactly once', () => {
+  assert.deepEqual([...inventory.keys()], ['core', 'catalogs', 'persona', 'skills-a', 'skills-b']);
   const keys = [...inventory.values()].flat().map((entry) => entry.key).sort();
   assert.deepEqual(keys, seed.entries.map((entry) => entry.key).sort());
   assert.throws(() => chunkInventory({ entries: [...seed.entries, { key: 'unknown.root' }] }), /exactly one chunk/);

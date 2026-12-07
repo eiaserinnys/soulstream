@@ -56,9 +56,23 @@ test('the seed exports the installer seed names', () => {
   }
 });
 
-test('the agent root carries only the shared bundles and the seed validates', () => {
+const PAS = JSON.parse(fs.readFileSync(new URL('../seed/default-pas-agent.json', import.meta.url), 'utf8'));
+const pasExports = PAS.atom_contexts.filter((item) => item !== '{backend_rules}').map((item) => item.split(':')[0]);
+
+test('the seed exports every name the default PAS definition asks for', () => {
+  for (const name of pasExports) assert.ok(Object.hasOwn(SEED.exported_keys, name), `missing seed export: ${name}`);
+});
+
+const bundleOf = (key) => {
+  const entry = SEED.entries.find((item) => item.key === key);
+  return entry.parent === 'agent.root' ? entry.key : bundleOf(entry.parent);
+};
+
+test('the agent root carries only the shared bundles and the default PAS bundle, and the seed validates', () => {
   const bundles = SEED.entries.filter((entry) => entry.parent === 'agent.root').map((entry) => entry.key);
-  assert.deepEqual(bundles, ['common.root', 'claude_common.root', 'coding_common.root']);
+  const pasBundles = new Set(pasExports.filter((name) => name !== 'common_rules').map((name) => bundleOf(SEED.exported_keys[name])));
+  assert.equal(pasBundles.size, 1);
+  assert.deepEqual(bundles, ['common.root', 'claude_common.root', 'coding_common.root', ...pasBundles]);
   assert.doesNotThrow(() => validateSeed(SEED));
 });
 

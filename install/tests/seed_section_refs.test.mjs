@@ -47,6 +47,15 @@ const unresolvedTargets = {
   'skill.daily_review.body': {
     atom: 'The project name denotes an Atom tree item.',
   },
+  'seosoyoung.rules_pas.pas_role': {
+    options: 'The quoted text is a choice label.',
+  },
+  'seosoyoung.rules_pas.persistent_report': {
+    title: 'The quoted text is an example report title.',
+    context: 'The quoted text is example report context.',
+    action: 'The quoted text is example report action copy.',
+    options: 'The quoted text is a choice label.',
+  },
 };
 
 function normalizeHeading(text) {

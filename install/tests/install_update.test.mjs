@@ -557,6 +557,9 @@ const EXPECTED_PROFILES = `profiles:
   - id: default
     name: Default
     mcp_servers: [soulstream, atom]
+  - id: pas
+    name: PAS
+    mcp_servers: [soulstream, atom]
 `;
 const EXPECTED_AGENTS_MD = `# Soulstream workspace
 
@@ -647,6 +650,16 @@ test('a file the installer wrote earlier is updated and its record line changes'
   assert.notEqual(after[t.files['mcp-profiles']], before[t.files['mcp-profiles']]);
   assert.equal(after[t.files['mcp-profiles']], sha256(t.files['mcp-profiles']));
   t.verifyRecord();
+  assert.ok(!existsSync(`${t.files['mcp-profiles']}.installer-new`));
+}));
+
+test('an untouched mcp-profiles.yaml of an earlier installer keeps its pas profile on a rerun', () => withFixture(configSetup, async (t) => {
+  await t.render('claude,codex');
+  writeFileSync(t.files['mcp-profiles'], EXPECTED_PROFILES);
+  writeFileSync(t.record, readFileSync(t.record, 'utf8').replace(/^[0-9a-f]{64}(?=  .*mcp-profiles\.yaml$)/m, sha256(t.files['mcp-profiles'])));
+  const result = await t.render('claude,codex');
+  assert.equal(result.warnings, '');
+  assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
   assert.ok(!existsSync(`${t.files['mcp-profiles']}.installer-new`));
 }));
 

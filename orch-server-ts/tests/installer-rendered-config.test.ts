@@ -42,7 +42,8 @@ describe("installer orchestrator configuration", () => {
     expect(toOrchServerTsConfig(env)).toBeDefined();
     expect(resolveDashboardLoginMode(env)).toBe("password");
     expect(env.default_execution_node_id).toBe("local");
-    expect(env.default_pas_agent_id).toBe(`${backends.split(",")[0]}-default`);
+    const pas = JSON.parse(readFileSync(resolve("../install/seed/default-pas-agent.json"), "utf8"));
+    expect(env.default_pas_agent_id).toBe(pas.agent_id);
     expect(env.atom_enabled).toBe(true);
     expect(env.atom_server_url).toBe("http://127.0.0.1:4200");
     expect(env.skill_catalog_node_id).toBe(FULL_MAP.skill_catalog);
