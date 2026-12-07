@@ -1,17 +1,12 @@
 /** @vitest-environment jsdom */
 
 import { act, createElement, Fragment } from "react";
-import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PersistentReportEntry } from "@soulstream/wire-schema/persistent-report";
 import type { SessionNotice } from "@soulstream/wire-schema/session-feed-contract";
-import type {
-  SessionSummary,
-  SoulSSEEvent,
-} from "../shared/types";
+import type { SessionSummary } from "../shared/types";
 import type {
   FetchSessionsOptions,
   SessionListResult,
@@ -20,10 +15,16 @@ import type {
 import { useDashboardStore } from "../stores/dashboard-store";
 import { useSessionListProvider } from "./useSessionListProvider";
 import { useSessionStreamSSE } from "./useSessionStreamSSE";
-
-const reactTestEnvironment = globalThis as typeof globalThis & {
-  IS_REACT_ACT_ENVIRONMENT?: boolean;
-};
+import {
+  activateSession,
+  cachedSessions,
+  createTestQueryClient,
+  FEED_QUERY_KEY,
+  mountTestRoot,
+  reactTestEnvironment,
+  withQueryClient,
+  type TestMount,
+} from "./tests/render-session.test-fixture";
 
 vi.mock("./useSessionStreamSSE", () => ({
   useSessionStreamSSE: vi.fn(),
@@ -131,6 +132,90 @@ function questionEntry(key: string): PersistentReportEntry {
   };
 }
 
+const FOLDER_QUERY_KEY = ["sessions", "folder", "folder-a"] as const;
+
+function sessionSummary(overrides: Partial<SessionSummary> = {}): SessionSummary {
+  return {
+    agentSessionId: "session-a",
+    status: "running",
+    sessionType: "claude",
+    eventCount: 10,
+    createdAt: "2026-09-07T00:00:00.000Z",
+    updatedAt: "2026-09-07T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function inputAttention(eventId: number, title: string, body: string, requestedAt = "2026-09-07T00:00:00.000Z") {
+  return {
+    id: `input_request:req-${eventId}`,
+    sourceEventId: eventId,
+    sessionId: "session-a",
+    kind: "input_request" as const,
+    requestedAt,
+    title,
+    body,
+    requestId: `req-${eventId}`,
+    requiresDetail: false,
+  };
+}
+
+function sessionNotice(
+  sourceEventId: number,
+  kind: SessionNotice["kind"],
+  title: string,
+  body: string,
+  createdAt: string,
+): SessionNotice {
+  return { id: `session-a:${sourceEventId}`, sourceEventId, sessionId: "session-a", kind, title, body, createdAt };
+}
+
+function restPage(session: SessionSummary): SessionListResult {
+  return { sessions: [session], total: 1, hasMore: false };
+}
+
+function sessionProvider(fetchSessions: SessionStorageProvider["fetchSessions"]): SessionStorageProvider {
+  return { fetchSessions, subscribe: vi.fn(() => () => undefined) };
+}
+
+function pagedProvider(...responses: Array<SessionSummary | Error>): SessionStorageProvider {
+  const fetchSessions = vi.fn<(_options?: FetchSessionsOptions) => Promise<SessionListResult>>();
+  for (const response of responses) {
+    if (response instanceof Error) fetchSessions.mockRejectedValueOnce(response);
+    else fetchSessions.mockResolvedValueOnce(restPage(response));
+  }
+  return sessionProvider(fetchSessions);
+}
+
+function gatedProvider(initial: SessionSummary) {
+  const recovery = deferred<SessionListResult>();
+  let recovering = false;
+  const provider = sessionProvider(vi.fn(async () => (
+    recovering ? recovery.promise : restPage(initial)
+  )));
+  return { provider, recovery, startRecovering: () => { recovering = true; } };
+}
+
+function latestStream() {
+  return vi.mocked(useSessionStreamSSE).mock.calls.at(-1)?.[0];
+}
+
+function enabledStream() {
+  return vi.mocked(useSessionStreamSSE).mock.calls
+    .map(([options]) => options)
+    .find((options) => options.enabled);
+}
+
+function emitReplayGap(stream: ReturnType<typeof latestStream>): void {
+  stream?.onReplayGap?.({ type: "replay_gap", latest_id: 99, instance_id: "orch-a" });
+}
+
+async function actInReactEnvironment(callback: () => Promise<void>): Promise<void> {
+  reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  await act(callback);
+  reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+}
+
 async function waitFor(assertion: () => void): Promise<void> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 40; attempt += 1) {
@@ -146,81 +231,55 @@ async function waitFor(assertion: () => void): Promise<void> {
 }
 
 describe("useSessionListProvider replay-gap hydration", () => {
-  let container: HTMLDivElement;
-  let root: Root;
+  let view: TestMount;
   let queryClient: QueryClient;
+
+  function render(node: Parameters<typeof withQueryClient>[1]): void {
+    view.render(withQueryClient(queryClient, node));
+  }
 
   beforeEach(() => {
     vi.mocked(useSessionStreamSSE).mockClear();
     useDashboardStore.getState().reset();
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    view = mountTestRoot();
+    queryClient = createTestQueryClient();
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    flushSync(() => root.unmount());
+    view.unmount();
     queryClient.clear();
-    container.remove();
+    view.container.remove();
     vi.restoreAllMocks();
     reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
   });
 
   it("replays the initial stream snapshot and deltas after a delayed first REST commit", async () => {
-    const staleAttention = {
-      id: "input_request:req-10",
-      sourceEventId: 10,
-      sessionId: "session-a",
-      kind: "input_request" as const,
-      requestedAt: "2026-09-07T00:00:00.000Z",
-      title: "Resolved while REST was pending",
-      body: "Must not be resurrected by the delayed response",
-      requestId: "req-10",
-      requiresDetail: false,
-    };
-    const liveNotice: SessionNotice = {
-      id: "session-a:11",
-      sourceEventId: 11,
-      sessionId: "session-a",
-      kind: "terminal",
-      title: "Completed while REST was pending",
-      body: "Notify once after the baseline commits",
-      createdAt: "2026-09-07T00:00:01.000Z",
-    };
-    const stale: SessionSummary = {
-      agentSessionId: "session-a",
-      status: "running",
-      sessionType: "claude",
-      eventCount: 10,
-      createdAt: "2026-09-07T00:00:00.000Z",
-      updatedAt: "2026-09-07T00:00:00.000Z",
+    const staleAttention = inputAttention(10, "Resolved while REST was pending", "Must not be resurrected by the delayed response");
+    const liveNotice = sessionNotice(
+      11,
+      "terminal",
+      "Completed while REST was pending",
+      "Notify once after the baseline commits",
+      "2026-09-07T00:00:01.000Z",
+    );
+    const stale = sessionSummary({
       lastEventId: 10,
       pendingAttentions: [staleAttention],
       attentionRevision: 10,
       recentNotices: [],
       notificationWatermark: 10,
       noticesTruncated: false,
-    };
+    });
     const initialRest = deferred<SessionListResult>();
-    const provider: SessionStorageProvider = {
-      fetchSessions: vi.fn(() => initialRest.promise),
-      subscribe: vi.fn(() => () => undefined),
-    };
+    const provider = sessionProvider(vi.fn(() => initialRest.promise));
     const onStreamReset = vi.fn();
     useDashboardStore.getState().setActiveSession("session-a");
 
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(Probe, { provider, onStreamReset }),
-      ));
-    });
+    render(createElement(Probe, { provider, onStreamReset }));
     await waitFor(() => expect(provider.fetchSessions).toHaveBeenCalledTimes(1));
 
-    const stream = vi.mocked(useSessionStreamSSE).mock.calls.at(-1)?.[0];
+    const stream = latestStream();
     stream?.onSessionList?.({
       type: "session_list",
       sessions: [stale],
@@ -238,13 +297,12 @@ describe("useSessionListProvider replay-gap hydration", () => {
       notification_watermark: 11,
     });
 
-    expect(queryClient.getQueryData(["sessions", "feed", null])).toBeUndefined();
+    expect(queryClient.getQueryData(FEED_QUERY_KEY)).toBeUndefined();
     expect(useDashboardStore.getState().activeSessionSummary).toBeNull();
     expect(useDashboardStore.getState().pendingNotifications).toEqual([]);
 
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
-    await act(async () => {
-      initialRest.resolve({ sessions: [stale], total: 1, hasMore: false });
+    await actInReactEnvironment(async () => {
+      initialRest.resolve(restPage(stale));
       await waitFor(() => {
         expect(useDashboardStore.getState().activeSessionSummary).toMatchObject({
           pendingAttentions: [],
@@ -253,12 +311,8 @@ describe("useSessionListProvider replay-gap hydration", () => {
         });
       });
     });
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
 
-    const cached = queryClient.getQueryData<{
-      pages: Array<{ sessions: SessionSummary[] }>;
-    }>(["sessions", "feed", null]);
-    expect(cached?.pages[0].sessions[0]).toMatchObject({
+    expect(cachedSessions(queryClient)?.[0]).toMatchObject({
       pendingAttentions: [],
       attentionRevision: 11,
       notificationWatermark: 11,
@@ -271,44 +325,23 @@ describe("useSessionListProvider replay-gap hydration", () => {
   });
 
   it("does not open an initial barrier for a disabled undefined sessions query", async () => {
-    const initial: SessionSummary = {
-      agentSessionId: "session-a",
-      status: "running",
-      sessionType: "claude",
+    const initial = sessionSummary({
       eventCount: 1,
-      createdAt: "2026-09-07T00:00:00.000Z",
-      updatedAt: "2026-09-07T00:00:00.000Z",
-    };
-    const provider: SessionStorageProvider = {
-      fetchSessions: vi.fn().mockResolvedValue({
-        sessions: [initial],
-        total: 1,
-        hasMore: false,
-      }),
-      subscribe: vi.fn(() => () => undefined),
-    };
-    const onStreamReset = vi.fn();
-    useDashboardStore.getState().setActiveSession("session-a");
-    useDashboardStore.getState().setActiveSessionSummary(initial);
-
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(ProbeWithDisabledQuery, { provider, onStreamReset }),
-      ));
     });
+    const provider = sessionProvider(vi.fn().mockResolvedValue(restPage(initial)));
+    const onStreamReset = vi.fn();
+    activateSession(initial);
+
+    render(createElement(ProbeWithDisabledQuery, { provider, onStreamReset }));
     await waitFor(() => {
       expect(provider.fetchSessions).toHaveBeenCalledTimes(1);
-      expect(queryClient.getQueryState(["sessions", "feed", null])?.status)
+      expect(queryClient.getQueryState(FEED_QUERY_KEY)?.status)
         .toBe("success");
     });
     expect(queryClient.getQueryState(["sessions", "ids", null, []])?.data)
       .toBeUndefined();
 
-    const stream = vi.mocked(useSessionStreamSSE).mock.calls
-      .map(([options]) => options)
-      .find((options) => options.enabled);
+    const stream = enabledStream();
     stream?.onSessionUpdated?.({
       type: "session_updated",
       agent_session_id: "session-a",
@@ -331,52 +364,24 @@ describe("useSessionListProvider replay-gap hydration", () => {
   });
 
   it("extends the initial barrier to a view query started while REST is pending", async () => {
-    const staleAttention = {
-      id: "input_request:req-10",
-      sourceEventId: 10,
-      sessionId: "session-a",
-      kind: "input_request" as const,
-      requestedAt: "2026-09-07T00:00:00.000Z",
-      title: "Resolved before both views hydrate",
-      body: "Neither stale view may resurrect this request",
-      requestId: "req-10",
-      requiresDetail: false,
-    };
-    const stale: SessionSummary = {
-      agentSessionId: "session-a",
-      status: "running",
-      sessionType: "claude",
-      eventCount: 10,
-      createdAt: "2026-09-07T00:00:00.000Z",
-      updatedAt: "2026-09-07T00:00:00.000Z",
+    const staleAttention = inputAttention(10, "Resolved before both views hydrate", "Neither stale view may resurrect this request");
+    const stale = sessionSummary({
       pendingAttentions: [staleAttention],
       attentionRevision: 10,
-    };
+    });
     const feedRest = deferred<SessionListResult>();
     const folderRest = deferred<SessionListResult>();
-    const provider: SessionStorageProvider = {
-      fetchSessions: vi.fn()
-        .mockReturnValueOnce(feedRest.promise)
-        .mockReturnValueOnce(folderRest.promise),
-      subscribe: vi.fn(() => () => undefined),
-    };
+    const provider = sessionProvider(vi.fn()
+      .mockReturnValueOnce(feedRest.promise)
+      .mockReturnValueOnce(folderRest.promise));
     useDashboardStore.getState().setActiveSession("session-a");
 
-    const renderView = (viewMode: "feed" | "folder") => {
-      flushSync(() => {
-        root.render(createElement(
-          QueryClientProvider,
-          { client: queryClient },
-          createElement(SwitchingProbe, { provider, viewMode }),
-        ));
-      });
-    };
+    const renderView = (viewMode: "feed" | "folder") =>
+      render(createElement(SwitchingProbe, { provider, viewMode }));
     renderView("feed");
     await waitFor(() => expect(provider.fetchSessions).toHaveBeenCalledTimes(1));
 
-    const stream = vi.mocked(useSessionStreamSSE).mock.calls
-      .map(([options]) => options)
-      .find((options) => options.enabled);
+    const stream = enabledStream();
     stream?.onSessionUpdated?.({
       type: "session_updated",
       agent_session_id: "session-a",
@@ -390,22 +395,19 @@ describe("useSessionListProvider replay-gap hydration", () => {
     renderView("folder");
     await waitFor(() => expect(provider.fetchSessions).toHaveBeenCalledTimes(2));
 
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
-    await act(async () => {
-      feedRest.resolve({ sessions: [stale], total: 1, hasMore: false });
+    await actInReactEnvironment(async () => {
+      feedRest.resolve(restPage(stale));
       await feedRest.promise;
     });
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
     expect(useDashboardStore.getState().activeSessionSummary).toMatchObject({
       pendingAttentions: [expect.objectContaining({ id: staleAttention.id })],
       attentionRevision: 10,
     });
-    expect(queryClient.getQueryData(["sessions", "folder", "folder-a"]))
+    expect(queryClient.getQueryData(FOLDER_QUERY_KEY))
       .toBeUndefined();
 
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
-    await act(async () => {
-      folderRest.resolve({ sessions: [stale], total: 1, hasMore: false });
+    await actInReactEnvironment(async () => {
+      folderRest.resolve(restPage(stale));
       await waitFor(() => {
         expect(useDashboardStore.getState().activeSessionSummary).toMatchObject({
           pendingAttentions: [],
@@ -413,16 +415,9 @@ describe("useSessionListProvider replay-gap hydration", () => {
         });
       });
     });
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
 
-    for (const key of [
-      ["sessions", "feed", null],
-      ["sessions", "folder", "folder-a"],
-    ] as const) {
-      const cached = queryClient.getQueryData<{
-        pages: Array<{ sessions: SessionSummary[] }>;
-      }>(key);
-      expect(cached?.pages[0].sessions[0]).toMatchObject({
+    for (const key of [FEED_QUERY_KEY, FOLDER_QUERY_KEY]) {
+      expect(cachedSessions(queryClient, key)?.[0]).toMatchObject({
         pendingAttentions: [],
         attentionRevision: 11,
       });
@@ -431,40 +426,16 @@ describe("useSessionListProvider replay-gap hydration", () => {
   });
 
   it("hydrates the active attention and notice baseline from REST after a global ring gap", async () => {
-    const oldAttention = {
-      id: "input_request:req-10",
-      sourceEventId: 10,
-      sessionId: "session-a",
-      kind: "input_request" as const,
-      requestedAt: "2026-09-07T00:00:00.000Z",
-      title: "Old question",
-      body: "Already resolved during the gap",
-      requestId: "req-10",
-      requiresDetail: false,
-    };
-    const recoveredNotice: SessionNotice = {
-      id: "session-a:11",
-      sourceEventId: 11,
-      sessionId: "session-a",
-      kind: "terminal",
-      title: "Completed during gap",
-      body: "baseline only",
-      createdAt: "2026-09-07T00:00:01.000Z",
-    };
-    const initial: SessionSummary = {
-      agentSessionId: "session-a",
-      status: "running",
-      sessionType: "claude",
-      eventCount: 10,
-      createdAt: "2026-09-07T00:00:00.000Z",
-      updatedAt: "2026-09-07T00:00:00.000Z",
+    const oldAttention = inputAttention(10, "Old question", "Already resolved during the gap");
+    const recoveredNotice = sessionNotice(11, "terminal", "Completed during gap", "baseline only", "2026-09-07T00:00:01.000Z");
+    const initial = sessionSummary({
       lastEventId: 10,
       pendingAttentions: [oldAttention],
       attentionRevision: 10,
       recentNotices: [],
       notificationWatermark: 10,
       noticesTruncated: false,
-    };
+    });
     const recovered: SessionSummary = {
       ...initial,
       updatedAt: "2026-09-07T00:00:01.000Z",
@@ -475,38 +446,19 @@ describe("useSessionListProvider replay-gap hydration", () => {
       notificationWatermark: 11,
       noticesTruncated: true,
     };
-    const provider: SessionStorageProvider = {
-      fetchSessions: vi.fn<(_options?: FetchSessionsOptions) => Promise<SessionListResult>>()
-        .mockResolvedValueOnce({ sessions: [initial], total: 1, hasMore: false })
-        .mockResolvedValueOnce({ sessions: [recovered], total: 1, hasMore: false }),
-      subscribe: vi.fn((
-        _sessionKey: string,
-        _onEvent: (event: SoulSSEEvent, eventId: number) => void,
-      ) => () => undefined),
-    };
+    const provider = pagedProvider(initial, recovered);
     const onStreamReset = vi.fn();
-    useDashboardStore.getState().setActiveSession("session-a");
-    useDashboardStore.getState().setActiveSessionSummary(initial);
+    activateSession(initial);
 
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(Probe, { provider, onStreamReset }),
-      ));
-    });
+    render(createElement(Probe, { provider, onStreamReset }));
     await waitFor(() => {
       expect(provider.fetchSessions).toHaveBeenCalledTimes(1);
-      expect(queryClient.getQueryState(["sessions", "feed", null])?.status)
+      expect(queryClient.getQueryState(FEED_QUERY_KEY)?.status)
         .toBe("success");
     });
 
-    const beforeGap = vi.mocked(useSessionStreamSSE).mock.calls.at(-1)?.[0];
-    beforeGap?.onReplayGap?.({
-      type: "replay_gap",
-      latest_id: 99,
-      instance_id: "orch-a",
-    });
+    const beforeGap = latestStream();
+    emitReplayGap(beforeGap);
 
     await waitFor(() => {
       expect(provider.fetchSessions).toHaveBeenCalledTimes(2);
@@ -519,7 +471,7 @@ describe("useSessionListProvider replay-gap hydration", () => {
     });
     expect(onStreamReset).toHaveBeenCalledTimes(1);
 
-    const afterGap = vi.mocked(useSessionStreamSSE).mock.calls.at(-1)?.[0];
+    const afterGap = latestStream();
     afterGap?.onSessionUpdated?.({
       type: "session_updated",
       agent_session_id: "session-a",
@@ -530,58 +482,24 @@ describe("useSessionListProvider replay-gap hydration", () => {
   });
 
   it("refetches every session query and replays live deltas only after gap hydration", async () => {
-    const oldAttention = {
-      id: "input_request:req-10",
-      sourceEventId: 10,
-      sessionId: "session-a",
-      kind: "input_request" as const,
-      requestedAt: "2026-09-07T00:00:00.000Z",
-      title: "Question before gap",
-      body: "Resolved during gap",
-      requestId: "req-10",
-      requiresDetail: false,
-    };
-    const liveAttention = {
-      ...oldAttention,
-      id: "input_request:req-12",
-      sourceEventId: 12,
-      requestedAt: "2026-09-07T00:00:02.000Z",
-      title: "Question after gap",
-      body: "Apply after hydration",
-      requestId: "req-12",
-    };
-    const recoveredNotice: SessionNotice = {
-      id: "session-a:11",
-      sourceEventId: 11,
-      sessionId: "session-a",
-      kind: "terminal",
-      title: "Gap notice",
-      body: "Hydration baseline only",
-      createdAt: "2026-09-07T00:00:01.000Z",
-    };
-    const liveNotice: SessionNotice = {
-      id: "session-a:12",
-      sourceEventId: 12,
-      sessionId: "session-a",
-      kind: "response_wait",
-      title: "Live notice",
-      body: "Alert exactly once after hydration",
-      createdAt: "2026-09-07T00:00:02.000Z",
-    };
-    const initial: SessionSummary = {
-      agentSessionId: "session-a",
-      status: "running",
-      sessionType: "claude",
-      eventCount: 10,
-      createdAt: "2026-09-07T00:00:00.000Z",
-      updatedAt: "2026-09-07T00:00:00.000Z",
+    const oldAttention = inputAttention(10, "Question before gap", "Resolved during gap");
+    const liveAttention = inputAttention(12, "Question after gap", "Apply after hydration", "2026-09-07T00:00:02.000Z");
+    const recoveredNotice = sessionNotice(11, "terminal", "Gap notice", "Hydration baseline only", "2026-09-07T00:00:01.000Z");
+    const liveNotice = sessionNotice(
+      12,
+      "response_wait",
+      "Live notice",
+      "Alert exactly once after hydration",
+      "2026-09-07T00:00:02.000Z",
+    );
+    const initial = sessionSummary({
       lastEventId: 10,
       pendingAttentions: [oldAttention],
       attentionRevision: 10,
       recentNotices: [],
       notificationWatermark: 10,
       noticesTruncated: false,
-    };
+    });
     const recovered: SessionSummary = {
       ...initial,
       updatedAt: "2026-09-07T00:00:01.000Z",
@@ -592,41 +510,20 @@ describe("useSessionListProvider replay-gap hydration", () => {
       notificationWatermark: 11,
       noticesTruncated: true,
     };
-    const recovery = deferred<SessionListResult>();
-    let recovering = false;
-    const provider: SessionStorageProvider = {
-      fetchSessions: vi.fn(async () => (
-        recovering ? recovery.promise : { sessions: [initial], total: 1, hasMore: false }
-      )),
-      subscribe: vi.fn(() => () => undefined),
-    };
+    const { provider, recovery, startRecovering } = gatedProvider(initial);
     const onStreamReset = vi.fn();
-    useDashboardStore.getState().setActiveSession("session-a");
-    useDashboardStore.getState().setActiveSessionSummary(initial);
+    activateSession(initial);
 
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(ProbeWithSecondaryQuery, { provider, onStreamReset }),
-      ));
-    });
+    render(createElement(ProbeWithSecondaryQuery, { provider, onStreamReset }));
     await waitFor(() => expect(provider.fetchSessions).toHaveBeenCalledTimes(2));
 
-    const stream = vi.mocked(useSessionStreamSSE).mock.calls
-      .map(([options]) => options)
-      .find((options) => options.enabled);
+    const stream = enabledStream();
     expect(stream).toBeDefined();
-    recovering = true;
-    stream?.onReplayGap?.({
-      type: "replay_gap",
-      latest_id: 99,
-      instance_id: "orch-a",
-    });
+    startRecovering();
+    emitReplayGap(stream);
     await waitFor(() => expect(provider.fetchSessions).toHaveBeenCalledTimes(4));
 
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
-    await act(async () => {
+    await actInReactEnvironment(async () => {
       stream?.onSessionUpdated?.({
         type: "session_updated",
         agent_session_id: "session-a",
@@ -638,7 +535,6 @@ describe("useSessionListProvider replay-gap hydration", () => {
         notification_watermark: 12,
       });
     });
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
 
     expect(useDashboardStore.getState().activeSessionSummary).toMatchObject({
       attentionRevision: 10,
@@ -646,9 +542,8 @@ describe("useSessionListProvider replay-gap hydration", () => {
     });
     expect(useDashboardStore.getState().pendingNotifications).toEqual([]);
 
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
-    await act(async () => {
-      recovery.resolve({ sessions: [recovered], total: 1, hasMore: false });
+    await actInReactEnvironment(async () => {
+      recovery.resolve(restPage(recovered));
       await waitFor(() => {
         expect(useDashboardStore.getState().activeSessionSummary).toMatchObject({
           pendingAttentions: [expect.objectContaining({ id: liveAttention.id })],
@@ -662,16 +557,9 @@ describe("useSessionListProvider replay-gap hydration", () => {
         });
       });
     });
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
 
-    for (const key of [
-      ["sessions", "feed", null],
-      ["sessions", "folder", "folder-a"],
-    ] as const) {
-      const cached = queryClient.getQueryData<{
-        pages: Array<{ sessions: SessionSummary[] }>;
-      }>(key);
-      expect(cached?.pages[0].sessions[0]).toMatchObject({
+    for (const key of [FEED_QUERY_KEY, FOLDER_QUERY_KEY]) {
+      expect(cachedSessions(queryClient, key)?.[0]).toMatchObject({
         pendingAttentions: [expect.objectContaining({ id: liveAttention.id })],
         attentionRevision: 12,
         notificationWatermark: 12,
@@ -684,20 +572,14 @@ describe("useSessionListProvider replay-gap hydration", () => {
   });
 
   it("keeps the gap barrier closed and retries when REST hydration fails", async () => {
-    const initial: SessionSummary = {
-      agentSessionId: "session-a",
-      status: "running",
-      sessionType: "claude",
-      eventCount: 10,
-      createdAt: "2026-09-07T00:00:00.000Z",
-      updatedAt: "2026-09-07T00:00:00.000Z",
+    const initial = sessionSummary({
       lastEventId: 10,
       pendingAttentions: [],
       attentionRevision: 10,
       recentNotices: [],
       notificationWatermark: 10,
       noticesTruncated: false,
-    };
+    });
     const recovered: SessionSummary = {
       ...initial,
       updatedAt: "2026-09-07T00:00:01.000Z",
@@ -705,48 +587,26 @@ describe("useSessionListProvider replay-gap hydration", () => {
       attentionRevision: 11,
       notificationWatermark: 11,
     };
-    const liveAttention = {
-      id: "input_request:req-12",
-      sourceEventId: 12,
-      sessionId: "session-a",
-      kind: "input_request" as const,
-      requestedAt: "2026-09-07T00:00:02.000Z",
-      title: "Live after retry",
-      body: "Must remain queued during the failed baseline",
-      requestId: "req-12",
-      requiresDetail: false,
-    };
-    const provider: SessionStorageProvider = {
-      fetchSessions: vi.fn<(_options?: FetchSessionsOptions) => Promise<SessionListResult>>()
-        .mockResolvedValueOnce({ sessions: [initial], total: 1, hasMore: false })
-        .mockRejectedValueOnce(new Error("temporary hydration failure"))
-        .mockResolvedValueOnce({ sessions: [recovered], total: 1, hasMore: false }),
-      subscribe: vi.fn(() => () => undefined),
-    };
+    const liveAttention = inputAttention(
+      12,
+      "Live after retry",
+      "Must remain queued during the failed baseline",
+      "2026-09-07T00:00:02.000Z",
+    );
+    const provider = pagedProvider(initial, new Error("temporary hydration failure"), recovered);
     const onStreamReset = vi.fn();
-    useDashboardStore.getState().setActiveSession("session-a");
-    useDashboardStore.getState().setActiveSessionSummary(initial);
+    activateSession(initial);
 
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(Probe, { provider, onStreamReset }),
-      ));
-    });
+    render(createElement(Probe, { provider, onStreamReset }));
     await waitFor(() => {
       expect(provider.fetchSessions).toHaveBeenCalledTimes(1);
-      expect(queryClient.getQueryState(["sessions", "feed", null])?.status)
+      expect(queryClient.getQueryState(FEED_QUERY_KEY)?.status)
         .toBe("success");
     });
 
     vi.useFakeTimers();
-    const stream = vi.mocked(useSessionStreamSSE).mock.calls.at(-1)?.[0];
-    stream?.onReplayGap?.({
-      type: "replay_gap",
-      latest_id: 99,
-      instance_id: "orch-a",
-    });
+    const stream = latestStream();
+    emitReplayGap(stream);
     await vi.advanceTimersByTimeAsync(0);
     expect(provider.fetchSessions).toHaveBeenCalledTimes(2);
 
@@ -763,11 +623,9 @@ describe("useSessionListProvider replay-gap hydration", () => {
       attentionRevision: 10,
     });
 
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
-    await act(async () => {
+    await actInReactEnvironment(async () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
 
     expect(provider.fetchSessions).toHaveBeenCalledTimes(3);
     expect(useDashboardStore.getState().activeSessionSummary).toMatchObject({
@@ -778,44 +636,22 @@ describe("useSessionListProvider replay-gap hydration", () => {
   });
 
   it("applies the replay-gap REST report against the value captured before the request", async () => {
-    const initial: SessionSummary = {
-      agentSessionId: "session-a",
-      status: "running",
-      sessionType: "claude",
-      eventCount: 10,
-      createdAt: "2026-09-07T00:00:00.000Z",
-      updatedAt: "2026-09-07T00:00:00.000Z",
-    };
+    const initial = sessionSummary();
     const recovered: SessionSummary = {
       ...initial,
       updatedAt: "2026-09-07T00:00:01.000Z",
       persistentReport: [],
     };
-    const provider: SessionStorageProvider = {
-      fetchSessions: vi.fn<(_options?: FetchSessionsOptions) => Promise<SessionListResult>>()
-        .mockResolvedValueOnce({ sessions: [initial], total: 1, hasMore: false })
-        .mockResolvedValueOnce({ sessions: [recovered], total: 1, hasMore: false }),
-      subscribe: vi.fn(() => () => undefined),
-    };
+    const provider = pagedProvider(initial, recovered);
     const onStreamReset = vi.fn();
 
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(Probe, { provider, onStreamReset }),
-      ));
-    });
+    render(createElement(Probe, { provider, onStreamReset }));
     await waitFor(() => expect(provider.fetchSessions).toHaveBeenCalledTimes(1));
 
     useDashboardStore.getState().setPersistentReport("session-a", [questionEntry("cq_X")]);
 
-    const stream = vi.mocked(useSessionStreamSSE).mock.calls.at(-1)?.[0];
-    stream?.onReplayGap?.({
-      type: "replay_gap",
-      latest_id: 99,
-      instance_id: "orch-a",
-    });
+    const stream = latestStream();
+    emitReplayGap(stream);
 
     await waitFor(() => {
       expect(provider.fetchSessions).toHaveBeenCalledTimes(2);
@@ -825,71 +661,42 @@ describe("useSessionListProvider replay-gap hydration", () => {
   });
 
   it("keeps a newer SSE report when the delayed replay-gap REST response lands", async () => {
-    const initial: SessionSummary = {
-      agentSessionId: "session-a",
-      status: "running",
-      sessionType: "claude",
-      eventCount: 10,
-      createdAt: "2026-09-07T00:00:00.000Z",
-      updatedAt: "2026-09-07T00:00:00.000Z",
-    };
+    const initial = sessionSummary();
     const recovered: SessionSummary = {
       ...initial,
       updatedAt: "2026-09-07T00:00:01.000Z",
       persistentReport: [],
     };
-    const recovery = deferred<SessionListResult>();
-    let recovering = false;
-    const provider: SessionStorageProvider = {
-      fetchSessions: vi.fn(async () => (
-        recovering ? recovery.promise : { sessions: [initial], total: 1, hasMore: false }
-      )),
-      subscribe: vi.fn(() => () => undefined),
-    };
+    const { provider, recovery, startRecovering } = gatedProvider(initial);
     const onStreamReset = vi.fn();
 
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(Probe, { provider, onStreamReset }),
-      ));
-    });
+    render(createElement(Probe, { provider, onStreamReset }));
     await waitFor(() => expect(provider.fetchSessions).toHaveBeenCalledTimes(1));
 
     useDashboardStore.getState().setPersistentReport("session-a", [questionEntry("cq_X")]);
-    const stream = vi.mocked(useSessionStreamSSE).mock.calls.at(-1)?.[0];
-    recovering = true;
-    stream?.onReplayGap?.({
-      type: "replay_gap",
-      latest_id: 99,
-      instance_id: "orch-a",
-    });
+    const stream = latestStream();
+    startRecovering();
+    emitReplayGap(stream);
     await waitFor(() => expect(provider.fetchSessions).toHaveBeenCalledTimes(2));
 
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
-    await act(async () => {
+    await actInReactEnvironment(async () => {
       stream?.onSessionUpdated?.({
         type: "session_updated",
         agent_session_id: "session-a",
         persistent_report: [questionEntry("cq_Y")],
       });
     });
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
     expect(useDashboardStore.getState().persistentReports["session-a"])
       .toMatchObject([{ key: "cq_Y" }]);
 
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
-    await act(async () => {
-      recovery.resolve({ sessions: [recovered], total: 1, hasMore: false });
+    await actInReactEnvironment(async () => {
+      recovery.resolve(restPage(recovered));
       await waitFor(() => {
         expect(
-          queryClient.getQueryData<{ pages: Array<{ sessions: SessionSummary[] }> }>(["sessions", "feed", null])
-            ?.pages[0].sessions[0]?.updatedAt,
+          cachedSessions(queryClient)?.[0]?.updatedAt,
         ).toBe(recovered.updatedAt);
       });
     });
-    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
 
     expect(useDashboardStore.getState().persistentReports["session-a"])
       .toMatchObject([{ key: "cq_Y" }]);
