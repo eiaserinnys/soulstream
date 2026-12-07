@@ -1763,7 +1763,9 @@ describe('ChatBody store subscription boundary', () => {
   });
 
   test('낡은 session_ended는 더 새로운 running 상태를 덮어쓰지 않는다', async () => {
-    useSessionStore.getState().upsertSession(testSession(SID, { status: 'running', terminationReason: 'running_transition', lastEventId: 502 }));
+    useSessionStore.getState().upsertSession(testSession(SID, {
+      status: 'running', terminationReason: 'running_transition', lastEventId: 502,
+    }));
     const { sse } = await openChat();
 
     act(() => {
