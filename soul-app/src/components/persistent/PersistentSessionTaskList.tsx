@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { FlatList, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../api/client';
 import type { CardDto } from '../../api/cardTypes';
@@ -76,18 +76,23 @@ function TaskListContent({ api, onOpenCard, visible = true, contentInset, unread
     {translate('persistent:tasks.empty')}
   </Text>;
 
-  return <ScrollView testID="persistent-task-list" showsVerticalScrollIndicator={false}
+  const items = groups.flatMap((group, groupIndex) => [
+    { key: `group:${group.status}`, group, card: undefined, marginTop: groupIndex > 0 ? t.uiSpacing.xxl : 0 },
+    ...(collapsedTaskGroups.includes(group.status) ? []
+      : group.cards.map((card, index) => ({ key: card.id, group, card, marginTop: index > 0 ? 0 : t.uiSpacing.md }))),
+  ]);
+
+  return <FlatList testID="persistent-task-list" showsVerticalScrollIndicator={false}
     style={{ marginHorizontal: -t.uiSpacing.sm, ...hiddenStyle }}
-    contentContainerStyle={{ gap: t.uiSpacing.xxl, paddingHorizontal: t.uiSpacing.sm,
-      paddingTop: contentInset?.top, paddingBottom: contentInset?.bottom }}>
-    {groups.map((group) => <View key={group.status} testID={`persistent-task-group-${group.status}`} style={{ gap: t.uiSpacing.md }}>
-      <PlannerSectionHeader testID={`persistent-task-group-header-${group.status}`} countTestID={`persistent-task-group-count-${group.status}`}
-        title={group.label} variant="quiet" count={group.cards.length} countText={translate('cards:count', { count: group.cards.length })} expanded={!collapsedTaskGroups.includes(group.status)}
-        onToggle={() => toggleGroup(group.status)} />
-      {!collapsedTaskGroups.includes(group.status) ? <View>
-        {group.cards.map((card) => <CardRow key={card.id} api={api} card={card} variant="summary"
-          summaryNumberTemplate={summaryNumberTemplate} unread={unreadIds?.has(card.id)} onOpen={() => onOpenCard(card.id)} />)}
-      </View> : null}
-    </View>)}
-  </ScrollView>;
+    contentContainerStyle={{ paddingHorizontal: t.uiSpacing.sm,
+      paddingTop: contentInset?.top, paddingBottom: contentInset?.bottom }}
+    data={items} keyExtractor={item => item.key} initialNumToRender={20}
+    renderItem={({ item: { group, card, marginTop } }) => card
+      ? <View style={{ marginTop }}><CardRow api={api} card={card} variant="summary"
+        summaryNumberTemplate={summaryNumberTemplate} unread={unreadIds?.has(card.id)} onOpen={() => onOpenCard(card.id)} /></View>
+      : <View testID={`persistent-task-group-${group.status}`} style={{ marginTop }}>
+        <PlannerSectionHeader testID={`persistent-task-group-header-${group.status}`} countTestID={`persistent-task-group-count-${group.status}`}
+          title={group.label} variant="quiet" count={group.cards.length} countText={translate('cards:count', { count: group.cards.length })} expanded={!collapsedTaskGroups.includes(group.status)}
+          onToggle={() => toggleGroup(group.status)} />
+      </View>} />;
 }

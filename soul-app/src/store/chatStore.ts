@@ -325,28 +325,31 @@ function sameSnapshotStreams(
     && rightKeys.every((identity) => left?.[identity] === true);
 }
 
+function numericEventKey(event: SessionEvent): number | null {
+  const key = Number(event.id);
+  return /^\d+$/.test(event.id) && Number.isSafeInteger(key) ? key : null;
+}
+
+/**
+ * existing이 ASC라 마지막 id가 숫자면 그 앞도 모두 그보다 작은 숫자다. 뒤따르는 묶음이
+ * 엄격히 증가하는 숫자 id면 중복, 정렬, live 임시 항목 정리가 모두 해당 없다.
+ */
+function appendsToTail(existing: SessionEvent[], fresh: SessionEvent[]): boolean {
+  if (existing.length === 0 || fresh.length === 0) return false;
+  let previous = numericEventKey(existing[existing.length - 1]);
+  for (const event of fresh) {
+    const key = numericEventKey(event);
+    if (previous === null || key === null || key <= previous) return false;
+    previous = key;
+  }
+  return true;
+}
+
 function mergeSorted(
   existing: SessionEvent[],
   fresh: SessionEvent[],
-  liveDurableEvent = false,
 ): SessionEvent[] {
-  if (liveDurableEvent && fresh.length === 1 && existing.length > 0) {
-    const event = fresh[0];
-    const last = existing[existing.length - 1];
-    const eventKey = Number(event.id);
-    const lastKey = Number(last.id);
-    if (
-      event.data?._live_only !== true
-      && !isSyntheticLiveTextCleanupTrigger(event)
-      && /^\d+$/.test(event.id)
-      && /^\d+$/.test(last.id)
-      && Number.isSafeInteger(eventKey)
-      && Number.isSafeInteger(lastKey)
-      && eventKey > lastKey
-    ) {
-      return existing.concat(event);
-    }
-  }
+  if (appendsToTail(existing, fresh)) return existing.concat(fresh);
   const minExistingNumericKey = existing
     .map(sortKey)
     .filter((key) => Number.isFinite(key) && key < Number.MAX_SAFE_INTEGER)
@@ -581,7 +584,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         }
       }
 
-      const merged = mergeSorted(existing, events, Boolean(lastEventId));
+      const merged = mergeSorted(existing, events);
       const eventsChanged = merged !== existing;
       // 길이가 늘었다면 단건이 추가됐다. 정리 울타리가 기존 항목을 지운 경우에는
       // 새 객체가 결과에 들어갔는지 확인해 중복 사건으로 커서가 전진하지 않게 한다.

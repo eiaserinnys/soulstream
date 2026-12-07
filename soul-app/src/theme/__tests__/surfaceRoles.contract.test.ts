@@ -235,12 +235,12 @@ describe('surface role contract', () => {
     expect(source).not.toMatch(/<AppGlass(?:Card|Pressable)\b/);
   });
 
-  test('프로젝트 탭 glass는 ScrollView 밖 root sibling 한 장으로 고정한다', () => {
+  test('프로젝트 탭 glass는 스크롤 목록 밖 root sibling 한 장으로 고정한다', () => {
     const screen = read('screens/ProjectListScreen.tsx');
     expect(screen).toContain('<AppGlassCard');
     expect(screen).toContain('role="glassCard"');
     expect(screen).toContain('testID="project-list-glass-background"');
-    expect(screen.indexOf('<AppGlassCard')).toBeLessThan(screen.indexOf('<ScrollView'));
+    expect(screen.indexOf('<AppGlassCard')).toBeLessThan(screen.indexOf('<FlatList'));
     expect(screen).toContain('onContentSizeChange');
     expect(screen).toContain('planner.pageInset');
     expect(screen).toContain('t.foundation.radius.root');

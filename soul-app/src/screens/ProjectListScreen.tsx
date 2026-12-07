@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { createApiClient } from '../api/client';
 import { FolderCreateSheetHost, useFolderCreateRequest } from '../components/planner/FolderCreateSheetHost';
@@ -9,7 +9,7 @@ import { useSessionStore } from '../store/sessionStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { createPlannerVisualRoles, useTokens, type DesignTokens } from '../theme';
 import { AppGlassCard } from '../components/AppGlassCard';
-import { ProjectTreeSheet } from '../components/planner/ProjectTreeSheet';
+import { ProjectTreeRow, renderProjectTreeScroll } from '../components/planner/ProjectTreeSheet';
 import { usePlannerActions } from '../hooks/usePlannerActions';
 import { usePlannerContextMenus } from '../hooks/usePlannerContextMenus';
 import { showProjectManagement } from '../components/planner/projectManagement';
@@ -78,7 +78,7 @@ export function ProjectListScreen({
       style={styles.container}
       onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
     >
-      {/* Native GlassView는 ScrollView 안에서 이동·clip하지 않도록 고정 sibling으로 둔다. */}
+      {/* Native GlassView는 스크롤 목록 안에서 이동·clip하지 않도록 고정 sibling으로 둔다. */}
       {rows.length > 0 && panelHeight > 0 ? (
         <AppGlassCard
           role="glassCard"
@@ -86,7 +86,7 @@ export function ProjectListScreen({
           style={[styles.panelFrame, { height: panelHeight }]}
         />
       ) : null}
-      <ScrollView
+      <FlatList
         testID="project-list-scroll"
         style={rows.length > 0
           ? [styles.panelFrame, { height: panelHeight }]
@@ -100,26 +100,31 @@ export function ProjectListScreen({
               : { rowCount: rows.length, height }
           ));
         }}
-      >
-        <ProjectTreeSheet
-          rows={rows}
-          onToggle={(folderId) => setExpandedFolderIds((current) => {
-            const next = new Set(current);
-            if (next.has(folderId)) next.delete(folderId);
-            else next.add(folderId);
-            return next;
-          })}
-          onOpen={(folder, projectPageId) => onOpenProject?.(folder, projectPageId)}
-          onLongPress={(folder, projectPageId) => menus.openProjectMenu({
-            folder,
-            projectPageId,
-            onOpen: () => onOpenProject?.(folder, projectPageId),
-            onCreateFolder: () => openNewFolder(projectPageId),
-          })}
-          onManage={(folder) => showProjectManagement(folder, actions)}
-        />
-        {rows.length === 0 ? <Text style={styles.empty}>{translate('app-shell:projectListScreen.noProjects')}</Text> : null}
-      </ScrollView>
+        data={rows}
+        keyExtractor={(treeRow) => treeRow.folder.id}
+        initialNumToRender={20}
+        renderScrollComponent={renderProjectTreeScroll}
+        renderItem={({ item }) => (
+          <ProjectTreeRow
+            treeRow={item}
+            onToggle={(folderId) => setExpandedFolderIds((current) => {
+              const next = new Set(current);
+              if (next.has(folderId)) next.delete(folderId);
+              else next.add(folderId);
+              return next;
+            })}
+            onOpen={(folder, projectPageId) => onOpenProject?.(folder, projectPageId)}
+            onLongPress={(folder, projectPageId) => menus.openProjectMenu({
+              folder,
+              projectPageId,
+              onOpen: () => onOpenProject?.(folder, projectPageId),
+              onCreateFolder: () => openNewFolder(projectPageId),
+            })}
+            onManage={(folder) => showProjectManagement(folder, actions)}
+          />
+        )}
+        ListEmptyComponent={<Text style={styles.empty}>{translate('app-shell:projectListScreen.noProjects')}</Text>}
+      />
       <FolderCreateSheetHost />
     </View>
   );
