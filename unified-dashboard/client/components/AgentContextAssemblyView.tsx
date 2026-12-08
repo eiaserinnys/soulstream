@@ -124,7 +124,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
   const conditions = (
     <div className="@container flex items-end gap-2">
       {/* 칸 폭이 좁으면(설정 창 태블릿, 휴대폰) 값이 잘리지 않게 두 줄로 내린다. */}
-      <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 @md:grid-cols-3">
+      <div className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2 @md:grid-cols-3">
         <label className="min-w-0 text-xs font-medium">
           {t("agents.context.callerSource")}
           <select aria-label={t("agents.assembly.callerSource")} className={inputClassName} value={callerSource} onChange={(event) => setCallerSource(event.target.value)}>

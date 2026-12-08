@@ -1,4 +1,5 @@
 import { assemblyBundles, assemblyContexts, assemblyToolLimits } from "./agent-profile-assembly-fixture";
+import { createAgentMcpSample } from "./dialogues-api-agent-mcp";
 
 const query = () => new URLSearchParams(window.location.search);
 
@@ -16,6 +17,12 @@ export function agentSampleModelPresets(nodeId: string, shared: readonly unknown
     ...(query().has("longAgent") ? [preset(longPresetId, "긴 이름을 가진 검수용 모델 프리셋", "codex")] : []),
   ] });
 }
+
+const groupedToolLimits = () => ({
+  ...structuredClone(assemblyToolLimits),
+  allowed_tools: ["Read", "Grep", "Glob"],
+  disallowed_tools: ["Write", "Edit", "NotebookEdit", "Bash(git push:*)", "Bash(rm -rf:*)", ...assemblyToolLimits.disallowed_tools],
+});
 
 export function createAgentProfilesSample(now: string, bundles: () => Record<string, unknown>[]) {
   const first: Record<string, any> = {
@@ -40,6 +47,7 @@ export function createAgentProfilesSample(now: string, bundles: () => Record<str
     created_at: now,
     updated_at: now,
     ...(query().get("toolLimits") === "worst" ? structuredClone(assemblyToolLimits) : {}),
+    ...(query().get("toolLimits") === "groups" ? groupedToolLimits() : {}),
   };
   let profiles: Record<string, any>[] = [
     first,
@@ -65,7 +73,10 @@ export function createAgentProfilesSample(now: string, bundles: () => Record<str
     return next;
   };
 
-  return async function handle(path: string, method: string, body: Record<string, any>): Promise<Response> {
+  const mcp = createAgentMcpSample();
+
+  return async function handle(path: string, method: string, body: Record<string, any>, search: URLSearchParams): Promise<Response> {
+    if (path.startsWith("/api/mcp/")) return mcp(path, method, body, search);
     if (path === "/api/agent-profiles") {
       if (query().get("profileList") === "loading") await new Promise((resolve) => setTimeout(resolve, 5000));
       if (query().get("profileList") === "failure") return Response.json({ detail: "에이전트 목록을 불러오지 못했습니다." }, { status: 503 });

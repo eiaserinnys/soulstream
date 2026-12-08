@@ -31,10 +31,13 @@
       "permissionMode": "Permission mode",
       "followNode": "Not set",
       "custom": "Set here",
-      "add": "Add tool",
+      "add": "Add",
       "addTo": "{{list}}: Add tool",
-      "item": "{{list}} {{number}}",
-      "deleteItem": "Delete {{item}}"
+      "searchIn": "Search {{count}} in {{list}}",
+      "addInput": "Tool to add to {{list}}",
+      "addPlaceholder": "Tool name or rule",
+      "builtin": "Built-in tools",
+      "remove": "Remove {{item}}"
     },
     "execution": {
       "followNode": "Not set",
@@ -85,7 +88,6 @@
   "bundle": {
     "title": "Context bundles",
     "backToEdit": "← Back to bundles",
-    "editHelp": "Edit bundle contents in Settings under Context bundles.",
     "moveUpLabel": "Move {{bundleId}} up",
     "moveDownLabel": "Move {{bundleId}} down",
     "removeLabel": "Remove {{bundleId}}",
@@ -109,7 +111,8 @@
     "id": "Bundle ID",
     "description": "Description",
     "delete": "Delete bundle",
-    "save": "Save bundle"
+    "save": "Save bundle",
+    "manage": "Manage bundles"
   },
   "saving": "Saving…",
   "unassigned": "Not set",
@@ -135,7 +138,8 @@
     "conditionLabel": "Condition · {{label}}",
     "separateConditions": "Comma for OR",
     "shape": "{{mode}} · depth {{depth}}",
-    "os": "OS"
+    "os": "OS",
+    "bodyDepth": "Body depth {{depth}}"
   },
   "reloadLatest": "Reload latest",
   "requestError": "Request failed.",
@@ -174,7 +178,13 @@
     "includedDocuments": "Documents in {{source}}",
     "profileMissing": "This profile is unavailable on {{nodeId}}.",
     "estimatedTokens": "Est. {{tokens}} tokens",
-    "chooseSkill": "Choose from {{count}} skills"
+    "chooseSkill": "Choose from {{count}} skills",
+    "show": "View assembly",
+    "title": "Assembly",
+    "rebuildNodes": "Rebuild all nodes",
+    "includedCount": "In {{count}}",
+    "excludedCount": "Out {{count}}",
+    "noPlacedNodes": "No nodes are assigned."
   },
   "retry": "Retry",
   "skill": {
@@ -287,5 +297,21 @@
       "loadFailed": "Could not load {{nodes}}.",
       "legend": "Dots: {{nodes}}"
     }
+  },
+  "node": {
+    "connected": "Connected",
+    "disconnected": "Disconnected"
+  },
+  "mcpTab": {
+    "noDefault": "No default, set per node",
+    "editInSettings": "Edit profile contents in Settings > MCP",
+    "unmanaged": "Nodes without central MCP management",
+    "noManagedNodes": "No node has central MCP management.",
+    "forkAfterSave": "Save before you can copy it",
+    "reload": "Reload",
+    "nodeProfile": "{{node}} MCP profile",
+    "editNodeProfile": "Edit the profile used on {{node}}",
+    "normal": "Standard",
+    "restricted": "Isolated"
   }
 }

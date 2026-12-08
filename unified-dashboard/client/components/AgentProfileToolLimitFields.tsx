@@ -1,9 +1,6 @@
-import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Trash2 } from "lucide-react";
-import { Button, cn, DashboardIconCap } from "@seosoyoung/soul-ui";
 
-import { inputClassName } from "./AgentAtomContextFields";
+import { ToolList } from "./agent-settings/ToolList";
 import { CatalogSelectionField } from "./CatalogSelectionField";
 
 /** 값 목록의 정본은 packages/agent-profile-contract의 CLAUDE_PERMISSION_MODES이고, 편집 탭 시험이 같은지 확인한다. */
@@ -43,28 +40,31 @@ export function AgentProfileToolLimitFields({ value, onChange }: {
   const { t } = useTranslation();
   const followNode = t("agents.profile.toolLimit.followNode");
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <p className="break-keep text-xs text-foreground [overflow-wrap:anywhere]">{t("agents.profile.toolLimit.scope")}</p>
-      <ToolListField
-        label={t("agents.profile.toolLimit.allowed")}
-        items={value.allowed_tools}
-        onChange={(allowed_tools) => onChange({ allowed_tools })}
-      />
-      <ToolListField
-        label={t("agents.profile.toolLimit.disallowed")}
-        items={value.disallowed_tools}
-        onChange={(disallowed_tools) => onChange({ disallowed_tools })}
-      />
-      <ToolListField
-        label={t("agents.profile.toolLimit.alwaysLoad")}
-        items={value.always_load_tools}
-        onChange={(always_load_tools) => onChange({ always_load_tools })}
-      />
       <ChoiceField
         label={t("agents.profile.toolLimit.permissionMode")}
         value={value.claude_permission_mode ?? ""}
         options={[{ value: "", label: followNode }, ...PERMISSION_MODES.map((mode) => ({ value: mode, label: mode }))]}
         onValueChange={(mode) => onChange({ claude_permission_mode: mode || null })}
+      />
+      <ToolListField
+        name="allowed"
+        label={t("agents.profile.toolLimit.allowed")}
+        items={value.allowed_tools}
+        onChange={(allowed_tools) => onChange({ allowed_tools })}
+      />
+      <ToolListField
+        name="disallowed"
+        label={t("agents.profile.toolLimit.disallowed")}
+        items={value.disallowed_tools}
+        onChange={(disallowed_tools) => onChange({ disallowed_tools })}
+      />
+      <ToolListField
+        name="always-load"
+        label={t("agents.profile.toolLimit.alwaysLoad")}
+        items={value.always_load_tools}
+        onChange={(always_load_tools) => onChange({ always_load_tools })}
       />
     </div>
   );
@@ -90,24 +90,13 @@ function ChoiceField({ label, value, options, onValueChange }: {
   );
 }
 
-function ToolListField({ label, items, onChange }: {
+function ToolListField({ name, label, items, onChange }: {
+  name: string;
   label: string;
   items: string[] | null;
   onChange(items: string[] | null): void;
 }) {
   const { t } = useTranslation();
-  const rows = useRef<HTMLDivElement>(null);
-  const addRow = useRef<HTMLDivElement>(null);
-  const rowToFocus = useRef<number | null>(null);
-
-  useLayoutEffect(() => {
-    const index = rowToFocus.current;
-    if (index === null) return;
-    rowToFocus.current = null;
-    const inputs = rows.current!.querySelectorAll("input");
-    (inputs[Math.min(index, inputs.length - 1)] ?? addRow.current!.querySelector("button")!).focus();
-  }, [items]);
-
   return (
     <div className="space-y-2">
       <ChoiceField
@@ -119,37 +108,7 @@ function ToolListField({ label, items, onChange }: {
         ]}
         onValueChange={(choice) => onChange(choice ? items ?? [] : null)}
       />
-      {items !== null && (
-        <>
-          <div ref={rows} className="space-y-2">
-            {items.map((item, index) => {
-              const itemLabel = t("agents.profile.toolLimit.item", { list: label, number: index + 1 });
-              return (
-                <div key={index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                  <input
-                    aria-label={itemLabel}
-                    className={cn(inputClassName, "mt-0")}
-                    value={item}
-                    onChange={(event) => onChange(items.map((current, row) => row === index ? event.target.value : current))}
-                  />
-                  <DashboardIconCap size="small" label={t("agents.profile.toolLimit.deleteItem", { item: itemLabel })} onClick={() => {
-                    rowToFocus.current = index;
-                    onChange(items.filter((_, row) => row !== index));
-                  }}>
-                    <Trash2 className="size-4" aria-hidden="true" />
-                  </DashboardIconCap>
-                </div>
-              );
-            })}
-          </div>
-          <div ref={addRow}>
-            <Button type="button" size="sm" variant="outline" aria-label={t("agents.profile.toolLimit.addTo", { list: label })} onClick={() => {
-              rowToFocus.current = items.length;
-              onChange([...items, ""]);
-            }}>{t("agents.profile.toolLimit.add")}</Button>
-          </div>
-        </>
-      )}
+      {items !== null && <ToolList name={name} label={label} items={items} onChange={onChange} />}
     </div>
   );
 }

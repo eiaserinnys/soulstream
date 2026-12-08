@@ -31,10 +31,13 @@
       "permissionMode": "权限模式",
       "followNode": "未设置",
       "custom": "直接指定",
-      "add": "添加工具",
+      "add": "添加",
       "addTo": "{{list}}：添加工具",
-      "item": "{{list}} {{number}}",
-      "deleteItem": "删除{{item}}"
+      "searchIn": "在{{list}}的 {{count}} 项中查找",
+      "addInput": "要添加到{{list}}的工具",
+      "addPlaceholder": "工具名称或规则",
+      "builtin": "内置工具",
+      "remove": "移除 {{item}}"
     },
     "execution": {
       "followNode": "未设置",
@@ -85,7 +88,6 @@
   "bundle": {
     "title": "上下文包",
     "backToEdit": "← 返回包编辑",
-    "editHelp": "上下文包的内容请在设置的“上下文包”中修改。",
     "moveUpLabel": "上移 {{bundleId}}",
     "moveDownLabel": "下移 {{bundleId}}",
     "removeLabel": "移除 {{bundleId}}",
@@ -109,7 +111,8 @@
     "id": "上下文包 ID",
     "description": "说明",
     "delete": "删除上下文包",
-    "save": "保存上下文包"
+    "save": "保存上下文包",
+    "manage": "管理上下文包"
   },
   "saving": "保存中…",
   "unassigned": "未指定",
@@ -135,7 +138,8 @@
     "conditionLabel": "条件 · {{label}}",
     "separateConditions": "逗号分隔，满足任一条件",
     "shape": "{{mode}} · 深度 {{depth}}",
-    "os": "OS"
+    "os": "OS",
+    "bodyDepth": "正文深度 {{depth}}"
   },
   "reloadLatest": "重新加载最新版本",
   "requestError": "请求处理失败。",
@@ -174,7 +178,13 @@
     "includedDocuments": "{{source}} 中包含的文档",
     "profileMissing": "{{nodeId}} 没有此配置。",
     "estimatedTokens": "预计 {{tokens}} 个令牌",
-    "chooseSkill": "从 {{count}} 项技能中选择"
+    "chooseSkill": "从 {{count}} 项技能中选择",
+    "show": "查看组装结果",
+    "title": "组装结果",
+    "rebuildNodes": "重新组装所有节点",
+    "includedCount": "纳入 {{count}}",
+    "excludedCount": "排除 {{count}}",
+    "noPlacedNodes": "尚未分配节点。"
   },
   "retry": "重试",
   "skill": {
@@ -287,5 +297,21 @@
       "loadFailed": "无法读取{{nodes}}的列表。",
       "legend": "圆点顺序：{{nodes}}"
     }
+  },
+  "node": {
+    "connected": "已连接",
+    "disconnected": "连接断开"
+  },
+  "mcpTab": {
+    "noDefault": "无默认值，按节点设置",
+    "editInSettings": "配置内容请在设置 > MCP 中修改",
+    "unmanaged": "未集中管理 MCP 的节点",
+    "noManagedNodes": "没有集中管理 MCP 的节点。",
+    "forkAfterSave": "保存后才能复制",
+    "reload": "重新读取",
+    "nodeProfile": "{{node}} 的 MCP 配置",
+    "editNodeProfile": "编辑 {{node}} 使用的配置内容",
+    "normal": "普通",
+    "restricted": "隔离"
   }
 }

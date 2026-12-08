@@ -10,6 +10,7 @@ import {
 import { McpValueUnit } from "../components/mcp/DefinitionEditor";
 import { newUnit, type Unit } from "../components/mcp/definition";
 import { AgentMcpConnectionPane } from "../components/mcp/AgentMcpConnectionPane";
+import { useAgentMcpDraft } from "../components/mcp/AgentMcpDraft";
 
 const sampleRequest: typeof fetch = async (input) => {
   if (String(input).includes("/preview?")) return Response.json({ applied_mode: "central", applied_revision: 3, current_revision: 3, effective_backend: "sample", default_preset: null, isolation_enabled: true,
@@ -20,6 +21,11 @@ const sampleRequest: typeof fetch = async (input) => {
     profiles: [{ id: "example-profile", name: "예시 프로필", description: null, mcp_servers: ["example"], hosted_tools: [], node_scope: ["example-node"], version: 1 }],
     bindings: [{ agent_id: "example-agent", node_id: "example-node", mcp_profile_id: "example-profile", version: 1 }], secrets: [] });
 };
+
+function AgentMcpSample() {
+  const mcp = useAgentMcpDraft({ agentId: "example-agent", active: true, request: sampleRequest });
+  return <AgentMcpConnectionPane mcp={mcp} placedNodeIds={["example-node"]} onEditProfile={() => undefined} />;
+}
 
 export function McpReviewSample() {
   const [open, setOpen] = useState(false);
@@ -81,7 +87,7 @@ export function McpReviewSample() {
         }
         onSecretValue={() => undefined}
       />
-      <AgentMcpConnectionPane agentId="example-agent" nodeId="example-node" request={sampleRequest} onEditProfile={() => undefined} />
+      <AgentMcpSample />
     </div>
   );
 }

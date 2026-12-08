@@ -25,6 +25,20 @@ const CONDITION_FIELDS: ReadonlyArray<{ field: AppliesWhenField; label: string }
   { field: "card_role", label: "agents.context.cardRole" },
 ];
 
+export function conditionChips(contexts: readonly AgentAtomContext[]): Array<{ key: string; labelKey: string | null; field: string; values: string }> {
+  const chips = new Map<string, { key: string; labelKey: string | null; field: string; values: string }>();
+  for (const context of contexts) {
+    for (const [field, value] of Object.entries(context.applies_when ?? {})) {
+      const values = conditionText(value);
+      if (!values) continue;
+      const labelKey = field === "node_id" ? "agents.assignment.node" : CONDITION_FIELDS.find((item) => item.field === field)?.label ?? null;
+      const key = `${field}:${values}`;
+      chips.set(key, { key, labelKey, field, values });
+    }
+  }
+  return Array.from(chips.values());
+}
+
 export const inputClassName = "mt-1 h-9 w-full rounded-floor border border-border bg-background px-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background sm:h-8 sm:text-sm";
 
 export function SectionHeading({ title, actionLabel, onAction }: { title: string; actionLabel?: string; onAction?: () => void }) {
@@ -75,15 +89,23 @@ export function useRowFocus(rowCount: number) {
   return { rows, add, focusRow: (index: number) => { rowToFocus.current = index; } };
 }
 
-export function AgentAtomContextFields({ context, index, onChange, onRemove }: {
+export function AgentAtomContextFields({ context, index, summary, onChange, onRemove }: {
   context: AgentAtomContext;
   index: number;
+  summary?: { title?: string };
   onChange: (context: AgentAtomContext) => void;
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-floor border border-border bg-muted/10 p-3">
+      {summary && context.node_id && (
+        <p className="mb-2 flex min-w-0 items-baseline gap-2 text-sm" data-testid="atom-context-summary">
+          {summary.title && <strong className="min-w-0 truncate" title={summary.title}>{summary.title}</strong>}
+          <span className="agent-help shrink-0 font-mono text-xs" data-v3-selectable-content="true">{context.node_id.slice(0, 8)}</span>
+          <span className="agent-help shrink-0 whitespace-nowrap text-xs">{t("agents.context.bodyDepth", { depth: context.depth ?? 3 })}</span>
+        </p>
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 lg:grid-cols-[minmax(0,1fr)_7rem_5rem_auto]">
         <div className="col-span-full min-w-0 lg:col-span-1"><LabeledInput
           data-row-focus=""

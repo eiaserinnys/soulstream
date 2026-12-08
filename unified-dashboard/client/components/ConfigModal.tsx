@@ -240,7 +240,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               ) : selectedDefinition?.id === "mcp" ? (
                 open && !mobileIndex ? <McpSettingsTab request={api?.request} initialProfileId={mcpProfileTarget} onOpenAgent={(agentId, nodeId) => { setAgentMcpTarget({ agentId, nodeId }); setSelectedTab("agents"); setMobileIndex(false); }} /> : null
               ) : selectedDefinition?.id === "agents" ? (
-                <AgentProfileEditorTab request={api?.request} initialMcpTarget={agentMcpTarget} onEditMcpProfile={profileId => openTab("mcp", () => setMcpProfileTarget(profileId))} />
+                <AgentProfileEditorTab request={api?.request} initialMcpTarget={agentMcpTarget} onEditMcpProfile={profileId => openTab("mcp", () => setMcpProfileTarget(profileId))} onOpenBundles={() => openTab("context_bundles", () => {})} />
               ) : selectedDefinition?.id === "context_bundles" ? (
                 <ContextBundleSettingsTab request={api?.request} />
               ) : selectedDefinition?.id === "skills" ? (

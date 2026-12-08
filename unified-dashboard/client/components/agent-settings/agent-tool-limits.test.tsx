@@ -30,8 +30,13 @@ function stubProfiles(profiles: unknown[]) {
   return writes;
 }
 
-const toolInputs = (list: string) =>
-  Array.from(document.body.querySelectorAll<HTMLInputElement>(`input[aria-label^="${list} "]`), (input) => input.value);
+const toolItems = (list: string) =>
+  Array.from(document.body.querySelectorAll(`[data-testid="tool-list-${list}"] [data-tool]`), (item) => item.getAttribute("data-tool"));
+
+function addTool(list: string, value: string) {
+  setInput(`${list}에 추가할 도구`, value);
+  click(`${list}: 도구 추가`);
+}
 
 async function saveAfterRename(name: string) {
   openTab("개요");
@@ -53,7 +58,7 @@ describe("에이전트 도구와 권한", () => {
 
     expect(choiceText("허용 도구")).toBe("미설정");
     expect(choiceText("금지 도구")).toBe("직접 정함");
-    expect(toolInputs("금지 도구")).toEqual([]);
+    expect(toolItems("disallowed")).toEqual([]);
     expect(choiceText("권한 모드")).toBe("dontAsk");
 
     flushSync(() => agentRow("라온빈").click());
@@ -79,8 +84,7 @@ describe("에이전트 도구와 권한", () => {
     await chooseOption("허용 도구", "직접 정함");
     await chooseOption("금지 도구", "직접 정함");
     for (const value of ["  Write  ", "   ", "mcp__soulstream__create_agent_session"]) {
-      click("금지 도구: 도구 추가");
-      setInput(`금지 도구 ${toolInputs("금지 도구").length}`, value);
+      addTool("금지 도구", value);
     }
     await chooseOption("권한 모드", "plan");
     await save();
@@ -90,7 +94,7 @@ describe("에이전트 도구와 권한", () => {
       claude_permission_mode: "plan",
     });
 
-    click("금지 도구 1 삭제");
+    click("Write 빼기");
     await chooseOption("허용 도구", "미설정");
     await chooseOption("권한 모드", "미설정");
     await save();
@@ -106,10 +110,9 @@ describe("에이전트 도구와 권한", () => {
     await renderEditor("도구와 권한");
 
     expect(choiceText("처음부터 싣는 도구")).toBe("직접 정함");
-    expect(toolInputs("처음부터 싣는 도구")).toEqual(["mcp__soulstream__load_skill"]);
+    expect(toolItems("always-load")).toEqual(["mcp__soulstream__load_skill"]);
 
-    click("처음부터 싣는 도구: 도구 추가");
-    setInput("처음부터 싣는 도구 2", "  mcp__soulstream__create_card  ");
+    addTool("처음부터 싣는 도구", "  mcp__soulstream__create_card  ");
     await save();
     expect(writes[0]).toMatchObject({
       always_load_tools: ["mcp__soulstream__load_skill", "mcp__soulstream__create_card"],
@@ -142,9 +145,9 @@ describe("에이전트 도구와 권한", () => {
     click("별칭 1 삭제");
     expect((document.activeElement as HTMLInputElement).value).toBe("second");
     openTab("도구와 권한");
-    expectIconCap("금지 도구 1 삭제");
-    click("금지 도구 1 삭제");
-    expect((document.activeElement as HTMLInputElement).value).toBe("Read");
+    expectIconCap("Write 빼기");
+    click("Write 빼기");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Read 빼기");
     await save();
     expect(writes[0]).toMatchObject({ aliases: [{ id: "second", default_preset: "p" }], disallowed_tools: ["Read"] });
   });

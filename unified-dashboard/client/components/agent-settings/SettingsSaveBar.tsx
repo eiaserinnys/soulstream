@@ -56,11 +56,16 @@ export function SettingsLeaveConfirm({ count, destination, busy, onStay, onDisca
   );
 }
 
+function runKeepingFocus(button: HTMLElement, run: () => void) {
+  button.closest('[data-slot="dialog-footer"]')?.querySelector<HTMLElement>("[data-footer-focus]")?.focus();
+  run();
+}
+
 export function SettingsDraftMessage({ notice }: { notice: SettingsDraftNotice }) {
   return (
     <div className="agent-save-message" data-tone={notice.tone}>
       <p role={notice.tone === "error" ? "alert" : "status"} data-v3-selectable-content="true">{notice.text}</p>
-      {notice.action ? <Button type="button" size="sm" variant="outline" onClick={notice.action.run}>{notice.action.label}</Button> : null}
+      {notice.action ? <Button type="button" size="sm" variant="outline" onClick={(event) => runKeepingFocus(event.currentTarget, notice.action!.run)}>{notice.action.label}</Button> : null}
     </div>
   );
 }

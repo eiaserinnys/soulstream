@@ -341,8 +341,8 @@ export function createDialoguesApi() {
           settings: { ...orchestration.settings, policy: body.policy, version: orchestration.settings.version + 1 },
         };
       value = orchestration;
-    } else if (path === "/api/agent-profiles" || path.startsWith("/api/agent-profiles/")) {
-      return agentProfiles(path, method, body);
+    } else if (path === "/api/agent-profiles" || path.startsWith("/api/agent-profiles/") || path.startsWith("/api/mcp/")) {
+      return agentProfiles(path, method, body, url.searchParams);
     } else if (path === "/api/context-bundles") {
       const bundleState = new URLSearchParams(window.location.search).get("bundleState");
       if (bundleState === "loading") await new Promise((resolve) => setTimeout(resolve, 5000));
