@@ -3,6 +3,7 @@ import type { SessionReviewPolicyPayload } from '../api/settingsEndpoints';
 import type { ProviderUsageSnapshot, ProviderQuota } from '../api/claudeAuthTypes';
 import { ApiHttpError } from '../api/clientCore';
 import { dialogueApi } from './dialogue-fixtures';
+import { adminSettingsReviewApi } from './admin-settings-review-fixtures';
 import { reviewUsageSummary } from './usage-summary-fixtures';
 import { nodeAccountList } from './claude-account-pool-fixtures';
 import { nodeSettingsFixtures, reviewNodes, withStaleNode } from './node-settings-fixtures';
@@ -129,7 +130,7 @@ const persistentSessionFixtures = {
     return { session: created, creation: 'started' as const, warnings: [] };
   },
 };
-export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures,
+export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi,
   getSessionStory: async (sessionId: string) => {
     if (state() === 'pas-story-error') throw new Error('공개 예시 스토리 조회 실패');
     if (state() === 'pas-story-empty') return null;

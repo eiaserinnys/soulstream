@@ -127,11 +127,14 @@ export function resolveAgentActionSheetSelection(
   };
 }
 
+/** `automatic: false` is for a required model choice, which offers no automatic row. */
 export function buildModelPresetActionSheet(
   presets: readonly ModelPresetAvailability[],
+  { automatic = true }: { automatic?: boolean } = {},
 ): NewSessionActionSheet {
+  const first = automatic ? 1 : 0;
   const options = [
-    translate('app-sessions:selection.autoSelect'),
+    ...(automatic ? [translate('app-sessions:selection.autoSelect')] : []),
     ...presets.map((preset) => formatModelPresetLabel(preset)),
     translate('ui:common.cancel'),
   ];
@@ -139,9 +142,9 @@ export function buildModelPresetActionSheet(
     options,
     cancelButtonIndex: options.length - 1,
     disabledButtonIndices: presets.flatMap((preset, index) =>
-      preset.available ? [] : [index + 1]),
+      preset.available ? [] : [index + first]),
     destructiveButtonIndex: presets.flatMap((preset, index) =>
-      preset.reason === 'quota_exhausted' ? [index + 1] : []),
+      preset.reason === 'quota_exhausted' ? [index + first] : []),
     title: translate('cards:selectModel'),
   };
 }
@@ -150,10 +153,11 @@ export function resolveModelPresetActionSheetSelection(
   index: number,
   presets: readonly ModelPresetAvailability[],
   cancelButtonIndex: number,
+  { automatic = true }: { automatic?: boolean } = {},
 ): CancelledSelection | SelectedModelPreset {
   if (index === cancelButtonIndex) return { cancelled: true };
-  if (index === 0) return { cancelled: false, modelPresetId: null };
-  const preset = presets[index - 1];
+  if (automatic && index === 0) return { cancelled: false, modelPresetId: null };
+  const preset = presets[index - (automatic ? 1 : 0)];
   if (!preset?.available) return { cancelled: true };
   return { cancelled: false, modelPresetId: preset.id };
 }

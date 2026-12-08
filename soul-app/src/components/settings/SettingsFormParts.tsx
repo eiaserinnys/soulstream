@@ -36,16 +36,16 @@ export function SettingsInput({ label, variant, presentation = 'default', ...pro
   const codeInputProps = variant === 'code'
     ? { autoCapitalize: 'none' as const, autoCorrect: false, spellCheck: false, keyboardType: 'ascii-capable' as const }
     : undefined;
-  return <View>{showLabel ? <Text style={[styles.label, chatTypography]}>{label}</Text> : null}<TextInput {...codeInputProps} {...props} accessibilityLabel={variant === 'chat' ? props.accessibilityLabel ?? label : label}
+  return <View>{showLabel ? <Text style={[styles.label, chatTypography]}>{label}</Text> : null}<TextInput {...codeInputProps} {...props} accessibilityLabel={props.accessibilityLabel ?? label}
     ref={props.multiline ? measurement.ref : undefined} onContentSizeChange={props.multiline ? measurement.onContentSizeChange : undefined}
     scrollEnabled={props.multiline ? false : undefined} onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }}
     style={[styles.input, chatTypography, codeTypography, variant === 'chat' && presentation === 'manuscript' && { borderColor: t.persistentSession.line }, variant === 'chat' && Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : undefined, props.multiline && { height, paddingVertical: expanded ? t.spacing.sm : (singleLine - lineHeight - styles.input.borderWidth * 2) / 2, textAlignVertical: expanded ? 'top' : 'center' }, focused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }]}
     placeholderTextColor={t.colors.textPlaceholder} /></View>;
 }
 
-export function SettingsAction({ label, onPress, disabled, primary = false, testID }: { label: string; onPress(): void; disabled?: boolean; primary?: boolean; testID?: string }) {
+export function SettingsAction({ label, onPress, disabled, primary = false, testID, accessibilityLabel }: { label: string; onPress(): void; disabled?: boolean; primary?: boolean; testID?: string; accessibilityLabel?: string }) {
   const styles = useSettingsFormStyles();
-  return <TouchableOpacity testID={testID} accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.action, primary && styles.actionPrimary, disabled && styles.disabled]}><Text style={[styles.actionText, primary && styles.actionTextPrimary]}>{label}</Text></TouchableOpacity>;
+  return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} onPress={onPress} style={[styles.action, primary && styles.actionPrimary, disabled && styles.disabled]}><Text style={[styles.actionText, primary && styles.actionTextPrimary]}>{label}</Text></TouchableOpacity>;
 }
 
 export function SettingsNotice({ text }: { text: string }) {
@@ -85,8 +85,9 @@ export function SettingsFormGroup({ title, children }: { title?: string; childre
   return <View style={styles.group}>{title ? <Text style={styles.heading}>{title}</Text> : null}{children}</View>;
 }
 
-export function SettingsToggleRow({ label, value, onValueChange, disabled, testID, help, error, divider = true }: {
+export function SettingsToggleRow({ label, value, onValueChange, disabled, testID, help, error, divider = true, accessibilityLabel = label }: {
   label: string;
+  accessibilityLabel?: string;
   value: boolean;
   onValueChange(value: boolean): void;
   disabled?: boolean;
@@ -104,7 +105,7 @@ export function SettingsToggleRow({ label, value, onValueChange, disabled, testI
       {error ? <Text accessibilityRole="alert" lineBreakStrategyIOS="hangul-word"
         style={[styles.errorHelp, Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as TextStyle) : undefined]}>{error}</Text> : null}
     </View>
-    <Switch accessibilityLabel={label} testID={testID} value={value} disabled={disabled} onValueChange={onValueChange} />
+    <Switch accessibilityLabel={accessibilityLabel} testID={testID} value={value} disabled={disabled} onValueChange={onValueChange} />
   </View>;
 }
 

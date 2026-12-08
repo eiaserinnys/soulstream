@@ -22,9 +22,10 @@ const api = {
   listNodeAgents: jest.fn(), listModelPresets: jest.fn(), getProjectTasks: jest.fn(), previewRecurringSchedule: jest.fn(),
   listRecurringJobs: jest.fn(), listRecurringJobRuns: jest.fn(),
 };
+const ADMIN_ONLY = ['영구 세션 기본 모델', '요약', '카드 실행', '노드 배치와 격리', '요청 검수'];
 const ADMIN_TOC = [
   '개인 환경', '화면과 읽기', '외부 에이전트', '서버 연결',
-  '세션과 작업', '영구 에이전트 세션', '반복 작업',
+  '세션과 작업', '영구 에이전트 세션', '영구 세션 기본 모델', '요약', '카드 실행', '반복 작업',
   '노드와 연결', '노드', '노드 배치와 격리', 'AI 연결과 사용량',
   '기록과 관리', '세션 통계', '요청 검수', '진단과 로그',
 ];
@@ -65,11 +66,11 @@ test.each([
   expect(visibleToc(screen)).toEqual(ADMIN_TOC);
 });
 
-test('관리자가 아니면 요청 검수와 노드 배치와 격리가 목차에 없다', async () => {
+test('관리자가 아니면 관리자 항목이 목차에 없다', async () => {
   api.getAuthStatus.mockResolvedValue({ authenticated: true, user: { isAdmin: false } });
   const screen = render(<SettingsScreen />);
   await act(async () => {});
-  expect(visibleToc(screen)).toEqual(ADMIN_TOC.filter(label => label !== '요청 검수' && label !== '노드 배치와 격리'));
+  expect(visibleToc(screen)).toEqual(ADMIN_TOC.filter(label => !ADMIN_ONLY.includes(label)));
 });
 
 test('관리자 판정 전에는 요청 검수 화면에 머물고, 관리자 아님으로 끝나면 화면과 읽기로 옮긴다', async () => {

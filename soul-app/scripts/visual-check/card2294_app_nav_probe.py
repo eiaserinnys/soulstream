@@ -25,7 +25,7 @@ BACK_PERSISTENT = '영구 에이전트 세션 이전 화면으로 돌아가기'
 BACK_INDEX = '모든 설정으로 돌아가기'
 ITEMS = {
     'personal': ['display', 'owned-agents', 'connection'],
-    'sessions': ['persistent', 'recurring-jobs'],
+    'sessions': ['persistent', 'persistent-defaults', 'summaries', 'card-dispatch', 'recurring-jobs'],
     'agents': [],
     'nodes': ['nodes', 'node-placement', 'backends'],
     'records': ['usage-stats', 'review-policy', 'diagnostics'],
@@ -36,6 +36,9 @@ LABELS = {
     'owned-agents': ('settings', 'tabs.owned_agents.label'),
     'connection': ('app-settings', 'settingsCategories.serverConnection'),
     'persistent': ('settings', 'tabs.persistent.label'),
+    'persistent-defaults': ('settings', 'tabs.persistent_defaults.label'),
+    'summaries': ('settings', 'tabs.summaries.label'),
+    'card-dispatch': ('settings', 'tabs.card_dispatch.label'),
     'recurring-jobs': ('settings', 'tabs.recurring_jobs.label'),
     'nodes': ('settings', 'tabs.nodes.label'),
     'node-placement': ('settings', 'tabs.node_placement.label'),
@@ -44,6 +47,7 @@ LABELS = {
     'review-policy': ('settings', 'tabs.session_review.label'),
     'diagnostics': ('app-settings', 'settingsCategories.diagnosticsAndLogs'),
 }
+ADMIN_ONLY = ('persistent-defaults', 'summaries', 'card-dispatch', 'review-policy')
 ROWS_JS = """() => [...document.querySelectorAll('[data-testid="settings-category-sidebar"] [data-testid^="settings-category-"]')].map(row => {
   const box = row.getBoundingClientRect();
   const clipped = [...row.querySelectorAll('div[dir]')].filter(text => {
@@ -210,7 +214,7 @@ def tab_order(page, count):
     for _ in range(count):
         page.keyboard.press('Tab')
         info = page.evaluate(ACTIVE_JS)
-        if info is None or any(item['id'] == info['id'] and abs(item['y'] - info['y']) < 1 for item in visited):
+        if info is None or any(item['id'] == info['id'] for item in visited):
             break
         assert info['visible'] and info['inModal'], f'보이지 않거나 창 밖에 초점 {info}'
         visited.append(info)

@@ -351,7 +351,10 @@
     "diagnosticsAndLogs": "Diagnostics and logs",
     "troubleshootingAndDiagnostics": "Troubleshooting and diagnostics",
     "nodeConnectionsAndSessions": "Connection status and sessions",
-    "defaultNodeAndSessionIsolation": "Default node and session isolation"
+    "defaultNodeAndSessionIsolation": "Default node and session isolation",
+    "defaultAndFallbackModels": "Default and fallback models",
+    "turnAndSessionSummaryModels": "Turn and session summary models",
+    "concurrentRunsAndAssignment": "Concurrency and assignment"
   },
   "usageStatsSettingsSection": {
     "allProjects": "All projects",
@@ -400,5 +403,8 @@
     "disconnected": "Disconnected",
     "sessionCount": "Sessions: {{count}}",
     "unchecked": "Not checked"
+  },
+  "cardDispatchSettings": {
+    "checkThePolicy": "Check the assignment policy. Fill every candidate field, keep minimum remaining usage between 0 and 100, and use UUIDs for folder IDs."
   }
 }

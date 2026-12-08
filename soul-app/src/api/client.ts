@@ -17,6 +17,7 @@ import { createPlannerMutationPort } from './plannerMutationPort';
 import { createSearchEndpoints } from './searchEndpoints';
 import { createSettingsEndpoints } from './settingsEndpoints';
 import { createNodeSettingsEndpoints } from './nodeSettingsEndpoints';
+import { createAdminSettingsEndpoints } from './adminSettingsEndpoints';
 import { createUiEventsEndpoints } from './uiEventsEndpoints';
 import { createRecurringJobsEndpoints } from './recurringJobsEndpoints';
 import { createCardEndpoints } from './cardEndpoints';
@@ -93,6 +94,7 @@ export function createApiClient(baseUrl: string, options?: ApiRequestContextOpti
     ...createSearchEndpoints(context),
     ...createSettingsEndpoints(context),
     ...createNodeSettingsEndpoints(context),
+    ...createAdminSettingsEndpoints(context),
     ...createUiEventsEndpoints(context),
     ...createRecurringJobsEndpoints(context),
     ...createCardEndpoints(context),

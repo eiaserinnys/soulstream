@@ -10,7 +10,7 @@ import { GroupedGlassRow, GroupedGlassSheet } from '../planner/GroupedGlassSheet
 import { cardStyles } from '../planner/Card.styles';
 
 export interface SettingsOption { id: string; label: string; available?: boolean; reason?: string | null }
-export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, label = translate('app-settings:settingsOptionRow.chooseAnItem'), variant, presentation = 'default', pickerMode = 'auto', stabilizePickerWidth = false, truncateSelected = false, minimumLabel, loading = false }: {
+export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, label = translate('app-settings:settingsOptionRow.chooseAnItem'), variant, presentation = 'default', pickerMode = 'auto', stabilizePickerWidth = false, truncateSelected = false, minimumLabel, loading = false, disabled = false }: {
   selected: string; options: SettingsOption[]; onSelect(value: string): void; emptyLabel: string; label?: string;
   /** 선택지를 받는 중이면 고르기 단추 자리에 같은 높이의 진행 표시를 둔다. 저장된 값을 「목록에 없음」으로 보이지 않는다. */
   loading?: boolean;
@@ -20,6 +20,7 @@ export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, lab
   stabilizePickerWidth?: boolean;
   truncateSelected?: boolean;
   minimumLabel?: string;
+  disabled?: boolean;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -46,7 +47,7 @@ export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, lab
   if (!items.length) return <Text style={styles.body}>{emptyLabel}</Text>;
   const rows = items.filter(option => `${option.label} ${option.id}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <View>
-    {large ? <GlassButton {...(variant === 'chat' ? { variant: presentation === 'manuscript' ? 'paper' as const : 'secondary' as const, size: 'compact' as const } : { borderRadius: t.radius.floor })} {...(truncateSelected ? { variant: 'paper' as const, padding: { horizontal: t.spacing.xs }, contentStyle: { justifyContent: 'space-between' as const } } : {})} accessibilityLabel={`${label}: ${selectedOption?.label ?? translate('app-settings:settingsOptionRow.noneSelected')}`} onPress={() => { setQuery(''); setOpen(true); }}>
+    {large ? <GlassButton {...(variant === 'chat' ? { variant: presentation === 'manuscript' ? 'paper' as const : 'secondary' as const, size: 'compact' as const } : { borderRadius: t.radius.floor })} {...(truncateSelected ? { variant: 'paper' as const, padding: { horizontal: t.spacing.xs }, contentStyle: { justifyContent: 'space-between' as const } } : {})} accessibilityLabel={`${label}: ${selectedOption?.label ?? translate('app-settings:settingsOptionRow.noneSelected')}`} disabled={disabled} onPress={() => { setQuery(''); setOpen(true); }}>
       {stabilizePickerWidth ? <View style={{ alignItems: 'center' }}>
         {selectedText}
         {/* 모든 선택지 라벨을 높이 0으로 겹쳐 두어 첫 레이아웃부터 폭이 가장 긴 라벨을 따른다. 읽히지도 눌리지도 않는다. */}
