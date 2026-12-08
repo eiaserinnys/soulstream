@@ -141,7 +141,7 @@ export class CardDispatcher {
                     || hasPendingSessionModelFallback(owner.metadata)) continue;
                 const target = this.options.resolveTarget({ ...card, node_id: owner.node_id, assignee_agent_id: owner.agent_id }, owner.model_preset);
                 if (!target.available) continue;
-                const deliveryId = this.recoveryDeliveryId(card, sessionId);
+                const deliveryId = this.recoveryDeliveryId(card.id, sessionId);
                 if (await this.options.deliveryExists(deliveryId)) continue;
                 await this.deliver(card, sessionId,
                     `An infrastructure interruption ended the previous turn. Continue the assigned card from the saved session and card history. Check any partially completed actions before retrying.\n\n${buildCardStatus(detail)}`,
@@ -151,9 +151,9 @@ export class CardDispatcher {
             }
         }
     }
-    private recoveryDeliveryId(card: CardRow, sessionId: string): string {
-        // One durable retry for a card revision, even if the retry itself fails.
-        return `card-interruption-recovery:${card.id}:${sessionId}:${card.version}`;
+    private recoveryDeliveryId(cardId: string, sessionId: string): string {
+        // shortcut: one recovery per card and assignee session, revisit if repeated outages need independent retries.
+        return `card-interruption-recovery:${cardId}:${sessionId}`;
     }
     private async blockAssigneeErrors(sessionId: string): Promise<void> {
         const owner = await this.options.repository.ownerSession(sessionId);
@@ -175,7 +175,7 @@ export class CardDispatcher {
     }
     private async blockUnlessRecoverable(cards: CardControlPlaneService, card: CardRow, session: Readonly<Record<string, unknown>>, sessionId: string): Promise<void> {
         if (isRecoverableAssigneeInterruption(session)
-            && !(await this.options.deliveryExists(this.recoveryDeliveryId(card, sessionId)))) return;
+            && !(await this.options.deliveryExists(this.recoveryDeliveryId(card.id, sessionId)))) return;
         await blockAssigneeError(cards, card, session, this.options.warn);
     }
     acceptMutation(change: CardMutationChange): void {

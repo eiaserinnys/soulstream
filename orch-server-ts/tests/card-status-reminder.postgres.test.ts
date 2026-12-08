@@ -98,7 +98,7 @@ describe("durable card status reminders", () => {
     await consume();
     await tick();
     expect(messages).toHaveBeenCalledOnce();
-    expect(messages.mock.calls[0]?.[3]?.deliveryId).toContain(`card-interruption-recovery:${id}:root:`);
+    expect(messages.mock.calls[0]?.[3]?.deliveryId).toBe(`card-interruption-recovery:${id}:root`);
     await unchanged(id, "running");
   });
   it("skips reminder facts for updates of a running root", async () => {

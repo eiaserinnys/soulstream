@@ -36,7 +36,7 @@ function makeDispatcher(options: Options = {}) {
   const blockCardForLimit = vi.fn(async () => { events.push("limit"); card.status = "blocked"; });
   const getCard = vi.fn(async () => ({ card, comments: [], questions: options.openQuestion ? [{ answer: null, withdrawn_at: null }] : [] }));
   const sendMessage = vi.fn(async (_id: string, text: string) => { events.push(text); });
-  const deliveryExists = vi.fn(async () => false);
+  const deliveryExists = vi.fn(async (_id: string) => false);
   const resolveTarget = vi.fn(() => ({ available: false }));
   const repository = {
     recoveryCandidates: vi.fn(async () => options.recovery ? [card] : []),
@@ -66,7 +66,7 @@ function makeDispatcher(options: Options = {}) {
     deliveryExists, abandonDelivery: vi.fn(async () => {}),
     notify: vi.fn(async () => {}), warn: vi.fn(),
   });
-  return { dispatcher, setCardStatus, updateCardNow, blockCardForLimit, sendMessage, events, resolveTarget, deliveryExists };
+  return { card, terminal, dispatcher, setCardStatus, updateCardNow, blockCardForLimit, sendMessage, events, resolveTarget, deliveryExists };
 }
 
 describe.each([false, true])("담당 오류 종료 (작업 맡기기: %s)", work => {
@@ -166,7 +166,27 @@ describe("interrupted card recovery", () => {
     await dispatcher.tick();
     expect(sendMessage).toHaveBeenCalledOnce();
     expect(sendMessage).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining("Continue the assigned card"),
-      undefined, expect.objectContaining({ deliveryId: "card-interruption-recovery:card-1:session-1:3" }));
+      undefined, expect.objectContaining({ deliveryId: "card-interruption-recovery:card-1:session-1" }));
+  });
+
+  it("blocks a failed recovery even after the recovered turn updates the card", async () => {
+    const { card, terminal, dispatcher, resolveTarget, deliveryExists, sendMessage, setCardStatus } =
+      makeDispatcher({ recovery: true, detail: "Cannot call write after a stream was destroyed" });
+    resolveTarget.mockReturnValue({ available: true });
+    await dispatcher.sessionEnded(SESSION_ID);
+    await dispatcher.tick();
+    expect(sendMessage).toHaveBeenCalledOnce();
+    const recoveryId = deliveryExists.mock.lastCall?.[0];
+    deliveryExists.mockImplementation(async id => id === recoveryId);
+
+    card.version++;
+    terminal.termination_event_id = 18;
+    await dispatcher.sessionEnded(SESSION_ID);
+    expect(setCardStatus).toHaveBeenCalledWith(expect.objectContaining({
+      status: "blocked", blockedKind: "no_report", expectedVersion: 4,
+    }));
+    await dispatcher.tick();
+    expect(sendMessage).toHaveBeenCalledOnce();
   });
 
   it.each([
