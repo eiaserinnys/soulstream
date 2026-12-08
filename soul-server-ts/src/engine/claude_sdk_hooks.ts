@@ -16,6 +16,7 @@ import {
   makeCompactSystemReminder,
 } from "./claude_sdk_prompt.js";
 import { ClaudeRuntimeState } from "./claude_sdk_runtime_state.js";
+import { bashWaitBudgetDenial } from "./shell_rules/bash_wait_budget.js";
 import { processKillDenial } from "./shell_rules/process_kill_denial.js";
 import { makeGenericHookEvents } from "./claude_sdk_tool_event_mapper.js";
 
@@ -58,7 +59,10 @@ export function buildClaudeSdkHooks(params: {
             );
             const toolInput = asRecord(record?.tool_input);
             const command = asString(toolInput?.command);
-            const denial = command === undefined ? undefined : processKillDenial(command);
+            const toolTimeoutMs = typeof toolInput?.timeout === "number" ? toolInput.timeout : undefined;
+            const denial = command === undefined
+              ? undefined
+              : processKillDenial(command) ?? bashWaitBudgetDenial(command, toolTimeoutMs);
             if (denial) {
               return {
                 hookSpecificOutput: {
