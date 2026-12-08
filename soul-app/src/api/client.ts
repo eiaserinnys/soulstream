@@ -18,6 +18,7 @@ import { createSearchEndpoints } from './searchEndpoints';
 import { createSettingsEndpoints } from './settingsEndpoints';
 import { createNodeSettingsEndpoints } from './nodeSettingsEndpoints';
 import { createAdminSettingsEndpoints } from './adminSettingsEndpoints';
+import { createNodeGitEndpoints } from './nodeGitEndpoints';
 import { createUiEventsEndpoints } from './uiEventsEndpoints';
 import { createRecurringJobsEndpoints } from './recurringJobsEndpoints';
 import { createCardEndpoints } from './cardEndpoints';
@@ -95,6 +96,7 @@ export function createApiClient(baseUrl: string, options?: ApiRequestContextOpti
     ...createSettingsEndpoints(context),
     ...createNodeSettingsEndpoints(context),
     ...createAdminSettingsEndpoints(context),
+    ...createNodeGitEndpoints(context),
     ...createUiEventsEndpoints(context),
     ...createRecurringJobsEndpoints(context),
     ...createCardEndpoints(context),

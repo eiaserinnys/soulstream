@@ -5,6 +5,7 @@ import { CardDispatchSettingsSection } from './CardDispatchSettingsSection';
 import { ConnectionSettingsSection } from './ConnectionSettingsSection';
 import { DiagnosticsSettingsSection } from './DiagnosticsSettingsSection';
 import { DisplaySettingsSection } from './DisplaySettingsSection';
+import { GitSettingsSection } from './git/GitSettingsSection';
 import { NodePlacementSettingsSection } from './NodePlacementSettingsSection';
 import { NodesSettingsSection } from './NodesSettingsSection';
 import { OwnedAgentsSettingsSection } from './OwnedAgentsSettingsSection';
@@ -23,6 +24,7 @@ export type SettingsCategory =
   | 'nodes'
   | 'node-placement'
   | 'backends'
+  | 'git-repos'
   | 'usage-stats'
   | 'recurring-jobs'
   | 'persistent'
@@ -94,6 +96,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
     screen: ({ flattened, serverUrl, active }) => <NodePlacementSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'backends', group: 'nodes', labelKey: 'settings:tabs.coding_agents.label', descriptionKey: 'app-settings:settingsCategories.aiBackendsAndSignInStatus', icon: 'terminal-outline',
     screen: ({ flattened, serverUrl, host }) => <AIBackendSettingsSection flattened={flattened} serverUrl={serverUrl} {...host.backends}/> },
+  { id: 'git-repos', group: 'nodes', adminOnly: true, labelKey: 'settings:tabs.git_repos.label', descriptionKey: 'settings:tabs.git_repos.description', icon: 'git-branch-outline',
+    screen: ({ flattened, serverUrl, active }) => <GitSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'usage-stats', group: 'records', labelKey: 'settings:tabs.usage_stats.label', descriptionKey: 'app-settings:settingsCategories.tokensAndListPriceByPeriod', icon: 'stats-chart-outline',
     screen: ({ flattened }) => <UsageStatsSettingsSection flattened={flattened}/> },
   { id: 'review-policy', group: 'records', adminOnly: true, labelKey: 'settings:tabs.session_review.label', descriptionKey: 'app-settings:settingsCategories.reviewResultsFromNewSessions', icon: 'checkmark-done-outline',

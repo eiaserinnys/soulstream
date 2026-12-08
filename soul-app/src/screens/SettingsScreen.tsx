@@ -107,7 +107,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     if (dirty) confirmSettingsDiscard(() => { Object.entries(scopes).forEach(([id, scope]) => { if (id !== 'connection') scope?.discard(); }); action(); }, () => setCategory(dirty.id));
     else action();
   }, [scopes]);
-  const context = useMemo(() => ({ category: active, wide, columns: width - (wide ? 240 : 0) >= SETTINGS_FORM_COLUMNS_MIN_WIDTH, destinations, setDestination, register, select: setCategory, guard, changeConnection }), [active, wide, width, destinations, setDestination, register, guard, changeConnection]);
+  const context = useMemo(() => ({ category: active, wide, columns: width - (wide ? 240 : 0) >= SETTINGS_FORM_COLUMNS_MIN_WIDTH, screenActive, destinations, setDestination, register, select: setCategory, guard, changeConnection }), [active, wide, width, screenActive, destinations, setDestination, register, guard, changeConnection]);
   const railBack = nestedSettings || (!!active && !wide);
   const railActions: PhoneRailAction[] = [
     { id: 'back', label: railBack ? translate('app-settings:settingsScreen.back') : translate('app-settings:settingsScreen.closeSettings'), icon: railBack ? 'chevron-back' : 'close', onPress: railBack ? back : close },

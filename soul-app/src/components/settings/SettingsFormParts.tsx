@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Platform, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, useWindowDimensions, type TextStyle } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, useWindowDimensions, type TextStyle } from 'react-native';
 
 import { useTextInputContentHeight } from '../chat/useTextInputContentHeight';
 import { useTokens, type DesignTokens } from '../../theme';
@@ -43,9 +43,12 @@ export function SettingsInput({ label, variant, presentation = 'default', ...pro
     placeholderTextColor={t.colors.textPlaceholder} /></View>;
 }
 
-export function SettingsAction({ label, onPress, disabled, primary = false, testID, accessibilityLabel }: { label: string; onPress(): void; disabled?: boolean; primary?: boolean; testID?: string; accessibilityLabel?: string }) {
-  const styles = useSettingsFormStyles();
-  return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} onPress={onPress} style={[styles.action, primary && styles.actionPrimary, disabled && styles.disabled]}><Text style={[styles.actionText, primary && styles.actionTextPrimary]}>{label}</Text></TouchableOpacity>;
+export function SettingsAction({ label, onPress, disabled, busy = false, primary = false, testID, accessibilityLabel }: { label: string; onPress(): void; disabled?: boolean; busy?: boolean; primary?: boolean; testID?: string; accessibilityLabel?: string }) {
+  const t = useTokens(); const styles = useSettingsFormStyles();
+  return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={busy ? { busy: true, disabled: true } : undefined} disabled={disabled || busy} onPress={onPress} style={[styles.action, primary && styles.actionPrimary, disabled && styles.disabled]}>
+    <Text style={[styles.actionText, primary && styles.actionTextPrimary, busy && styles.actionTextBusy]}>{label}</Text>
+    {busy ? <ActivityIndicator size="small" color={primary ? t.colors.accentText : t.colors.accent} style={StyleSheet.absoluteFill} /> : null}
+  </TouchableOpacity>;
 }
 
 export function SettingsNotice({ text }: { text: string }) {
@@ -165,6 +168,7 @@ function makeStyles(t: DesignTokens) {
     actionPrimary: { backgroundColor: t.colors.accent, borderColor: t.colors.accent },
     actionText: { ...t.foundation.typography.body, color: t.colors.textPrimary, fontWeight: '700' },
     actionTextPrimary: { color: t.colors.accentText },
+    actionTextBusy: { opacity: 0 },
     disabled: { opacity: 0.45 },
   });
 }

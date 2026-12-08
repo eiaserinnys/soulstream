@@ -27,10 +27,10 @@ ITEMS = {
     'personal': ['display', 'owned-agents', 'connection'],
     'sessions': ['persistent', 'persistent-defaults', 'summaries', 'card-dispatch', 'recurring-jobs'],
     'agents': [],
-    'nodes': ['nodes', 'node-placement', 'backends'],
+    'nodes': ['nodes', 'node-placement', 'backends', 'git-repos'],
     'records': ['usage-stats', 'review-policy', 'diagnostics'],
 }
-ADMIN_ONLY = {'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'review-policy'}
+ADMIN_ONLY = {'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'git-repos', 'review-policy'}
 LABELS = {
     'display': ('settings', 'tabs.appearance.label'),
     'owned-agents': ('settings', 'tabs.owned_agents.label'),
@@ -43,6 +43,7 @@ LABELS = {
     'nodes': ('settings', 'tabs.nodes.label'),
     'node-placement': ('settings', 'tabs.node_placement.label'),
     'backends': ('settings', 'tabs.coding_agents.label'),
+    'git-repos': ('settings', 'tabs.git_repos.label'),
     'usage-stats': ('settings', 'tabs.usage_stats.label'),
     'review-policy': ('settings', 'tabs.session_review.label'),
     'diagnostics': ('app-settings', 'settingsCategories.diagnosticsAndLogs'),
@@ -223,7 +224,7 @@ def tab_order(page, count):
 def tab_and_escape(page, ctx):
     open_settings(page, ctx)
     expect(page.get_by_test_id('settings-category-review-policy')).to_be_visible()
-    visited = tab_order(page, 28)
+    visited = tab_order(page, 30)
     rows = [item['id'] for item in visited if str(item['id']).startswith('settings-category-')]
     expected = [f'settings-category-{item}' for item in expected_toc('ko', True)[1]]
     assert rows[:len(expected)] == expected, f'Tab 순서가 목차 순서와 다르다 {rows}'

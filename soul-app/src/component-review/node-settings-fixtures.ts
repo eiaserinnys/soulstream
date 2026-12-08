@@ -12,10 +12,12 @@ const publicNodes = () => Array.from({ length: 8 }, (_, index) => ({
   nodeId: index === 0 ? 'public-node' : `public-node-${index}`,
   status: index === 2 ? 'disconnected' : 'connected',
   sessionCount: [3, 1, 0, 2, 0, 5, 1, 4][index],
+  capabilities: { node_git_setup_v1: !(index === 0 && state() === 'git-unsupported') },
 }));
 
 export function reviewNodes() {
   if (state() === 'nodes-empty') return [];
+  if (state() === 'git-nodes-none') return publicNodes().map(node => ({ ...node, status: 'disconnected' }));
   if (state() === 'nodes-long') return publicNodes().map((node, index) => index === 0
     ? { ...node, nodeId: longName, sessionCount: 12345678 }
     : index === 2 ? { ...node, nodeId: `${longName}-offline` } : node);
