@@ -71,9 +71,10 @@ export function resolveFolderActionSheetSelection(
 
 export function buildNodeActionSheet(
   nodes: readonly NewSessionNode[],
+  { auto = true }: { auto?: boolean } = {},
 ): NewSessionActionSheet {
   const options = [
-    translate('app-sessions:selection.auto'),
+    ...(auto ? [translate('app-sessions:selection.auto')] : []),
     ...nodes.map((node) => actionSheetLabel(node.nodeId, translate('app-sessions:selection.unknownNode'))),
     translate('ui:common.cancel'),
   ];
@@ -88,12 +89,13 @@ export function resolveNodeActionSheetSelection(
   index: number,
   nodes: readonly NewSessionNode[],
   cancelButtonIndex: number,
+  { auto = true }: { auto?: boolean } = {},
 ): CancelledSelection | SelectedNode {
   if (index === cancelButtonIndex) return { cancelled: true };
-  if (index === 0) return { cancelled: false, nodeId: null };
+  if (auto && index === 0) return { cancelled: false, nodeId: null };
   return {
     cancelled: false,
-    nodeId: nodes[index - 1]?.nodeId ?? null,
+    nodeId: nodes[index - (auto ? 1 : 0)]?.nodeId ?? null,
   };
 }
 

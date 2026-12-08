@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { SettingsModal } from '../components/settings/SettingsModal';
 import { PersistentSessionApiProvider } from '../components/settings/persistentSessionApi';
 import { FirstConnectionSettingsScreen } from '../screens/SettingsScreen';
@@ -9,10 +9,22 @@ import { EntryShellAlertHarness, ReviewEntryShell } from './ReviewEntryShell';
 
 const createReviewApi = () => nativeSettingsReviewApi;
 type Entry = 'first' | 'tab' | 'pas' | 'modal';
+type Sheet = { title?: string; options: string[]; cancelButtonIndex?: number };
+
+// RN web has no ActionSheetIOS; hand the real options to the probe at the OS boundary.
+function standInForActionSheet() {
+  if (Platform.OS !== 'web') return;
+  (require('react-native') as Record<string, unknown>).ActionSheetIOS = {
+    showActionSheetWithOptions: (sheet: Sheet, choose: (index: number) => void) => {
+      (window as Window & { __reviewActionSheet?: Sheet & { choose(index: number): void } }).__reviewActionSheet = { ...sheet, choose };
+    },
+  };
+}
 
 /** Same entry components/props as production; only the transport is a public fixture. */
 export function ReviewNativeSettings({ entry: requestedEntry, onClose }: { entry?: Entry; onClose?(): void } = {}) {
   const t = useTokens();
+  standInForActionSheet();
   const params = new URLSearchParams(window.location.search);
   const entry = requestedEntry ?? params.get('entry') ?? (params.get('section') === 'pasSettings' ? 'pas' : 'modal');
   const [visible, setVisible] = useState(true);
