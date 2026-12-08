@@ -6,11 +6,12 @@ import { ServerHttpError } from "../../../../packages/soul-ui/src/lib/server-htt
 import { busyButtonClassName } from "../config/busy-button";
 import { JsonDocumentEditor } from "../config/JsonDocumentEditor";
 import { draftOf, type Draft } from "../config/json-document-draft";
-import { readDiscoveredModels, readModelCatalog, writeModelCatalog, type DiscoveredModel, type ModelCatalogPayload } from "./model-catalog-api";
+import { list, rowsOf, type CatalogDocument, type CatalogList, type DiscoveredModel, type ModelCatalogPayload } from "../../../../packages/wire-schema/src/model_catalog_document";
+import { readDiscoveredModels, readModelCatalog, writeModelCatalog } from "./model-catalog-api";
 import { clearKeptDraft, emptyCatalog, keepAddedRows, keepDraft, readAddedRows, readKeptDraft, withoutServerPriceFields } from "./model-catalog-draft";
 import {
-  errorRows, isNewRow, list, readDocument, rowsOf, splitIssues, withoutFieldErrors, writeDocument,
-  type CatalogDocument, type CatalogForm, type CatalogList, type CatalogView, type FieldErrors,
+  errorRows, isNewRow, readDocument, splitIssues, withoutFieldErrors, writeDocument,
+  type CatalogForm, type CatalogView, type FieldErrors,
 } from "./model-catalog-document";
 import { ModelCatalogDefaultsSection } from "./ModelCatalogDefaultsSection";
 import { ModelCatalogDiscoveredSection } from "./ModelCatalogDiscoveredSection";

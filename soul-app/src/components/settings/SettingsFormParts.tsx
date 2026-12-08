@@ -2,6 +2,7 @@ import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from
 import { ActivityIndicator, Platform, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, useWindowDimensions, type TextStyle } from 'react-native';
 
 import { useTextInputContentHeight } from '../chat/useTextInputContentHeight';
+import { DisclosureIcon } from '../DisclosureIcon';
 import { useTokens, type DesignTokens } from '../../theme';
 
 /**
@@ -76,9 +77,17 @@ export function SettingsListHeader({ title, help, children }: { title: string; h
 }
 
 /** The whole row is one touch target: name, detail line and a disclosure mark. */
-export function SettingsListRow({ title, detail, onPress, disabled = false, testID, accessibilityLabel, divider = true }: { title: string; detail?: string; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean }) {
+export function SettingsListRow({ title, detail, expanded, onPress, disabled = false, testID, accessibilityLabel, divider = true }: { title: string; /** 배열은 식별자 값들이다. 고정폭으로 쓴다. */ detail?: string | readonly string[]; /** 주면 이동이 아니라 아래를 펼치는 행이다. */ expanded?: boolean; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean }) {
   const styles = useSettingsFormStyles();
-  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel}><View style={styles.grow}><Text style={styles.body}>{title}</Text>{detail === undefined ? null : <Text style={styles.help}>{detail}</Text>}</View><Text style={styles.disclosure}>›</Text></TouchableOpacity>;
+  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={expanded === undefined ? undefined : { expanded }} aria-expanded={expanded}><View style={styles.grow}><Text style={styles.body}>{title}</Text>{detail === undefined ? null : typeof detail === 'string' ? <Text style={styles.help}>{detail}</Text> : <SettingsValueLine values={detail} identifier />}</View>{expanded === undefined ? <Text style={styles.disclosure}>›</Text> : <DisclosureIcon expanded={expanded} />}</TouchableOpacity>;
+}
+
+/** 값 여럿을 한 줄에 잇는다. 좁으면 값 사이에서만 줄이 넘어가 날짜와 식별자가 가운데에서 끊기지 않는다. */
+export function SettingsValueLine({ values, identifier = false, selectable, testID }: { values: readonly string[]; identifier?: boolean; selectable?: boolean; testID?: string }) {
+  const styles = useSettingsFormStyles();
+  return <View testID={testID} style={[styles.valueLine, identifier && styles.identifierLine]}>
+    {values.map((value, index) => <Text key={index} selectable={selectable} style={[styles.help, identifier && styles.identifier]}>{index < values.length - 1 ? `${value}\u00a0·` : value}</Text>)}
+  </View>;
 }
 
 export function SettingsField({ label, children }: { label: string; children: React.ReactNode }) {
@@ -87,9 +96,9 @@ export function SettingsField({ label, children }: { label: string; children: Re
 }
 
 /** A value the user can read but not edit. */
-export function SettingsReadOnlyField({ label, value }: { label: string; value: string }) {
+export function SettingsReadOnlyField({ label, value, identifier = false }: { label: string; value: string; identifier?: boolean }) {
   const styles = useSettingsFormStyles();
-  return <SettingsField label={label}><Text style={styles.body}>{value}</Text></SettingsField>;
+  return <SettingsField label={label}><Text selectable style={[styles.body, identifier && styles.identifier]}>{value}</Text></SettingsField>;
 }
 
 /** One editor group: a heading and its fields. */
@@ -171,7 +180,10 @@ function makeStyles(t: DesignTokens) {
     listRow: { flexDirection: 'row', gap: t.spacing.sm, alignItems: 'center', minHeight: t.hitTarget.min, paddingVertical: t.spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.colors.border },
     listRowNoDivider: { borderBottomWidth: 0 },
     body: { ...t.foundation.typography.body, color: t.colors.textPrimary },
+    identifier: { ...t.foundation.typography.mono, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
     disclosure: { color: t.colors.textMuted, fontSize: t.iconSize.standard },
+    valueLine: { flexDirection: 'row', flexWrap: 'wrap', columnGap: t.spacing.xs },
+    identifierLine: { columnGap: t.spacing.sm },
     input: { minHeight: t.hitTarget.min, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border, borderRadius: t.radius.floor, color: t.colors.textPrimary, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.sm, ...t.foundation.typography.body },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm },
     action: { minHeight: t.hitTarget.min, justifyContent: 'center', alignItems: 'center', paddingHorizontal: t.spacing.md, borderRadius: t.radius.capsule, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border },

@@ -355,7 +355,8 @@
     "defaultAndFallbackModels": "既定モデルと代替順",
     "turnAndSessionSummaryModels": "ターン・セッション要約モデル",
     "concurrentRunsAndAssignment": "同時実行と自動割り当て",
-    "gitUserKeysAndRepositories": "ユーザー、SSH キー、リポジトリ"
+    "gitUserKeysAndRepositories": "ユーザー、SSH キー、リポジトリ",
+    "presetsPricesAndDefaults": "プリセット、単価、既定値"
   },
   "usageStatsSettingsSection": {
     "allProjects": "すべてのプロジェクト",
@@ -407,5 +408,10 @@
   },
   "cardDispatchSettings": {
     "checkThePolicy": "割り当て設定を確認してください。候補の欄をすべて入力し、最低残量は0〜100、フォルダーIDはUUIDにしてください。"
+  },
+  "modelCatalog": {
+    "viewOnly": "閲覧専用。編集はウェブ設定で",
+    "on": "オン",
+    "off": "オフ"
   }
 }

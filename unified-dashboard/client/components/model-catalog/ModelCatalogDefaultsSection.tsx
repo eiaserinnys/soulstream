@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { asRecord } from "../../../../packages/wire-schema/src/json_record";
 import { SectionHeading } from "../AgentAtomContextFields";
-import { childRecord, rowsOf, setKey, strings, TASK_KEYS, text, unique, type CatalogForm } from "./model-catalog-document";
+import { rowsOf, strings, TASK_KEYS, text, unique } from "../../../../packages/wire-schema/src/model_catalog_document";
+import { childRecord, setKey, type CatalogForm } from "./model-catalog-document";
 import { SelectField } from "./model-catalog-fields";
 
 const taskLabels = {

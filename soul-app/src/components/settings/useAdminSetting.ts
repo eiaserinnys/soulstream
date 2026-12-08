@@ -13,7 +13,8 @@ export function useAdminSetting<Payload, Draft>({ serverUrl, active, read, write
   serverUrl: string;
   active: boolean;
   read(api: ApiClient): Promise<Payload>;
-  write(api: ApiClient, payload: Payload, draft: Draft): Promise<Payload>;
+  /** 없으면 읽기 전용이다. */
+  write?(api: ApiClient, payload: Payload, draft: Draft): Promise<Payload>;
   toDraft(payload: Payload): Draft;
   validate?(draft: Draft): string | null;
   describeLoadError?(cause: unknown): string;
@@ -60,7 +61,7 @@ export function useAdminSetting<Payload, Draft>({ serverUrl, active, read, write
   const canSave = dirty && !conflict && !loading;
 
   async function save() {
-    if (!canSave || !payload || draft === null || savingNow.current) return;
+    if (!write || !canSave || !payload || draft === null || savingNow.current) return;
     setSaved(false);
     const problem = validate?.(draft);
     if (problem) { setErrors([problem]); return; }

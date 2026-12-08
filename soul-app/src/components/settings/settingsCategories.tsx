@@ -6,6 +6,7 @@ import { ConnectionSettingsSection } from './ConnectionSettingsSection';
 import { DiagnosticsSettingsSection } from './DiagnosticsSettingsSection';
 import { DisplaySettingsSection } from './DisplaySettingsSection';
 import { GitSettingsSection } from './git/GitSettingsSection';
+import { ModelCatalogSettingsSection } from './model-catalog/ModelCatalogSettingsSection';
 import { NodePlacementSettingsSection } from './NodePlacementSettingsSection';
 import { NodesSettingsSection } from './NodesSettingsSection';
 import { OwnedAgentsSettingsSection } from './OwnedAgentsSettingsSection';
@@ -26,6 +27,7 @@ export type SettingsCategory =
   | 'backends'
   | 'git-repos'
   | 'usage-stats'
+  | 'model-catalog'
   | 'recurring-jobs'
   | 'persistent'
   | 'persistent-defaults'
@@ -90,6 +92,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
   { id: 'recurring-jobs', group: 'sessions', labelKey: 'settings:tabs.recurring_jobs.label', descriptionKey: 'app-settings:settingsCategories.schedulesAndUpcomingRuns', icon: 'repeat-outline',
     screen: ({ flattened, serverUrl }) => <RecurringJobsSettingsSection flattened={flattened} serverUrl={serverUrl}/>,
     nested: { destination: 'jobs', backLabelKey: 'app-settings:settingsScreen.backToScheduledJobs', create: { id: 'job-add', labelKey: 'app-settings:settingsScreen.newScheduledJob' } } },
+  { id: 'model-catalog', group: 'agents', adminOnly: true, labelKey: 'settings:tabs.model_catalog.label', descriptionKey: 'app-settings:settingsCategories.presetsPricesAndDefaults', icon: 'cube-outline',
+    screen: ({ flattened, serverUrl, active }) => <ModelCatalogSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'nodes', group: 'nodes', labelKey: 'settings:tabs.nodes.label', descriptionKey: 'app-settings:settingsCategories.nodeConnectionsAndSessions', icon: 'hardware-chip-outline',
     screen: ({ flattened, serverUrl, active }) => <NodesSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'node-placement', group: 'nodes', adminOnly: true, labelKey: 'settings:tabs.node_placement.label', descriptionKey: 'app-settings:settingsCategories.defaultNodeAndSessionIsolation', icon: 'git-network-outline',
