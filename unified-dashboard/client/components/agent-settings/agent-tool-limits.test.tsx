@@ -189,7 +189,7 @@ describe("에이전트 도구와 권한", () => {
     stubProfiles([profile]);
     await renderEditor("도구와 권한");
 
-    expect(document.body.textContent).toContain("Claude는 세 칸 모두, Codex는 MCP 금지와 Bash만 적용");
+    expect(document.body.textContent).toContain("Claude는 모든 칸, Codex는 MCP 금지와 Bash만 적용");
     await clickAndSettle("자세히");
 
     expect(document.body.textContent).toContain("Claude는 네 칸이 모두 걸리며, 처음부터 싣는 도구는 Claude 세션의 소울스트림 MCP 도구에만 해당합니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 비워 두면 해당 제한을 지정하지 않습니다. 바꾼 값은 새 세션부터 걸립니다.");

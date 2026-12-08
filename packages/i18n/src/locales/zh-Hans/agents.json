@@ -36,7 +36,7 @@
       "addPlaceholder": "工具名称或规则",
       "builtin": "内置工具",
       "remove": "移除 {{item}}",
-      "summary": "留空用后端默认值。Claude 应用三项，Codex 仅 MCP 禁用和 Bash",
+      "summary": "留空用后端默认值。Claude 应用全部，Codex 仅 MCP 禁用和 Bash",
       "details": "详情"
     },
     "execution": {
@@ -304,7 +304,7 @@
   },
   "mcpTab": {
     "noDefault": "无默认值，按节点设置",
-    "editInSettings": "配置内容请在设置 > MCP 中修改",
+    "editInSettings": "在设置 > MCP 中编辑",
     "unmanaged": "未集中管理 MCP 的节点",
     "noManagedNodes": "没有集中管理 MCP 的节点。",
     "forkAfterSave": "保存后才能复制",

@@ -148,11 +148,27 @@ def right(locator):
     return box["x"] + box["width"]
 
 
+def line_count(locator):
+    return locator.evaluate("""element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const middles = [...range.getClientRects()].map(rect => rect.top + rect.height / 2);
+      const height = parseFloat(getComputedStyle(element).lineHeight);
+      return middles.sort((a, b) => a - b).filter((value, index, all) => index === 0 || value - all[index - 1] > height / 2).length;
+    }""")
+
+
 def head_link_at_edge(page, dialog, one_line=True):
     link = dialog.locator(".agent-section-actions .agent-link-button")
     rows = mcp_rows(dialog)
     gap = right(link) - right(rows)
     assert abs(gap) <= 1, f"설정 바로가기 오른쪽 끝이 노드 줄 상자와 {gap:.1f}px 어긋남"
+    label = link.locator("span")
+    lines = line_count(label)
+    assert lines == 1, f"설정 바로가기 글이 {lines}줄"
+    icon_gap = link.locator("svg").bounding_box()["x"] - right(label)
+    button_gap = link.evaluate("element => parseFloat(getComputedStyle(element).columnGap)")
+    assert icon_gap <= button_gap + 0.5, f"아이콘이 글 끝에서 {icon_gap:.1f}px 떨어짐 (단추 간격 {button_gap}px)"
     if one_line and page.viewport_size["width"] >= 1440:
         title = dialog.locator(".agent-section-head > h3").first.bounding_box()
         box = link.bounding_box()
@@ -160,13 +176,7 @@ def head_link_at_edge(page, dialog, one_line=True):
 
 
 def scope_lines(page, dialog):
-    lines = dialog.locator(".agent-tool-scope").evaluate("""element => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      const middles = [...range.getClientRects()].map(rect => rect.top + rect.height / 2);
-      const height = parseFloat(getComputedStyle(element).lineHeight);
-      return middles.sort((a, b) => a - b).filter((value, index, all) => index === 0 || value - all[index - 1] > height / 2).length;
-    }""")
+    lines = line_count(dialog.locator(".agent-tool-scope"))
     limit = 1 if page.viewport_size["width"] >= 1440 else 2
     assert lines <= limit, f"도구 설명이 {lines}줄"
 

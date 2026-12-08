@@ -36,7 +36,7 @@
       "addPlaceholder": "도구 이름이나 규칙",
       "builtin": "내장 도구",
       "remove": "{{item}} 빼기",
-      "summary": "비우면 백엔드 기본값. Claude는 세 칸 모두, Codex는 MCP 금지와 Bash만 적용",
+      "summary": "비우면 백엔드 기본값. Claude는 모든 칸, Codex는 MCP 금지와 Bash만 적용",
       "details": "자세히"
     },
     "execution": {
@@ -304,7 +304,7 @@
   },
   "mcpTab": {
     "noDefault": "기본값 없음, 노드마다 정함",
-    "editInSettings": "프로필 내용은 설정 > MCP에서 고친다",
+    "editInSettings": "설정 > MCP에서 편집",
     "unmanaged": "MCP를 중앙에서 관리하지 않는 노드",
     "noManagedNodes": "MCP를 중앙에서 관리하는 노드가 없습니다.",
     "forkAfterSave": "저장한 뒤 복제할 수 있습니다",
