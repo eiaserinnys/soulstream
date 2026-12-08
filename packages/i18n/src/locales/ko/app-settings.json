@@ -349,7 +349,9 @@
     "tokensAndListPriceByPeriod": "기간별 토큰과 정가",
     "reviewResultsFromNewSessions": "새 세션 실행 후 결과 검수",
     "diagnosticsAndLogs": "진단과 로그",
-    "troubleshootingAndDiagnostics": "문제 해결과 진단 정보"
+    "troubleshootingAndDiagnostics": "문제 해결과 진단 정보",
+    "nodeConnectionsAndSessions": "연결 상태와 세션 수",
+    "defaultNodeAndSessionIsolation": "기본 실행 노드와 세션 격리"
   },
   "usageStatsSettingsSection": {
     "allProjects": "모든 프로젝트",
@@ -392,5 +394,11 @@
     "checking": "확인 중",
     "recorded": "기록됨",
     "none": "없음"
+  },
+  "nodesSettings": {
+    "connected": "연결됨",
+    "disconnected": "연결 안 됨",
+    "sessionCount": "세션 {{count}}개",
+    "unchecked": "확인 못 함"
   }
 }

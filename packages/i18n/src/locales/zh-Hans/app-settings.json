@@ -349,7 +349,9 @@
     "tokensAndListPriceByPeriod": "按时段查看令牌和标价",
     "reviewResultsFromNewSessions": "审核新会话的运行结果",
     "diagnosticsAndLogs": "诊断和日志",
-    "troubleshootingAndDiagnostics": "故障排查与诊断信息"
+    "troubleshootingAndDiagnostics": "故障排查与诊断信息",
+    "nodeConnectionsAndSessions": "连接状态和会话数",
+    "defaultNodeAndSessionIsolation": "默认执行节点和会话隔离"
   },
   "usageStatsSettingsSection": {
     "allProjects": "全部项目",
@@ -392,5 +394,11 @@
     "checking": "检查中",
     "recorded": "已记录",
     "none": "无"
+  },
+  "nodesSettings": {
+    "connected": "已连接",
+    "disconnected": "未连接",
+    "sessionCount": "{{count}} 个会话",
+    "unchecked": "无法确认"
   }
 }

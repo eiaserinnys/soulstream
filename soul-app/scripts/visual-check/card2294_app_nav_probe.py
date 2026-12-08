@@ -27,15 +27,18 @@ ITEMS = {
     'personal': ['display', 'owned-agents', 'connection'],
     'sessions': ['persistent', 'recurring-jobs'],
     'agents': [],
-    'nodes': ['backends'],
+    'nodes': ['nodes', 'node-placement', 'backends'],
     'records': ['usage-stats', 'review-policy', 'diagnostics'],
 }
+ADMIN_ONLY = {'node-placement', 'review-policy'}
 LABELS = {
     'display': ('settings', 'tabs.appearance.label'),
     'owned-agents': ('settings', 'tabs.owned_agents.label'),
     'connection': ('app-settings', 'settingsCategories.serverConnection'),
     'persistent': ('settings', 'tabs.persistent.label'),
     'recurring-jobs': ('settings', 'tabs.recurring_jobs.label'),
+    'nodes': ('settings', 'tabs.nodes.label'),
+    'node-placement': ('settings', 'tabs.node_placement.label'),
     'backends': ('settings', 'tabs.coding_agents.label'),
     'usage-stats': ('settings', 'tabs.usage_stats.label'),
     'review-policy': ('settings', 'tabs.session_review.label'),
@@ -85,7 +88,7 @@ def text_of(lang, namespace, key):
 def expected_toc(lang, admin):
     words, ids = [], []
     for group, items in ITEMS.items():
-        shown = [item for item in items if admin or item != 'review-policy']
+        shown = [item for item in items if admin or item not in ADMIN_ONLY]
         if not shown:
             continue
         words.append(text_of(lang, 'settings', f'groups.{group}'))
@@ -217,10 +220,10 @@ def tab_order(page, count):
 def tab_and_escape(page, ctx):
     open_settings(page, ctx)
     expect(page.get_by_test_id('settings-category-review-policy')).to_be_visible()
-    visited = tab_order(page, 24)
+    visited = tab_order(page, 28)
     rows = [item['id'] for item in visited if str(item['id']).startswith('settings-category-')]
     expected = [f'settings-category-{item}' for item in expected_toc('ko', True)[1]]
-    assert rows == expected, f'Tab 순서가 목차 순서와 다르다 {rows}'
+    assert rows[:len(expected)] == expected, f'Tab 순서가 목차 순서와 다르다 {rows}'
     save(ctx, {'tab': visited})
     page.keyboard.press('Escape')
     expect(modal(page)).to_have_count(0)

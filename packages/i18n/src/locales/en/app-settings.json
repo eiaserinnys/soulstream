@@ -349,7 +349,9 @@
     "tokensAndListPriceByPeriod": "Tokens and list price by period",
     "reviewResultsFromNewSessions": "Review results from new sessions",
     "diagnosticsAndLogs": "Diagnostics and logs",
-    "troubleshootingAndDiagnostics": "Troubleshooting and diagnostics"
+    "troubleshootingAndDiagnostics": "Troubleshooting and diagnostics",
+    "nodeConnectionsAndSessions": "Connection status and sessions",
+    "defaultNodeAndSessionIsolation": "Default node and session isolation"
   },
   "usageStatsSettingsSection": {
     "allProjects": "All projects",
@@ -392,5 +394,11 @@
     "checking": "Checking",
     "recorded": "Recorded",
     "none": "None"
+  },
+  "nodesSettings": {
+    "connected": "Connected",
+    "disconnected": "Disconnected",
+    "sessionCount": "Sessions: {{count}}",
+    "unchecked": "Not checked"
   }
 }

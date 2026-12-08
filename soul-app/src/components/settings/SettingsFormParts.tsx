@@ -14,26 +14,32 @@ export function useSettingsFormStyles() {
   return useMemo(() => makeStyles(t), [t]);
 }
 
-export function SettingsInput({ label, variant, presentation = 'default', ...props }: { label: string; variant?: 'chat'; presentation?: 'default' | 'manuscript' } & React.ComponentProps<typeof TextInput>) {
+export function SettingsInput({ label, variant, presentation = 'default', ...props }: { label: string; variant?: 'chat' | 'code'; presentation?: 'default' | 'manuscript' } & React.ComponentProps<typeof TextInput>) {
   const t = useTokens(); const styles = useSettingsFormStyles();
   const [focused, setFocused] = useState(false);
   const { fontScale } = useWindowDimensions();
   const chatTypography = variant === 'chat'
     ? { fontSize: t.chatFontSize.body, lineHeight: t.chatFontSize.body * t.lineHeightRatio }
     : undefined;
+  const codeTypography = variant === 'code'
+    ? { ...t.foundation.typography.mono, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }
+    : undefined;
   const baseLineHeight = variant === 'chat'
     ? t.chatFontSize.body * t.lineHeightRatio
-    : t.foundation.typography.body.lineHeight;
+    : (codeTypography ?? t.foundation.typography.body).lineHeight;
   const lineHeight = baseLineHeight * fontScale;
   const measurement = useTextInputContentHeight(props.multiline ? props.value ?? '' : '', lineHeight);
   const singleLine = Math.max(t.hitTarget.min, lineHeight + t.spacing.sm * 2 + styles.input.borderWidth * 2);
   const height = Math.max(singleLine, props.value ? measurement.contentHeight + styles.input.borderWidth * 2 : 0);
   const expanded = height > singleLine;
   const showLabel = variant !== 'chat' || label.length > 0;
-  return <View>{showLabel ? <Text style={[styles.label, chatTypography]}>{label}</Text> : null}<TextInput {...props} accessibilityLabel={variant === 'chat' ? props.accessibilityLabel ?? label : label}
+  const codeInputProps = variant === 'code'
+    ? { autoCapitalize: 'none' as const, autoCorrect: false, spellCheck: false, keyboardType: 'ascii-capable' as const }
+    : undefined;
+  return <View>{showLabel ? <Text style={[styles.label, chatTypography]}>{label}</Text> : null}<TextInput {...codeInputProps} {...props} accessibilityLabel={variant === 'chat' ? props.accessibilityLabel ?? label : label}
     ref={props.multiline ? measurement.ref : undefined} onContentSizeChange={props.multiline ? measurement.onContentSizeChange : undefined}
     scrollEnabled={props.multiline ? false : undefined} onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }}
-    style={[styles.input, chatTypography, variant === 'chat' && presentation === 'manuscript' && { borderColor: t.persistentSession.line }, variant === 'chat' && Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : undefined, props.multiline && { height, paddingVertical: expanded ? t.spacing.sm : (singleLine - lineHeight - styles.input.borderWidth * 2) / 2, textAlignVertical: expanded ? 'top' : 'center' }, focused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }]}
+    style={[styles.input, chatTypography, codeTypography, variant === 'chat' && presentation === 'manuscript' && { borderColor: t.persistentSession.line }, variant === 'chat' && Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : undefined, props.multiline && { height, paddingVertical: expanded ? t.spacing.sm : (singleLine - lineHeight - styles.input.borderWidth * 2) / 2, textAlignVertical: expanded ? 'top' : 'center' }, focused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }]}
     placeholderTextColor={t.colors.textPlaceholder} /></View>;
 }
 
@@ -57,9 +63,9 @@ export function SettingsListHeader({ title, help, children }: { title: string; h
 }
 
 /** The whole row is one touch target: name, detail line and a disclosure mark. */
-export function SettingsListRow({ title, detail, onPress, disabled = false, testID }: { title: string; detail: string; onPress(): void; disabled?: boolean; testID?: string }) {
+export function SettingsListRow({ title, detail, onPress, disabled = false, testID, accessibilityLabel }: { title: string; detail?: string; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string }) {
   const styles = useSettingsFormStyles();
-  return <TouchableOpacity testID={testID} style={styles.listRow} onPress={onPress} disabled={disabled} accessibilityRole="button"><View style={styles.grow}><Text style={styles.body}>{title}</Text><Text style={styles.help}>{detail}</Text></View><Text style={styles.disclosure}>›</Text></TouchableOpacity>;
+  return <TouchableOpacity testID={testID} style={styles.listRow} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel}><View style={styles.grow}><Text style={styles.body}>{title}</Text>{detail === undefined ? null : <Text style={styles.help}>{detail}</Text>}</View><Text style={styles.disclosure}>›</Text></TouchableOpacity>;
 }
 
 export function SettingsField({ label, children }: { label: string; children: React.ReactNode }) {

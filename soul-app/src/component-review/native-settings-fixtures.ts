@@ -5,6 +5,7 @@ import { ApiHttpError } from '../api/clientCore';
 import { dialogueApi } from './dialogue-fixtures';
 import { reviewUsageSummary } from './usage-summary-fixtures';
 import { nodeAccountList } from './claude-account-pool-fixtures';
+import { nodeSettingsFixtures, reviewNodes, withStaleNode } from './node-settings-fixtures';
 
 // Public in-memory DTO fixtures only. No production configuration or credentials.
 const quota = (id: string, usedPercent: number | null): ProviderQuota => ({ id, label: `공개 예시 ${id}`, usedPercent, remainingPercent: usedPercent === null ? null : 100 - usedPercent, window: null, unit: null, model: null, source: 'public-fixture', used: null, remaining: null, limit: null, resetAt: 1800000000 });
@@ -128,7 +129,7 @@ const persistentSessionFixtures = {
     return { session: created, creation: 'started' as const, warnings: [] };
   },
 };
-export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures,
+export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures,
   getSessionStory: async (sessionId: string) => {
     if (state() === 'pas-story-error') throw new Error('공개 예시 스토리 조회 실패');
     if (state() === 'pas-story-empty') return null;
@@ -268,12 +269,12 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
     ], next_cursor: 'public-older' };
   },
   getAuthStatus: async () => ({ authenticated: true, user: { isAdmin: state() !== 'non-admin' } }),
-  listNodes: async () => { if (state() === 'nodes-error') throw new Error('공개 예시 오류'); if (operational()) return { nodes: operationalNodes.map(nodeId => ({ nodeId })) }; return { nodes: Array.from({ length: 8 }, (_, index) => ({ nodeId: index === 0 ? 'public-node' : `public-node-${index}` })) }; },
+  listNodes: async () => { if (state() === 'nodes-loading') return new Promise<never>(() => {}); if (state() === 'nodes-error') throw new Error('공개 예시 오류'); if (operational()) return { nodes: operationalNodes.map(nodeId => ({ nodeId })) }; return { nodes: reviewNodes() }; },
   getProviderUsage: async () => { if (state() === 'usage-error') throw new Error('공개 예시 오류'); return usage; },
-  getUsageSummary: async () => reviewUsageSummary('public-node', state()),
+  getUsageSummary: async () => withStaleNode(reviewUsageSummary('public-node', state())),
   refreshUsageSummary: async () => {
     if (state() === 'usage-error') throw new Error('공개 예시 오류');
-    return reviewUsageSummary('public-node', state());
+    return withStaleNode(reviewUsageSummary('public-node', state()));
   },
   // The backends screen mounts the legacy Claude provider section, which asks
   // for the account list and auth state before it can render any provider.

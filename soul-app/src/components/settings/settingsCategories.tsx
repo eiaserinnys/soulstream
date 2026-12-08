@@ -4,6 +4,8 @@ import { AIBackendSettingsSection } from './AIBackendSettingsSection';
 import { ConnectionSettingsSection } from './ConnectionSettingsSection';
 import { DiagnosticsSettingsSection } from './DiagnosticsSettingsSection';
 import { DisplaySettingsSection } from './DisplaySettingsSection';
+import { NodePlacementSettingsSection } from './NodePlacementSettingsSection';
+import { NodesSettingsSection } from './NodesSettingsSection';
 import { OwnedAgentsSettingsSection } from './OwnedAgentsSettingsSection';
 import { PersistentSessionsSettingsSection } from './PersistentSessionsSettingsSection';
 import { RecurringJobsSettingsSection } from './RecurringJobsSettingsSection';
@@ -15,6 +17,8 @@ export type SettingsCategory =
   | 'display'
   | 'owned-agents'
   | 'connection'
+  | 'nodes'
+  | 'node-placement'
   | 'backends'
   | 'usage-stats'
   | 'recurring-jobs'
@@ -72,6 +76,10 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
   { id: 'recurring-jobs', group: 'sessions', labelKey: 'settings:tabs.recurring_jobs.label', descriptionKey: 'app-settings:settingsCategories.schedulesAndUpcomingRuns', icon: 'repeat-outline',
     screen: ({ flattened, serverUrl }) => <RecurringJobsSettingsSection flattened={flattened} serverUrl={serverUrl}/>,
     nested: { destination: 'jobs', backLabelKey: 'app-settings:settingsScreen.backToScheduledJobs', create: { id: 'job-add', labelKey: 'app-settings:settingsScreen.newScheduledJob' } } },
+  { id: 'nodes', group: 'nodes', labelKey: 'settings:tabs.nodes.label', descriptionKey: 'app-settings:settingsCategories.nodeConnectionsAndSessions', icon: 'hardware-chip-outline',
+    screen: ({ flattened, serverUrl, active }) => <NodesSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
+  { id: 'node-placement', group: 'nodes', adminOnly: true, labelKey: 'settings:tabs.node_placement.label', descriptionKey: 'app-settings:settingsCategories.defaultNodeAndSessionIsolation', icon: 'git-network-outline',
+    screen: ({ flattened, serverUrl, active }) => <NodePlacementSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'backends', group: 'nodes', labelKey: 'settings:tabs.coding_agents.label', descriptionKey: 'app-settings:settingsCategories.aiBackendsAndSignInStatus', icon: 'terminal-outline',
     screen: ({ flattened, serverUrl, host }) => <AIBackendSettingsSection flattened={flattened} serverUrl={serverUrl} {...host.backends}/> },
   { id: 'usage-stats', group: 'records', labelKey: 'settings:tabs.usage_stats.label', descriptionKey: 'app-settings:settingsCategories.tokensAndListPriceByPeriod', icon: 'stats-chart-outline',
