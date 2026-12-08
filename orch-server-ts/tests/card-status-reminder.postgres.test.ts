@@ -100,13 +100,15 @@ describe("durable card status reminders", () => {
     await tick();
     await unchanged(id, "running");
 
-    await h.sql`UPDATE sessions SET status='running' WHERE session_id='root'`;
     await consume();
     await tick();
     await unchanged(id, "running");
 
-    await h.sql`UPDATE sessions SET status='interrupted', termination_reason='killed',
-      termination_detail='shutdown' WHERE session_id='root'`;
+    await h.sql`UPDATE sessions SET status='running' WHERE session_id='root'`;
+    await tick();
+    await unchanged(id, "running");
+    await receipt("root", "interrupted", 0, "killed");
+    await h.sql`UPDATE sessions SET termination_detail='shutdown' WHERE session_id='root'`;
     resolveTarget.mockReturnValue({ available: false });
     await tick();
     expect(messages).toHaveBeenCalledOnce();

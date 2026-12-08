@@ -30,14 +30,23 @@ describe("startup inventory request scope", () => {
   it("finishes the DB snapshot before emitting the connection-scoped request", async () => {
     const f = fixture();
     let finish!: (value: typeof f.targets) => void;
+    let finishReconciliation!: () => void;
+    f.repository.reconcileNodeStartup.mockImplementation(async () => {
+      await new Promise<void>((resolve) => { finishReconciliation = resolve; });
+      return { interrupted: 0, restored: 0 };
+    });
     f.repository.captureNodeStartupTargets.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
     f.connect("first");
+    expect(f.sink.isInventoryPending("node")).toBe(true);
     await vi.waitFor(() => expect(f.repository.captureNodeStartupTargets).toHaveBeenCalledOnce());
     expect(f.request).not.toHaveBeenCalled();
     finish(f.targets);
     await vi.waitFor(() => expect(f.request).toHaveBeenCalledWith("node", "first"));
     f.replies[0]!({ requestId: "first-request", runningSessionIds: [] });
     await vi.waitFor(() => expect(f.repository.reconcileNodeStartup).toHaveBeenCalledWith("node", [], expect.any(Date), f.targets));
+    expect(f.sink.isInventoryPending("node")).toBe(true);
+    finishReconciliation();
+    await vi.waitFor(() => expect(f.sink.isInventoryPending("node")).toBe(false));
     await f.sink.close();
     expect(f.errors).not.toHaveBeenCalled();
   });

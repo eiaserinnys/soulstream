@@ -8,20 +8,25 @@ export function isAssigneeError(session: Readonly<Record<string, unknown>>): boo
 }
 
 export function isRecoverableAssigneeInterruption(session: Readonly<Record<string, unknown>>): boolean {
-  if (session.status === "interrupted" && session.termination_reason === "killed") {
-    return ["shutdown", "startup_reconciliation", "node_disconnect", "node_disconnect_timeout"]
-      .includes(String(session.termination_detail));
+  if (session.termination_reason === "killed") {
+    if (session.status === "interrupted") {
+      return ["shutdown", "startup_reconciliation", "node_disconnect", "node_disconnect_timeout"]
+        .includes(String(session.termination_detail));
+    }
+    return session.status === "error" && session.termination_detail === "node_disconnect_timeout";
   }
   return isAssigneeError(session) && session.termination_reason === "error_aborted"
-    && session.termination_detail === "Cannot call write after a stream was destroyed";
+    && ["Cannot call write after a stream was destroyed", "runner process exited before execution completed"]
+      .includes(String(session.termination_detail));
 }
 
 export async function blockAssigneeError(
-  cards: CardControlPlaneService, card: CardRow, session: Readonly<Record<string, unknown>>, warn: (message: string) => void,
+  cards: CardControlPlaneService, card: CardRow, session: Readonly<Record<string, unknown>>,
+  warn: (message: string) => void, reason?: string,
 ): Promise<void> {
   const detail = typeof session.termination_detail === "string" && session.termination_detail
     ? `: ${session.termination_detail.slice(0, 200)}` : "";
-  const blockedDetail = `담당 세션이 오류로 끝났습니다(${session.termination_reason ?? null})${detail}`;
+  const blockedDetail = reason ?? `담당 세션이 오류로 끝났습니다(${session.termination_reason ?? null})${detail}`;
   try {
     await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked",
       blockedKind: "no_report", blockedDetail, expectedVersion: card.version });

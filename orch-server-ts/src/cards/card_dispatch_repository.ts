@@ -63,6 +63,27 @@ export class CardDispatchRepository {
             AND NOT EXISTS (SELECT 1 FROM session_deliveries d WHERE d.target_session_id=s.session_id
               AND d.aggregate_state='pending')`;
     }
+    async recoveryDeliveryState(sessionId: string, deliveryId: string) {
+        const sql = await this.resolveSql();
+        const [row] = await sql<{ state: "missing" | "waiting" | "exhausted" }[]>`
+          SELECT CASE
+            WHEN s.status NOT IN ('error', 'interrupted') THEN 'waiting'
+            WHEN d.delivery_id IS NULL THEN 'missing'
+            WHEN d.aggregate_state = 'dead_letter' THEN 'exhausted'
+            WHEN d.aggregate_state <> 'pending' AND
+              (CASE WHEN s.termination_event_id IS NULL THEN s.updated_at ELSE terminal.created_at END) > d.created_at
+              THEN 'exhausted'
+            ELSE 'waiting'
+          END AS state
+          FROM sessions s
+          LEFT JOIN session_deliveries d ON d.delivery_id = ${deliveryId}
+          LEFT JOIN LATERAL (
+            SELECT MIN(created_at) AS created_at FROM event_ingress_receipts
+            WHERE session_id = s.session_id AND event_id = s.termination_event_id
+          ) terminal ON TRUE
+          WHERE s.session_id = ${sessionId}`;
+        return row?.state ?? "waiting";
+    }
     async limited(): Promise<DispatchCard[]> {
         const sql = await this.resolveSql();
         return sql<DispatchCard[]> `SELECT c.*,f.name AS folder_name FROM cards c JOIN folders f ON f.id=c.folder_id

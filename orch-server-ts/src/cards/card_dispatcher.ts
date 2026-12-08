@@ -1,5 +1,6 @@
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { hasPendingSessionModelFallback } from "@soulstream/wire-schema/model-preset-fallbacks";
+import { recoveryDeliveryId, resumeInterruptedCards } from "./card_interruption_recovery.js";
 import { cardAttachmentPaths } from "./card_attachment_paths.js";
 import { blockAssigneeError, isAssigneeError, isRecoverableAssigneeInterruption } from "./card_assignee_error.js";
 import { cardQuestionDeliveryTarget, type CardChangeDelivery } from "./card_change_notification.js";
@@ -58,6 +59,7 @@ export type CardDispatcherOptions = {
     systemTimezone?: () => string;
     warn: (message: string) => void;
     now?: () => number;
+    isInventoryPending?: (nodeId: string) => boolean;
     isNodeConnected?: (nodeId: string) => boolean;
     orchestration?: {enabled:()=>Promise<boolean>;kick:()=>Promise<void>;ownsSession:(id:string)=>Promise<boolean>;decisionEnded?:(id:string)=>Promise<void>};
 };
@@ -88,7 +90,7 @@ export class CardDispatcher {
     dispatch(): Promise<void> { return this.enqueue(() => this.dispatchOnce()); }
     checkLimits(): Promise<void> { return this.enqueue(async () => { await this.resumeAutoLimits(); await this.wakeAwaitingVerifications(this.options.now?.() ?? Date.now()); if (await this.options.orchestration?.enabled()) { await this.options.orchestration!.kick(); return; } await this.resumeLimits(); await this.dispatchOnce(); }); }
     async tick(): Promise<void> {
-        await this.enqueue(() => this.resumeInterruptedCards());
+        await this.enqueue(() => resumeInterruptedCards(this.options));
         const now = this.options.now?.() ?? Date.now();
         if (now - this.lastLimitCheck < 60000)
             return;
@@ -125,39 +127,6 @@ export class CardDispatcher {
             await this.dispatchOnce();
         });
     }
-    private async resumeInterruptedCards(): Promise<void> {
-        for (const candidate of await this.options.repository.recoveryCandidates()) {
-            const sessionId = candidate.assignee_session_id;
-            if (!sessionId) continue;
-            try {
-                const cards = await this.options.cards();
-                const detail = await cards.getCard(candidate.id);
-                const card = detail?.card;
-                if (!card || card.archived || card.status !== "running" || card.assignee_session_id !== sessionId
-                    || detail.questions.some(question => question.answer === null && question.withdrawn_at === null)
-                    || await this.options.repository.hasPendingExecution(card.id)) continue;
-                const owner = await this.options.repository.ownerSession(sessionId);
-                if (!owner?.node_id || !owner.agent_id || !isRecoverableAssigneeInterruption(owner)
-                    || hasPendingSessionModelFallback(owner.metadata)) continue;
-                const deliveryId = this.recoveryDeliveryId(card.id, sessionId);
-                if (await this.options.deliveryExists(deliveryId)) {
-                    await blockAssigneeError(cards, card, owner, this.options.warn);
-                    continue;
-                }
-                const target = this.options.resolveTarget({ ...card, node_id: owner.node_id, assignee_agent_id: owner.agent_id }, owner.model_preset);
-                if (!target.available) continue;
-                await this.deliver(card, sessionId,
-                    `An infrastructure interruption ended the previous turn. Continue the assigned card from the saved session and card history. Check any partially completed actions before retrying.\n\n${buildCardStatus(detail)}`,
-                    { deliveryId, actorKind: "system", actorSessionId: null });
-            } catch (error) {
-                this.options.warn(`card ${candidate.id} interruption recovery failed: ${String(error)}`);
-            }
-        }
-    }
-    private recoveryDeliveryId(cardId: string, sessionId: string): string {
-        // shortcut: one recovery per card and assignee session, revisit if repeated outages need independent retries.
-        return `card-interruption-recovery:${cardId}:${sessionId}`;
-    }
     private async blockAssigneeErrors(sessionId: string): Promise<void> {
         const owner = await this.options.repository.ownerSession(sessionId);
         if (!owner || !isAssigneeError(owner)) return;
@@ -178,7 +147,7 @@ export class CardDispatcher {
     }
     private async blockUnlessRecoverable(cards: CardControlPlaneService, card: CardRow, session: Readonly<Record<string, unknown>>, sessionId: string): Promise<void> {
         if (isRecoverableAssigneeInterruption(session)
-            && !(await this.options.deliveryExists(this.recoveryDeliveryId(card.id, sessionId)))) return;
+            && await this.options.repository.recoveryDeliveryState(sessionId, recoveryDeliveryId(card.id, sessionId)) !== "exhausted") return;
         await blockAssigneeError(cards, card, session, this.options.warn);
     }
     acceptMutation(change: CardMutationChange): void {
