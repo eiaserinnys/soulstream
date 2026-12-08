@@ -21,6 +21,7 @@ export type AgentContextOverviewRouteOptions = {
 
 export const agentContextOverviewRouteAuthRequirements = {
   "GET /api/nodes/:node_id/agents/context-overview": true,
+  "GET /api/agent-profiles/:agent_id/context-previews": true,
 } as const;
 
 const PARALLEL_PREVIEWS = 4;
@@ -41,6 +42,50 @@ export function registerAgentContextOverviewRoutes(app: FastifyInstance, options
       } });
     }
   });
+  app.get<{ Params: { agent_id: string } }>("/api/agent-profiles/:agent_id/context-previews", async (request, reply) => {
+    const previews = await collectNodeContextPreviews(options, request.params.agent_id);
+    return previews === null ? reply.code(404).send({ detail: "Agent profile not found" }) : reply.send(previews);
+  });
+}
+
+/** 에이전트가 배치된 노드마다 그 노드의 조건을 적용한 context-preview 결과를 모은다. 서버에 간직하지 않는다. */
+export async function collectNodeContextPreviews(options: AgentContextOverviewRouteOptions, agentId: string) {
+  const record = (await options.profileRepository.list()).find((profile) => profile.agentId === agentId);
+  if (record === undefined) return null;
+  const nodes = await inParallel(record.node_bindings ?? [], async ({ node_id: nodeId }) => {
+    const unavailable = (message: string) => ({ node_id: nodeId, status: "unavailable", preview: null, error: message });
+    try {
+      const profiles = await options.provider.listAgentProfiles(nodeId);
+      if (profiles === undefined) return unavailable(`Node ${nodeId} is not connected`);
+      const preview = await options.provider.previewAgentContext(nodeId, {
+        agent_id: agentId,
+        session: browserSession(agentId, profiles[agentId]),
+      });
+      return { node_id: nodeId, status: "ok", preview, error: null };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (error instanceof NodeAgentProfileRouteError && error.statusCode === 503) return unavailable(message);
+      return { node_id: nodeId, status: "error", preview: null, error: message };
+    }
+  });
+  return { agent_id: agentId, collected_at: new Date().toISOString(), nodes };
+}
+
+function browserSession(agentId: string, raw: RawNodeAgentProfile | undefined) {
+  return { source: "browser", backend: typeof raw?.backend === "string" ? raw.backend : "claude", agent: agentId };
+}
+
+async function inParallel<Item, Result>(items: readonly Item[], run: (item: Item) => Promise<Result>): Promise<Result[]> {
+  const results = new Array<Result>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await run(items[index]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL_PREVIEWS, items.length) }, worker));
+  return results;
 }
 
 /** 서버에 간직하지 않는다. 부를 때마다 노드 프로필을 넷씩 나란히 미리보기해 모은다. */
@@ -57,20 +102,11 @@ export async function collectContextOverview(
     loadContextBundlesById(options.bundleRepository),
   ]);
   const recordsById = new Map(records.map((record) => [record.agentId, record]));
-  const entries = Object.entries(profiles);
-  const collected = new Array<Json>(entries.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < entries.length) {
-      const index = next++;
-      const [agentId, raw] = entries[index]!;
-      collected[index] = await collectProfile(options, nodeId, agentId, raw, () => {
-        const record = raw.source === "db" ? recordsById.get(agentId) : undefined;
-        return record ? expandAtomContextsWithOrigin(record, bundlesById) : null;
-      });
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(PARALLEL_PREVIEWS, entries.length) }, worker));
+  const collected = await inParallel(Object.entries(profiles), ([agentId, raw]) =>
+    collectProfile(options, nodeId, agentId, raw, () => {
+      const record = raw.source === "db" ? recordsById.get(agentId) : undefined;
+      return record ? expandAtomContextsWithOrigin(record, bundlesById) : null;
+    }));
   return { node_id: nodeId, collected_at: new Date().toISOString(), profiles: collected };
 }
 
@@ -92,7 +128,7 @@ async function collectProfile(
       agent_id: agentId,
       ignore_conditions: true,
       summary_only: true,
-      session: { source: "browser", backend: typeof raw.backend === "string" ? raw.backend : "claude", agent: agentId },
+      session: browserSession(agentId, raw),
     });
     const sources = ((preview as { manifest?: { sources?: unknown } } | null)?.manifest?.sources);
     if (!Array.isArray(sources)) throw new Error("preview response has no manifest.sources");

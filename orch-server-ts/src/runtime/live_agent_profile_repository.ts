@@ -26,7 +26,7 @@ export function createLiveAgentProfileRepository(
         SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.aliases,
           p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope, p.dedicated_purpose,
           p.claude_auto_memory_enabled, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
-          p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir) ORDER BY b.node_id)
+          p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
           FROM agent_profile_node_bindings b WHERE b.agent_id = p.agent_id), '[]'::jsonb) AS node_bindings
         FROM agent_profiles p ORDER BY p.agent_id ASC
       `);
@@ -41,7 +41,7 @@ export function createLiveAgentProfileRepository(
         SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.aliases,
           p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope, p.dedicated_purpose,
           p.claude_auto_memory_enabled, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
-          p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir) ORDER BY b.node_id)
+          p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
           FROM agent_profile_node_bindings b WHERE b.agent_id = p.agent_id), '[]'::jsonb) AS node_bindings
         FROM agent_profiles p WHERE p.agent_id = ${agentId} LIMIT 1
       `);
@@ -57,10 +57,11 @@ export function createLiveAgentProfileRepository(
         await tx`DELETE FROM agent_profile_node_bindings WHERE agent_id = ${input.agentId}
           AND node_id NOT IN (SELECT jsonb_array_elements_text(${tx.json(input.node_bindings.map((binding) => binding.node_id))}::jsonb))`;
         for (const binding of input.node_bindings) {
-          await tx`INSERT INTO agent_profile_node_bindings (agent_id, node_id, workspace_dir)
-            VALUES (${input.agentId}, ${binding.node_id}, ${binding.workspace_dir})
-            ON CONFLICT (agent_id, node_id) DO UPDATE SET workspace_dir = EXCLUDED.workspace_dir, updated_at = NOW()
-            WHERE agent_profile_node_bindings.workspace_dir IS DISTINCT FROM EXCLUDED.workspace_dir`;
+          await tx`INSERT INTO agent_profile_node_bindings (agent_id, node_id, workspace_dir, overrides)
+            VALUES (${input.agentId}, ${binding.node_id}, ${binding.workspace_dir}, ${tx.json(binding.overrides ?? {})})
+            ON CONFLICT (agent_id, node_id) DO UPDATE SET workspace_dir = EXCLUDED.workspace_dir, overrides = EXCLUDED.overrides, updated_at = NOW()
+            WHERE (agent_profile_node_bindings.workspace_dir, agent_profile_node_bindings.overrides)
+              IS DISTINCT FROM (EXCLUDED.workspace_dir, EXCLUDED.overrides)`;
         }
         return { ...rows[0], node_bindings: input.node_bindings };
       });

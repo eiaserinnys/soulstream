@@ -301,9 +301,26 @@ export const AgentProfileExecutionFields = {
   agents_sdk: AgentProfileSchema.shape.agents_sdk.unwrap().nullable().optional(),
 };
 
+/** 노드 바인딩이 최상위 값을 덮어쓰는 실행 칸과 도구 칸. 칸을 빼면 최상위 값을 따른다. */
+export const AgentProfileNodeOverridesSchema = z.object({
+  default_preset: AgentProfileSchema.shape.default_preset,
+  backend: AgentProfileSchema.shape.backend.optional(),
+  max_turns: AgentProfileSchema.shape.max_turns,
+  context_scope: AgentProfileSchema.shape.context_scope,
+  dedicated_purpose: DedicatedPurposeSchema.optional(),
+  claude_auto_memory_enabled: AgentProfileSchema.shape.claude_auto_memory_enabled,
+  requires_trusted_execution: AgentProfileSchema.shape.requires_trusted_execution,
+  claude_permission_mode: AgentProfileSchema.shape.claude_permission_mode,
+  allowed_tools: AgentProfileSchema.shape.allowed_tools,
+  disallowed_tools: AgentProfileSchema.shape.disallowed_tools,
+  always_load_tools: AgentProfileSchema.shape.always_load_tools,
+}).strict();
+export type AgentProfileNodeOverrides = z.infer<typeof AgentProfileNodeOverridesSchema>;
+
 export const AgentProfileNodeBindingsSchema = z.array(z.object({
   node_id: z.string().min(1),
   workspace_dir: z.string().min(1),
+  overrides: AgentProfileNodeOverridesSchema.optional(),
 })).refine((bindings) => new Set(bindings.map((binding) => binding.node_id)).size === bindings.length, {
   message: "node_bindings must have unique node_id values",
 });
