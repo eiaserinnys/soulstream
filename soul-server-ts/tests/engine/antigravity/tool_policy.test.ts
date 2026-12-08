@@ -1,8 +1,13 @@
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  ANTIGRAVITY_TOOL_GATE_SOURCE,
   antigravitySubagentTools,
   computeAntigravityToolPolicy,
 } from "../../../src/engine/antigravity/tool_policy.js";
+import { makeTempDirSync } from "../../helpers/temp_dir.js";
 import {
   AGENT_U_ALLOWED,
   AGENT_U_DENIED,
@@ -85,6 +90,32 @@ describe("Antigravity restricted tool policy", () => {
     const policy = computeAntigravityToolPolicy({ allowedTools: ["Agent"], disallowedTools: ["Agent"], agentId: "test" });
     expect(policy.definitionTools).not.toContain("invoke_subagent");
     expect(policy.definitionTools).not.toContain("wait");
+  });
+
+  it("denies killing processes by name even with Bash allowed and for a subagent", () => {
+    const directory = makeTempDirSync("agy-gate-kill-");
+    const gatePath = join(directory, "tool-gate.cjs");
+    const policyPath = join(directory, "policy.json");
+    const parentConversationFile = join(directory, "parent-conversation");
+    const { gate } = computeAntigravityToolPolicy({ allowedTools: ["Bash"], agentId: "kill" });
+    writeFileSync(gatePath, ANTIGRAVITY_TOOL_GATE_SOURCE);
+    writeFileSync(parentConversationFile, "parent");
+    writeFileSync(policyPath, JSON.stringify({
+      ...gate, allowedTools: ["run_command"], subagentTools: ["run_command"], parentConversationFile,
+    }));
+    const decide = (conversationId: string, CommandLine: string) => JSON.parse(spawnSync(
+      process.execPath,
+      [gatePath, policyPath],
+      { input: JSON.stringify({ conversationId, toolCall: { name: "run_command", args: { CommandLine } } }), encoding: "utf8" },
+    ).stdout) as { decision: string; reason?: string };
+
+    for (const conversationId of ["parent", "child"]) {
+      expect(decide(conversationId, "pkill node")).toEqual({
+        decision: "deny",
+        reason: expect.stringContaining("kill <PID>"),
+      });
+      expect(decide(conversationId, "kill 12345")).toEqual({ decision: "allow" });
+    }
   });
 
   it("maps a Claude eye definition's tools for a subagent", () => {

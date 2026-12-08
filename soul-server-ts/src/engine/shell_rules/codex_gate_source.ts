@@ -1,4 +1,5 @@
 import { SHELL_COMMAND_ALLOW_SOURCE } from "./command_allow_source.js";
+import { PROCESS_KILL_DENIAL_SOURCE } from "./process_kill_denial.js";
 
 /**
  * Codex PreToolUse 훅이 부르는 자기완결 게이트 소스(node 내장 모듈만 사용).
@@ -10,33 +11,21 @@ const fs = require("node:fs");
 function pass() {
   process.exit(0);
 }
-function deny(reason) {
+function block(permissionDecisionReason) {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: {
     hookEventName: "PreToolUse",
     permissionDecision: "deny",
-    permissionDecisionReason: "Blocked by the Soulstream agent profile shell rules: " + reason,
+    permissionDecisionReason,
   } }));
   process.exit(0);
+}
+function deny(reason) {
+  block("Blocked by the Soulstream agent profile shell rules: " + reason);
 }
 
 ${SHELL_COMMAND_ALLOW_SOURCE}
 
-function withoutHeredocBodies(text) {
-  const lines = text.split("\n");
-  const kept = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    kept.push(line);
-    for (const match of line.matchAll(/(?<!<)<<(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|([A-Za-z_][A-Za-z0-9_.-]*))/g)) {
-      const word = match[2] || match[3] || match[4];
-      let end = index + 1;
-      while (end < lines.length && (match[1] ? lines[end].replace(/^\t+/, "") : lines[end]) !== word) end += 1;
-      const delimiterFound = end < lines.length;
-      if (delimiterFound) index = end;
-    }
-  }
-  return kept.join("\n");
-}
+${PROCESS_KILL_DENIAL_SOURCE}
 
 function stripPrefixes(segment) {
   let rest = segment.trimStart();
@@ -78,6 +67,8 @@ try {
   if (input.tool_name !== "Bash") pass();
   const command = input.tool_input.command;
   if (typeof command !== "string") deny("invalid hook input");
+  const processKill = processKillDenial(command);
+  if (processKill) block(processKill);
   if (policy.denyAll) deny("disallowed_tools has Bash");
   const rule = deniedRule(policy.deny, command);
   if (rule) deny("disallowed_tools has " + rule.item);

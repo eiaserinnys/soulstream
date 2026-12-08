@@ -16,6 +16,7 @@ import {
   makeCompactSystemReminder,
 } from "./claude_sdk_prompt.js";
 import { ClaudeRuntimeState } from "./claude_sdk_runtime_state.js";
+import { processKillDenial } from "./shell_rules/process_kill_denial.js";
 import { makeGenericHookEvents } from "./claude_sdk_tool_event_mapper.js";
 
 export function buildClaudeSdkHooks(params: {
@@ -57,6 +58,16 @@ export function buildClaudeSdkHooks(params: {
             );
             const toolInput = asRecord(record?.tool_input);
             const command = asString(toolInput?.command);
+            const denial = command === undefined ? undefined : processKillDenial(command);
+            if (denial) {
+              return {
+                hookSpecificOutput: {
+                  hookEventName: "PreToolUse",
+                  permissionDecision: "deny",
+                  permissionDecisionReason: denial,
+                },
+              };
+            }
             // Claude Code는 heredoc이나 here-string이 든 명령에는 `< /dev/null`을 붙이지 않아,
             // 셸 표준입력이 닫히지 않는 소켓으로 남고 그것을 읽는 명령이 시간 제한까지 멈춘다.
             if (!command?.includes("<<")) return {};
