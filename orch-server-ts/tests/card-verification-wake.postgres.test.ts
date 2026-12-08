@@ -28,7 +28,7 @@ const warn = vi.fn();
 beforeAll(async () => {
   h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h);
   await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN metadata JSONB,
-    ADD COLUMN termination_reason TEXT, ADD COLUMN termination_event_id INTEGER`;
+    ADD COLUMN termination_reason TEXT, ADD COLUMN termination_detail TEXT, ADD COLUMN termination_event_id INTEGER`;
   await h.sql`INSERT INTO folders(id,name) VALUES('wake','검증 대기')`;
   await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status) VALUES('owner','node','worker','model','running')`;
   await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;

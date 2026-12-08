@@ -963,6 +963,7 @@ export async function createLiveProductionApplication(
     findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
   });
   cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
+    isInventoryPending: sessionReconciliation.isInventoryPending,
     availability:providers.modelPresetAvailability,notifier:pushNotifier,admin:providers.adminUsersRoutes.provider,
     broadcaster:runtimeServices.sessionBroadcaster,defaultExecutionNodeId:defaultExecutionNode.current,warn:context.warn,
     systemTimezone:installationSettings.systemTimezone,

@@ -76,6 +76,7 @@ export async function createCardDispatchRuntime(options: {
   broadcaster: InMemorySseReplayBroadcaster<SessionStreamEvent>;
   defaultExecutionNodeId: DefaultExecutionNodeLookup;
   systemTimezone?: () => string;
+  isInventoryPending?: (nodeId: string) => boolean;
   warn: (message: string) => void;
   onReportsChanged?: PublishPersistentReports;
   appendTimeline?: AppendReportTimeline;
@@ -209,6 +210,7 @@ export async function createCardDispatchRuntime(options: {
     defaultNodeId: options.defaultExecutionNodeId,
     systemTimezone: options.systemTimezone,
     isNodeConnected: nodeId => options.router.isNodeConnected(nodeId),
+    isInventoryPending: options.isInventoryPending,
     cards: serviceProvider,
     deliveryExists: async (id, acceptedOnly) => {
       const row = await new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient).get(id);

@@ -25,7 +25,7 @@ describe("card comments HTTP, storage, and delivery", () => {
   beforeAll(async () => {
     h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h);
     await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN metadata JSONB,
-      ADD COLUMN termination_reason TEXT, ADD COLUMN termination_event_id INTEGER`;
+      ADD COLUMN termination_reason TEXT, ADD COLUMN termination_detail TEXT, ADD COLUMN termination_event_id INTEGER`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('comment-folder','커멘트')`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
     cards = new CardControlPlaneService(sql, {

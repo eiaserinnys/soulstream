@@ -14,10 +14,11 @@ describe("durable card status reminders", () => {
   let now: number;
   const origin = Date.parse("2026-10-03T08:00:00Z");
   const messages = vi.fn<CardDispatcherOptions["sendMessage"]>();
+  const resolveTarget = vi.fn(() => ({ available: false }));
   const warn = vi.fn(), kick = vi.fn(async () => {});
   const human = { actorKind: "user" as const, actorSessionId: null };
   const makeDispatcher = () => new CardDispatcher({ defaultNodeId:()=>"node-a", repository: repo, cards: async () => cards,
-    resolveTarget: vi.fn() as never, launch: vi.fn(), notify: vi.fn(), sendMessage: messages, warn,
+    resolveTarget: resolveTarget as never, launch: vi.fn(), notify: vi.fn(), sendMessage: messages, warn,
     deliveryExists: async (id: string, acceptedOnly?: boolean) => (await h.sql`SELECT delivery_id FROM session_deliveries WHERE delivery_id=${id}
       AND (${acceptedOnly !== true} OR state IN ('queued','delivered') OR aggregate_state='consumed')`).length > 0,
     abandonDelivery: async () => {},
@@ -33,7 +34,7 @@ describe("durable card status reminders", () => {
     await h.sql`TRUNCATE sessions,folder_operations,session_delivery_relation_consumptions RESTART IDENTITY CASCADE`;
     await h.sql`DELETE FROM cards`;
     await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status) VALUES ('root','node','agent-q','running'),('child','node','agent-q','running'),('grand','node','agent-q','running')`;
-    now = origin; warn.mockReset(); kick.mockClear(); messages.mockReset();
+    now = origin; resolveTarget.mockReturnValue({ available: false }); warn.mockReset(); kick.mockClear(); messages.mockReset();
     messages.mockImplementation(async (sessionId, _text, _admission, delivery) => {
       expect(delivery).toMatchObject({ actorKind: "system", actorSessionId: null });
       await h.sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash,state,aggregate_state,created_at)
@@ -85,6 +86,35 @@ describe("durable card status reminders", () => {
     else await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed'`;
   }
   const ownerSilentText = (number: number, id: string, lastTurnEnd: string) => `[카드 상태 확인] 카드 #${number} 「원문」(${id})는 진행 중인데 담당 세션이 30분 넘게 턴을 마친 채이고, 돌고 있는 하위 세션도 예약된 깨움도 없습니다. 마지막 턴 종료: ${lastTurnEnd}. 기다리는 것이 있으면 무엇인지와 그것이 실제로 올 수 있는지 확인하세요. 끝난 하위 세션은 스스로 다시 보고하지 않습니다(완료 알림에 「이어서 다시 보고합니다」가 있던 경우만 예외). 올 수 없으면 결과를 직접 확인해 이어 가고, 정한 시각에 다시 볼 일이면 검증 대기(깨울 시각과 기다리는 것)로, 남이 풀어 줄 일이면 막힘으로 옮기세요. 이대로 30분이 더 지나면 카드를 막힘으로 옮깁니다.`;
+  it("recovers an interrupted card once and blocks it after a second shutdown", async () => {
+    const id = await seed("on_hold", undefined, "interrupted", "killed");
+    await h.sql`UPDATE sessions SET termination_detail='node_disconnect_timeout' WHERE session_id='root'`;
+    resolveTarget.mockReturnValue({ available: true });
+    await tick();
+    expect(messages).not.toHaveBeenCalled();
+
+    await h.sql`UPDATE cards SET status='running' WHERE id=${id}`;
+    await tick();
+    expect(messages).toHaveBeenCalledOnce();
+    expect(messages.mock.calls[0]?.[3]?.deliveryId).toBe(`card-interruption-recovery:${id}:root`);
+    await tick();
+    await unchanged(id, "running");
+
+    await consume();
+    await tick();
+    await unchanged(id, "running");
+
+    await h.sql`UPDATE sessions SET status='running' WHERE session_id='root'`;
+    await tick();
+    await unchanged(id, "running");
+    await receipt("root", "interrupted", 0, "killed");
+    await h.sql`UPDATE sessions SET termination_detail='shutdown' WHERE session_id='root'`;
+    resolveTarget.mockReturnValue({ available: false });
+    await tick();
+    expect(messages).toHaveBeenCalledOnce();
+    expect((await cards.getCard(id))!.card.blocked_kind).toBe("no_report");
+    await unchanged(id, "blocked");
+  });
   it("skips reminder facts for updates of a running root", async () => {
     const id = await seed("running", undefined, "running");
     const facts = vi.spyOn(repo, "reminderFacts");

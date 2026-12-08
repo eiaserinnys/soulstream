@@ -25,6 +25,7 @@ export type CardReminderFacts = {
   rootSessionId: string;
   rootStatus: string;
   rootTerminationReason: string | null;
+  rootTerminationDetail?: string | null;
   rootTerminationEventId: number | null;
   activeDescendants: boolean;
   activeTree: boolean;

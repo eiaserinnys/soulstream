@@ -103,7 +103,9 @@ export function normalizeDecisionObservation(r: DecisionObservation) {
     if (typeof v === 'object') {
       // The baseline predates cards.outcome. Migration gives these rows a null outcome.
       const fields = key === 'card' ? { outcome: null, ...v } : v;
-      return Object.fromEntries(Object.entries(fields).map(([k, value]) => [k, walk(value, k, base)]));
+      return Object.fromEntries(Object.entries(fields)
+        .filter(([k, value]) => k !== 'termination_detail' || value !== null)
+        .map(([k, value]) => [k, walk(value, k, base)]));
     }
     if (/session_?id$/i.test(key) || key === 'sessionId') return session(v);
     if (/event_?id$/i.test(key) || key === 'eventId' || key === 'baseline_event_id') return v === previous[key] ? 'previous.event' : 'event';
