@@ -92,6 +92,7 @@ def incomplete_binding(page, ctx, dialog):
 def assembly_loading(page, ctx):
     dialog = open_agent(page, ctx, "&assemblyState=loading")
     open_tab(page, dialog, "instructions")
-    expect(dialog.get_by_label("조립하는 중").first).to_be_visible()
+    dialog.get_by_role("button", name="조립 결과 보기").click()
+    expect(dialog.get_by_test_id("agent-assembly-nodes").get_by_role("status").first).to_contain_text("조립하는 중")
     shot(page, ctx, "loading-assembly")
     return dialog

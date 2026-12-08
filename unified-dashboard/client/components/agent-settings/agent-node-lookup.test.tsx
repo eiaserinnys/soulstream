@@ -9,7 +9,7 @@ import { jsonResponse } from "../../tests/dom_test_helpers";
 import { MCP_PREVIEW, mcpConfig, profile } from "./__tests__/agent-test-fixtures";
 import {
   agentRow, connectNodes, disposeAgentSettings, editorRoot, mountEditor, renderEditor, resetPortraits,
-  setSelect, settle, stubEditorFetch, tabs,
+  settle, stubEditorFetch, tabs,
 } from "./__tests__/agent-test-support";
 
 const shownAgentLine = () => editorRoot().querySelector('[data-testid="agent-profile-editor"] header p')?.textContent;
@@ -39,9 +39,9 @@ describe("에이전트 노드 조회와 MCP", () => {
 
   it("shows an explicit notice on the MCP tab when no node is connected", async () => {
     useOrchestratorStore.setState({ nodes: new Map() });
-    stubEditorFetch({ profiles: [profile] });
+    stubEditorFetch({ profiles: [profile], handle: ({ url }) => url === "/api/mcp/config" ? jsonResponse(mcpConfig()) : undefined });
     await renderEditor("MCP");
-    expect(document.body.textContent).toContain("연결된 노드가 없습니다.");
+    expect(document.body.textContent).toContain("MCP를 중앙에서 관리하는 노드가 없습니다.");
     expect(document.body.textContent).not.toContain("미리보기를 불러오는 중");
   });
 
@@ -65,7 +65,7 @@ describe("에이전트 노드 조회와 MCP", () => {
     await settle();
     expect(shownAgentLine()).toContain(target);
     expect(previews.every(url => url.includes(`/${target}/`))).toBe(true);
-    if (mode === "slow") expect(container.textContent).not.toContain("에이전트 MCP 연결 (node-a)");
+    if (mode === "slow") expect(container.querySelector('[data-testid="agent-mcp-nodes"] [data-node-id="node-a"]')).not.toBeNull();
     if (mode === "slow") { release(jsonResponse({ agents: [{ id: "yaml-worker", name: "YAML 작업자", source: "yaml" }] })); await settle(); }
     await vi.waitFor(() => expect(previews.some(url => url.includes(`/${target}/`))).toBe(true));
     expect(shownAgentLine()).toContain(target);
@@ -86,12 +86,17 @@ describe("에이전트 노드 조회와 MCP", () => {
     });
     mountEditor({ request: request as typeof fetch, initialMcpTarget: { agentId: "yaml-worker", nodeId: "node-a" } });
     await vi.waitFor(() => expect(previews.some(url => url.includes("/yaml-worker/"))).toBe(true));
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("node-a MCP 프로필"));
     flushSync(() => agentRow("새마음").click());
-    await vi.waitFor(() => expect(previews.some(url => url.includes("/agent-s/preview?node_id=node-a"))).toBe(true));
-    setSelect("실행 노드", "node-b");
+    await settle();
+    const toggle = (nodeId: string) =>
+      document.body.querySelector<HTMLButtonElement>(`[data-testid="agent-mcp-nodes"] [data-node-id="${nodeId}"] button[aria-expanded]`)!;
+    expect([toggle("node-a"), toggle("node-b")].map(item => item.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
+    expect(previews.some(url => url.includes("/agent-s/"))).toBe(false);
+    flushSync(() => toggle("node-b").click());
     await vi.waitFor(() => expect(previews.some(url => url.includes("/agent-s/preview?node_id=node-b"))).toBe(true));
-    setSelect("실행 노드", "node-a");
-    await vi.waitFor(() => expect(previews.filter(url => url.includes("/agent-s/preview?node_id=node-a")).length).toBe(2));
+    flushSync(() => toggle("node-a").click());
+    await vi.waitFor(() => expect(previews.filter(url => url.includes("/agent-s/preview?node_id=node-a")).length).toBe(1));
     expect(previews.filter(url => url.includes("/yaml-worker/")).length).toBe(1);
   });
 });

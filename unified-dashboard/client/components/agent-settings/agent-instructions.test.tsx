@@ -7,11 +7,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "../../tests/dom_test_helpers";
 import { assemblyRoutes, bundledProfile, bundles, profile, sampleContext } from "./__tests__/agent-test-fixtures";
 import {
-  click, clickAndSettle, connectNodes, disposeAgentSettings, field, footer, openTab, renderEditor,
+  button, click, clickAndSettle, connectNodes, disposeAgentSettings, field, footer, openTab, renderEditor,
   resetPortraits, save, setInput, setSelect, settle, stubEditorFetch,
 } from "./__tests__/agent-test-support";
 
 const status = () => footer().querySelector('[role="status"]')?.textContent;
+const placed = <T extends object>(value: T) => ({ ...value, node_bindings: [{ node_id: "node-a", workspace_dir: "/workspace/a" }] });
+
+async function openAssemblyRow() {
+  await clickAndSettle("조립 결과 보기");
+  flushSync(() => document.body.querySelector<HTMLButtonElement>('[data-testid="agent-assembly-nodes"] [data-node-id="node-a"] button[aria-expanded]')!.click());
+  await settle();
+}
 
 beforeEach(() => {
   resetPortraits();
@@ -20,11 +27,11 @@ beforeEach(() => {
 afterEach(disposeAgentSettings);
 
 describe("에이전트 지침과 저장", () => {
-  it("explains where context bundles are edited", async () => {
+  it("offers the way to where context bundles are edited", async () => {
     stubEditorFetch({ bundles, profiles: [profile] });
     await renderEditor("지침");
 
-    expect(document.body.textContent).toContain("번들 내용은 설정의 「컨텍스트 번들」에서 고칩니다.");
+    expect(button("번들 관리").disabled).toBe(false);
   });
 
   it("saves the edited profile with its optimistic version and preserved conditions", async () => {
@@ -89,14 +96,14 @@ describe("에이전트 지침과 저장", () => {
   });
 
   it("updates assembly order and request when bundle references change", async () => {
-    const { calls } = stubEditorFetch({ bundles, profiles: [bundledProfile], handle: (call) => assemblyRoutes(call)
+    const { calls } = stubEditorFetch({ bundles, profiles: [placed(bundledProfile)], handle: (call) => assemblyRoutes(call)
       ?? (call.method === "PUT" ? jsonResponse({ ...bundledProfile, version: 4 }) : undefined) });
     await renderEditor("지침");
     click("common-rules 아래로");
     click("human-facing 제거");
     setSelect("추가할 번들", "windows-host");
     click("번들 추가");
-    await clickAndSettle("다시 조립");
+    await openAssemblyRow();
     const assembly = document.body.querySelector('[data-testid="agent-context-assembly"]')!;
     const rows = Array.from(assembly.querySelectorAll("button")).filter(button => button.textContent?.includes("깊이"));
     expect(rows.map(row => row.textContent)).toEqual([
@@ -126,19 +133,22 @@ describe("에이전트 지침과 저장", () => {
   });
 
   it("assembles the current spec and shows title, status and character counts", async () => {
-    const { calls } = stubEditorFetch({ profiles: [profile], handle: assemblyRoutes });
+    const { calls } = stubEditorFetch({ profiles: [placed(profile)], handle: assemblyRoutes });
     await renderEditor();
     openTab("지침");
     await settle();
+    expect(calls.filter(call => call.url.includes("context-preview"))).toHaveLength(0);
+    click("조립 결과 보기");
     await vi.waitFor(() => expect(calls.filter(call => call.url.includes("context-preview"))).toHaveLength(1));
     expect(calls.find(call => call.url.includes("context-preview"))).toMatchObject({ url: "/api/nodes/node-a/agents/context-preview", body: {
       atom_contexts: profile.atom_contexts, session: { source: "browser", backend: "claude", agent: "agent-s" },
     } });
-    await vi.waitFor(() => expect(document.body.textContent).toContain("운영 지침"));
+    flushSync(() => document.body.querySelector<HTMLButtonElement>('[data-testid="agent-assembly-nodes"] [data-node-id="node-a"] button[aria-expanded]')!.click());
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="agent-context-assembly"]')?.textContent).toContain("운영 지침"));
     const assembly = document.body.querySelector('[data-testid="agent-context-assembly"]')!;
     expect(assembly.textContent).toContain("345자");
     expect(assembly.textContent).not.toContain("87");
-    const row = Array.from(document.body.querySelectorAll("button")).find(button => button.textContent?.includes("운영 지침"));
+    const row = Array.from(assembly.querySelectorAll("button")).find(item => item.textContent?.includes("운영 지침"));
     expect(row).toBeDefined();
     expect(row!.hasAttribute("aria-expanded")).toBe(false);
     flushSync(() => row!.click());

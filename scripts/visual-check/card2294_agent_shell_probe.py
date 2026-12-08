@@ -44,11 +44,11 @@ def tab_view(tab_id):
         open_tab(page, dialog, tab_id)
         expect(dialog.locator("[data-slot=frame-loading]")).to_have_count(0)
         if tab_id == "instructions":
-            expect(dialog.get_by_test_id("agent-context-assembly")).to_be_visible()
+            expect(dialog.get_by_role("button", name="조립 결과 보기")).to_have_attribute("aria-expanded", "false")
         if tab_id == "overview":
             expect(dialog.get_by_role("heading", name="검수 프로필")).to_be_visible()
             expect(dialog.get_by_text("agent-q · 2곳에서 실행")).to_be_visible()
-        expect(dialog.get_by_role("combobox", name="실행 노드")).to_have_count(1 if tab_id in ("instructions", "mcp") else 0)
+        expect(dialog.get_by_role("combobox", name="실행 노드")).to_have_count(0)
         fits(page, dialog)
         if tab_id in MOVED_ROWS:
             MOVED_ROWS[tab_id](page, ctx, dialog)
