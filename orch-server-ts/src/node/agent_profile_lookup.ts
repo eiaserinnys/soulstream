@@ -5,11 +5,12 @@ import type {
 } from "./registry.js";
 import type { AgentProfileRecord } from "./agent_profile_routes.js";
 import { agentPortraitUrl } from "./agent_portrait_model.js";
+import { nodeDefaultPreset } from "./agent_profile_execution.js";
 
 export type AgentProfileIdentityOverlay = Pick<
   AgentProfileRecord,
   "agentId" | "name" | "defaultPreset" | "aliases" | "hasPortrait"
-> & Partial<Pick<AgentProfileRecord, "portrait">>;
+> & Partial<Pick<AgentProfileRecord, "portrait" | "node_bindings">>;
 
 export type RegisteredAgentProfile = {
   readonly nodeId: string;
@@ -98,17 +99,18 @@ function resolvedProfile(
   overlay?: AgentProfileIdentityOverlay,
 ): RegisteredAgentProfile {
   const backend = nonEmptyString(agent.backend) ?? "claude";
+  const overlayDefaultPreset = overlay && nodeDefaultPreset(overlay, nodeId);
   const defaultPreset =
     aliasDefaultPreset ?? (overlay === undefined
       ? nonEmptyString(agent.default_preset)
-      : overlay.defaultPreset ?? undefined);
+      : overlayDefaultPreset);
   const effectiveAgent = overlay === undefined
     ? agent
     : {
         ...agent,
         name: overlay.name,
         aliases: overlay.aliases,
-        default_preset: overlay.defaultPreset ?? undefined,
+        default_preset: overlayDefaultPreset,
         ...(overlay.hasPortrait && overlay.portrait
           ? { portrait_url: agentPortraitUrl({ agentId: overlay.agentId, sha256: overlay.portrait.sha256 }) }
           : {}),

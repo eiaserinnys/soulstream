@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS agent_profile_node_bindings (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (agent_id, node_id)
 );
+ALTER TABLE agent_profile_node_bindings ADD COLUMN IF NOT EXISTS overrides JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE TABLE IF NOT EXISTS agent_portraits (
     agent_id        TEXT PRIMARY KEY,

@@ -116,6 +116,8 @@ function unknownPresetIds(patch: AgentProfilePatch, modelCatalog: ModelCatalogSo
     ...(typeof patch.defaultPreset === "string" ? [patch.defaultPreset] : []),
     ...(patch.aliases ?? []).flatMap((alias) =>
       typeof alias === "string" || alias.default_preset === undefined ? [] : [alias.default_preset]),
+    ...(patch.node_bindings ?? []).flatMap((binding) =>
+      binding.overrides?.default_preset === undefined ? [] : [binding.overrides.default_preset]),
   ];
   return supplied.filter((id) => !known.has(id));
 }
