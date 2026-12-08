@@ -5,7 +5,8 @@ import { PendingNodeCommandRejectedError, PendingNodeCommandTimeoutError } from 
 const wakeAt = Date.parse("2026-11-17T00:00:00Z");
 
 function fixture(connected: boolean, elapsed: number) {
-  const card = { id: "card", assignee_session_id: "owner", wake_at: new Date(wakeAt), waiting_for: "확인", version: 1 };
+  const card = { id: "card", assignee_session_id: "owner", wake_at: new Date(wakeAt), waiting_for: "확인", version: 1, status: "awaiting_verification" };
+  const current = { ...card, now: null, items: [] };
   const owner = { session_id: "owner", node_id: "node", status: "completed" };
   const delivery = { exists: false, accepted: false };
   const clock = { elapsed };
@@ -18,7 +19,7 @@ function fixture(connected: boolean, elapsed: number) {
       limited: async () => [], awaitingVerification: async () => [card],
       ownerSession: async () => owner,
     } as never,
-    cards: async () => ({ setCardStatus, resumeVerificationCard, getCard: async () => ({ card: { ...card, now: null, items: [] }, questions: [] }) }) as never,
+    cards: async () => ({ setCardStatus, resumeVerificationCard, getCard: async () => ({ card: current, questions: [] }) }) as never,
     resolveTarget: vi.fn() as never, launch: vi.fn(), sendMessage,
     deliveryExists: async (_id: string, acceptedOnly?: boolean) => acceptedOnly ? delivery.accepted : delivery.exists,
     abandonDelivery, notify: vi.fn(), warn: vi.fn(),
@@ -26,10 +27,17 @@ function fixture(connected: boolean, elapsed: number) {
     isNodeConnected: () => connected,
     orchestration: { enabled: async () => true, kick: async () => {}, ownsSession: async () => false },
   });
-  return { dispatcher, sendMessage, setCardStatus, resumeVerificationCard, abandonDelivery, owner, delivery, clock };
+  return { dispatcher, sendMessage, setCardStatus, resumeVerificationCard, abandonDelivery, owner, delivery, clock, current };
 }
 
 describe("verification wake after restart", () => {
+  it("ignores a selected wait after a manual resume", async () => {
+    const f = fixture(true, 0);
+    f.current.status = "running";
+    await f.dispatcher.checkLimits();
+    expect(f.sendMessage).not.toHaveBeenCalled();
+    expect(f.resumeVerificationCard).not.toHaveBeenCalled();
+  });
   it("defers a disconnected node inside the grace period", async () => {
     const f = fixture(false, 60_000);
     await f.dispatcher.checkLimits();

@@ -301,6 +301,9 @@ export class CardDispatcher {
         }
     }
     private async wakeAwaitingVerification(card: DispatchCard, cards: CardControlPlaneService, now: number): Promise<void> {
+        const detail = await cards.getCard(card.id);
+        if (!detail || detail.card.status !== "awaiting_verification" || detail.card.archived
+            || detail.card.version !== card.version || detail.card.assignee_session_id !== card.assignee_session_id) return;
         const owner = card.assignee_session_id ? await this.options.repository.ownerSession(card.assignee_session_id) : null;
         if (!owner) {
             await this.blockVerificationWake(card, cards, "담당 세션이 없습니다");
@@ -313,8 +316,6 @@ export class CardDispatcher {
         let unconfirmed = false;
         try {
             if (!(await this.options.deliveryExists(deliveryId))) {
-                const detail = await cards.getCard(card.id);
-                if (!detail) return;
                 await this.deliver(card, owner.session_id,
                     `[검증 대기 시각] 기다리던 것: ${card.waiting_for}. 확인해 결과를 항목에 남기고, 아직이면 다시 검증 대기로 둔다.\n\n${buildCardStatus(detail)}`,
                     { deliveryId, actorKind: "system", actorSessionId: null });
