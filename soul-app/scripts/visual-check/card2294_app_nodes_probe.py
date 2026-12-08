@@ -48,6 +48,32 @@ def assert_inside(page, ctx, test_id, width=None):
     assert not clipped, f'글이 잘리거나 넘친다 {clipped}'
 
 
+RUNTIME_LINE = 'runtime ok / 6 agents / 2 tasks / up 26h 3m'
+ONE_LINE_JS = """(row) => {
+  const texts = [...row.querySelectorAll('div[dir]')].filter(el => el.textContent.trim());
+  const centers = texts.map(el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; });
+  const wrapped = texts.filter(el => el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * 1.5
+    || el.scrollWidth > el.clientWidth + 1).map(el => el.textContent);
+  return { wrapped, spread: Math.max(...centers) - Math.min(...centers), height: row.getBoundingClientRect().height };
+}"""
+
+
+def assert_cogito_lines(page):
+    rows = page.locator('[data-testid^="node-cogito-"]:not([data-testid^="node-cogito-toggle-"])')
+    expect(rows.first).to_be_visible()
+    for index in range(rows.count()):
+        row = rows.nth(index)
+        if row.locator('[aria-expanded="true"]').count():
+            continue
+        line = row.evaluate(ONE_LINE_JS)
+        assert not line['wrapped'] and line['spread'] <= 3 and line['height'] >= 44, f'cogito 줄이 한 줄이 아니거나 낮다 {line}'
+
+
+def assert_no_divider(page):
+    width = page.get_by_test_id('default-node-row').evaluate('el => getComputedStyle(el).borderBottomWidth')
+    assert width == '0px', f'기본 실행 노드 행 아래에 선이 있다 {width}'
+
+
 def enter(page, ctx, item, state=None, lang='ko'):
     open_settings(page, ctx, state, lang)
     page.get_by_test_id(f'settings-category-{item}').click()
@@ -74,15 +100,36 @@ def nodes(page, ctx):
     enter(page, ctx, 'nodes')
     expect(page.get_by_test_id('node-card-public-node')).to_contain_text(label('ko', 'app-settings', 'nodesSettings.sessionCount', count=3))
     expect(page.get_by_label(f"public-node-2, {label('ko', 'app-settings', 'nodesSettings.disconnected')}")).to_be_visible()
-    expect(page.get_by_test_id('node-cogito-public-node')).to_contain_text('runtime ok / 6 agents / 2 tasks / up 26h 3m')
+    cogito = page.get_by_test_id('node-cogito-public-node')
+    toggle = page.get_by_test_id('node-cogito-toggle-public-node')
+    expect(cogito).not_to_contain_text('runtime ok')
+    expect(cogito).to_have_text(re.compile('^Cogito[∧∨]$'))
+    expect(toggle).to_have_attribute('aria-expanded', 'false')
     expect(page.get_by_test_id('node-cogito-public-node-1')).to_contain_text('Timeout')
+    assert_cogito_lines(page)
     expect(page.get_by_test_id('node-cogito-public-node-2')).to_have_count(0)
     for node_id in ('public-node', 'public-node-1', 'public-node-2'):
         assert_inside(page, ctx, f'node-card-{node_id}')
     expect(page.get_by_test_id('settings-active-footer')).to_have_count(0)
+    shot(page, ctx, 'folded')
+    toggle.click()
+    expect(toggle).to_have_attribute('aria-expanded', 'true')
+    expect(cogito).to_contain_text(RUNTIME_LINE)
+    expect(page.get_by_test_id('node-cogito-public-node-1')).not_to_contain_text('runtime ok')
+    box = cogito.get_by_text(re.compile('^runtime')).bounding_box()
+    page.mouse.move(box['x'] + 2, box['y'] + box['height'] / 2)
+    page.mouse.down()
+    page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2, steps=5)
+    page.mouse.up()
+    assert page.evaluate('String(window.getSelection())'), '펼친 글이 선택되지 않는다'
+    expect(toggle).to_have_attribute('aria-expanded', 'true')
+    page.evaluate('window.getSelection().removeAllRanges()')
     page.get_by_test_id('nodes-refresh').click()
     expect(page.get_by_test_id('node-card-public-node')).to_be_visible()
     page.wait_for_timeout(400)
+    expect(cogito).to_contain_text(RUNTIME_LINE)
+    assert_inside(page, ctx, 'node-card-public-node')
+    shot(page, ctx, 'expanded')
     return modal(page)
 
 
@@ -101,7 +148,17 @@ def nodes_cogito_error(page, ctx):
     for node_id in ('public-node', 'public-node-1', 'public-node-2'):
         expect(page.get_by_test_id(f'node-card-{node_id}')).to_be_visible()
         expect(page.get_by_test_id(f'node-cogito-{node_id}')).to_contain_text(label('ko', 'app-settings', 'nodesSettings.unchecked'))
+    expect(page.locator('[data-testid^="node-cogito-toggle-"]')).to_have_count(0)
+    assert_cogito_lines(page)
     assert_inside(page, ctx, 'node-card-public-node')
+    return modal(page)
+
+
+def nodes_cogito_loading(page, ctx):
+    enter(page, ctx, 'nodes', 'nodes-cogito-loading')
+    expect(page.get_by_test_id('node-cogito-public-node')).to_have_text('Cogito' + text_of('ko', 'accounts', 'common.checking'))
+    expect(page.locator('[data-testid^="node-cogito-toggle-"]')).to_have_count(0)
+    assert_cogito_lines(page)
     return modal(page)
 
 
@@ -113,6 +170,7 @@ def nodes_long(page, ctx):
         clipped = cards.nth(index).evaluate(CLIPPED_JS)
         assert not clipped, f'긴 이름이 넘친다 {clipped}'
     no_overflow(page, ctx['width'])
+    assert_cogito_lines(page)
     return modal(page)
 
 
@@ -169,6 +227,7 @@ def placement(page, ctx):
     expect(row).to_contain_text('public-node')
     expect(editor(page)).to_have_value(re.compile('additionalSensitiveRoots'))
     expect(save_button(page)).to_be_disabled()
+    assert_no_divider(page)
     options = pick_node(page, 'public-node-1')
     assert text_of('ko', 'app-sessions', 'selection.auto') not in options and 'public-node-2' not in options, options
     save(ctx, {'sheet': options})
@@ -182,6 +241,8 @@ def placement_disconnected(page, ctx):
     row = page.get_by_test_id('default-node-row')
     expect(row).to_contain_text('public-node-2')
     expect(row).to_contain_text(text_of('ko', 'admin', 'nodePlacement.defaultNode.disconnectedMark'))
+    assert row.bounding_box()['height'] >= 44
+    assert_no_divider(page)
     assert_inside(page, ctx, 'settings-section-node-placement')
     return modal(page)
 
@@ -191,6 +252,7 @@ def placement_unset(page, ctx):
     expect(page.get_by_test_id('default-node-row')).to_contain_text(text_of('ko', 'admin', 'nodePlacement.defaultNode.unset'))
     expect(modal(page)).to_contain_text(text_of('ko', 'admin', 'nodePlacement.isolation.empty'))
     expect(editor(page)).to_have_count(0)
+    assert_no_divider(page)
     shot(page, ctx, 'before-create')
     page.get_by_test_id('isolation-create').click()
     expect(editor(page)).to_have_value(re.compile('excludedMcpServerNames'))
@@ -305,6 +367,14 @@ def tab_and_escape(page, ctx):
             page.keyboard.press('Tab')
             visited.append(page.evaluate(ACTIVE_JS))
             expect(editor(page)).to_be_focused()
+        if item == 'nodes':
+            for node_id in ('public-node', 'public-node-1'):
+                page.keyboard.press('Tab')
+                visited.append(page.evaluate(ACTIVE_JS))
+                expect(page.get_by_test_id(f'node-cogito-toggle-{node_id}')).to_be_focused()
+            page.keyboard.press('Enter')
+            expect(page.get_by_test_id('node-cogito-toggle-public-node-1')).to_have_attribute('aria-expanded', 'true')
+            expect(page.get_by_test_id('node-cogito-toggle-public-node-1')).to_be_focused()
         for info in visited:
             assert info and info['visible'] and info['inModal'], info
         results[item] = visited
@@ -320,9 +390,11 @@ def narrow_overflow(page, ctx):
         shot(page, ctx, f'{lang}-toc')
         enter(page, ctx, 'nodes', 'nodes-cogito-error', lang)
         assert_inside(page, ctx, 'settings-section-nodes')
+        assert_cogito_lines(page)
         shot(page, ctx, f'{lang}-nodes-unchecked')
         enter(page, ctx, 'nodes', lang=lang)
         assert_inside(page, ctx, 'settings-section-nodes')
+        assert_cogito_lines(page)
         shot(page, ctx, f'{lang}-nodes')
         enter(page, ctx, 'node-placement', 'placement-disconnected', lang)
         assert_inside(page, ctx, 'settings-section-node-placement')
@@ -361,7 +433,7 @@ def scenario(probe):
     ):
         probe.state(name, run, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     for name, run in (
-        ('nodes-loading', nodes_loading), ('nodes-empty', nodes_empty), ('nodes-error', nodes_error),
+        ('nodes-loading', nodes_loading), ('nodes-cogito-loading', nodes_cogito_loading), ('nodes-empty', nodes_empty), ('nodes-error', nodes_error),
         ('placement-loading', placement_loading), ('placement-load-error', placement_load_error),
         ('op14-focus', focus_after_press), ('op15-tab-escape', tab_and_escape),
     ):
