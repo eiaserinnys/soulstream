@@ -116,6 +116,8 @@ export type EventIngressRepositoryOptions = EventIngressRetryPolicyOptions & {
    * lets a stream announce the change. Never called for rolled-back writes.
    */
   readonly onSessionStatisticsFactsInserted?: () => void;
+  /** An ingress transaction committed; wakes the event search outbox worker. */
+  readonly onEventsCommitted?: () => void;
 };
 
 /** One committed transaction's ingress result plus what the stream must announce. */
@@ -171,6 +173,7 @@ export class EventIngressRepository {
   private readonly modelCatalog: ModelCatalogSource;
   private readonly warn: EventIngressWarnSink;
   private readonly onSessionStatisticsFactsInserted: (() => void) | undefined;
+  private readonly onEventsCommitted: (() => void) | undefined;
 
   constructor(
     private readonly sqlProvider: EventIngressSqlProvider,
@@ -183,6 +186,7 @@ export class EventIngressRepository {
     this.modelCatalog = options.modelCatalog;
     this.warn = options.warn ?? consoleEventIngressWarn;
     this.onSessionStatisticsFactsInserted = options.onSessionStatisticsFactsInserted;
+    this.onEventsCommitted = options.onEventsCommitted;
   }
 
   async commitBatch(
@@ -276,6 +280,7 @@ export class EventIngressRepository {
       attempt.kind === "committed" && attempt.committed.statisticsFactsInserted)) {
       this.onSessionStatisticsFactsInserted?.();
     }
+    if (attempts.some((attempt) => attempt.kind === "committed")) this.onEventsCommitted?.();
     const retry: PendingIngressEntry[] = [];
     for (const attempt of attempts) {
       if (attempt.kind === "committed") {
@@ -310,6 +315,7 @@ export class EventIngressRepository {
           await this.commitEnvelope(transaction, state.nodeId, state.streamId, item.envelope));
         // Facts are announced only after their transaction has committed.
         if (committed.statisticsFactsInserted) this.onSessionStatisticsFactsInserted?.();
+        this.onEventsCommitted?.();
         await this.settleCommitted(state, item, committed.result);
       } catch (error) {
         blockedSessions.add(item.envelope.session_id);

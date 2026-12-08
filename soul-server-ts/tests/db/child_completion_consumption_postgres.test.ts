@@ -295,6 +295,7 @@ describePostgres("child completion observation PostgreSQL integration", () => {
     )).resolves.toBeNull();
 
     recordSpy.mockRestore();
+    await harness.sql`SELECT process_event_search_outbox_batch(500)`;
     const retried = await client.callTool({
       name: "search_session_history",
       arguments: {
@@ -337,6 +338,7 @@ describePostgres("child completion observation PostgreSQL integration", () => {
       searchableText: text,
       createdAt: new Date("2026-07-26T00:00:00Z"),
     });
+    await harness.sql`SELECT process_event_search_outbox_batch(500)`;
     await harness.sql`
       UPDATE sessions
       SET last_event_id = ${terminalEventId}, status = 'completed'
