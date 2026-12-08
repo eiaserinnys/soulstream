@@ -408,6 +408,7 @@ def focus_after_press(page, ctx):
     for name, active in steps.items():
         assert active is None or (active['inModal'] and active['visible']), f'{name} 뒤 초점이 창 밖이나 가려진 곳이다 {active}'
     assert steps['노드 고르기 뒤'] and steps['노드 고르기 뒤']['id'] == 'git-node-row', steps
+    assert steps['접속 확인 뒤'] and steps['접속 확인 뒤']['id'] == 'git-check', steps
 
 
 def tab_and_escape(page, ctx):

@@ -45,7 +45,7 @@ export function SettingsInput({ label, variant, presentation = 'default', ...pro
 
 export function SettingsAction({ label, onPress, disabled, busy = false, primary = false, testID, accessibilityLabel }: { label: string; onPress(): void; disabled?: boolean; busy?: boolean; primary?: boolean; testID?: string; accessibilityLabel?: string }) {
   const t = useTokens(); const styles = useSettingsFormStyles();
-  return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={busy ? { busy: true, disabled: true } : undefined} disabled={disabled || busy} onPress={onPress} style={[styles.action, primary && styles.actionPrimary, disabled && styles.disabled]}>
+  return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={busy ? { busy: true } : undefined} disabled={disabled} onPress={busy ? undefined : onPress} style={[styles.action, primary && styles.actionPrimary, disabled && styles.disabled]}>
     <Text style={[styles.actionText, primary && styles.actionTextPrimary, busy && styles.actionTextBusy]}>{label}</Text>
     {busy ? <ActivityIndicator size="small" color={primary ? t.colors.accentText : t.colors.accent} style={StyleSheet.absoluteFill} /> : null}
   </TouchableOpacity>;
