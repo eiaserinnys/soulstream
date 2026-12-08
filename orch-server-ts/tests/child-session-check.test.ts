@@ -243,13 +243,15 @@ describe("ChildSessionCheckService", () => {
   });
 
   it.each([
-    ["python3 /opt/skills/seal/scripts/seal.py review spec.yaml"],
-    ["python3 $AGENT_COMMON_FILES_DIR/skills/heavy-work-verify/scripts/heavy_verify.py --timeout 300 -- pnpm test"],
-  ])("waits fifteen minutes for the first check while a long command runs: %s", async (command) => {
+    ["Bash", "python3 /opt/skills/seal/scripts/seal.py review spec.yaml"],
+    ["Bash", "python3 $AGENT_COMMON_FILES_DIR/skills/heavy-work-verify/scripts/heavy_verify.py --timeout 300 -- pnpm test"],
+    ["Bash", "pnpm test"],
+    ["mcp__example__wait_for_result", null],
+  ])("waits fifteen minutes for the first check while a tool call is unanswered: %s %s", async (toolName, command) => {
     const lastValidAt = Date.parse("2026-11-10T20:00:00+09:00");
-    const h = harness({ toolStarts: { "child-1": [toolStart({ command })] } });
+    const h = harness({ toolStarts: { "child-1": [toolStart({ toolName, command })] } });
 
-    h.advanceTo(lastValidAt + 9 * 60_000);
+    h.advanceTo(lastValidAt + CHILD_SESSION_CHECK_THRESHOLD_MS + 1);
     await h.service.checkOnce();
     expect(h.delivered).toHaveLength(0);
 
@@ -370,6 +372,7 @@ describe("ChildSessionCheckService", () => {
       latestEvents: { "child-1": event({ id: 12, eventType: "tool_start", createdAtMs: startedAt }) },
       toolStarts: { "child-1": [toolStart({ command: "sleep 420", startedAtMs: startedAt })] },
     });
+    h.advanceTo(NOW + CHILD_SESSION_LONG_COMMAND_THRESHOLD_MS);
     await h.service.checkOnce();
     const text = h.delivered[0]!.text;
     expect(text).toContain("마지막 수신 이벤트: 2026-11-10 20:00:00 +09:00 (tool_start)");
@@ -383,6 +386,7 @@ describe("ChildSessionCheckService", () => {
     const h = harness({
       toolStarts: { "child-1": [toolStart({ command })] },
     });
+    h.advanceTo(NOW + CHILD_SESSION_LONG_COMMAND_THRESHOLD_MS);
     await h.service.checkOnce();
     const text = h.delivered[0]!.text;
     expect(text).toContain("도구 상태: 명령 실행 중으로 보임");
@@ -399,6 +403,7 @@ describe("ChildSessionCheckService", () => {
     const h = harness({
       toolStarts: { "child-1": [toolStart({ toolName: "Agent", command: null })] },
     });
+    h.advanceTo(NOW + CHILD_SESSION_LONG_COMMAND_THRESHOLD_MS);
     await h.service.checkOnce();
     const text = h.delivered[0]!.text;
     expect(text).toContain("도구 상태: 도구 결과 대기 중");
@@ -424,6 +429,7 @@ describe("ChildSessionCheckService", () => {
         ],
       },
     });
+    h.advanceTo(NOW + CHILD_SESSION_LONG_COMMAND_THRESHOLD_MS);
     await h.service.checkOnce();
     const text = h.delivered[0]!.text;
     expect(text).toContain("도구 상태: 도구 결과 대기 중");

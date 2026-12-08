@@ -7,6 +7,9 @@ import { anyStringOrNull } from "../http/input_helpers.js";
 export type TrustedAttachmentProducer = { sessionId: string; nodeId: string; outputCommandId: string };
 export type AttachmentLinkActor = { sessionId: string | null };
 
+const REGISTER_FOR_THIS_CARD = "이 카드의 담당 세션이나 이 카드에 속한 세션이 파일을 이 카드 범위로 새로 등록하면 연결할 수 있습니다.";
+const LINK_DENIED = `이 첨부를 카드에 연결할 수 없습니다. ${REGISTER_FOR_THIS_CARD}`;
+
 /** Authorize a reused path asset against the session creating a card. */
 export async function requireCardAttachmentReuse(sql: RepositorySql, sessionId: string, id: string): Promise<void> {
   const rows = await sql`
@@ -37,7 +40,7 @@ export async function requireCardAttachmentReuse(sql: RepositorySql, sessionId: 
     `;
     if (shared.length > 0) return;
   }
-  throw attachmentError(403, "ATTACHMENT_CARD_SCOPE_DENIED", "다른 세션의 첨부를 카드에 연결할 수 없습니다.");
+  throw attachmentError(403, "ATTACHMENT_CARD_SCOPE_DENIED", "다른 세션의 첨부를 카드에 연결할 수 없습니다. 그 첨부를 등록했거나 업로드로 받은 세션, 또는 그 세션과 같은 카드에 속한 세션이 연결하면 됩니다.");
 }
 
 export async function assertAttachmentProducerTx(
@@ -69,7 +72,7 @@ export async function assertAttachmentProducerTx(
     throw attachmentError(404, "CARD_NOT_FOUND", "카드를 찾을 수 없습니다.");
   }
   if (card.assignee_session_id !== producer.sessionId && session.card_id !== scope.id) {
-    throw attachmentError(403, "ATTACHMENT_CARD_SCOPE_DENIED", "이 카드에 첨부를 등록할 권한이 없습니다.");
+    throw attachmentError(403, "ATTACHMENT_CARD_SCOPE_DENIED", "이 카드에 첨부를 등록할 권한이 없습니다. 이 카드의 담당 세션이나 이 카드에 속한 세션이 등록해야 합니다.");
   }
 }
 
@@ -105,16 +108,16 @@ export async function requireCardAttachmentTx(
   const ownerKey = anyStringOrNull(row.owner_key);
   const sourceSessionId = anyStringOrNull(row.source_session_id);
   if (ownerKind !== "agent_session" || ownerKey === null) {
-    throw attachmentError(403, "ATTACHMENT_LINK_DENIED", "이 첨부를 카드에 연결할 수 없습니다.");
+    throw attachmentError(403, "ATTACHMENT_LINK_DENIED", LINK_DENIED);
   }
   if (sourceSessionId !== null && sourceSessionId !== ownerKey) {
-    throw attachmentError(403, "ATTACHMENT_LINK_DENIED", "첨부 생산자 정보가 일치하지 않습니다.");
+    throw attachmentError(403, "ATTACHMENT_LINK_DENIED", `첨부 생산자 정보가 일치하지 않습니다. ${REGISTER_FOR_THIS_CARD}`);
   }
 
   const scope = attachmentScopeFromRegistrationScope(row.registration_scope);
   if (scope === null) {
     if (ownerKey !== card.assignee_session_id) {
-      throw attachmentError(403, "ATTACHMENT_LINK_DENIED", "이 첨부를 카드에 연결할 수 없습니다.");
+      throw attachmentError(403, "ATTACHMENT_LINK_DENIED", LINK_DENIED);
     }
   } else if (scope.type === "card" && scope.id === card.id) {
     if (ownerKey !== card.assignee_session_id) {
@@ -122,11 +125,11 @@ export async function requireCardAttachmentTx(
         SELECT session_id FROM sessions WHERE session_id = ${ownerKey} AND card_id = ${card.id} LIMIT 1
       `;
       if (ownerSessions.length === 0) {
-        throw attachmentError(403, "ATTACHMENT_LINK_DENIED", "이 첨부를 카드에 연결할 수 없습니다.");
+        throw attachmentError(403, "ATTACHMENT_LINK_DENIED", LINK_DENIED);
       }
     }
   } else {
-    throw attachmentError(403, "ATTACHMENT_CARD_SCOPE_DENIED", "다른 범위에 등록된 첨부입니다.");
+    throw attachmentError(403, "ATTACHMENT_CARD_SCOPE_DENIED", `다른 범위에 등록된 첨부입니다. ${REGISTER_FOR_THIS_CARD}`);
   }
 
   const asset = assetFromRow(row);
