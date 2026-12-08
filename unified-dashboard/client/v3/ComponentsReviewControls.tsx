@@ -7,6 +7,7 @@ import { SettingFieldWidget, type SettingField } from "../components/config/Sett
 import { defaultRecurringSchedule, type RecurringScheduleDraft } from "../lib/recurring-schedule";
 import type { NodeModelPresetCatalog } from "../lib/use-node-model-preset-catalog";
 import "./v3-context-succession.css";
+import { AgentSettingsReviewSample } from "./ComponentsReviewAgentSettings";
 
 const agents: AgentInfo[] = [{ id: "agent-q", name: "라온빈" }, { id: "agent-s", name: "새마음" }];
 const rejectedTodayResetAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
@@ -53,5 +54,6 @@ export function ComponentsReviewControls() {
       <p className="v3-components-label">RecurringScheduleEditor · 매월 날짜</p>
       <RecurringScheduleEditor value={schedule} onChange={setSchedule} scheduleKind="recurring" />
     </div>
+    <AgentSettingsReviewSample/>
   </div>;
 }

@@ -27,7 +27,6 @@ import {
   Dialog,
   DialogPopup,
   DialogHeader,
-  DialogFooter,
   DialogTitle,
   DialogPanel,
   Button,
@@ -52,6 +51,8 @@ import { SettingFieldWidget } from "./config/SettingFieldWidget";
 import { ConfigCategoryNav } from "./config/ConfigCategoryNav";
 import { DEFAULT_CONFIG_TAB_ID, visibleConfigTabs } from "./config/configTabs";
 import { ConfigResultMessage } from "./config/ConfigResultMessage";
+import { ConfigModalFooter } from "./config/ConfigModalFooter";
+import { SettingsDraftContext, useSettingsDraftHost } from "./config/settings-draft";
 import { useConfigSettings } from "../hooks/useConfigSettings";
 import {
   readPersistentSessionDevicePreferences,
@@ -124,6 +125,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
   const [mobileIndex, setMobileIndex] = useState(() => !initialTab && narrowSettingsViewport());
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const saveInFlight = useRef(false);
+  const draftHost = useSettingsDraftHost();
   const saveChanges = async () => {
     if (saveInFlight.current) return;
     saveInFlight.current = true;
@@ -132,7 +134,6 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
   const isAdmin = Boolean(api || user?.isAdmin);
   const tabs = useMemo(() => visibleConfigTabs(isAdmin, t), [isAdmin, t]);
 
-  // 카테고리 로드 시 첫 탭 선택. 모달을 닫으면 다음 오픈 시 재선택되도록 리셋.
   useEffect(() => {
     if (!selectedTab) {
       const firstTab = initialTab ?? DEFAULT_CONFIG_TAB_ID;
@@ -140,7 +141,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
     }
   }, [categories, tabs, selectedTab]);
   useEffect(() => {
-    if (!open) { setSelectedTab(initialTab ?? DEFAULT_CONFIG_TAB_ID); setMobileIndex(!initialTab && narrowSettingsViewport()); setDiscardPrompt(false); resetGuideSession(); }
+    if (!open) { setSelectedTab(initialTab ?? DEFAULT_CONFIG_TAB_ID); setMobileIndex(!initialTab && narrowSettingsViewport()); setDiscardPrompt(false); draftHost.reset(); resetGuideSession(); }
   }, [open]);
   useEffect(() => {
     if (open && userEmail) setPasDevicePreferences(readPersistentSessionDevicePreferences(userEmail));
@@ -152,14 +153,25 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
   const hasTabs = categories.length > 0 || tabs.length > 0;
 
   const activeLabel = selectedDefinition?.label ?? activeCategory?.label ?? t("settings.title");
-  const close = () => { if (saving || saveInFlight.current) return; if (hasChanges) setDiscardPrompt(true); else onOpenChange(false); };
+  const close = () => {
+    if (saving || saveInFlight.current || draftHost.draft?.busy) return;
+    if (!hasChanges && !draftHost.draft?.changeCount) { onOpenChange(false); return; }
+    draftHost.reset();
+    setDiscardPrompt(true);
+  };
+  const openTab = (name: string, apply: () => void) => {
+    const label = tabs.find(tab => tab.id === name)?.label ?? categories.find(category => category.name === name)?.label ?? name;
+    const move = () => { apply(); setSelectedTab(name); setMobileIndex(false); };
+    if (name === selectedTab) move(); else draftHost.channel.leave(label, move);
+  };
   return (
-    <Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
+    <Dialog open={open} onOpenChange={next => { if (next) return; if (draftHost.pending) draftHost.stay(); else close(); }}>
       <DialogPopup ref={setPopupRef} className="approved-dialog config-dialog max-w-5xl" closeProps={{ disabled: saving, onClick: event => { event.preventDefault(); close(); } }} style={{ "--v3-card-gap": `${V3_CARD_GAP_PX}px` } as CSSProperties}>
         <DialogHeader>
           <DialogTitle>{t("settings.title")}</DialogTitle>
         </DialogHeader>
 
+        <SettingsDraftContext.Provider value={draftHost.channel}>
         <DialogPanel className="config-dialog-panel" scrollable={false} scrollFade={false}>
           {loading && <FrameLoading label={t("settings.loading")} />}
           {error && !loading && (
@@ -173,7 +185,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 categories={categories}
                 tabs={tabs}
                 activeCategory={selectedTab}
-                onSelect={name => { setSelectedTab(name); setMobileIndex(false); setMcpProfileTarget(undefined); setAgentMcpTarget(undefined); }}
+                onSelect={name => openTab(name, () => { setMcpProfileTarget(undefined); setAgentMcpTarget(undefined); })}
               />
               <section className="config-detail" aria-label={activeLabel}>
               <button type="button" className="config-back" onClick={() => setMobileIndex(true)}><ArrowLeft className="size-4" aria-hidden="true"/>{t("settings.allSettings")}</button>
@@ -228,7 +240,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               ) : selectedDefinition?.id === "mcp" ? (
                 open && !mobileIndex ? <McpSettingsTab request={api?.request} initialProfileId={mcpProfileTarget} onOpenAgent={(agentId, nodeId) => { setAgentMcpTarget({ agentId, nodeId }); setSelectedTab("agents"); setMobileIndex(false); }} /> : null
               ) : selectedDefinition?.id === "agents" ? (
-                <AgentProfileEditorTab request={api?.request} initialMcpTarget={agentMcpTarget} onEditMcpProfile={profileId => { setMcpProfileTarget(profileId); setSelectedTab("mcp"); setMobileIndex(false); }} />
+                <AgentProfileEditorTab request={api?.request} initialMcpTarget={agentMcpTarget} onEditMcpProfile={profileId => openTab("mcp", () => setMcpProfileTarget(profileId))} />
               ) : selectedDefinition?.id === "context_bundles" ? (
                 <ContextBundleSettingsTab request={api?.request} />
               ) : selectedDefinition?.id === "skills" ? (
@@ -257,21 +269,21 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
             </div>
           )}
         </DialogPanel>
+        </SettingsDraftContext.Provider>
 
-        <DialogFooter className="config-footer">
-          <ConfigResultMessage result={result}/>
-          {discardPrompt ? <div className="config-discard" role="alert">
-            <div><strong>{t("settings.unsavedTitle")}</strong><p>{t("settings.unsavedDetail")}</p></div>
-            <Button variant="outline" onClick={() => setDiscardPrompt(false)}>{t("settings.continueEditing")}</Button>
-            <Button variant="destructive" onClick={() => onOpenChange(false)}>{t("settings.discard")}</Button>
-          </div> : <div className="config-footer-row">
-            <p className="config-save-state">{isUsageStatsTab ? null : hasChanges ? t("settings.changedCount", { count: changedKeys.length }) : selectedDefinition?.id === "appearance" ? <><Check className="size-4" aria-hidden="true"/> {t("settings.applied")}</> : selectedDefinition ? t("settings.applyIndividually") : t("settings.restartNotice")}</p>
-            <Button variant="outline" disabled={saving} onClick={close}>{!isUsageStatsTab && hasChanges ? t("settings.cancel") : t("settings.done")}</Button>
-            {!isUsageStatsTab && (hasChanges || !selectedDefinition) ? <Button data-testid="config-save-button" disabled={!hasChanges || saving} onClick={() => void saveChanges()}>
-              {saving ? t("settings.saving") : t("settings.save")}
-            </Button> : null}
-          </div>}
-        </DialogFooter>
+        <ConfigModalFooter
+          host={draftHost}
+          result={<ConfigResultMessage result={result}/>}
+          discardPrompt={discardPrompt}
+          onKeepEditing={() => setDiscardPrompt(false)}
+          onDiscardAll={() => onOpenChange(false)}
+          hasChanges={hasChanges}
+          saving={saving}
+          status={isUsageStatsTab ? null : hasChanges ? t("settings.changedCount", { count: changedKeys.length }) : selectedDefinition?.id === "appearance" ? <><Check className="size-4" aria-hidden="true"/> {t("settings.applied")}</> : selectedDefinition ? t("settings.applyIndividually") : t("settings.restartNotice")}
+          showSave={!isUsageStatsTab && (hasChanges || !selectedDefinition)}
+          onClose={close}
+          onSave={() => void saveChanges()}
+        />
       </DialogPopup>
     </Dialog>
   );
