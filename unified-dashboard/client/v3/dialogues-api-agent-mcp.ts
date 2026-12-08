@@ -44,7 +44,7 @@ export function createAgentMcpSample() {
       return Response.json(preview());
     }
     if (path.startsWith("/api/mcp/agents/") && method === "PUT") {
-      if (state === "saving") await new Promise((resolve) => setTimeout(resolve, 5000));
+      if (state === "saving") await new Promise((resolve) => setTimeout(resolve, 60000));
       if (state === "conflict") return Response.json({ code: "MCP_REVISION_CONFLICT", message: "revision conflict" }, { status: 409 });
       if (state === "failure") return Response.json({ code: "MCP_WRITE_FAILED", message: "MCP 연결을 저장하지 못했습니다. 잠시 뒤 다시 시도하세요." }, { status: 500 });
       const agentId = decodeURIComponent(path.split("/").pop()!);
