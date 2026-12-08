@@ -1,6 +1,7 @@
 import type { CardNowSystem } from "@soulstream/wire-schema/card-now";
 import type { CardItemDisplay } from "@soulstream/wire-schema/card-item-display";
-import type { CardCheck, CardVerdict } from "@soulstream/mcp-contract";
+import { CARD_SHORT_TEXT_MAX, type CardCheck, type CardVerdict } from "@soulstream/mcp-contract";
+import { normalizeCardVisibleText } from "./card_visible_text.js";
 export type CardItemState = "todo" | "doing" | "done" | "dropped";
 export type CardItemEvidence = { type: "image" | "link"; label: string } & (
   | { attachment_id: string; url?: never }
@@ -55,7 +56,8 @@ function rejectIdentifier(text: string): void {
     invalidCardRequest(IDENTIFIER_MESSAGE);
 }
 
-function checkOptionalShortText(field: string, text: string, max: number): string {
+function checkOptionalShortText(field: string, input: string, max: number): string {
+  const text = normalizeCardVisibleText(input);
   const length = codePointLength(text);
   if (length > max) invalidCardRequest(`${field}은 ${max}자까지입니다. 지금 ${length}자입니다`);
   if (text.length > 0) rejectIdentifier(text);
@@ -64,7 +66,7 @@ function checkOptionalShortText(field: string, text: string, max: number): strin
 
 function requireResult(text: string | undefined): string {
   if (text === undefined || text.trim().length === 0) invalidCardRequest(RESULT_REQUIRED_MESSAGE);
-  return assertShortCardText("result", text, 80);
+  return assertShortCardText("result", text, CARD_SHORT_TEXT_MAX.result);
 }
 
 function itemIndex(items: readonly CardItem[], itemId: number): number {
@@ -81,7 +83,8 @@ export function codePointLength(text: string): number {
   return [...text].length;
 }
 
-export function assertShortCardText(field: string, text: string, max: number): string {
+export function assertShortCardText(field: string, input: string, max: number): string {
+  const text = normalizeCardVisibleText(input);
   if (text.trim().length === 0) invalidCardRequest(`${field}은 비워 둘 수 없습니다`);
   const length = codePointLength(text);
   if (length > max) invalidCardRequest(`${field}은 ${max}자까지입니다. 지금 ${length}자입니다`);
@@ -190,11 +193,11 @@ export function reportCardItem(current: readonly CardItem[], itemId: number, inp
 
   const result = input.result === undefined
     ? existing.result
-    : checkOptionalShortText("result", input.result, 80);
+    : checkOptionalShortText("result", input.result, CARD_SHORT_TEXT_MAX.result);
   if ((input.state === "done" || input.state === "dropped") && (input.result === undefined || input.result.trim().length === 0))
     requireResult(input.result);
 
-  const caveat = input.caveat === undefined ? existing.caveat : checkOptionalShortText("caveat", input.caveat, 60);
+  const caveat = input.caveat === undefined ? existing.caveat : checkOptionalShortText("caveat", input.caveat, CARD_SHORT_TEXT_MAX.caveat);
   let evidence = existing.evidence;
   if (input.evidence !== undefined) {
     if (input.evidence.length > 4) invalidCardRequest("증거는 넷까지입니다");
@@ -243,10 +246,10 @@ export function openCardItemFix(current: readonly CardItem[], itemId: number): C
 export type MakeCardNowInput = { text: string; turn: CardNowTurn; ask?: string };
 
 export function makeCardNow(input: MakeCardNowInput, at: string, sessionId: string | null, system?: CardNowSystem): CardNow {
-  const text = assertShortCardText("now", input.text, 60);
+  const text = assertShortCardText("now", input.text, CARD_SHORT_TEXT_MAX.now);
   if (input.turn === "user" && (input.ask === undefined || input.ask.trim().length === 0))
     invalidCardRequest(ASK_REQUIRED_MESSAGE);
-  const ask = input.ask === undefined ? null : assertShortCardText("ask", input.ask, 60);
+  const ask = input.ask === undefined ? null : assertShortCardText("ask", input.ask, CARD_SHORT_TEXT_MAX.ask);
   return { text, turn: input.turn, ask, updatedAt: at, sessionId, ...(system && { system }) };
 }
 
@@ -260,7 +263,7 @@ export function reviewCardNow(current: CardNow | null, ask: string | undefined, 
 
 /** Input-only validation; the review service runs this after its version fence, before the decision. */
 export function checkCardReviewAsk(ask:string|undefined):string|undefined {
-  return ask===undefined?undefined:assertShortCardText("ask",ask,60);
+  return ask===undefined?undefined:assertShortCardText("ask",ask,CARD_SHORT_TEXT_MAX.ask);
 }
 
 /** Formatting accepts the checked value and never repeats the input validation. */
