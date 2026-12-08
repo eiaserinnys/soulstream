@@ -354,7 +354,8 @@
     "defaultNodeAndSessionIsolation": "기본 실행 노드와 세션 격리",
     "defaultAndFallbackModels": "기본 모델과 대체 순서",
     "turnAndSessionSummaryModels": "턴, 세션 요약 모델",
-    "concurrentRunsAndAssignment": "동시 실행과 자동 배정"
+    "concurrentRunsAndAssignment": "동시 실행과 자동 배정",
+    "gitUserKeysAndRepositories": "Git 사용자, SSH 키, 저장소"
   },
   "usageStatsSettingsSection": {
     "allProjects": "모든 프로젝트",

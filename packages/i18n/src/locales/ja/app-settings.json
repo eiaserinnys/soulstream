@@ -354,7 +354,8 @@
     "defaultNodeAndSessionIsolation": "既定の実行ノードとセッション分離",
     "defaultAndFallbackModels": "既定モデルと代替順",
     "turnAndSessionSummaryModels": "ターン・セッション要約モデル",
-    "concurrentRunsAndAssignment": "同時実行と自動割り当て"
+    "concurrentRunsAndAssignment": "同時実行と自動割り当て",
+    "gitUserKeysAndRepositories": "ユーザー、SSH キー、リポジトリ"
   },
   "usageStatsSettingsSection": {
     "allProjects": "すべてのプロジェクト",

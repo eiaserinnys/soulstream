@@ -7,6 +7,7 @@ import { adminSettingsReviewApi } from './admin-settings-review-fixtures';
 import { reviewUsageSummary } from './usage-summary-fixtures';
 import { nodeAccountList } from './claude-account-pool-fixtures';
 import { nodeSettingsFixtures, reviewNodes, withStaleNode } from './node-settings-fixtures';
+import { nodeGitFixtures } from './node-git-fixtures';
 
 // Public in-memory DTO fixtures only. No production configuration or credentials.
 const quota = (id: string, usedPercent: number | null): ProviderQuota => ({ id, label: `공개 예시 ${id}`, usedPercent, remainingPercent: usedPercent === null ? null : 100 - usedPercent, window: null, unit: null, model: null, source: 'public-fixture', used: null, remaining: null, limit: null, resetAt: 1800000000 });
@@ -130,7 +131,7 @@ const persistentSessionFixtures = {
     return { session: created, creation: 'started' as const, warnings: [] };
   },
 };
-export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi,
+export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi, ...nodeGitFixtures,
   getSessionStory: async (sessionId: string) => {
     if (state() === 'pas-story-error') throw new Error('공개 예시 스토리 조회 실패');
     if (state() === 'pas-story-empty') return null;

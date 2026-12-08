@@ -1,10 +1,13 @@
 import type { useTranslation } from "react-i18next";
-import type {
-  NodeGitCloneJob,
-  NodeGitError,
-  NodeGitSetupSnapshot,
-  NodeGitSshCheckResult,
-} from "../../../packages/wire-schema/generated/typescript/index";
+import {
+  nodeGitErrorKey,
+  nodeGitSshCheckErrorKey,
+  readNodeGitError,
+  type NodeGitCloneJob,
+  type NodeGitError,
+  type NodeGitSetupSnapshot,
+  type NodeGitSshCheckResult,
+} from "../../../packages/wire-schema/src/node_git";
 import { isRecord } from "../../../packages/wire-schema/src/json_record";
 
 type Translate = ReturnType<typeof useTranslation>["t"];
@@ -22,8 +25,6 @@ export class NodeGitRequestError extends Error {
     this.name = "NodeGitRequestError";
   }
 }
-
-const FIELDS: readonly string[] = ["name", "email", "host", "url", "repo_name"];
 
 async function requestNodeGit<T>(
   request: typeof fetch,
@@ -46,10 +47,7 @@ async function requestNodeGit<T>(
     payload = null;
   }
   if (!response.ok) {
-    const code = isRecord(payload) && typeof payload.code === "string" ? payload.code : "request_failed";
-    const field = isRecord(payload) && typeof payload.field === "string" && FIELDS.includes(payload.field)
-      ? payload.field as NodeGitField
-      : null;
+    const { code, field } = readNodeGitError(payload);
     throw new NodeGitRequestError(response.status, code, field);
   }
   if (!isRecord(payload)) throw new NodeGitRequestError(response.status, "invalid_response", null);
@@ -76,48 +74,9 @@ export const startNodeGitClone = (request: typeof fetch, nodeId: string, body: {
 export const getNodeGitClone = (request: typeof fetch, nodeId: string, cloneId: string) =>
   requestNodeGit<NodeGitCloneJob>(request, `${gitPath(nodeId)}/clones/${encodeURIComponent(cloneId)}`);
 
-const FIELD_KEY: Record<NodeGitField, string> = {
-  name: "accounts.git.invalidName",
-  email: "accounts.git.invalidEmail",
-  host: "accounts.git.invalidHost",
-  url: "accounts.git.invalidUrl",
-  repo_name: "accounts.git.invalidRepoName",
-};
-
-const CODE_KEY: Record<string, string> = {
-  node_not_connected: "accounts.git.offline",
-  node_git_unsupported: "accounts.git.updateNode",
-  node_command_timeout: "accounts.git.commandTimeout",
-  node_command_failed: "accounts.git.commandFailed",
-  node_command_rejected: "accounts.git.commandRejected",
-  ssh_key_exists: "accounts.git.sshKeyExists",
-  ssh_key_create_failed: "accounts.git.sshKeyCreateFailed",
-  ssh_not_installed: "accounts.git.sshMissing",
-  git_not_installed: "accounts.git.gitMissing",
-  repo_exists: "accounts.git.repoExists",
-  clone_busy: "accounts.git.cloneBusy",
-  clone_not_found: "accounts.git.cloneNotFound",
-  projects_root_unavailable: "accounts.git.rootUnavailable",
-  clone_timeout: "accounts.git.cloneTimeout",
-  auth_failed: "accounts.git.authFailed",
-  repo_not_found: "accounts.git.repoNotFound",
-  unreachable: "accounts.git.repoUnreachable",
-  clone_failed: "accounts.git.cloneFailed",
-};
-
-const SSH_CHECK_REASON_KEY: Record<Exclude<NodeGitSshCheckResult["reason"], "connected">, string> = {
-  auth_failed: "accounts.git.sshAuthFailed",
-  unreachable: "accounts.git.hostUnreachable",
-  host_key_mismatch: "accounts.git.hostKeyMismatch",
-  failed: "accounts.git.sshCheckFailed",
-};
-
-/** 요청 오류와 클론 작업 오류를 화면 문구로 옮긴다. 입력 칸 오류는 칸 이름을 붙여 말한다. */
+/** 요청 오류와 클론 작업 오류를 화면 문구로 옮긴다. */
 export function nodeGitErrorText(error: { code: string; field?: NodeGitField | null }, t: Translate): string {
-  if (error.code === "invalid_request" && error.field && Object.hasOwn(FIELD_KEY, error.field)) {
-    return t(FIELD_KEY[error.field]);
-  }
-  return t(Object.hasOwn(CODE_KEY, error.code) ? CODE_KEY[error.code] : "accounts.git.requestFailed");
+  return t(`accounts.${nodeGitErrorKey(error)}`);
 }
 
 /** 요청이 던진 값을 화면이 보일 오류로 바꾼다. 응답을 받지 못한 경우(네트워크)도 같은 모양이다. */
@@ -126,7 +85,7 @@ export function nodeGitRequestErrorOf(error: unknown): NodeGitRequestError {
 }
 
 export function nodeGitSshCheckErrorText(reason: NodeGitSshCheckResult["reason"], t: Translate): string {
-  return t(reason === "connected" ? "accounts.git.sshCheckFailed" : SSH_CHECK_REASON_KEY[reason]);
+  return t(`accounts.${nodeGitSshCheckErrorKey(reason)}`);
 }
 
 export function nodeGitRequestDetail(error: unknown, t: Translate): string {

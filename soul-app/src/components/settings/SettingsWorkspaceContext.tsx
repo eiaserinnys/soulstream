@@ -24,6 +24,8 @@ export interface SettingsWorkspaceState {
   category: SettingsCategory | null;
   wide: boolean;
   columns: boolean;
+  /** 설정을 담은 화면 자체가 앞에 있는지. 탭을 떠나면 false다. */
+  screenActive?: boolean;
   destinations: SettingsDestinations;
   setDestination<K extends SettingsDestinationKey>(key: K, value: SettingsDestinations[K]): void;
   register(id: SettingsCategory, scope: SettingsSaveScope | null): void;

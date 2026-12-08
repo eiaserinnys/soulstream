@@ -354,7 +354,8 @@
     "defaultNodeAndSessionIsolation": "Default node and session isolation",
     "defaultAndFallbackModels": "Default and fallback models",
     "turnAndSessionSummaryModels": "Turn and session summary models",
-    "concurrentRunsAndAssignment": "Concurrency and assignment"
+    "concurrentRunsAndAssignment": "Concurrency and assignment",
+    "gitUserKeysAndRepositories": "Git user, SSH key, repositories"
   },
   "usageStatsSettingsSection": {
     "allProjects": "All projects",

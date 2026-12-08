@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Platform, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, useWindowDimensions, type TextStyle } from 'react-native';
+import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, useWindowDimensions, type TextStyle } from 'react-native';
 
 import { useTextInputContentHeight } from '../chat/useTextInputContentHeight';
 import { useTokens, type DesignTokens } from '../../theme';
@@ -43,9 +43,22 @@ export function SettingsInput({ label, variant, presentation = 'default', ...pro
     placeholderTextColor={t.colors.textPlaceholder} /></View>;
 }
 
-export function SettingsAction({ label, onPress, disabled, primary = false, testID, accessibilityLabel }: { label: string; onPress(): void; disabled?: boolean; primary?: boolean; testID?: string; accessibilityLabel?: string }) {
-  const styles = useSettingsFormStyles();
-  return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} onPress={onPress} style={[styles.action, primary && styles.actionPrimary, disabled && styles.disabled]}><Text style={[styles.actionText, primary && styles.actionTextPrimary]}>{label}</Text></TouchableOpacity>;
+/** `busy`는 단추 안에 진행 표시를, `blocked`는 흐림만 입는다. 둘 다 누름을 무시할 뿐 단추를 끄지 않아 초점이 남는다. */
+export function SettingsAction({ label, onPress, disabled, blocked = false, busy = false, primary = false, testID, accessibilityLabel, actionRef }: { label: string; onPress(): void; disabled?: boolean; blocked?: boolean; busy?: boolean; primary?: boolean; testID?: string; accessibilityLabel?: string; actionRef?: React.Ref<View> }) {
+  const t = useTokens(); const styles = useSettingsFormStyles();
+  const ignored = busy || blocked;
+  const button = useRef<View>(null);
+  useImperativeHandle(actionRef, () => button.current as View, []);
+  // react-native-web은 aria-disabled를 prop으로 주면 단추를 꺼 초점을 잃는다. 웹에는 속성만 직접 단다.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = button.current as unknown as Element | null;
+    if (blocked) node?.setAttribute('aria-disabled', 'true'); else node?.removeAttribute('aria-disabled');
+  }, [blocked]);
+  return <TouchableOpacity ref={button} testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={ignored ? { busy: busy || undefined, disabled: blocked || undefined } : undefined} disabled={disabled} onPress={ignored ? undefined : onPress} style={[styles.action, primary && styles.actionPrimary, (disabled || blocked) && styles.disabled]}>
+    <Text style={[styles.actionText, primary && styles.actionTextPrimary, busy && styles.actionTextBusy]}>{label}</Text>
+    {busy ? <ActivityIndicator size="small" color={primary ? t.colors.accentText : t.colors.accent} style={StyleSheet.absoluteFill} /> : null}
+  </TouchableOpacity>;
 }
 
 export function SettingsNotice({ text }: { text: string }) {
@@ -165,6 +178,7 @@ function makeStyles(t: DesignTokens) {
     actionPrimary: { backgroundColor: t.colors.accent, borderColor: t.colors.accent },
     actionText: { ...t.foundation.typography.body, color: t.colors.textPrimary, fontWeight: '700' },
     actionTextPrimary: { color: t.colors.accentText },
+    actionTextBusy: { opacity: 0 },
     disabled: { opacity: 0.45 },
   });
 }
