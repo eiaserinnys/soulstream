@@ -30,7 +30,7 @@ def open_editor(page, ctx, query=""):
     page.goto(f"{ctx['base_url']}/dialogues?sample=settings{query}", wait_until="domcontentloaded")
     nav = page.get_by_test_id("config-category-nav")
     expect(nav).to_be_visible(timeout=30000)
-    nav.get_by_role("button", name="에이전트 프로필", exact=True).click()
+    nav.get_by_role("button", name="에이전트", exact=True).click()
     expect(page.get_by_test_id("agent-profile-editor")).to_be_visible()
     return page.get_by_test_id("agent-profile-settings")
 
@@ -218,7 +218,7 @@ def profile_loading(page, ctx):
     page.goto(f"{ctx['base_url']}/dialogues?sample=settings&profileList=loading", wait_until="domcontentloaded")
     nav = page.get_by_test_id("config-category-nav")
     expect(nav).to_be_visible(timeout=30000)
-    nav.get_by_role("button", name="에이전트 프로필", exact=True).click()
+    nav.get_by_role("button", name="에이전트", exact=True).click()
     expect(page.get_by_text("프로필을 불러오는 중", exact=False)).to_be_visible()
     return page.locator(".config-detail")
 

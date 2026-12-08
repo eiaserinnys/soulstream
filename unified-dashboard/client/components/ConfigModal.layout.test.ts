@@ -122,13 +122,13 @@ describe("ConfigModal layout", () => {
   let root: Root | undefined;
   let container: HTMLDivElement | undefined;
 
-  it("places the administrator MCP tab immediately after agent profiles", async () => {
+  it("places the context bundle tab between the agent tab and MCP", async () => {
     ({ container, root } = renderModal());
     await settleConfigModal();
     const names = [...document.querySelectorAll('[data-testid="config-category-nav"] button')].map(button => button.textContent);
-    expect(CONFIG_TABS).toHaveLength(23);
+    expect(CONFIG_TABS).toHaveLength(24);
     expect(names.indexOf('MCP')).toBeGreaterThanOrEqual(0);
-    expect(names.indexOf('에이전트 프로필')).toBe(names.indexOf('MCP') - 1);
+    expect(names.slice(names.indexOf('에이전트'), names.indexOf('MCP') + 1)).toEqual(['에이전트', '컨텍스트 번들', 'MCP']);
   });
 
   it("hides installation settings from non-administrators", async () => {
@@ -207,19 +207,20 @@ describe("ConfigModal layout", () => {
     expect(popup?.className).toContain("max-w-5xl");
   });
 
-  it("groups the settings into four sections in the administrator order without a hidden horizontal rail", async () => {
+  it("groups the settings into five sections in the administrator order without a hidden horizontal rail", async () => {
     ({ container, root } = renderModal());
     await settleConfigModal();
 
     const nav = document.body.querySelector<HTMLElement>('[data-testid="config-category-nav"]');
     expect(nav).not.toBeNull();
-    expect(nav?.querySelectorAll("section")).toHaveLength(4);
-    expect([...nav!.querySelectorAll("h3")].map(el => el.textContent)).toEqual(["개인 환경", "세션과 작업", "에이전트와 노드", "기록과 관리"]);
+    expect(nav?.querySelectorAll("section")).toHaveLength(5);
+    expect([...nav!.querySelectorAll("h3")].map(el => el.textContent)).toEqual(["개인 환경", "세션과 작업", "에이전트", "노드와 연결", "기록과 관리"]);
     expect([...nav!.querySelectorAll("section")].map(section => [...section.querySelectorAll("button")].map(button => button.textContent))).toEqual([
       ["화면과 읽기", "외부 에이전트", "접속 링크", "웹훅"],
       ["영구 에이전트 세션", "영구 세션 기본 모델", "요약", "카드 실행", "반복 작업"],
-      ["에이전트 프로필", "MCP", "스킬과 카탈로그", "모델 카탈로그", "코딩 에이전트 연결", "Git과 저장소", "노드", "노드 배치와 격리"],
-      ["세션 통계", "사용 로그", "요청 검수", "사용자", "파일 저장소", "설치 환경", "General Settings", "Runtime"],
+      ["에이전트", "컨텍스트 번들", "MCP", "스킬과 카탈로그", "모델 카탈로그"],
+      ["노드", "노드 배치와 격리", "AI 연결과 사용량", "Git과 저장소", "설치 환경"],
+      ["세션 통계", "사용 로그", "요청 검수", "사용자", "파일 저장소", "General Settings", "Runtime"],
     ]);
     expect(document.body.querySelector('[data-slot="dialog-description"]')).toBeNull();
     expect(nav?.querySelector('[aria-current="page"]')?.textContent).toBe("화면과 읽기");
@@ -352,13 +353,31 @@ describe("ConfigModal layout", () => {
     ({ container, root } = renderModal());
     await settleConfigModal();
 
-    clickConfigTab("에이전트 프로필");
+    clickConfigTab("에이전트");
     await settleConfigModal();
 
     expect(document.body.querySelector('[data-testid="agent-profile-editor"]')).not.toBeNull();
     expect(document.body.textContent).toContain("편집할 프로필을 선택하거나 새로 만드세요.");
     const saveButton = document.body.querySelector<HTMLButtonElement>('[data-testid="config-save-button"]');
     expect(saveButton).toBeNull();
+  });
+
+  it("opens the bundle editor from its own tab and leaves no bundle switch in the agent tab", async () => {
+    ({ container, root } = renderModal());
+    await settleConfigModal();
+    const buttonNames = () => [...document.querySelectorAll(".config-detail button")].map(button => button.textContent);
+
+    clickConfigTab("컨텍스트 번들");
+    await settleConfigModal();
+    expect(document.body.querySelector('[data-testid="context-bundle-editor"]')).not.toBeNull();
+    expect(buttonNames()).toContain("한눈에");
+
+    clickConfigTab("에이전트");
+    await settleConfigModal();
+    expect(document.body.querySelector('[data-testid="agent-profile-editor"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="context-bundle-editor"]')).toBeNull();
+    expect(buttonNames()).not.toContain("컨텍스트 번들 편집");
+    expect(buttonNames()).not.toContain("한눈에");
   });
 
   it("explains the identified-browser invariant separately from the editable source policy", async () => {

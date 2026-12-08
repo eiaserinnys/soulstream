@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useLayoutEffect, useMemo, useState, type ChangeEvent } from "react";
 import { Button, FrameLoading, FrameNotice, useAgentPortraitDictionary, useAgentPortraitStore, useAgentPortraitUrlResolver } from "@seosoyoung/soul-ui";
 
-import { useOrchestratorStore } from "../store/orchestrator-store";
 import { DetailTabs } from "../v3/DetailTabs";
 import {
   AgentAtomContextFields,
@@ -22,8 +21,8 @@ import {
   toolLimitsFrom,
   type AgentProfileToolLimits,
 } from "./AgentProfileToolLimitFields";
-import { ContextBundleEditor, type ContextBundle } from "./ContextBundleEditor";
-import { ProfileOverviewMatrix } from "./guides/ProfileOverviewMatrix";
+import { fetchBundles, type ContextBundle } from "./ContextBundleEditor";
+import { ExecNodeSelect, useConnectedNodeIds } from "./config/ExecNodeSelect";
 import { useExecNode } from "../lib/skill-guides";
 import { AgentMcpConnectionPane } from "./mcp/AgentMcpConnectionPane";
 import { AgentProfileAliasFields, type AgentProfileAlias } from "./AgentProfileAliasFields";
@@ -65,14 +64,10 @@ type Translate = ReturnType<typeof useTranslation>["t"];
 
 export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEditMcpProfile }: { request?: typeof fetch; initialMcpTarget?: { agentId: string; nodeId: string }; onEditMcpProfile?: (profileId: string) => void }) {
   const { t } = useTranslation();
-  const nodes = useOrchestratorStore((state) => state.nodes);
   const [profiles, setProfiles] = useState<AgentProfile[]>([]);
   const [bundles, setBundles] = useState<ContextBundle[]>([]);
   const [draft, setDraft] = useState<ProfileDraft | null>(null);
   const atomRows = useRowFocus(draft?.atom_contexts.length ?? 0);
-  const [managingBundles, setManagingBundles] = useState(false);
-  // 한눈에: 프로필 편집 자리 전체를 프로필과 소스의 표로 바꾼다.
-  const [overview, setOverview] = useState(false);
   const [selectedBundleToAdd, setSelectedBundleToAdd] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -98,12 +93,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
   const savedPortraitUrl = (agentId: string, hinted: boolean) =>
     portraitDictionary === null && !hinted ? "" : resolvePortrait(agentId);
 
-  const connectedNodeIds = useMemo(
-    () => Array.from(nodes.values())
-      .filter((node) => node.status === "connected")
-      .map((node) => node.nodeId),
-    [nodes],
-  );
+  const connectedNodeIds = useConnectedNodeIds();
   const effectiveContexts = useMemo(() => {
     if (!draft) return [];
     return [
@@ -185,11 +175,6 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
     } finally {
       setLoading(false);
     }
-  };
-
-  const refreshBundles = async () => {
-    setBundles(await fetchBundles(request, t));
-    setSelectedBundleToAdd("");
   };
 
   useEffect(() => {
@@ -316,58 +301,36 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
     <div data-testid="agent-profile-settings" className="sm:flex sm:min-h-0 sm:flex-1 sm:flex-col">
       {/* 설정 창이 한 칸이 되는 좁은 폭(40rem 미만)에서는 프로필 목록 대신 위쪽 선택 칸으로 고른다. */}
       <div className="mb-2 grid grid-cols-2 items-end gap-2 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-0">
-        {managingBundles ? <span /> : (
-          <label className="text-xs font-medium">
-            {t("agents.assignment.executionNode")}
-            <select aria-label={t("agents.assignment.executionNode")} className={inputClassName} value={selectedNodeId} onChange={(event) => setSelectedNodeId(event.target.value)}>
-              {connectedNodeIds.length === 0 && <option value="">{t("agents.assignment.noNodesOption")}</option>}
-              {selectedNodeId && !connectedNodeIds.includes(selectedNodeId) && <option value={selectedNodeId}>{selectedNodeId}</option>}
-              {connectedNodeIds.map((nodeId) => <option key={nodeId} value={nodeId}>{nodeId}</option>)}
-            </select>
-          </label>
-        )}
-        {!managingBundles && !overview && (
-          <label className="min-w-0 text-xs font-medium sm:hidden">
-            {t("agents.profile.label")}
-            <select
-              aria-label={t("agents.profile.label")}
-              className={inputClassName}
-              value={selectedNodeProfile ? `node:${selectedNodeProfile.id}` : draft?.version ? `central:${draft.agent_id}` : ""}
-              onChange={(event) => {
-                const [kind, id] = event.target.value.split(/:(.*)/s);
-                if (kind === "node") selectNodeProfile(id!);
-                const profile = profiles.find((candidate) => candidate.agent_id === id);
-                if (kind === "central" && profile) selectProfile(profile);
-              }}
-            >
-              {!draft?.version && !selectedNodeProfile && <option value="">{t("agents.profile.new")}</option>}
-              {profiles.map((profile) => <option key={profile.agent_id} value={`central:${profile.agent_id}`}>{profile.name}</option>)}
-              {selectedNodeProfile && !nodeOnlyProfiles.some((agent) => agent.id === selectedNodeProfile.id) && (
-                <option value={`node:${selectedNodeProfile.id}`}>{selectedNodeProfile.name}</option>
-              )}
-              {nodeOnlyProfiles.length > 0 && (
-                <optgroup label={t("agents.profile.nodeSettings")}>
-                  {nodeOnlyProfiles.map((agent) => <option key={agent.id} value={`node:${agent.id}`}>{agent.name}</option>)}
-                </optgroup>
-              )}
-            </select>
-          </label>
-        )}
+        <ExecNodeSelect value={selectedNodeId} nodeIds={connectedNodeIds} onChange={setSelectedNodeId} />
+        <label className="min-w-0 text-xs font-medium sm:hidden">
+          {t("agents.profile.label")}
+          <select
+            aria-label={t("agents.profile.label")}
+            className={inputClassName}
+            value={selectedNodeProfile ? `node:${selectedNodeProfile.id}` : draft?.version ? `central:${draft.agent_id}` : ""}
+            onChange={(event) => {
+              const [kind, id] = event.target.value.split(/:(.*)/s);
+              if (kind === "node") selectNodeProfile(id!);
+              const profile = profiles.find((candidate) => candidate.agent_id === id);
+              if (kind === "central" && profile) selectProfile(profile);
+            }}
+          >
+            {!draft?.version && !selectedNodeProfile && <option value="">{t("agents.profile.new")}</option>}
+            {profiles.map((profile) => <option key={profile.agent_id} value={`central:${profile.agent_id}`}>{profile.name}</option>)}
+            {selectedNodeProfile && !nodeOnlyProfiles.some((agent) => agent.id === selectedNodeProfile.id) && (
+              <option value={`node:${selectedNodeProfile.id}`}>{selectedNodeProfile.name}</option>
+            )}
+            {nodeOnlyProfiles.length > 0 && (
+              <optgroup label={t("agents.profile.nodeSettings")}>
+                {nodeOnlyProfiles.map((agent) => <option key={agent.id} value={`node:${agent.id}`}>{agent.name}</option>)}
+              </optgroup>
+            )}
+          </select>
+        </label>
         <div className="col-span-2 flex flex-wrap justify-end gap-2 sm:col-span-1">
-          {!managingBundles && !overview && <Button type="button" size="sm" variant="outline" className="sm:hidden" onClick={startProfile}>{t("agents.profile.new")}</Button>}
-          {!managingBundles && <Button type="button" size="sm" variant="outline" onClick={() => setOverview(!overview)}>
-            {overview ? t("agents.profile.backToEdit") : t("agents.profile.overview")}
-          </Button>}
-          {!overview && <Button type="button" size="sm" variant="outline" onClick={() => setManagingBundles(!managingBundles)}>
-            {managingBundles ? t("agents.profile.backToEdit") : t("agents.bundle.manage")}
-          </Button>}
+          <Button type="button" size="sm" variant="outline" className="sm:hidden" onClick={startProfile}>{t("agents.profile.new")}</Button>
         </div>
       </div>
-      {overview ? (
-        !selectedNodeId ? <FrameNotice>{t("agents.assignment.noNodes")}</FrameNotice> : <ProfileOverviewMatrix nodeId={selectedNodeId} request={request} />
-      ) : managingBundles ? (
-        <ContextBundleEditor request={request} bundles={bundles} onBundlesChanged={refreshBundles} />
-      ) : (
     <div className="grid h-[520px] min-h-0 grid-cols-1 overflow-hidden rounded-floor border border-border sm:h-auto sm:flex-1 sm:grid-cols-[13rem_minmax(0,1fr)]">
       <aside className="min-h-0 overflow-y-auto border-r border-border bg-muted/20 p-2 max-sm:hidden">
         <Button type="button" size="sm" variant="outline" className="mb-2 w-full" onClick={startProfile}>
@@ -631,7 +594,6 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
         )}
       </div>
     </div>
-      )}
     </div>
   );
 }
@@ -656,13 +618,6 @@ function moveBundleReference(draft: ProfileDraft, index: number, offset: -1 | 1)
   const contextBundles = [...draft.context_bundles];
   [contextBundles[index], contextBundles[index + offset]] = [contextBundles[index + offset], contextBundles[index]];
   return { ...draft, context_bundles: contextBundles };
-}
-
-async function fetchBundles(request: typeof fetch, t: Translate): Promise<ContextBundle[]> {
-  const response = await request("/api/context-bundles", { credentials: "same-origin" });
-  const body = await responseJson(response);
-  if (!response.ok) throw new Error(responseMessage(body, t("agents.bundle.loadError")));
-  return Array.isArray(body.bundles) ? body.bundles as ContextBundle[] : [];
 }
 
 async function putProfile(draft: ProfileDraft, request: typeof fetch, t: Translate): Promise<AgentProfile> {

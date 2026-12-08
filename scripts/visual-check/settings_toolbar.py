@@ -87,7 +87,7 @@ def capture_settings_and_logins(browser, base, out: Path):
     check("설정창을 닫으면 PAS 창에 그대로 있음", page.url.endswith(f"/persistent/{SESSION_ID}"), page.url)
 
     open_settings(page)
-    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="코딩 에이전트 연결", exact=True).click()
+    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="AI 연결과 사용량", exact=True).click()
     expect(page.get_by_test_id("coding-agents-tab")).to_be_visible(timeout=15000)
     expect(page.get_by_test_id("agent-login-button-codex")).to_have_text("연결", timeout=15000)
     expect(page.get_by_test_id("agent-login-button-antigravity")).to_have_text("다시 연결")
@@ -158,7 +158,7 @@ def capture_settings_and_logins(browser, base, out: Path):
     expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=20000)
     open_settings(page)
     page.get_by_role("button", name="모든 설정").click()  # 좁은 폭은 한 칸씩 보인다.
-    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="코딩 에이전트 연결", exact=True).click()
+    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="AI 연결과 사용량", exact=True).click()
     page.get_by_test_id("agent-login-button-codex").click()
     sheet = page.get_by_test_id("agent-login-sheet")
     expect(sheet.get_by_test_id("agent-login-user-code")).to_be_visible(timeout=10000)

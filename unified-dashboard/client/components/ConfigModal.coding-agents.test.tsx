@@ -59,12 +59,12 @@ const render = async (props: Partial<React.ComponentProps<typeof ConfigModal>> =
 };
 
 describe("ConfigModal coding agents tab", () => {
-  it("shows the tab to administrators in the agents-and-nodes group and opens its body", async () => {
+  it("shows the tab to administrators in the nodes-and-connections group and opens its body", async () => {
     await render();
-    expect(navLabels()).toContain("코딩 에이전트 연결");
-    const group = [...document.body.querySelectorAll('[data-testid="config-category-nav"] section')].find((section) => section.querySelector("h3")?.textContent === "에이전트와 노드")!;
-    expect([...group.querySelectorAll("button")].map((button) => button.textContent)).toContain("코딩 에이전트 연결");
-    await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('[data-testid="config-category-nav"] button')].find((button) => button.textContent === "코딩 에이전트 연결")!.click());
+    expect(navLabels()).toContain("AI 연결과 사용량");
+    const group = [...document.body.querySelectorAll('[data-testid="config-category-nav"] section')].find((section) => section.querySelector("h3")?.textContent === "노드와 연결")!;
+    expect([...group.querySelectorAll("button")].map((button) => button.textContent)).toContain("AI 연결과 사용량");
+    await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('[data-testid="config-category-nav"] button')].find((button) => button.textContent === "AI 연결과 사용량")!.click());
     expect(document.body.querySelector('[data-testid="coding-agents-stub"]')).not.toBeNull();
     expect(document.body.textContent).toContain("노드마다 코딩 에이전트 로그인을 연결합니다.");
   });
@@ -72,7 +72,7 @@ describe("ConfigModal coding agents tab", () => {
   it("puts the Git and repositories tab right after coding agents for administrators only", async () => {
     await render();
     const labels = navLabels();
-    expect(labels[labels.indexOf("코딩 에이전트 연결") + 1]).toBe("Git과 저장소");
+    expect(labels[labels.indexOf("AI 연결과 사용량") + 1]).toBe("Git과 저장소");
     await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('[data-testid="config-category-nav"] button')].find((button) => button.textContent === "Git과 저장소")!.click());
     expect(document.body.querySelector('[data-testid="git-repos-stub"]')).not.toBeNull();
     expect(document.body.textContent).toContain("노드마다 Git 사용자, SSH 키, 저장소를 설정합니다.");
@@ -85,7 +85,7 @@ describe("ConfigModal coding agents tab", () => {
   it("hides the tab from non-administrators and renders nothing for it even if asked to open it", async () => {
     auth.isAdmin = false;
     await render();
-    expect(navLabels()).not.toContain("코딩 에이전트 연결");
+    expect(navLabels()).not.toContain("AI 연결과 사용량");
     await render({ initialTab: "coding_agents" });
     expect(document.body.querySelector('[data-testid="coding-agents-stub"]')).toBeNull();
   });

@@ -41,9 +41,13 @@
       "description": "繰り返す作業と次の実行時刻を管理します。"
     },
     "agents": {
-      "label": "エージェントプロフィール",
-      "shortLabel": "プロフィール",
+      "label": "エージェント",
+      "shortLabel": "エージェント",
       "description": "エージェントプロフィールと既定の実行環境を管理します。"
+    },
+    "context_bundles": {
+      "label": "コンテキストバンドル",
+      "description": "複数のプロフィールで共有するatomコンテキストのセットを管理します。"
     },
     "mcp": {
       "label": "MCP",
@@ -58,8 +62,8 @@
       "description": "モデルのプリセット、単価、既定値を管理します。"
     },
     "coding_agents": {
-      "label": "コーディングエージェントの接続",
-      "shortLabel": "エージェント接続",
+      "label": "AI接続と使用量",
+      "shortLabel": "AI接続と使用量",
       "description": "ノードごとにコーディングエージェントにログインして接続します。"
     },
     "git_repos": {
@@ -103,7 +107,8 @@
   "groups": {
     "personal": "個人設定",
     "sessions": "セッションと作業",
-    "agents": "エージェントとノード",
+    "agents": "エージェント",
+    "nodes": "ノードと接続",
     "records": "記録と管理"
   },
   "title": "設定",

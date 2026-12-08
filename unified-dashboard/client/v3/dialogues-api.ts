@@ -599,8 +599,12 @@ export function createDialoguesApi() {
         profile = { ...profile, ...body, effective_atom_contexts: [...effective, ...atomContexts], version: profile.version + 1 };
       }
       value = profile;
-    } else if (path === "/api/context-bundles") value = { bundles };
-    else if (path.startsWith("/api/context-bundles/")) {
+    } else if (path === "/api/context-bundles") {
+      const bundleState = new URLSearchParams(window.location.search).get("bundleState");
+      if (bundleState === "loading") await new Promise((resolve) => setTimeout(resolve, 5000));
+      if (bundleState === "failure") return Response.json({ detail: "번들을 불러오지 못했습니다." }, { status: 503 });
+      value = { bundles: bundleState === "empty" ? [] : bundles };
+    } else if (path.startsWith("/api/context-bundles/")) {
       const id = decodeURIComponent(path.split("/").pop()!);
       const existing = bundles.find((b) => b.bundle_id === id);
       if (method === "DELETE") bundles = bundles.filter((b) => b.bundle_id !== id);
@@ -741,6 +745,9 @@ export function createDialoguesApi() {
     assignment: dialoguesAssignment,
   };
   if (sample === "settings") {
+    if (new URLSearchParams(window.location.search).has("longNode")) {
+      config.nodes.set("sample-remote-node", { ...config.nodes.get("sample-node")!, nodeId: "sample-remote-node" });
+    }
     useOrchestratorStore.setState({ nodes: assemblyState === "no-nodes" ? new Map() : config.nodes });
   }
   return { request, config, record, requests, mutations, local };

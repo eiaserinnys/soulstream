@@ -41,9 +41,13 @@
       "description": "管理重复任务及其下次执行时间。"
     },
     "agents": {
-      "label": "智能体配置",
-      "shortLabel": "智能体配置",
+      "label": "智能体",
+      "shortLabel": "智能体",
       "description": "管理智能体配置和默认执行环境。"
+    },
+    "context_bundles": {
+      "label": "上下文包",
+      "description": "管理多个配置共享的 Atom 上下文包。"
     },
     "mcp": {
       "label": "MCP",
@@ -58,8 +62,8 @@
       "description": "管理模型预设、单价和默认值。"
     },
     "coding_agents": {
-      "label": "连接编程智能体",
-      "shortLabel": "连接编程智能体",
+      "label": "AI 连接与用量",
+      "shortLabel": "AI 连接与用量",
       "description": "管理各节点的编程智能体登录。"
     },
     "git_repos": {
@@ -103,7 +107,8 @@
   "groups": {
     "personal": "个人设置",
     "sessions": "会话与任务",
-    "agents": "智能体与节点",
+    "agents": "智能体",
+    "nodes": "节点与连接",
     "records": "记录与管理"
   },
   "title": "设置",

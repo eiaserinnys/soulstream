@@ -12,6 +12,7 @@ import { buildAgentPortraitDictionary, useAgentPortraitStore } from "@seosoyoung
 
 import { useOrchestratorStore } from "../store/orchestrator-store";
 import { AgentProfileEditorTab } from "./AgentProfileEditorTab";
+import { ContextBundleSettingsTab } from "./ContextBundleSettingsTab";
 import { createDomView, jsonResponse, macrotasks, selectOptionSync, typeIntoSync, type DomView } from "../tests/dom_test_helpers";
 
 const sampleContext = {
@@ -176,16 +177,21 @@ describe("AgentProfileEditorTab", () => {
     });
   });
 
-  it("explains where context bundles are edited and how they are used", async () => {
+  it("explains where context bundles are edited", async () => {
     stubEditorFetch({ bundles, profiles: [profile] });
     await renderEditor();
 
-    expect(document.body.textContent).toContain("번들 자체의 내용을 고치려면 상단 「컨텍스트 번들 편집」으로 가십시오.");
-    clickButton("컨텍스트 번들 편집");
-    expect(document.body.querySelector("h2")?.textContent).toBe("컨텍스트 번들");
-    expect(document.body.textContent).toContain("여러 프로필이 함께 쓰는 atom 컨텍스트 묶음입니다. 여기서 번들을 만들고 고치면, 각 프로필의 「컨텍스트 번들」 절에서 참조합니다. 참조 중인 번들은 삭제할 수 없습니다.");
-    clickButton("← 프로필 편집으로");
-    expect(document.body.querySelector('[data-testid="agent-profile-editor"]')).not.toBeNull();
+    expect(document.body.textContent).toContain("번들 내용은 설정의 「컨텍스트 번들」에서 고칩니다.");
+  });
+
+  it("keeps an unsaved bundle draft while the overview is open", async () => {
+    stubEditorFetch({ bundles, profiles: [profile] });
+    await renderBundles();
+    clickButtonByLabel("coding");
+    setInput("설명", "저장 전 초안");
+    clickButton("한눈에");
+    clickButton("← 번들 편집으로");
+    expect(inputValue("설명")).toBe("저장 전 초안");
   });
 
   it("saves the edited profile with its optimistic version and preserved conditions", async () => {
@@ -310,8 +316,7 @@ describe("AgentProfileEditorTab", () => {
         return new Response(null, { status: 204 });
       }
     } });
-    await renderEditor();
-    clickButton("컨텍스트 번들 편집");
+    await renderBundles();
     clickButton("새 번들");
     setInput("번들 ID", "new-bundle");
     setInput("설명", "새 번들");
@@ -353,8 +358,7 @@ describe("AgentProfileEditorTab", () => {
     const rejection = { detail: "Context bundle is referenced by agent profiles", referenced_by: ["agent-s", "agent-q"] };
     stubEditorFetch({ bundles, profiles: [bundledProfile], handle: ({ method }) =>
       method === "DELETE" ? jsonResponse(rejection, 409) : undefined });
-    await renderEditor();
-    clickButton("컨텍스트 번들 편집");
+    await renderBundles();
     clickButtonByLabel("coding");
     await clickAndSettle("번들 삭제");
     expect(document.body.querySelector('[role="alert"]')?.textContent)
@@ -365,8 +369,7 @@ describe("AgentProfileEditorTab", () => {
     stubEditorFetch({ bundles, handle: ({ method }) => method === "PUT"
       ? jsonResponse({ code: "context_bundle_version_conflict", detail: "Context bundle changed" }, 409)
       : undefined });
-    await renderEditor();
-    clickButton("컨텍스트 번들 편집");
+    await renderBundles();
     clickButtonByLabel("coding");
     setInput("설명", "충돌할 초안");
     await clickAndSettle("번들 저장");
@@ -682,8 +685,7 @@ describe("AgentProfileEditorTab", () => {
 
   it("moves focus the same way when atom sources are added or deleted in the bundle editor", async () => {
     stubProfiles([profile]);
-    await renderEditor();
-    clickButton("컨텍스트 번들 편집");
+    await renderBundles();
     clickButton("새 번들");
     const focused = () => document.activeElement as HTMLElement;
     const sources = () => document.body.querySelectorAll('input[aria-label="Atom node UUID"]');
@@ -780,6 +782,12 @@ describe("AgentProfileEditorTab", () => {
     view = createDomView();
     view.renderSync(createElement(AgentProfileEditorTab, props));
     return view.container;
+  }
+
+  async function renderBundles() {
+    view = createDomView();
+    view.renderSync(createElement(ContextBundleSettingsTab));
+    await settle();
   }
 
   async function renderEditor(edit = true) {

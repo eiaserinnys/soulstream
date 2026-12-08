@@ -4,7 +4,7 @@
     "prompt": "Run the daily-review skill to review the past day's work."
   },
   "workspaceFolder": "Workspace",
-  "codingAgentsPath": "Settings → Coding agent logins",
+  "codingAgentsPath": "Settings → AI connections and usage",
   "finish": {
     "installed": "Installed {head}; backends: {backends}",
     "soulstream": "Soulstream: {url}",

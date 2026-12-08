@@ -66,7 +66,7 @@ def open_coding_tab(page, narrow: bool = False):
     open_settings(page)
     if narrow:
         page.get_by_role("button", name="모든 설정").click()
-    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="코딩 에이전트 연결", exact=True).click()
+    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="AI 연결과 사용량", exact=True).click()
     expect(page.get_by_test_id("coding-agents-tab")).to_be_visible(timeout=15000)
     expect(page.get_by_test_id("agent-login-button-codex")).to_be_visible(timeout=15000)
 
@@ -322,7 +322,7 @@ def frames_and_states(browser, base, out: Path):
         page.goto(base + f"/persistent/{SESSION_ID}", wait_until="domcontentloaded")
         expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=20000)
         open_settings(page)
-        page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="코딩 에이전트 연결", exact=True).click()
+        page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="AI 연결과 사용량", exact=True).click()
         expect(page.get_by_test_id("coding-agents-tab")).to_be_visible(timeout=15000)
         if nodes == "many":
             page.get_by_role("button", name="node-k").first.click()
@@ -391,7 +391,7 @@ def operations(browser, base, out: Path):
     first_focus = active(page)
     inside = page.evaluate("() => !!document.activeElement && !!document.activeElement.closest('[data-slot=\"dialog-popup\"]')")
     check("설정창을 열면 초점이 창 안에 있음", inside, first_focus)
-    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="코딩 에이전트 연결", exact=True).click()
+    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="AI 연결과 사용량", exact=True).click()
     expect(page.get_by_test_id("agent-login-button-codex")).to_be_visible(timeout=15000)
 
     codex = page.get_by_test_id("agent-login-button-codex")

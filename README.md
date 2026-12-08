@@ -80,7 +80,7 @@ The command also updates the server to the latest verified version on the `beta`
 
 #### Connect coding agents
 
-Sign in as the administrator. To connect Claude, Codex, or Antigravity from the browser, open **Settings → Coding agent logins**.
+Sign in as the administrator. To connect Claude, Codex, or Antigravity from the browser, open **Settings → AI connections and usage**.
 
 - **Claude** uses the account pool that the installer turns on. Expand the Claude row and choose **Add**.
 - **Codex** uses device-code login. Open the URL the dashboard shows and enter the one-time code. If the dashboard reports that device code authentication is off, turn it on in the security section of your ChatGPT settings and try again.
