@@ -5,6 +5,7 @@ import { ModelPresetPicker } from "../components/agent-settings/ModelPresetPicke
 import { SettingsLeaveConfirm, SettingsSaveBar } from "../components/agent-settings/SettingsSaveBar";
 import { AgentTabs } from "../components/agent-settings/AgentTabs";
 import { AgentNodeRow } from "../components/agent-settings/AgentNodeRow";
+import { AgentScopeReviewSample } from "./ComponentsReviewAgentScope";
 import { ToolList } from "../components/agent-settings/ToolList";
 import type { AgentTab } from "../components/agent-settings/agent-profile-model";
 import { unionPresets, type ModelPresetUnion } from "../components/agent-settings/model-preset-union";
@@ -30,6 +31,7 @@ export function AgentSettingsReviewSample() {
   const [tools, setTools] = useState(["Read", "Grep", "Bash(git log:*)", "mcp__sample__list_items", "mcp__sample__get_item"]);
   const [nodeOpen, setNodeOpen] = useState(false);
   return <>
+    <AgentScopeReviewSample/>
     <div className="v3-components-sample" data-component="ToolList">
       <p className="v3-components-label">ToolList · 접두사 묶음 · 개수 · 찾기 · 추가 · 빼기</p>
       <ToolList name="sample" label="금지 도구" items={tools} onChange={setTools}/>

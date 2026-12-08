@@ -1,5 +1,6 @@
 import { assemblyBundles, assemblyContexts, assemblyToolLimits } from "./agent-profile-assembly-fixture";
 import { createAgentMcpSample } from "./dialogues-api-agent-mcp";
+import { keepSampleOverrides, overrideSampleProfile } from "./dialogues-api-agent-overrides";
 
 const query = () => new URLSearchParams(window.location.search);
 
@@ -60,6 +61,7 @@ export function createAgentProfilesSample(now: string, bundles: () => Record<str
   let profiles: Record<string, any>[] = [
     first,
     { ...first, agent_id: "empty-sample", name: "소스 없는 프로필", context_bundles: [], atom_contexts: [], effective_atom_contexts: [] },
+    ...(query().has("overrides") ? [overrideSampleProfile(first)] : []),
     ...(query().has("longAgent") ? [{
       ...first,
       agent_id: "sample-agent-with-a-very-long-identifier-for-narrow-width-review",
@@ -70,7 +72,7 @@ export function createAgentProfilesSample(now: string, bundles: () => Record<str
 
   const save = (agentId: string, body: Record<string, any>) => {
     const previous = profiles.find((profile) => profile.agent_id === agentId) ?? { ...first, agent_id: agentId, version: 0 };
-    const merged = { ...previous, ...body };
+    const merged: Record<string, any> = { ...previous, ...body, node_bindings: keepSampleOverrides(previous.node_bindings, body.node_bindings) };
     const effective = (merged.context_bundles as string[]).flatMap((id) => {
       const bundle = bundles().find((item) => item.bundle_id === id);
       return Array.isArray(bundle?.atom_contexts) ? bundle.atom_contexts : [];

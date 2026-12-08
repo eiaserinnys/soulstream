@@ -4,7 +4,6 @@ import { ArrowLeft } from "lucide-react";
 import { Button, FrameNotice } from "@seosoyoung/soul-ui";
 
 import { AgentProfileExecutionFields } from "../AgentProfileExecutionFields";
-import { AgentProfileNodeBindingsFields } from "../AgentProfileNodeBindingsFields";
 import { AgentProfileToolLimitFields } from "../AgentProfileToolLimitFields";
 import { SettingsDetailHeader } from "../config/SettingsListDetail";
 import { AgentMcpConnectionPane } from "../mcp/AgentMcpConnectionPane";
@@ -12,6 +11,8 @@ import { AgentFormRow } from "./AgentFormRow";
 import { AgentAvatar } from "./AgentList";
 import { AgentTabs } from "./AgentTabs";
 import { InstructionsTab } from "./InstructionsTab";
+import { useFieldScope } from "./NodeOverrideRows";
+import { NodesTab } from "./NodesTab";
 import { ModelPresetPicker } from "./ModelPresetPicker";
 import { OverviewTab } from "./OverviewTab";
 import type { ModelPresetUnion } from "./model-preset-union";
@@ -28,7 +29,8 @@ export function AgentDetail({ editor, union, request, onEditMcpProfile, onOpenBu
   const root = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(editor.detailOpen);
-  const { draft, saved, nodeAgent, tab } = editor;
+  const { draft, saved, nodeAgent, tab, revealField } = editor;
+  const scope = useFieldScope(editor, union);
 
   useEffect(() => {
     if (wasOpen.current === editor.detailOpen) return;
@@ -40,6 +42,14 @@ export function AgentDetail({ editor, union, request, onEditMcpProfile, onOpenBu
         ?.querySelector<HTMLElement>("aside [data-settings-list-row][aria-current]")?.focus();
     }
   }, [editor.detailOpen]);
+
+  useEffect(() => {
+    if (!revealField) return;
+    const row = root.current?.querySelector<HTMLElement>(`[data-scope-field="${revealField}"]`);
+    row?.scrollIntoView?.({ block: "nearest" });
+    row?.querySelector<HTMLElement>("[data-scope-pill]")?.focus({ preventScroll: true });
+    editor.clearReveal();
+  }, [revealField]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!draft && !nodeAgent) return <div className="agent-detail" data-testid="agent-profile-editor"><FrameNotice>{t("agents.profile.empty")}</FrameNotice></div>;
 
@@ -65,28 +75,24 @@ export function AgentDetail({ editor, union, request, onEditMcpProfile, onOpenBu
         {tab === "overview" && <OverviewTab editor={editor} union={union} />}
         {tab === "execution" && draft && (
           <>
-            <AgentFormRow label={t("agents.profile.execution.model")}>
+            <AgentFormRow label={t("agents.profile.execution.model")} scope={scope("default_preset")}>
               <ModelPresetPicker label={t("agents.profile.execution.model")} value={draft.default_preset ?? ""} emptyLabel={t("agents.unassigned")}
                 union={union} onChange={(presetId) => editor.change({ default_preset: presetId || null })} />
             </AgentFormRow>
-            <AgentProfileExecutionFields value={draft} onChange={editor.change} />
+            <AgentProfileExecutionFields value={draft} scope={scope} onChange={editor.change} />
           </>
         )}
         {tab === "instructions" && <InstructionsTab key={id} editor={editor} request={request} onOpenBundles={onOpenBundles} />}
         {tab === "tools" && draft && (
           <section data-testid="agent-profile-tool-limits">
-            <AgentProfileToolLimitFields key={id} value={draft} onChange={editor.change} />
+            <AgentProfileToolLimitFields key={id} value={draft} scope={scope} onChange={editor.change} />
           </section>
         )}
         {tab === "mcp" && (
           <AgentMcpConnectionPane key={id} mcp={editor.mcp} placedNodeIds={placedNodeIds} onEditProfile={onEditMcpProfile}
-            openNodeId={editor.mcpOpenNodeId} onFocusHandled={() => editor.setFocusMcpTarget(false)} />
+            openNodeId={editor.mcpFocusNodeId} onFocusHandled={editor.clearMcpFocus} />
         )}
-        {tab === "nodes" && draft && (
-          <AgentProfileNodeBindingsFields value={draft.node_bindings} nodeIds={editor.connectedNodeIds}
-            savedNodeIds={saved?.node_bindings.map(({ node_id }) => node_id) ?? []} validate={editor.validateBindings}
-            onChange={(node_bindings) => editor.change({ node_bindings })} />
-        )}
+        {tab === "nodes" && draft && <NodesTab key={id} editor={editor} request={request} />}
       </div>
     </div>
   );

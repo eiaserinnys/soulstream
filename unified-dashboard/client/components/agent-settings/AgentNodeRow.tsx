@@ -8,7 +8,7 @@ export function focusNodeRow(element: Element) {
   element.closest("[data-node-id]")?.querySelector<HTMLElement>("button.agent-node-toggle")?.focus();
 }
 
-export function AgentNodeRow({ nodeId, connected, summary, control, note, expanded = false, onToggle, children }: {
+export function AgentNodeRow({ nodeId, connected, summary, control, note, expanded = false, onToggle, variant, children }: {
   nodeId: string;
   connected: boolean;
   summary?: ReactNode;
@@ -16,6 +16,7 @@ export function AgentNodeRow({ nodeId, connected, summary, control, note, expand
   note?: ReactNode;
   expanded?: boolean;
   onToggle?(): void;
+  variant?: "field";
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -23,14 +24,15 @@ export function AgentNodeRow({ nodeId, connected, summary, control, note, expand
   const status = t(connected ? "agents.node.connected" : "agents.node.disconnected");
   const head = (
     <>
-      {onToggle ? <ChevronRight className="agent-node-chevron" aria-hidden="true" /> : <span className="agent-node-chevron" aria-hidden="true" />}
+      {onToggle ? <ChevronRight className="agent-node-chevron" aria-hidden="true" />
+        : variant === "field" ? null : <span className="agent-node-chevron" aria-hidden="true" />}
       <span role="img" aria-label={status} title={status} className="agent-node-dot" data-state={connected ? "on" : "down"} />
       <span className="agent-node-name" title={nodeId}>{nodeId}</span>
       {summary ? <span className="agent-node-summary">{summary}</span> : null}
     </>
   );
   return (
-    <div className="agent-node-row" data-node-id={nodeId}>
+    <div className="agent-node-row" data-node-id={nodeId} data-variant={variant}>
       <div className="agent-node-head">
         {onToggle
           ? <button type="button" className="agent-node-toggle" aria-expanded={expanded} aria-controls={expanded ? bodyId : undefined} onClick={onToggle}>{head}</button>

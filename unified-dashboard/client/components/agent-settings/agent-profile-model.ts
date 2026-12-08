@@ -3,6 +3,7 @@ import type { AgentProfileAlias } from "../AgentProfileAliasFields";
 import { executionFrom, type AgentProfileExecution } from "../AgentProfileExecutionFields";
 import type { AgentProfileNodeBinding } from "../AgentProfileNodeBindingsFields";
 import { toolLimitsBody, toolLimitsFrom, type AgentProfileToolLimits } from "../AgentProfileToolLimitFields";
+import { EXECUTION_OVERRIDE_FIELDS, TOOL_OVERRIDE_FIELDS, isOverrideField, overridesBody } from "./node-overrides";
 
 export type AgentAlias = string | { id: string; default_preset?: string };
 
@@ -71,17 +72,18 @@ export function newProfileDraft(): ProfileDraft {
 }
 
 export function profileBody(draft: ProfileDraft) {
+  const defaults = { default_preset: draft.default_preset || null, ...toolLimitsBody(draft), ...executionFrom(draft) };
   return {
     name: draft.name.trim(),
     atom_contexts: draft.atom_contexts,
     context_bundles: draft.context_bundles,
-    default_preset: draft.default_preset || null,
     aliases: draft.aliases.filter((alias) => alias.id.trim()).map((alias) => alias.default_preset
       ? { id: alias.id.trim(), default_preset: alias.default_preset }
       : alias.id.trim()),
-    ...toolLimitsBody(draft),
-    ...executionFrom(draft),
-    node_bindings: draft.node_bindings.map(({ node_id, workspace_dir }) => ({ node_id: node_id.trim(), workspace_dir: workspace_dir.trim() })),
+    ...defaults,
+    node_bindings: draft.node_bindings.map(({ node_id, workspace_dir, overrides }) => ({
+      node_id: node_id.trim(), workspace_dir: workspace_dir.trim(), overrides: overridesBody(overrides, defaults),
+    })),
     expected_version: draft.version || null,
   };
 }
@@ -90,13 +92,22 @@ type BodyKey = Exclude<keyof ReturnType<typeof profileBody>, "expected_version">
 
 const TAB_FIELDS: Record<Exclude<AgentTab, "mcp">, BodyKey[]> = {
   overview: ["name", "aliases"],
-  execution: ["default_preset", "backend", "max_turns", "context_scope", "dedicated_purpose", "claude_auto_memory_enabled", "requires_trusted_execution"],
+  execution: [...EXECUTION_OVERRIDE_FIELDS],
   instructions: ["context_bundles", "atom_contexts"],
-  tools: ["claude_permission_mode", "allowed_tools", "disallowed_tools", "always_load_tools"],
+  tools: [...TOOL_OVERRIDE_FIELDS],
   nodes: ["node_bindings"],
 };
 
 export type TabChanges = Partial<Record<AgentTab, number>>;
+
+function comparable(body: ReturnType<typeof profileBody>, key: BodyKey): unknown {
+  if (key === "node_bindings") return body.node_bindings.map(({ node_id, workspace_dir }) => [node_id, workspace_dir]);
+  if (!isOverrideField(key)) return body[key];
+  const overridden = body.node_bindings
+    .flatMap(({ node_id, overrides }) => key in overrides ? [[node_id, overrides[key]] as const] : [])
+    .sort(([left], [right]) => left.localeCompare(right));
+  return [body[key], overridden];
+}
 
 export function changesByTab(draft: ProfileDraft, saved: ProfileDraft, portraitChanged: boolean): TabChanges {
   const next = profileBody(draft);
@@ -104,7 +115,7 @@ export function changesByTab(draft: ProfileDraft, saved: ProfileDraft, portraitC
   const changes: TabChanges = {};
   for (const tab of AGENT_TABS) {
     if (tab === "mcp") continue;
-    let count = TAB_FIELDS[tab].filter((key) => JSON.stringify(next[key]) !== JSON.stringify(previous[key])).length;
+    let count = TAB_FIELDS[tab].filter((key) => JSON.stringify(comparable(next, key)) !== JSON.stringify(comparable(previous, key))).length;
     if (tab === "overview") count += Number(portraitChanged) + Number(draft.agent_id !== saved.agent_id);
     if (count) changes[tab] = count;
   }

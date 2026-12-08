@@ -313,5 +313,35 @@
     "editNodeProfile": "Edit the profile used on {{node}}",
     "normal": "Standard",
     "restricted": "Isolated"
+  },
+  "scope": {
+    "same": "All nodes same",
+    "differs": "Differs on {{count}}",
+    "followDefault": "Use default",
+    "custom": "Set for this node",
+    "rows": "{{field}} by node",
+    "nodeField": "{{node}} {{field}}"
+  },
+  "matrix": {
+    "title": "Node comparison",
+    "field": "Setting",
+    "default": "Default",
+    "placement": "Placement",
+    "places": "{{count}} nodes",
+    "placed": "Yes",
+    "unplaced": "No",
+    "place": "Place",
+    "placeNode": "Place on {{node}}",
+    "perNode": "Per node",
+    "same": "Same",
+    "unlimited": "No limit",
+    "items": "{{count}} items",
+    "assembly": "Guidance",
+    "assemblyDefault": "Bundles {{bundles}}, Atom {{atoms}}",
+    "applied": "{{count}} applied",
+    "loading": "Loading",
+    "effective": "Values on this node",
+    "fromDefault": "Default",
+    "nodeOnly": "This node"
   }
 }

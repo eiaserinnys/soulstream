@@ -9,11 +9,12 @@ import "./agent-settings.css";
 
 type NodeState = "on" | "warning" | "off";
 
-export function ModelPresetPicker({ label, value, emptyLabel, union, onChange }: {
+export function ModelPresetPicker({ label, value, emptyLabel, union, single = false, onChange }: {
   label: string;
   value: string;
   emptyLabel: string;
   union: ModelPresetUnion;
+  single?: boolean;
   onChange(presetId: string): void;
 }) {
   const { t } = useTranslation();
@@ -33,7 +34,7 @@ export function ModelPresetPicker({ label, value, emptyLabel, union, onChange }:
     setOpen(false);
   };
   const missing = value && !selected && !union.loading && union.nodeIds.length > 0;
-  const status = selected ? describe.summary(selected) : missing ? t("agents.editor.model.missing") : null;
+  const status = selected ? (single ? describe.reason(selected) : describe.summary(selected)) : missing ? t("agents.editor.model.missing") : null;
 
   return (
     <div className="agent-model-field">
@@ -54,8 +55,8 @@ export function ModelPresetPicker({ label, value, emptyLabel, union, onChange }:
                 </button>
               )}
               {groups.map((group) => (
-                <div key={group.backend} role="group" aria-label={group.backend}>
-                  <p className="agent-model-group" aria-hidden="true">{group.backend}</p>
+                <div key={group.backend} role="group" aria-label={group.backend || undefined}>
+                  {group.backend && <p className="agent-model-group" aria-hidden="true">{group.backend}</p>}
                   {group.presets.map((preset) => {
                     const reason = describe.reason(preset);
                     return (
@@ -79,7 +80,7 @@ export function ModelPresetPicker({ label, value, emptyLabel, union, onChange }:
                 </div>
               ))}
               {union.loading && <FrameLoading inline label={t("accounts.common.loading")} />}
-              {!union.loading && groups.length === 0 && (needle || union.failedNodeIds.length === 0) && (
+              {!union.loading && groups.length === 0 && (needle || (union.failedNodeIds.length === 0 && !(single && union.nodeIds.length === 0))) && (
                 <p className="agent-model-note">{union.nodeIds.length === 0 ? t("agents.assignment.noNodes") : t("agents.editor.noMatch")}</p>
               )}
             </div>
@@ -89,7 +90,7 @@ export function ModelPresetPicker({ label, value, emptyLabel, union, onChange }:
                 <Button type="button" size="sm" variant="outline" onClick={union.retry}>{t("agents.editor.retry")}</Button>
               </div>
             )}
-            {union.nodeIds.length > 0 && <p className="agent-model-legend">{t("agents.editor.model.legend", { nodes: union.nodeIds.join(" · ") })}</p>}
+            {!single && union.nodeIds.length > 0 && <p className="agent-model-legend">{t("agents.editor.model.legend", { nodes: union.nodeIds.join(" · ") })}</p>}
           </div>
         </PopoverPopup>
       </Popover>

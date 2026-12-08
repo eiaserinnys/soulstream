@@ -13,7 +13,7 @@ import { SettingsAlert } from "../config/SettingsListDetail";
 import type { AgentMcpDraft } from "./AgentMcpDraft";
 import { AgentMcpPreview } from "./AgentMcpPreview";
 
-const profileName = (config: McpConfig, id: string) => {
+export const mcpProfileName = (config: McpConfig, id: string) => {
   const profile = config.profiles.find((item) => item.id === id);
   if (!profile?.name) return id;
   return config.profiles.filter((other) => other.name === profile.name).length > 1 ? id : profile.name;
@@ -106,8 +106,8 @@ export function AgentMcpConnectionPane({ mcp, placedNodeIds, openNodeId, onFocus
                       className="agent-node-select"
                       triggerRef={(element) => { if (element) triggers.current.set(nodeId, element); else triggers.current.delete(nodeId); }}
                       value={profileId}
-                      selectedLabel={profileId ? profileName(config, profileId) : t("mcp.noConnection")}
-                      options={[{ value: "", label: t("mcp.noConnection") }, ...config.profiles.map((item) => ({ value: item.id, label: profileName(config, item.id) }))]}
+                      selectedLabel={profileId ? mcpProfileName(config, profileId) : t("mcp.noConnection")}
+                      options={[{ value: "", label: t("mcp.noConnection") }, ...config.profiles.map((item) => ({ value: item.id, label: mcpProfileName(config, item.id) }))]}
                       onValueChange={(next) => { setForked(false); mcp.choose(nodeId, next); }}
                     />
                     <span className="agent-node-action">
@@ -147,7 +147,7 @@ export function AgentMcpConnectionPane({ mcp, placedNodeIds, openNodeId, onFocus
         <DialogPopup className="approved-dialog" initialFocus={cancelButton} finalFocus={() => (forking && triggers.current.get(forking.nodeId)) || true}>
           <DialogHeader>
             <DialogTitle>{t("mcp.forkProfile")}</DialogTitle>
-            <DialogDescription>{t("mcp.confirmFork", { node: forking?.nodeId ?? "", profile: forking ? profileName(config, forking.profileId) : "" })}</DialogDescription>
+            <DialogDescription>{t("mcp.confirmFork", { node: forking?.nodeId ?? "", profile: forking ? mcpProfileName(config, forking.profileId) : "" })}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button ref={cancelButton} type="button" variant="outline" onClick={() => setForkOpen(false)}>{t("mcp.cancel")}</Button>

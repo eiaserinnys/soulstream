@@ -313,5 +313,35 @@
     "editNodeProfile": "{{node}}のプロフィール内容を編集",
     "normal": "通常",
     "restricted": "隔離"
+  },
+  "scope": {
+    "same": "全ノード同じ",
+    "differs": "ノード別 {{count}}",
+    "followDefault": "既定値に従う",
+    "custom": "このノードだけ指定",
+    "rows": "{{field}}のノード別の値",
+    "nodeField": "{{node}} {{field}}"
+  },
+  "matrix": {
+    "title": "ノード比較",
+    "field": "項目",
+    "default": "既定値",
+    "placement": "配置",
+    "places": "{{count}}か所",
+    "placed": "あり",
+    "unplaced": "なし",
+    "place": "配置",
+    "placeNode": "{{node}}に配置",
+    "perNode": "ノードごと",
+    "same": "同じ",
+    "unlimited": "制限なし",
+    "items": "{{count}}件",
+    "assembly": "指示の組み立て",
+    "assemblyDefault": "バンドル {{bundles}}、Atom {{atoms}}",
+    "applied": "{{count}}件適用",
+    "loading": "読み込み中",
+    "effective": "このノードで使う値",
+    "fromDefault": "既定値",
+    "nodeOnly": "このノードのみ"
   }
 }
