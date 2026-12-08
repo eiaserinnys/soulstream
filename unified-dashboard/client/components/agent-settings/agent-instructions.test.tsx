@@ -5,11 +5,11 @@ import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { jsonResponse } from "../../tests/dom_test_helpers";
-import { assemblyRoutes, bundledProfile, bundles, profile, sampleContext } from "./agent.test-fixtures";
+import { assemblyRoutes, bundledProfile, bundles, profile, sampleContext } from "./__tests__/agent-test-fixtures";
 import {
   click, clickAndSettle, connectNodes, disposeAgentSettings, field, footer, openTab, renderEditor,
   resetPortraits, save, setInput, setSelect, settle, stubEditorFetch,
-} from "./agent.test-support";
+} from "./__tests__/agent-test-support";
 
 const status = () => footer().querySelector('[role="status"]')?.textContent;
 

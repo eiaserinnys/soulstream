@@ -383,7 +383,10 @@ def resize(page, ctx):
     open_tab(page, dialog, "execution")
     popup = open_picker(page, dialog)
     page.set_viewport_size({"width": 360, "height": 1000})
-    page.wait_for_timeout(300)
+    page.wait_for_function("""() => {
+      const box = document.querySelector('[data-testid=model-preset-popup]').closest('[data-slot=popover-popup]').getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth;
+    }""", timeout=15000)
     popup_fits(page, popup)
     shot(page, ctx, "resize-picker")
     return page.locator("body")

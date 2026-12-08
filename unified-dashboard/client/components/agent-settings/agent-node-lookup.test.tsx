@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useOrchestratorStore } from "../../store/orchestrator-store";
 import { jsonResponse } from "../../tests/dom_test_helpers";
-import { MCP_PREVIEW, mcpConfig, profile } from "./agent.test-fixtures";
+import { MCP_PREVIEW, mcpConfig, profile } from "./__tests__/agent-test-fixtures";
 import {
   agentRow, connectNodes, disposeAgentSettings, editorRoot, mountEditor, renderEditor, resetPortraits,
   setSelect, settle, stubEditorFetch, tabs,
-} from "./agent.test-support";
+} from "./__tests__/agent-test-support";
 
 const shownAgentLine = () => editorRoot().querySelector('[data-testid="agent-profile-editor"] header p')?.textContent;
 

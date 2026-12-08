@@ -9,7 +9,7 @@ import {
   agentRow, agentRows, button, chooseOption, click, clickAndSettle, connectNodes, disposeAgentSettings,
   editorRoot, field, footer, openAgentSettings, openTab, resetPortraits, sampleProfile, save, setInput,
   settle, shownAgentName, stubEditorFetch, tabs, type EditorCall,
-} from "./agent.test-support";
+} from "./__tests__/agent-test-support";
 
 vi.mock("@seosoyoung/soul-ui", async (importOriginal) => ({
   ...await importOriginal<typeof import("@seosoyoung/soul-ui")>(),

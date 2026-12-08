@@ -3,8 +3,8 @@ import { vi } from "vitest";
 
 import { buildAgentPortraitDictionary, useAgentPortraitStore } from "@seosoyoung/soul-ui";
 
-import { jsonResponse } from "../../tests/dom_test_helpers";
-import { settle, type EditorCall } from "./agent.test-support";
+import { jsonResponse } from "../../../tests/dom_test_helpers";
+import { settle, type EditorCall } from "./agent-test-support";
 
 export const sampleContext = {
   node_id: "11111111-2222-3333-4444-555555555555",

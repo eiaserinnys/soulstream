@@ -7,7 +7,7 @@ import { jsonResponse } from "../../tests/dom_test_helpers";
 import {
   choiceText, chooseOption, click, connectNodes, disposeAgentSettings, field, openTab, renderEditor,
   resetPortraits, save, setInput, stubEditorFetch,
-} from "./agent.test-support";
+} from "./__tests__/agent-test-support";
 
 const executionProfile = {
   agent_id: "agent-a", name: "Agent A", context_bundles: [], atom_contexts: [], effective_atom_contexts: [],

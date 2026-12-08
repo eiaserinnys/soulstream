@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { jsonResponse } from "../../tests/dom_test_helpers";
 import { ContextBundleSettingsTab } from "../ContextBundleSettingsTab";
-import { bundledProfile, bundles, profile } from "./agent.test-fixtures";
+import { bundledProfile, bundles, profile } from "./__tests__/agent-test-fixtures";
 import {
   click, clickAndSettle, connectNodes, disposeAgentSettings, field, mountView, resetPortraits, setInput, stubEditorFetch,
-} from "./agent.test-support";
+} from "./__tests__/agent-test-support";
 
 const renderBundles = () => mountView(createElement(ContextBundleSettingsTab));
 

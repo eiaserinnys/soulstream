@@ -4,12 +4,12 @@ import { expect, vi } from "vitest";
 
 import { useAgentPortraitStore } from "@seosoyoung/soul-ui";
 
-import { useOrchestratorStore } from "../../store/orchestrator-store";
-import { createDomView, jsonResponse, macrotasks, selectOptionSync, typeIntoSync, type DomView } from "../../tests/dom_test_helpers";
-import { AgentProfileEditorTab } from "../AgentProfileEditorTab";
-import { ConfigModal, type ConfigModalApi } from "../ConfigModal";
-import { ConfigModalFooter } from "../config/ConfigModalFooter";
-import { SettingsDraftContext, useSettingsDraftHost } from "../config/settings-draft";
+import { useOrchestratorStore } from "../../../store/orchestrator-store";
+import { createDomView, jsonResponse, macrotasks, selectOptionSync, typeIntoSync, type DomView } from "../../../tests/dom_test_helpers";
+import { AgentProfileEditorTab } from "../../AgentProfileEditorTab";
+import { ConfigModal, type ConfigModalApi } from "../../ConfigModal";
+import { ConfigModalFooter } from "../../config/ConfigModalFooter";
+import { SettingsDraftContext, useSettingsDraftHost } from "../../config/settings-draft";
 
 export type EditorCall = { url: string; method: string; body?: any };
 export type EditorHandler = (call: EditorCall) => Response | Promise<Response> | undefined;

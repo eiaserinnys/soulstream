@@ -5,11 +5,11 @@ import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { jsonResponse } from "../../tests/dom_test_helpers";
-import { loadPortraits, portraitList, portraitProfile, previewFor, profile, selectFile, stubObjectUrl } from "./agent.test-fixtures";
+import { loadPortraits, portraitList, portraitProfile, previewFor, profile, selectFile, stubObjectUrl } from "./__tests__/agent-test-fixtures";
 import {
   agentRow, agentRows, click, connectNodes, disposeAgentSettings, editorRoot, footer, mountEditor,
   renderEditor, resetPortraits, save, stubEditorFetch,
-} from "./agent.test-support";
+} from "./__tests__/agent-test-support";
 
 const editorImage = () => document.body.querySelector('[data-testid="agent-profile-editor"] [role="tabpanel"] img');
 const placeholder = () => document.body.querySelector('[data-testid="profile-portrait-placeholder"]');
