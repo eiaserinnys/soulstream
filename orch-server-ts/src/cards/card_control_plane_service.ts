@@ -47,6 +47,7 @@ import { randomUUID } from "node:crypto";
 import { cardPositionTx } from "./card_position.js";
 import { CardRepository } from "./control_plane/card_repository.js";
 import { readCardLinks, replaceCardLinks, type CardLinkInput } from "./card_links.js";
+import type { CardLinkQueueTarget } from "./card_links.js";
 import { registerCardNoticesTx, type RegisteredCardNotice } from "./card_notice_registration.js";
 import { CardMaintenanceService, type BulkSetCardStatusInput, type CardMaintenanceChange, type MergeCardsInput, type MergeCardsResult, type UpdateUnstartedFields, type UpdateUnstartedResult, type AuthorizeFolder } from "./card_maintenance_service.js";
 import { dependentCards, replaceCardDependencies } from "./card_dependencies.js";
@@ -807,6 +808,7 @@ export class CardControlPlaneService {
     const clean=Object.fromEntries(Object.entries(payload).filter(([,v])=>v !== undefined));
     let previousStatus:CardStatus | undefined,previousAssigneeSessionId:string | null | undefined,committedCard:CardRow | undefined;
     let deliveries:RegisteredCardNotice[]=[];
+    let queueTargets: CardLinkQueueTarget[] = [];
     let previousCard:Pick<CardRow,"now"|"title"|"archived"|"number"> | undefined;
     let applyQuestionChanged=false;
     let preflightCard:CardRow | undefined;
@@ -834,7 +836,7 @@ export class CardControlPlaneService {
         committedCard=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${card.id}`)[0];
       },
       ...(notifyMutation && {inTx:async(sql:RepositorySql,operation:FolderOperationRow)=>{
-        deliveries=await registerCardNoticesTx(sql,{operation,previousStatus,previousAssigneeSessionId,committedCard});
+        ({ deliveries, queueTargets } = await registerCardNoticesTx(sql,{operation,previousStatus,previousAssigneeSessionId,committedCard}));
       }}),
       afterCommit: async () => {
         const questionChanged = applyQuestionChanged || operationType === "ask_card_question" || operationType === "answer_card_question"
@@ -847,7 +849,17 @@ export class CardControlPlaneService {
       } })).catch(error=>translateAssigneeConflict(this.repoSql,error,
         typeof clean.assignee_session_id === "string" ? clean.assignee_session_id : params.actorSessionId ?? card.assignee_session_id));
     if (!result.idempotent && notifyMutation) this.onMutation?.({result,previousStatus,previousAssigneeSessionId,committedCard,deliveries});
+    await this.queueCardLinkTargets(queueTargets);
     return result;
+  }
+  private async queueCardLinkTargets(targets: CardLinkQueueTarget[]) {
+    for (const { id, version } of targets) {
+      try {
+        await this.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: id, status: "queued", expectedVersion: version });
+      } catch (error) {
+        this.warn(`연결 대상 카드 ${id} 대기열 전환 실패: ${String(error)}`);
+      }
+    }
   }
   private async afterCommitMaintenance(changes:CardMaintenanceChange[],dependencyCards: string[] = []):Promise<void> {
     for (const change of changes) {
@@ -865,6 +877,7 @@ export class CardControlPlaneService {
         }
       } catch (error) { this.warn(`카드 ${cardId} 정비 후처리 실패: ${String(error)}`); }
     }
+    for (const { queueTargets } of changes) await this.queueCardLinkTargets(queueTargets ?? []);
     for (const id of dependencyCards) {
       if (changes.some(change => change.committedCard.id === id)) continue;
       const card = await this.repo.getCard(id);

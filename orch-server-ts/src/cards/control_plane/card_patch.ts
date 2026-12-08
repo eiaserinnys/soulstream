@@ -7,7 +7,8 @@ export async function patchCardTx(sql:RepositorySql,card:Pick<CardRow,"id"|"stat
   if (typeof next.assignee_session_id === "string" && (Object.hasOwn(fields,"assignee_session_id") || fields.archived === false) && !next.archived)
     await assertSingleCardAssignee(sql,next.assignee_session_id,card.id);
   const writes={...fields};
-  if (card.outcome != null && writes.status !== undefined && writes.status !== card.status) writes.outcome ??= null;
+  if (card.outcome != null && writes.status !== undefined && writes.status !== card.status
+    && !(card.status === "review" && writes.status === "done")) writes.outcome ??= null;
   await sql`UPDATE cards SET ${sql(writes)},
     number=CASE WHEN ${writes.archived===false} THEN COALESCE(number,nextval('cards_number_seq')) ELSE number END,
     status_changed_at=CASE WHEN ${writes.status!==undefined && writes.status!==card.status} THEN NOW() ELSE status_changed_at END,

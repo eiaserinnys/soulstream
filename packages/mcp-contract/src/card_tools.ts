@@ -202,7 +202,7 @@ export const cardTools = {
     inputSchema: { ...scope,now:shortCardText("now"),turn:z.enum(["agent","user","outside"]),ask:shortCardText("ask").optional(),expected_version:knownCardVersion },
   }, audience: "internal" },
   set_card_links: { name: "set_card_links", config: {
-    description: "담당 카드의 발동 연결을 통째로 바꿉니다. 최대 10개이며 빈 배열은 모두 지웁니다.",
+    description: "담당 카드의 연결을 통째로 바꿉니다. 최대 10개이며 빈 배열은 모두 지웁니다. 대상은 UUID 또는 #번호로 지정합니다. 담당 카드가 on_status로 바뀔 때 on_outcome이 있으면 결과값이 같아야 발동합니다. 대상에 담당 세션이 있으면 메시지를 보내고, 시작 전이면 커멘트를 남기고 할 일 카드를 대기열로 옮깁니다. 완료·취소·보관된 대상은 조율 세션에 알립니다.",
     inputSchema: { ...scope, links:z.array(z.object({to_card_id:id,on_status:z.enum(["review","done","cancelled","blocked"]),on_outcome:outcome.nullable().optional()})).max(10) },
   }, audience: "internal" },
   set_card_depends_on: { name: "set_card_depends_on", config: {

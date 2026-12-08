@@ -3638,7 +3638,7 @@ CREATE INDEX IF NOT EXISTS idx_card_questions_card ON card_questions(card_id, as
 CREATE TABLE IF NOT EXISTS card_comments (
     id TEXT PRIMARY KEY,
     card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
-    author_kind TEXT NOT NULL CHECK (author_kind IN ('user','agent','system')),
+    author_kind TEXT NOT NULL CHECK (author_kind IN ('user','agent')),
     author_id TEXT,
     session_id TEXT REFERENCES sessions(session_id) ON DELETE SET NULL,
     kind TEXT NOT NULL DEFAULT 'comment' CHECK (kind IN ('comment','spoken','note')),
@@ -4963,7 +4963,7 @@ CREATE TABLE IF NOT EXISTS mcp_config_revisions (
 
 CREATE INDEX IF NOT EXISTS idx_mcp_config_revisions_target
     ON mcp_config_revisions (target, target_id, id DESC);
-ALTER TABLE cards ADD COLUMN IF NOT EXISTS outcome TEXT CHECK (char_length(outcome) <= 24);
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS outcome TEXT;
 
 CREATE TABLE IF NOT EXISTS card_links (
     id TEXT PRIMARY KEY,

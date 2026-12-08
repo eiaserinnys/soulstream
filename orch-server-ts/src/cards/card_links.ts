@@ -4,8 +4,6 @@ import { registerSessionDelivery } from "../control_plane/repositories/session_d
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { SessionDeliveryLookupRepository } from "../control_plane/repositories/session_delivery_lookup_repository.js";
 import { invalidCard } from "./card_assignee.js";
-import { cardPositionTx } from "./card_position.js";
-import { patchCardTx } from "./control_plane/card_patch.js";
 import type { CardRow, FolderOperationRow, RepositorySql } from "./control_plane/card_types.js";
 
 export type CardLinkInput = {
@@ -48,26 +46,23 @@ export async function readCardLinks(sql: RepositorySql, cardId: string, allowedF
   return { outgoing, incoming };
 }
 
+export type CardLinkQueueTarget = Pick<CardRow, "id" | "version">;
+
 export async function fireCardLinksTx(sql: RepositorySql, card: CardRow, operation: FolderOperationRow) {
-  const links = await sql<(Pick<CardRow, "id" | "status" | "archived" | "assignee_session_id" | "outcome"> & { link_id: string })[]>`
-    SELECT c.id,c.status,c.archived,c.assignee_session_id,c.outcome,l.id AS link_id FROM card_links l
+  const links = await sql<(Pick<CardRow, "id" | "status" | "archived" | "assignee_session_id" | "number" | "title" | "version"> & { link_id: string })[]>`
+    SELECT c.id,c.status,c.archived,c.assignee_session_id,c.number,c.title,c.version,l.id AS link_id FROM card_links l
     JOIN cards c ON c.id=l.to_card_id
     WHERE l.from_card_id=${card.id} AND l.on_status=${card.status}
       AND (l.on_outcome IS NULL OR l.on_outcome=${card.outcome ?? null})
     FOR UPDATE OF c`;
   const text = `[카드 연결] #${card.number ?? card.id} ${card.title} · ${card.status}${card.outcome ? ` · ${card.outcome}` : ""}\n상세 내용은 get_card에서 확인하세요.`;
-  const queued = new Set<string>();
+  const queued = new Map<string, CardLinkQueueTarget>();
   for (const target of links) {
     const deliveryId = `card-link:${target.link_id}:${operation.id}`;
     const ended = target.archived || target.status === "done" || target.status === "cancelled";
     if (!ended && !target.assignee_session_id && (target.status === "todo" || target.status === "queued")) {
-      await sql`INSERT INTO card_comments(id,card_id,author_kind,body) VALUES(${deliveryId},${target.id},'system',${text})`;
-      if (target.status === "todo" && !queued.has(target.id)) {
-        const queuePosition = await cardPositionTx(sql, null, null, target.id);
-        await patchCardTx(sql, target, { status: "queued", queue_position_key: queuePosition },
-          { actorKind: "system", actorSessionId: null }, null);
-        queued.add(target.id);
-      }
+      await sql`INSERT INTO card_comments(id,card_id,author_kind,author_id,body) VALUES(${deliveryId},${target.id},'agent','card-link',${text})`;
+      if (target.status === "todo") queued.set(target.id, { id: target.id, version: target.version });
       continue;
     }
     const deliverySql = sql as unknown as SqlClient;
@@ -76,16 +71,22 @@ export async function fireCardLinksTx(sql: RepositorySql, card: CardRow, operati
       : target.assignee_session_id;
     if (!targetSessionId) continue;
     const source = ended ? "card_link_unbound" : "card_link";
+    const targetInfo = { target_card_id: target.id, target_card_number: target.number,
+      target_card_title: target.title, target_card_status: target.status, target_card_archived: target.archived };
+    const deliveryText = ended
+      ? `${text}\n대상 카드 #${target.number ?? target.id} ${target.title} · ${target.status} · 보관 ${target.archived ? "예" : "아니오"}`
+      : text;
     await registerSessionDelivery(deliverySql, {
       deliveryId, targetSessionId, intent: "durable_next_turn", source, producerKind: "card", producerId: card.id,
       relationKey: deliveryId, completionId: deliveryId,
       ...buildCanonicalDeliveryPayload({
-        text, user: "system", source, completionId: deliveryId, relationKey: deliveryId,
+        text: deliveryText, user: "system", source, completionId: deliveryId, relationKey: deliveryId,
         ...(ended && { context: [{
           key: "coordinator_request",
-          content: { delivery_id: deliveryId, card_id: card.id, sender: "system" },
+          content: { delivery_id: deliveryId, card_id: card.id, sender: "system", ...targetInfo },
         }] }),
       }),
     });
   }
+  return [...queued.values()];
 }

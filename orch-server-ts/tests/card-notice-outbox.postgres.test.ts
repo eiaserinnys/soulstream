@@ -126,7 +126,8 @@ describe("card notices are written to the delivery ledger in the card transactio
     await cards.setCardLinks({ ...owner, cardId: source, idempotencyKey: key(),
       links: [target, unstarted, ended].map(to_card_id => ({ to_card_id, on_status: "done", on_outcome: "pass" })) });
     const before = await cards.mcpRead.getCard(target, {}, null);
-    const complete = { ...human, cardId: source, status: "done" as const, outcome: "pass", idempotencyKey: key() };
+    const complete = { ...human, cardId: source, status: "done" as const, idempotencyKey: key() };
+    await cards.requestCardReview({ ...owner, cardId: source, outcome: "pass", idempotencyKey: key() });
     await cards.setCardStatus(complete);
     await cards.setCardStatus(complete);
 
@@ -140,7 +141,8 @@ describe("card notices are written to the delivery ledger in the card transactio
     const changed = await cards.mcpRead.getCard(target, { since: String(before.changeToken) }, null);
     expect(changed.card).toMatchObject({ links: { incoming: [{ from_status: "done", from_outcome: "pass" }] } });
     expect((await cards.getCard(unstarted))!.card).toMatchObject({ status: "queued", queue_position_key: expect.any(String) });
-    expect((await cards.getCard(unstarted))!.comments).toMatchObject([{ author_kind: "system" }]);
+    expect((await cards.getCard(unstarted))!.comments).toMatchObject([{ author_kind: "agent", author_id: "card-link" }]);
+    expect(changes.find(change => change.committedCard?.id === unstarted && change.previousStatus === "todo")?.committedCard?.status).toBe("queued");
 
     const warn = vi.fn();
     const replay = (connectionId: string) => replayPendingImmediateDeliveriesForNode({
@@ -158,16 +160,20 @@ describe("card notices are written to the delivery ledger in the card transactio
     await cards.setCardStatus({ ...complete, outcome: "fail", idempotencyKey: key() });
     expect(await rows()).toHaveLength(1);
     await cards.setCardStatus({ ...human, cardId: source, status: "running", idempotencyKey: key() });
+    await cards.requestCardReview({ ...owner, cardId: source, outcome: "pass", idempotencyKey: key() });
     await cards.setCardStatus({ ...complete, idempotencyKey: key() });
     const after = await rows();
     expect(after).toHaveLength(3);
     const request = after.find(row => row.source === "card_link_unbound")!;
     expect(request).toMatchObject({ target_session_id: "coordinator", state: "pending" });
+    expect(request.payload.text).toContain("종료 · done · 보관 아니오");
     await replay("node-restart");
     expect(nodeSend.mock.calls.filter(([sent]) => sent.delivery_id === request.delivery_id)).toEqual([[
       expect.objectContaining({ extra_context_items: [{
         key: "coordinator_request",
-        content: { delivery_id: request.delivery_id, card_id: source, sender: "system" },
+        content: { delivery_id: request.delivery_id, card_id: source, sender: "system",
+          target_card_id: ended, target_card_number: (await cards.getCard(ended))!.card.number,
+          target_card_title: "종료", target_card_status: "done", target_card_archived: false },
       }] }),
     ]]);
     expect(nodeSend.mock.calls.filter(([sent]) => sent.delivery_id === delivery!.delivery_id)).toHaveLength(1);
