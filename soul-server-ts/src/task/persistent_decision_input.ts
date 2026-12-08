@@ -9,7 +9,7 @@ import {
 import type { ProviderLimits } from "../auth/provider_limits.js";
 import type { ProviderUsageCommandHandler } from "../auth/provider_usage.js";
 import { DEFAULT_CONFIG, firstCallCacheEstimate, type FirstCallCacheBin } from "./persistent_decision_config.js";
-import { findModelRow, UnknownModelPresetError } from "@soulstream/model-catalog";
+import { findModelRow, resolvePresetProvider, UnknownModelPresetError } from "@soulstream/model-catalog";
 import { extractPersistentGeneration } from "./task_metadata.js";
 import type { GenerationCostProfile } from "./persistent_generation_cost.js";
 import type {
@@ -23,6 +23,7 @@ import type { SessionEventRow } from "@soulstream/mcp-contract";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import type { SSEEventPayload } from "../engine/protocol.js";
 import type { Task } from "./task_models.js";
+import { isClaudeAccountPoolTarget } from "./usage_provider.js";
 import { isCacheKeepaliveInput } from "./persistent_keepalive_marker.js";
 
 const DECISION_EVENT_WINDOW = 200;
@@ -71,23 +72,23 @@ export async function buildPersistentDecisionInput(
   const orderedEvents = [...events].sort((left, right) => left.id - right.id);
   const generationMetadataEvents = await readGenerationMetadataEvents(task, orderedEvents, deps);
   const contextUsage = latestContextUsage(orderedEvents);
-  const catalogDefaults = deps.modelCatalog.snapshot().persistent_defaults;
+  const catalog = deps.modelCatalog.snapshot();
   const settings = readStoredPersistentSettings(
     task.metadata,
-    catalogDefaults.fallback_models,
+    catalog.persistent_defaults.fallback_models,
   );
   const currentPreset = task.modelPreset!;
   const defaultModel = settings?.default_model?.model_preset ?? currentPreset;
-  const fallbackModels = (settings?.fallback_models ?? catalogDefaults.fallback_models)
+  const fallbackModels = (settings?.fallback_models ?? catalog.persistent_defaults.fallback_models)
     .map((selection) => selection.model_preset);
   const presetProviders: Record<string, DecisionProvider> = {};
-  presetProviders[currentPreset] = providerForPreset(currentPreset, deps.modelCatalog);
-  presetProviders[defaultModel] = providerForPreset(defaultModel, deps.modelCatalog);
+  presetProviders[currentPreset] = providerForPreset(currentPreset, deps.modelCatalog, catalog);
+  presetProviders[defaultModel] = providerForPreset(defaultModel, deps.modelCatalog, catalog);
   const supportedFallbackModels: string[] = [];
   for (const preset of fallbackModels) {
     let resolved: { backend: string; provider: DecisionProvider | undefined };
     try {
-      resolved = resolveProvider(preset, deps.modelCatalog);
+      resolved = resolveProvider(preset, deps.modelCatalog, catalog);
     } catch (error) {
       if (!(error instanceof UnknownModelPresetError)) throw error;
       deps.logger.warn(
@@ -123,7 +124,6 @@ export async function buildPersistentDecisionInput(
     deps.providerUsage,
     deps.logger,
   );
-  const catalog = deps.modelCatalog.snapshot();
   const generationCosts: Record<string, GenerationCostProfile | undefined> = {};
   const cacheFractions: Record<string, number | null> = {};
   const cacheBins: Record<string, FirstCallCacheBin[] | undefined> = {};
@@ -452,8 +452,9 @@ function isExpiredPoolBlockObservation(
 function providerForPreset(
   preset: string,
   modelCatalog: Pick<ModelCatalog, "resolve">,
+  catalog: ReturnType<ModelCatalog["snapshot"]>,
 ): DecisionProvider {
-  const { backend, provider } = resolveProvider(preset, modelCatalog);
+  const { backend, provider } = resolveProvider(preset, modelCatalog, catalog);
   if (provider === undefined) {
     throw new Error(`Persistent decision does not support preset backend: ${backend}`);
   }
@@ -463,14 +464,18 @@ function providerForPreset(
 function resolveProvider(
   preset: string,
   modelCatalog: Pick<ModelCatalog, "resolve">,
+  catalog: ReturnType<ModelCatalog["snapshot"]>,
 ): { backend: string; provider: DecisionProvider | undefined } {
-  const backend = modelCatalog.resolve(preset).backend;
-  return {
-    backend,
-    provider: backend === "claude" || backend === "codex" || backend === "antigravity"
-      ? backend
-      : undefined,
-  };
+  const resolved = modelCatalog.resolve(preset);
+  const { backend } = resolved;
+  if (backend === "claude") {
+    const provider = resolvePresetProvider(resolved, catalog);
+    return {
+      backend,
+      provider: isClaudeAccountPoolTarget(backend, provider, resolved.env) ? "claude" : undefined,
+    };
+  }
+  return { backend, provider: backend === "codex" || backend === "antigravity" ? backend : undefined };
 }
 
 export function completeEventEndedAt(event: SSEEventPayload): string | undefined {

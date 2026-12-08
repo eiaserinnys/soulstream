@@ -554,6 +554,45 @@ describe("TaskExecutor persistent decision wiring", () => {
     expect(sessionMutations.setModelSelection).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { provider: "kimi" },
+    { env: { ANTHROPIC_BASE_URL: "https://example.test", ANTHROPIC_API_KEY: "fixture" } },
+  ])("keeps non-pool Claude presets on an empty pool (%j)", async (override) => {
+    const task = makeTask();
+    task.interventionQueue.push({ text: "continue", user: "Alice" });
+    const runtime = makeRuntime(task, []);
+    const claudePreset = { ...runtime.modelCatalog.resolve(task.modelPreset!), ...override };
+    const codexPreset = runtime.modelCatalog.resolve("codex-6.1-quebec");
+    vi.mocked(runtime.modelCatalog.resolve).mockImplementation((id) =>
+      id === claudePreset.id ? claudePreset : codexPreset);
+    rememberProviderUsageObservation("claude", {
+      ...makeUsage(),
+      mode: "pool",
+      pool: {
+        total_count: 0,
+        available_count: 0,
+        best_weekly_remaining_percent: null,
+        best_weekly_resets_at: null,
+        earliest_available_at: null,
+      },
+    });
+    rememberProviderUsageObservation("codex", makeUsage("168h"));
+    const rollOver = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
+    const engineFactory = vi.fn(() => makeEngine([
+      { type: "session", session_id: "native-old" } as SSEEventPayload,
+      firstCallComplete(1_000, 0),
+    ]));
+    const executor = taskExecutor(task, runtime, engineFactory, makeContextBuilder(), {
+      setModelSelection: vi.fn(async () => undefined),
+    });
+
+    await runTurn(executor, task);
+
+    expect(rollOver).not.toHaveBeenCalled();
+    expect(engineFactory).toHaveBeenCalledWith(expect.anything(), "claude", task.agentSessionId);
+    expect(task.modelPreset).toBe(claudePreset.id);
+  });
+
   it("records continue at arrival without creating a pending generation", async () => {
     const task = makeTask();
     task.claudeContextUsage = { usedTokens: 1_000, maxTokens: 200_000 };

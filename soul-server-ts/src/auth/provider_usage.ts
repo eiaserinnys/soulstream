@@ -219,9 +219,7 @@ export class ProviderUsageService implements ProviderUsageCommandHandler {
   async fetchProvider(provider: ProviderUsageName): Promise<ProviderLimits> {
     const backend = provider === "opencode_go" ? "claude" : provider;
     if (this.config.enabledBackends && !this.config.enabledBackends.includes(backend)) {
-      const limits = { ...emptyLimits("not_configured"), unavailable: true } as const;
-      if (provider !== "opencode_go") rememberProviderUsageObservation(provider, limits);
-      return limits;
+      return emptyLimits("not_configured");
     }
     const endpoint = providerUsageEndpoint(primaryProviderEndpoint(provider));
     const startedAtMs = Date.now();

@@ -436,23 +436,29 @@ describe("ProviderUsageService", () => {
     }
   });
 
-  it("records rejected Codex credentials as unavailable for PAS", async () => {
+  it.each([false, true])("classifies rejected Codex credentials (refresh HTTP 400: %s)", async (rejectRefresh) => {
+    resetProviderUsageObservationMemo();
     const home = await mkdtemp(join(tmpdir(), "provider-usage-auth-reject-"));
     try {
       await mkdir(join(home, ".codex"), { recursive: true });
       await writeFile(join(home, ".codex", "auth.json"), JSON.stringify({
-        tokens: { access_token: "expired-access" },
+        tokens: {
+          access_token: "expired-access",
+          ...(rejectRefresh ? { refresh_token: "refresh-fixture" } : {}),
+        },
       }));
       const service = new ProviderUsageService({
         homeDir: home,
-        fetchImpl: vi.fn(async () => new Response(null, { status: 401 })),
+        fetchImpl: vi.fn(async (url) => new Response(null, {
+          status: String(url) === "https://auth.openai.com/oauth/token" ? 400 : 401,
+        })),
       });
 
       expect(await service.fetchProvider("codex")).toMatchObject({
         status: "error",
-        unavailable: true,
+        error: rejectRefresh ? "HTTP 400" : "HTTP 401",
       });
-      expect(readProviderUsageObservation("codex")?.result.unavailable).toBe(true);
+      expect(readProviderUsageObservation("codex")?.result.unavailable).toBe(rejectRefresh ? undefined : true);
     } finally {
       await rm(home, { recursive: true, force: true });
     }
