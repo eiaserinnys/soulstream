@@ -46,6 +46,18 @@ describe("Claude Bash stdin hook", () => {
     });
   });
 
+  it("denies a command whose waits add up past one Bash call", async () => {
+    const command = "python3 a.py --timeout 400 -- x && python3 a.py --timeout 400 -- y";
+
+    expect(await runBashPreToolUse({ command })).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: expect.stringContaining("--timeout 400, --timeout 400"),
+      },
+    });
+  });
+
   it("leaves a command without a heredoc untouched", async () => {
     expect(await runBashPreToolUse({ command: "ls -la" })).toEqual({});
   });
