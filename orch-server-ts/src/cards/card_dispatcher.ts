@@ -1,7 +1,7 @@
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { hasPendingSessionModelFallback } from "@soulstream/wire-schema/model-preset-fallbacks";
 import { cardAttachmentPaths } from "./card_attachment_paths.js";
-import { blockAssigneeError, isAssigneeError } from "./card_assignee_error.js";
+import { blockAssigneeError, isAssigneeError, isRecoverableAssigneeInterruption } from "./card_assignee_error.js";
 import { cardQuestionDeliveryTarget, type CardChangeDelivery } from "./card_change_notification.js";
 import type { CardNoticeKind, RegisteredCardNotice } from "./card_notice_registration.js";
 import { buildCardStatusReminder, buildOwnerSilentAction, MAX_REMINDERS_PER_TICK, type CardReminderFacts } from "./card_status_reminder.js";
@@ -88,6 +88,7 @@ export class CardDispatcher {
     dispatch(): Promise<void> { return this.enqueue(() => this.dispatchOnce()); }
     checkLimits(): Promise<void> { return this.enqueue(async () => { await this.resumeAutoLimits(); await this.wakeAwaitingVerifications(this.options.now?.() ?? Date.now()); if (await this.options.orchestration?.enabled()) { await this.options.orchestration!.kick(); return; } await this.resumeLimits(); await this.dispatchOnce(); }); }
     async tick(): Promise<void> {
+        await this.enqueue(() => this.resumeInterruptedCards());
         const now = this.options.now?.() ?? Date.now();
         if (now - this.lastLimitCheck < 60000)
             return;
@@ -124,6 +125,36 @@ export class CardDispatcher {
             await this.dispatchOnce();
         });
     }
+    private async resumeInterruptedCards(): Promise<void> {
+        for (const candidate of await this.options.repository.recoveryCandidates()) {
+            const sessionId = candidate.assignee_session_id;
+            if (!sessionId) continue;
+            try {
+                const cards = await this.options.cards();
+                const detail = await cards.getCard(candidate.id);
+                const card = detail?.card;
+                if (!card || card.archived || card.status !== "running" || card.assignee_session_id !== sessionId
+                    || detail.questions.some(question => question.answer === null && question.withdrawn_at === null)
+                    || await this.options.repository.hasPendingExecution(card.id)) continue;
+                const owner = await this.options.repository.ownerSession(sessionId);
+                if (!owner?.node_id || !owner.agent_id || !isRecoverableAssigneeInterruption(owner)
+                    || hasPendingSessionModelFallback(owner.metadata)) continue;
+                const target = this.options.resolveTarget({ ...card, node_id: owner.node_id, assignee_agent_id: owner.agent_id }, owner.model_preset);
+                if (!target.available) continue;
+                const deliveryId = this.recoveryDeliveryId(card, sessionId);
+                if (await this.options.deliveryExists(deliveryId)) continue;
+                await this.deliver(card, sessionId,
+                    `An infrastructure interruption ended the previous turn. Continue the assigned card from the saved session and card history. Check any partially completed actions before retrying.\n\n${buildCardStatus(detail)}`,
+                    { deliveryId, actorKind: "system", actorSessionId: null });
+            } catch (error) {
+                this.options.warn(`card ${candidate.id} interruption recovery failed: ${String(error)}`);
+            }
+        }
+    }
+    private recoveryDeliveryId(card: CardRow, sessionId: string): string {
+        // One durable retry for a card revision, even if the retry itself fails.
+        return `card-interruption-recovery:${card.id}:${sessionId}:${card.version}`;
+    }
     private async blockAssigneeErrors(sessionId: string): Promise<void> {
         const owner = await this.options.repository.ownerSession(sessionId);
         if (!owner || !isAssigneeError(owner)) return;
@@ -131,7 +162,7 @@ export class CardDispatcher {
             if (!isAssigneeError(work.terminal_session) || hasPendingSessionModelFallback(work.metadata)) continue;
             const cards = await this.options.cards(), detail = await cards.getCard(work.card_id);
             if (detail?.card.status === "running" && detail.card.assignee_session_id === sessionId)
-                await blockAssigneeError(cards, detail.card, work.terminal_session, this.options.warn);
+                await this.blockUnlessRecoverable(cards, detail.card, work.terminal_session, sessionId);
         }
         const linked = await this.options.repository.session(sessionId);
         // 직접 지정된 담당은 sessions.card_id가 없거나 다른 카드를 가리킬 수 있다.
@@ -140,7 +171,12 @@ export class CardDispatcher {
         const cards = await this.options.cards(), detail = await cards.getCard(session.card_id);
         if (!detail || detail.card.status !== "running" || detail.card.assignee_session_id !== sessionId) return;
         if (await this.options.repository.hasExplicitWork(session.card_id)) return;
-        await blockAssigneeError(cards, detail.card, session, this.options.warn);
+        await this.blockUnlessRecoverable(cards, detail.card, session, sessionId);
+    }
+    private async blockUnlessRecoverable(cards: CardControlPlaneService, card: CardRow, session: Readonly<Record<string, unknown>>, sessionId: string): Promise<void> {
+        if (isRecoverableAssigneeInterruption(session)
+            && !(await this.options.deliveryExists(this.recoveryDeliveryId(card, sessionId)))) return;
+        await blockAssigneeError(cards, card, session, this.options.warn);
     }
     acceptMutation(change: CardMutationChange): void {
         if (change.result.idempotent)
@@ -165,6 +201,10 @@ export class CardDispatcher {
     }
     /** 기존 상태 리마인더를 먼저 보내고, 이미 나갔으면 담당 무응답(owner_silent) 판정으로 넘어간다. */
     private async remindCard(facts: CardReminderFacts, rootEnded: boolean, now: number): Promise<boolean> {
+        if (facts.cardStatus === "running" && isRecoverableAssigneeInterruption({
+            status: facts.rootStatus, termination_reason: facts.rootTerminationReason,
+            termination_detail: facts.rootTerminationDetail, termination_event_id: facts.rootTerminationEventId,
+        })) return false;
         const reminder = buildCardStatusReminder(facts, rootEnded);
         if (reminder && !(await this.options.deliveryExists(reminder.deliveryId))) {
             await this.options.sendMessage(reminder.sessionId, reminder.text, undefined, reminder);

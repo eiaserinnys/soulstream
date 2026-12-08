@@ -26,7 +26,7 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
         c.status AS "cardStatus",c.blocked_kind AS "blockedKind",
         (EXTRACT(EPOCH FROM c.status_changed_at)*1000000)::bigint::text AS "statusEpochUs",
         r.session_id AS "rootSessionId",r.status AS "rootStatus",r.termination_reason AS "rootTerminationReason",
-        r.termination_event_id AS "rootTerminationEventId",
+        r.termination_detail AS "rootTerminationDetail", r.termination_event_id AS "rootTerminationEventId",
         EXISTS(SELECT 1 FROM tree t JOIN sessions s USING(session_id)
           WHERE s.session_id<>r.session_id AND s.status IN ('initializing','running')) AS "activeDescendants",
         EXISTS(SELECT 1 FROM tree t JOIN sessions s USING(session_id)

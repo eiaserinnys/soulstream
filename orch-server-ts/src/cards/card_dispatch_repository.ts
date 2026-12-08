@@ -21,8 +21,8 @@ export type CardSession = {
     /** 일반 세션 모델 대체 pending 판정에 쓴다. */
     metadata?: unknown;
 };
-export async function readOwnerSession(sql: RepositorySql, id: string): Promise<(CardOwnerSession & Pick<CardSession,"termination_reason" | "termination_event_id">) | null> {
-    return (await sql<(CardOwnerSession & Pick<CardSession,"termination_reason" | "termination_event_id">)[]>`SELECT session_id,node_id,agent_id,model_preset,status,metadata,termination_reason,termination_event_id FROM sessions WHERE session_id=${id}`)[0]??null;
+export async function readOwnerSession(sql: RepositorySql, id: string): Promise<(CardOwnerSession & Pick<CardSession,"termination_reason" | "termination_detail" | "termination_event_id">) | null> {
+    return (await sql<(CardOwnerSession & Pick<CardSession,"termination_reason" | "termination_detail" | "termination_event_id">)[]>`SELECT session_id,node_id,agent_id,model_preset,status,metadata,termination_reason,termination_detail,termination_event_id FROM sessions WHERE session_id=${id}`)[0]??null;
 }
 /** Started cards whose assignee session may be waiting on `cardId`, with all their predecessors. */
 export async function readStartedDependents(sql: RepositorySql, cardId: string): Promise<DependencyWaiter[]> {
@@ -53,6 +53,16 @@ export class CardDispatchRepository {
     }
     async dependencies(cardId: string) { return (await readCardDependencies(await this.resolveSql(),[cardId])).get(cardId) ?? []; }
     async dependents(cardId: string) { return dependentCards(await this.resolveSql(),cardId); }
+    async recoveryCandidates(): Promise<DispatchCard[]> {
+        const sql = await this.resolveSql();
+        return sql<DispatchCard[]> `SELECT c.*, f.name AS folder_name FROM cards c
+          JOIN folders f ON f.id=c.folder_id JOIN sessions s ON s.session_id=c.assignee_session_id
+          WHERE c.status='running' AND NOT c.archived AND NOT f.archived
+            AND s.status IN ('error', 'interrupted')
+            AND NOT EXISTS (SELECT 1 FROM card_questions q WHERE q.card_id=c.id AND q.answer IS NULL AND q.withdrawn_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM session_deliveries d WHERE d.target_session_id=s.session_id
+              AND d.aggregate_state='pending')`;
+    }
     async limited(): Promise<DispatchCard[]> {
         const sql = await this.resolveSql();
         return sql<DispatchCard[]> `SELECT c.*,f.name AS folder_name FROM cards c JOIN folders f ON f.id=c.folder_id
@@ -121,7 +131,7 @@ export class CardDispatchRepository {
     }
     async session(sessionId: string): Promise<CardSession | null> {
         const sql = await this.resolveSql();
-        return (await sql<CardSession[]> `SELECT session_id,card_id,node_id,status,model_preset,termination_reason,termination_event_id,metadata
+        return (await sql<CardSession[]> `SELECT session_id,card_id,node_id,status,model_preset,termination_reason,termination_detail,termination_event_id,metadata
       FROM sessions WHERE session_id=${sessionId} AND card_id IS NOT NULL`)[0] ?? null;
     }
     /** A manually assigned owner need not have sessions.card_id pointing at the card. */

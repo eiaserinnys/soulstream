@@ -7,6 +7,15 @@ export function isAssigneeError(session: Readonly<Record<string, unknown>>): boo
     && Number.isSafeInteger(eventId) && eventId > 0;
 }
 
+export function isRecoverableAssigneeInterruption(session: Readonly<Record<string, unknown>>): boolean {
+  if (session.status === "interrupted" && session.termination_reason === "killed") {
+    return ["shutdown", "startup_reconciliation", "node_disconnect", "node_disconnect_timeout"]
+      .includes(String(session.termination_detail));
+  }
+  return isAssigneeError(session) && session.termination_reason === "error_aborted"
+    && session.termination_detail === "Cannot call write after a stream was destroyed";
+}
+
 export async function blockAssigneeError(
   cards: CardControlPlaneService, card: CardRow, session: Readonly<Record<string, unknown>>, warn: (message: string) => void,
 ): Promise<void> {
