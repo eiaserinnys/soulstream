@@ -1,13 +1,12 @@
 import type { OrchestrationPolicy, OrchestrationSettings } from '../../../packages/wire-schema/src/card_orchestration';
 import type { PersistentModelSelection } from '../../../packages/wire-schema/src/persistent_session_settings';
+import type { SummarySettingsValue } from '../../../packages/wire-schema/src/summary_settings';
 import type { ApiRequestContext } from './clientCore';
 
 export type PersistentDefaultModel = Pick<PersistentModelSelection, 'model_preset' | 'reasoning_effort'>;
 export type PersistentDefaultsValue = PersistentDefaultModel & { fallback_models: PersistentDefaultModel[] };
 export interface PersistentDefaultsPayload { value: PersistentDefaultsValue; version: number; source: 'catalog' | 'settings' }
 
-export type SummaryPart = { enabled: boolean; model_presets: string[] };
-export type SummarySettingsValue = { turn: SummaryPart; session: SummaryPart };
 export interface SummarySettingsPayload { value: SummarySettingsValue; version: number; selectable_preset_ids: string[] }
 
 export interface CardDispatchValue {

@@ -32,6 +32,7 @@
     "./card-status-labels": "./src/card_status_labels.ts",
     "./persistent-session-settings": "./src/persistent_session_settings.ts",
     "./persistent-session-instructions": "./src/persistent_session_instructions.ts",
+    "./summary-settings": "./src/summary_settings.ts",
     "./persistent-report": "./src/persistent_report.ts",
     "./card-questions": "./src/card_questions.ts",
     "./push-notification": "./src/push_notification.ts",

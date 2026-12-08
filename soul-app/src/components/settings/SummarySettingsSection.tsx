@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
-import type { SummaryPart, SummarySettingsPayload, SummarySettingsValue } from '../../api/adminSettingsEndpoints';
+import type { SummarySettingsPayload } from '../../api/adminSettingsEndpoints';
+import type { SummaryPart, SummarySettingsValue } from '../../../../packages/wire-schema/src/summary_settings';
 import type { ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
 import { asRecord } from '../../../../packages/wire-schema/src/json_record';
 import { translate as appTranslate } from '../../i18n/appI18n';
