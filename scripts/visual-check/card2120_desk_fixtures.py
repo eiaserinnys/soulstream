@@ -162,6 +162,10 @@ class DeskFake(CardsFake):
             return route.fulfill(json=[])
         if path.startswith("/api/agent-portraits/"):
             return route.fulfill(body=PORTRAIT, content_type="image/png")
+        if path == "/api/bootstrap":
+            return route.fulfill(json={})
+        if path == "/api/agent-characters":
+            return route.fulfill(json={"characters": []})
         if path == "/api/ui-events/config":
             return route.fulfill(json={"enabled": False})
         if path == "/api/planner/starred-folders":
