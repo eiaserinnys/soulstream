@@ -40,13 +40,15 @@ export function parseSnoozedUntil(value:unknown,now:Date=new Date()):string | nu
   if (at > now.getTime()+SNOOZE_MAX_DAYS*24*60*60*1000) throw boundaryError(`snoozedUntil은 ${SNOOZE_MAX_DAYS}일 안이어야 합니다`);
   return new Date(at).toISOString();
 }
+const outcome = z.string().refine(value => [...value].length <= 24, "결과는 24자까지입니다");
 export const cardOperationSchemas={
   create_card:z.object({ folderId:id,title:id,request:z.string(),brief:z.string().optional(),closeWhen:cardCloseWhenSchema.default("review"),attachments,queue:z.boolean().optional(),dependsOn:z.array(id).max(10).optional(),assignee:assignee.nullable().optional(),nodeId:id.nullable().optional(),modelPreset:id.nullable().optional(),idempotencyKey:id }),
   update_card:updateCardSchema(),
   start_card_work:mutation.extend({execution:z.object({registrationId:id,executionCommandId:id}).strict()}),
   set_card_status:transition.extend({ status:z.enum(CARD_STATUSES),blockedKind:z.enum(["limit","question","no_report"]).nullable().optional(),blockedDetail:z.string().nullable().optional(),
-    wakeAt:cardVerificationWakeAtSchema.optional(),waitingFor:cardVerificationWaitingForSchema.optional(),report:z.string().optional() })
+    wakeAt:cardVerificationWakeAtSchema.optional(),waitingFor:cardVerificationWaitingForSchema.optional(),report:z.string().optional(),outcome:outcome.optional() })
     .superRefine((value,ctx)=>{
+      if (value.outcome !== undefined && value.status !== "done" && value.status !== "cancelled") ctx.addIssue({code:"custom",path:["outcome"],message:"결과는 완료나 취소에서만 받습니다"});
       if (value.report !== undefined && value.status !== "done") ctx.addIssue({ code:"custom",path:["report"],message:"결과 보고는 완료(done)로 옮길 때만 받습니다" });
       if (value.status === "awaiting_verification") {
         if (value.wakeAt === undefined) ctx.addIssue({ code:"custom",path:["wakeAt"],message:"검증 대기에는 wakeAt이 필요합니다" });
@@ -76,9 +78,10 @@ export const cardOperationSchemas={
   report_card_item:checkedAppend.extend({ itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:evidence.optional(),caveat:z.string().optional(),reopenReason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional() }),
   confirm_card_item:append.extend({ itemId,confirmed:z.boolean() }),
   update_card_now:checkedAppend.extend({ now:z.string(),turn:z.enum(["agent","user","outside"]),ask:z.string().optional() }),
+  set_card_links:append.extend({ links:z.array(z.object({to_card_id:id,on_status:z.enum(["review","done","cancelled","blocked"]),on_outcome:outcome.nullable().optional()})).max(10) }),
   set_card_depends_on:append.extend({ dependsOn:z.array(id).max(10) }),
   add_card_note:checkedAppend.extend({ text:z.string() }),
-  request_card_review:checkedAppend.extend({ ask:z.string().optional(),report:z.string().refine(value=>value.trim().length>0 && [...value.trim()].length<=2000).optional() }),
+  request_card_review:checkedAppend.extend({ outcome:outcome.optional(), ask:z.string().optional(),report:z.string().refine(value=>value.trim().length>0 && [...value.trim()].length<=2000).optional() }),
 } as const;
 export type CardOperation=keyof typeof cardOperationSchemas;
 /** 답 operation은 mode가 있으면 그 꼴의 엄격 schema로, 없으면 옛 꼴 그대로 읽는다. */
@@ -152,6 +155,7 @@ export async function executeCardOperation(service:CardControlPlaneService,opera
       case "report_card_item":return service.reportCardItem({ ...common,...cardOperationSchemas.report_card_item.parse(parsed) });
       case "confirm_card_item":return service.confirmCardItem({ ...common,...cardOperationSchemas.confirm_card_item.parse(parsed) });
       case "update_card_now":return service.updateCardNow({ ...common,...cardOperationSchemas.update_card_now.parse(parsed) });
+      case "set_card_links":return service.setCardLinks({ ...common,...cardOperationSchemas.set_card_links.parse(parsed),allowedFolderIds });
       case "set_card_depends_on":return service.setCardDependencies({ ...common,...cardOperationSchemas.set_card_depends_on.parse(parsed),allowedFolderIds });
       case "request_card_review":return service.requestCardReview({ ...common,...cardOperationSchemas.request_card_review.parse(parsed) });
     }

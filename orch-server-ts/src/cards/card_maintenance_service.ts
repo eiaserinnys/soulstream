@@ -14,6 +14,7 @@ import {
   readOperationTx, requireMaintenanceSession, unionAttachments, updateAttachmentRefsTx,
   type BulkStatus, type CardCommentRow,
 } from "./card_maintenance_tx.js";
+import type { CardLinkQueueTarget } from "./card_links.js";
 import { registerCardNoticesTx, type RegisteredCardNotice } from "./card_notice_registration.js";
 import { CardMutationCore } from "./control_plane/card_mutation_core.js";
 import { CardRepository } from "./control_plane/card_repository.js";
@@ -76,6 +77,7 @@ export type BulkStatusItem =
 
 /** One committed card, ready for report sync, board broadcast and dispatcher notification. */
 export type CardMaintenanceChange = {
+  queueTargets?: CardLinkQueueTarget[];
   result: { operation: FolderOperationRow; eventId: number | null };
   previousStatus: CardStatus;
   previousAssigneeSessionId: string | null;
@@ -295,6 +297,7 @@ export class CardMaintenanceService {
         };
         let sourceCommitted!: CardRow;
         let sourceDeliveries: RegisteredCardNotice[] = [];
+        let queueTargets: CardLinkQueueTarget[] = [];
         const sourceApplied = await this.core.mutateTx(sql, {
           folderId: source.folder_id, targetKind: "card", targetId: source.id,
           operationType: "set_card_status", actor: params,
@@ -308,14 +311,14 @@ export class CardMaintenanceService {
             sourcePayload.result = { card_id: source.id, number: source.number, status: sourceCommitted.status, version: sourceCommitted.version };
           },
           inTx: async (tx, operation) => {
-            sourceDeliveries = await registerCardNoticesTx(tx, { operation, previousStatus: source.status,
-              previousAssigneeSessionId: source.assignee_session_id, committedCard: sourceCommitted });
+            ({ deliveries: sourceDeliveries, queueTargets } = await registerCardNoticesTx(tx, { operation, previousStatus: source.status,
+              previousAssigneeSessionId: source.assignee_session_id, committedCard: sourceCommitted }));
           },
         });
         changes.push({
           result: sourceApplied, previousStatus: source.status,
           previousAssigneeSessionId: source.assignee_session_id, committedCard: sourceCommitted, cardChanged: true,
-          deliveries: sourceDeliveries,
+          deliveries: sourceDeliveries, queueTargets,
         });
       }
 
@@ -423,6 +426,7 @@ export class CardMaintenanceService {
       let committed!: CardRow;
       let result!: BulkStatusItem;
       let deliveries: RegisteredCardNotice[] = [];
+      let queueTargets: CardLinkQueueTarget[] = [];
       const applied = await this.core.mutateTx(sql, {
         folderId: locked.folder_id, targetKind: "card", targetId: locked.id,
         operationType: "set_card_status", actor: params, idempotencyKey: storageKey, payload, reason: params.reason,
@@ -437,12 +441,12 @@ export class CardMaintenanceService {
           payload.result = result;
         },
         inTx: async (tx, operation) => {
-          deliveries = await registerCardNoticesTx(tx, { operation, previousStatus, previousAssigneeSessionId, committedCard: committed });
+          ({ deliveries, queueTargets } = await registerCardNoticesTx(tx, { operation, previousStatus, previousAssigneeSessionId, committedCard: committed }));
         },
       });
       return {
         result,
-        change: { result: applied, previousStatus, previousAssigneeSessionId, committedCard: committed, cardChanged: true, deliveries },
+        change: { result: applied, previousStatus, previousAssigneeSessionId, committedCard: committed, cardChanged: true, deliveries, queueTargets },
       };
     });
     if (outcome.change) await this.afterCommitCards([outcome.change]);

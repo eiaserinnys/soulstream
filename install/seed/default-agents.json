@@ -212,6 +212,7 @@
           "mcp__soulstream__report_card_item",
           "mcp__soulstream__update_card_now",
           "mcp__soulstream__set_card_depends_on",
+          "mcp__soulstream__set_card_links",
           "mcp__soulstream__add_card_note",
           "mcp__soulstream__update_card_brief",
           "mcp__soulstream__request_card_review",

@@ -97,7 +97,8 @@ const itemEvidence = cardEvidenceSchema;
 const reviewReport = z.string().refine(value => value.trim().length > 0 && [...value.trim()].length <= 2000)
   .describe("일을 마친 결과 보고. 카드 커멘트로 남는다. 2000자까지");
 const knownCardVersion = z.number().int().positive().optional().describe("알면 넣는다. 지금 판과 다르면 CARD_VERSION_CONFLICT");
-const reviewInput = { ...scope, ask:shortCardText("ask").describe("사용자가 볼 것 한 줄. 60자까지, 식별자 없이").optional(), report:reviewReport, expected_version:knownCardVersion };
+const outcome = z.string().refine(value => [...value].length <= 24, "결과는 24자까지입니다");
+const reviewInput = { ...scope, outcome:outcome.optional(), ask:shortCardText("ask").describe("사용자가 볼 것 한 줄. 60자까지, 식별자 없이").optional(), report:reviewReport, expected_version:knownCardVersion };
 
 export const cardTools = {
   ...cardMaintenanceTools,
@@ -151,7 +152,7 @@ export const cardTools = {
   set_card_status: { name: "set_card_status", config: {
     description: "담당 카드의 상태를 직접 변경한다. 보고·질문·사유·보관·이전 상태와 관계없이 완료·취소·재열기를 포함한 모든 상태를 선택할 수 있다. running 기록은 프로세스 실행 승인이 아니다. 보류(on_hold)는 완료도 취소도 아닌 채 검수 대기와 PAS 판에서 내려 두는 상태다. 담당 세션이 없는 카드(드래프트, 대기)는 담당이 아닌 에이전트 세션도 할 일, 대기, 보류, 취소로 옮길 수 있다. 검수 대기 카드는 그 카드를 감독하는 퍼시스턴트 세션도 완료로 옮길 수 있다. 검증 대기(awaiting_verification)는 담당이 작업을 끝내기 전에 스스로 기다리는 상태다. 배포 뒤 실제 사용 확인이나 정한 시각의 재측정처럼 담당이 그 시각에 다시 확인할 때 쓴다. 이 상태에는 wake_at과 waiting_for가 모두 필수이고 다른 상태에는 둘 다 주지 않는다. 서버는 wake_at이 지나면 담당을 깨워 실행 중으로 되돌리고, 담당이 없거나 깨우지 못하면 막힘으로 옮긴다. 검증 대기는 PAS 판에 장을 만들지 않고 실행 중으로 세지 않는다. 남이 풀어 줄 일은 막힘, 사용자 판단은 ask_card_question이다. status=done으로 스스로 완료할 때 report에 결과 보고를 적으면 카드 커멘트로 남습니다(담당 세션만, 2000자까지). done이 아니면 report를 주지 않습니다." + ` ${EXPECTED_VERSION_HINT} ${IDEMPOTENCY_KEY_HINT}`,
     inputSchema: {...scope,status:z.enum(CARD_STATUSES),expected_version:z.number().int().positive(),idempotency_key:id,reason:z.string().optional(),
-      wake_at:cardVerificationWakeAtSchema.optional(),waiting_for:cardVerificationWaitingForSchema.optional(),report:z.string().optional()},
+      wake_at:cardVerificationWakeAtSchema.optional(),waiting_for:cardVerificationWaitingForSchema.optional(),report:z.string().optional(),outcome:outcome.optional()},
   }, audience: "all" },
   transfer_card_assignee: { name: "transfer_card_assignee", config: {
     description: "공식 카드 PATCH와 같은 카드 변경 권한을 가진 인증된 내부 작업 세션이 호출하며, 현재 담당 여부와 무관하게 카드 담당을 지정 세션으로 명시적으로 변경한다. 호출자와 지정 담당 세션을 이력에 구분해 기록한다. 카드 상태나 실행 프로세스는 바꾸지 않으며, 지정 세션은 별도로 start_card_work를 호출해야 한다." + ` ${EXPECTED_VERSION_HINT} ${IDEMPOTENCY_KEY_HINT}`,
@@ -199,6 +200,10 @@ export const cardTools = {
   update_card_now: { name: "update_card_now", config: {
     description: "담당 카드의 지금 한 줄과 누구 차례인지를 고쳐 씁니다. now와 ask는 각각 60자까지이며 식별자를 넣지 않습니다. turn=user면 ask에 사용자가 볼 것을 적으세요. 실행 중에는 턴을 끝내기 전에 현재와 맞춥니다. 검수를 요청했거나 완료, 취소, 보류한 카드는 다시 맞추지 않고 턴을 끝냅니다. 검수 대기 카드에는 ask만 바뀌고 지금 한 줄은 버려지며, 완료·취소·보류 카드에는 거부됩니다.",
     inputSchema: { ...scope,now:shortCardText("now"),turn:z.enum(["agent","user","outside"]),ask:shortCardText("ask").optional(),expected_version:knownCardVersion },
+  }, audience: "internal" },
+  set_card_links: { name: "set_card_links", config: {
+    description: "담당 카드의 연결을 통째로 바꿉니다. 최대 10개이며 빈 배열은 모두 지웁니다. 대상은 UUID 또는 #번호로 지정합니다. 담당 카드가 on_status로 바뀔 때 on_outcome이 있으면 결과값이 같아야 발동합니다. 대상에 담당 세션이 있으면 메시지를 보내고, 시작 전이면 커멘트를 남기고 할 일 카드를 대기열로 옮깁니다. 완료·취소·보관된 대상은 조율 세션에 알립니다.",
+    inputSchema: { ...scope, links:z.array(z.object({to_card_id:id,on_status:z.enum(["review","done","cancelled","blocked"]),on_outcome:outcome.nullable().optional()})).max(10) },
   }, audience: "internal" },
   set_card_depends_on: { name: "set_card_depends_on", config: {
     description: "담당 카드의 선행 카드(#12 또는 UUID, 10장까지)를 통째로 바꿉니다. 빈 배열이면 모두 지웁니다. 시작한 카드에도 씁니다. 순환과 취소된 카드는 거부합니다. 선행을 기다리는 동안은 카드를 막힘으로 두세요. 선행이 모두 끝나면 서버가 [선행 카드 완료]를 보냅니다. 시작 전 카드는 update_unstarted_card를 쓰세요.",

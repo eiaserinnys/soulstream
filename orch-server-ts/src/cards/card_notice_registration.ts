@@ -12,6 +12,8 @@ import { readCardDispatchSettings } from "./card_dispatch_settings.js";
 import { CardRepositoryRead } from "./control_plane/card_repository_read.js";
 import type { CardRow, FolderOperationRow, RepositorySql, SqlClient } from "./control_plane/card_types.js";
 
+import { fireCardLinksTx, type CardLinkQueueTarget } from "./card_links.js";
+
 export type CardNoticeKind = "comment" | "state" | "question-comment" | "answer" | "dependencies-met" | "board";
 export type RegisteredCardNotice = {
   kind: CardNoticeKind;
@@ -30,7 +32,13 @@ type PlannedNotice = Omit<RegisteredCardNotice, "delivery"> & { delivery: CardCh
 type QuestionRow = { id: string; session_id: string | null; text: string; title: string | null; answer: string | null; selected_option: string | null };
 
 /** Writes this mutation's card notices into the delivery ledger in the mutation's own transaction. */
-export async function registerCardNoticesTx(sql: RepositorySql, change: CardNoticeChange): Promise<RegisteredCardNotice[]> {
+export async function registerCardNoticesTx(sql: RepositorySql, change: CardNoticeChange) {
+  const card = change.committedCard;
+  let queueTargets: CardLinkQueueTarget[] = [];
+  if (card && change.previousStatus !== undefined && change.previousStatus !== card.status
+    && ["review", "done", "cancelled", "blocked"].includes(card.status)) {
+    queueTargets = await fireCardLinksTx(sql, card, change.operation);
+  }
   const registered: RegisteredCardNotice[] = [];
   for (const notice of await planCardNoticesTx(sql, change)) {
     const parsed = cardChangeIntervenePayload(notice.sessionId, notice.text, notice.delivery);
@@ -38,7 +46,7 @@ export async function registerCardNoticesTx(sql: RepositorySql, change: CardNoti
     const { row } = await registerSessionDelivery(sql as unknown as DeliverySqlClient, cardChangeDeliveryRegistration(parsed.value));
     registered.push({ ...notice, delivery: { ...notice.delivery, registeredRow: row } });
   }
-  return registered;
+  return { deliveries: registered, queueTargets };
 }
 
 async function planCardNoticesTx(sql: RepositorySql, change: CardNoticeChange): Promise<PlannedNotice[]> {
