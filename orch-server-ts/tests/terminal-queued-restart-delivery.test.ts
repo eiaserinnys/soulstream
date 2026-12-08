@@ -81,8 +81,11 @@ const createSessionCacheSeedSinkWithNodeReady = createSessionCacheSeedSink as (
 ) => ReturnType<typeof createSessionCacheSeedSink>;
 
 describe("terminal queued delivery across node restart", () => {
-  it("redelivers seq5046 content when its transcript identity is absent", async () => {
-    const ledger = new RestartDeliveryLedger();
+  it.each([
+    { source: "user_message", intent: "human_live_steer" },
+    { source: "coordinator_request", intent: "durable_next_turn" },
+  ] as const)("redelivers $source content when its transcript identity is absent", async ({ source, intent }) => {
+    const ledger = new RestartDeliveryLedger(source, intent);
     const persistedEventTypes: string[] = [];
     const persistence = makeEventPersistenceTestDouble(async (_sessionId, event) => {
       persistedEventTypes.push(event.type);
@@ -336,6 +339,12 @@ describe("terminal queued delivery across node restart", () => {
       );
     expect(modelInputs).toHaveLength(1);
     expect(modelInputs[0]?.prompt).toContain(interventionBody(DELIVERY_ID).text);
+    if (source === "coordinator_request") {
+      expect(modelInputs[0]?.prompt).toContain("<coordinator_request>");
+      expect(modelInputs[0]?.prompt).toContain(JSON.stringify(DELIVERY_ID));
+      expect(modelInputs[0]?.prompt).toContain('"card_id": "example-card"');
+      expect(modelInputs[0]?.prompt).toContain('"sender": "request-sender"');
+    }
     expect(persistedEventTypes.filter((type) => type === "assistant_message"))
       .toHaveLength(1);
     expect(persistedEventTypes.filter((type) => type === "complete")).toHaveLength(1);
@@ -362,15 +371,19 @@ class RestartDeliveryLedger {
     retry: vi.fn(),
   };
 
-  constructor() {
+  constructor(source: string, intent: SessionDeliveryRow["intent"]) {
     const body = interventionBody(DELIVERY_ID);
     const recoverableCreatedAt = new Date(Date.now() - 1_000);
     const canonical = buildCanonicalDeliveryPayload({
       text: String(body.text),
       user: String(body.user),
-      source: String(body.source),
+      source,
       completionId: String(body.completion_id),
       relationKey: String(body.relation_key),
+      context: source === "coordinator_request" ? [{
+        key: source,
+        content: { delivery_id: DELIVERY_ID, card_id: "example-card", sender: "request-sender" },
+      }] : undefined,
     });
     this.row = {
       ...makeDeliveryRow({
@@ -378,8 +391,8 @@ class RestartDeliveryLedger {
         targetSessionId: SESSION_ID,
         relationKey: String(body.relation_key),
         completionId: String(body.completion_id),
-        intent: "human_live_steer",
-        source: "user_message",
+        intent,
+        source,
         payloadHash: canonical.payloadHash,
         payload: canonical.payload,
         createdAt: recoverableCreatedAt,

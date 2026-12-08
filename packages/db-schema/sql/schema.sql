@@ -346,6 +346,8 @@ CREATE TABLE IF NOT EXISTS session_deliveries (
     queued_at                  TIMESTAMPTZ,
     delivered_at               TIMESTAMPTZ,
     consumed_at                TIMESTAMPTZ,
+    closed_at                  TIMESTAMPTZ,
+    close_outcome              VARCHAR(24),
     superseded_at              TIMESTAMPTZ,
     superseded_terminal_revision TEXT,
     CONSTRAINT session_deliveries_relation_unique
