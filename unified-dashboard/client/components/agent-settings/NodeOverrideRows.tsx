@@ -9,7 +9,7 @@ import { AgentNodeRow } from "./AgentNodeRow";
 import { ModelPresetPicker } from "./ModelPresetPicker";
 import { ScopePill } from "./ScopePill";
 import { ToolList } from "./ToolList";
-import { profileBody } from "./agent-profile-model";
+import { profileBody } from "../../../../packages/wire-schema/src/agent_profile";
 import { nodeUnion, type ModelPresetUnion } from "./model-preset-union";
 import { OVERRIDE_LABEL_KEYS, placedNodeIds, withOverride, type OverrideField } from "./node-overrides";
 import type { AgentProfileEditor } from "./useAgentProfileEditor";

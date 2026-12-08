@@ -57,6 +57,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
   const savedWorkspace = ownsSavedWorkspace ? continuity?.getViewState<SettingsWorkspaceContinuityState>(SETTINGS_WORKSPACE_CONTINUITY_KEY) : undefined;
   const [category, setCategory] = useState<SettingsCategory | null>(connectionOnly ? 'connection' : initialCategory ?? savedWorkspace?.category ?? null);
   const [destinations, setDestinations] = useState<SettingsDestinations>(() => ({
+    agents: savedWorkspace?.agents ?? SETTINGS_LIST_DESTINATIONS.agents,
     jobs: savedWorkspace?.jobs ?? SETTINGS_LIST_DESTINATIONS.jobs,
     persistent: initialPersistentDestination ?? savedWorkspace?.persistent ?? SETTINGS_LIST_DESTINATIONS.persistent,
     skills: savedWorkspace?.skills ?? SETTINGS_LIST_DESTINATIONS.skills,
@@ -86,14 +87,17 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
   const entry = findSettingsCategory(active);
   const nested = entry?.nested;
   const destination = nested ? destinations[nested.destination] : undefined;
-  const nestedSettings = !!destination && destination.kind !== 'list';
+  const columns = width - (wide ? 240 : 0) >= SETTINGS_FORM_COLUMNS_MIN_WIDTH;
+  const split = !!nested?.sideBySide && columns;
+  const nestedSettings = !split && !!destination && destination.kind !== 'list';
   const back = useCallback(() => {
+    if (split && entry) { guard(entry.id, () => setCategory(null)); return; }
     if (!entry?.nested || !destination || destination.kind === 'list') { setCategory(null); return; }
     const key = entry.nested.destination;
     if (destination.kind === 'history') setDestination(key, { ...destination, kind: 'editor' });
     else guard(entry.id, () => setDestination(key, { kind: 'list' }));
-  }, [entry, destination, guard, setDestination]);
-  const hasNestedDestination = Object.values(destinations).some(item => item.kind !== 'list');
+  }, [split, entry, destination, guard, setDestination]);
+  const hasNestedDestination = SETTINGS_CATEGORIES.some(({ nested: item }) => !!item && !(item.sideBySide && columns) && destinations[item.destination].kind !== 'list');
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!connectionOnly && (category || hasNestedDestination)) { back(); return true; }
@@ -102,23 +106,23 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     return () => subscription.remove();
   }, [category, hasNestedDestination, connectionOnly, back]);
   const title = connectionOnly ? translate('app-settings:settingsScreen.connectToAServer') : entry ? translate(entry.labelKey) : translate('settings:title');
-  const scope = entry && (!destination || destination.kind === 'editor') ? scopes[entry.id] : null;
+  const scope = entry && (!destination || split || destination.kind === 'editor') ? scopes[entry.id] : null;
   const changeConnection = useCallback((action: () => void) => {
     const dirty = SETTINGS_CATEGORIES.find(item => item.id !== 'connection' && scopes[item.id]?.dirty);
     if (dirty) confirmSettingsDiscard(() => { Object.entries(scopes).forEach(([id, scope]) => { if (id !== 'connection') scope?.discard(); }); action(); }, () => setCategory(dirty.id));
     else action();
   }, [scopes]);
-  const context = useMemo(() => ({ category: active, wide, columns: width - (wide ? 240 : 0) >= SETTINGS_FORM_COLUMNS_MIN_WIDTH, screenActive, destinations, setDestination, register, select: setCategory, guard, changeConnection }), [active, wide, width, screenActive, destinations, setDestination, register, guard, changeConnection]);
+  const context = useMemo(() => ({ category: active, wide, columns, screenActive, destinations, setDestination, register, select: setCategory, guard, changeConnection }), [active, wide, columns, screenActive, destinations, setDestination, register, guard, changeConnection]);
   const railBack = nestedSettings || (!!active && !wide);
   const railActions: PhoneRailAction[] = [
     { id: 'back', label: railBack ? translate('app-settings:settingsScreen.back') : translate('app-settings:settingsScreen.closeSettings'), icon: railBack ? 'chevron-back' : 'close', onPress: railBack ? back : close },
-    ...(nested?.create && destination?.kind === 'list' ? [{ id: nested.create.id, label: translate(nested.create.labelKey), icon: 'add' as const, onPress: () => setDestination(nested.destination, { kind: 'editor' }) }] : []),
+    ...(nested?.create && (split || destination?.kind === 'list') ? [{ id: nested.create.id, label: translate(nested.create.labelKey), icon: 'add' as const, onPress: () => entry && guard(entry.id, () => setDestination(nested.destination, { kind: 'editor' })) }] : []),
   ];
   useRegisterDuoRailOverride('settings', duo && screenActive && !connectionOnly && (!!active || !!onClose), railActions);
   const ownsTop = topSafeAreaOwner === 'columns';
   const columnEdges = ownsTop && wide ? ['top' as const] : [];
   const header = !(duo && !wide && !active && !onClose) ? <View testID="settings-modal-header" style={[styles.header, wide && styles.detailHeader]}>
-    {!duo && !connectionOnly && !wide && active && !nestedSettings ? <GlassButton testID="settings-modal-back" accessibilityLabel={translate('app-settings:settingsScreen.backToAllSettings')} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={() => setCategory(null)}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
+    {!duo && !connectionOnly && !wide && active && !nestedSettings ? <GlassButton testID="settings-modal-back" accessibilityLabel={translate('app-settings:settingsScreen.backToAllSettings')} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={back}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
     {!duo && nested && nestedSettings ? <GlassButton testID="settings-modal-back" accessibilityLabel={translate(nested.backLabelKey)} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={back}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
     <Text style={[styles.title, wide && styles.singleLineTitle]} numberOfLines={wide ? 1 : undefined}>{title}</Text>
     {!duo && onClose ? <GlassButton testID="settings-modal-close" accessibilityLabel={translate('app-settings:settingsScreen.closeSettings')} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerClose} onPress={close}><Ionicons name="close" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}

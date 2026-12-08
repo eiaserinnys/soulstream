@@ -94,6 +94,7 @@
 !/packages/wire-schema/generated/typescript/index.ts
 !/packages/wire-schema/src
 /packages/wire-schema/src/*
+!/packages/wire-schema/src/agent_profile.ts
 !/packages/wire-schema/src/attachments.ts
 !/packages/wire-schema/src/attachment_path_notes.ts
 !/packages/wire-schema/src/card_attachments.ts

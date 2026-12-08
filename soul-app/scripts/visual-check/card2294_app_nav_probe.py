@@ -26,15 +26,16 @@ BACK_INDEX = '모든 설정으로 돌아가기'
 ITEMS = {
     'personal': ['display', 'owned-agents', 'connection'],
     'sessions': ['persistent', 'persistent-defaults', 'summaries', 'card-dispatch', 'recurring-jobs'],
-    'agents': ['skill-catalog', 'model-catalog'],
+    'agents': ['agents', 'skill-catalog', 'model-catalog'],
     'nodes': ['nodes', 'node-placement', 'backends', 'git-repos'],
     'records': ['usage-stats', 'review-policy', 'diagnostics'],
 }
-ADMIN_ONLY = {'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'git-repos', 'review-policy', 'skill-catalog', 'model-catalog'}
+ADMIN_ONLY = {'agents', 'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'git-repos', 'review-policy', 'skill-catalog', 'model-catalog'}
 LABELS = {
     'display': ('settings', 'tabs.appearance.label'),
     'owned-agents': ('settings', 'tabs.owned_agents.label'),
     'connection': ('app-settings', 'settingsCategories.serverConnection'),
+    'agents': ('settings', 'tabs.agents.label'),
     'persistent': ('settings', 'tabs.persistent.label'),
     'persistent-defaults': ('settings', 'tabs.persistent_defaults.label'),
     'summaries': ('settings', 'tabs.summaries.label'),

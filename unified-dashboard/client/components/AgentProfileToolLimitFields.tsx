@@ -7,33 +7,7 @@ import { AgentFormRow, type FieldScope } from "./agent-settings/AgentFormRow";
 import { ToolList } from "./agent-settings/ToolList";
 import type { OverrideField } from "./agent-settings/node-overrides";
 import { CatalogSelectionField } from "./CatalogSelectionField";
-
-/** null은 노드 설정을 따른다는 뜻이고, 빈 목록은 직접 정했는데 항목이 없다는 뜻이다. */
-export interface AgentProfileToolLimits {
-  allowed_tools: string[] | null;
-  disallowed_tools: string[] | null;
-  always_load_tools: string[] | null;
-  claude_permission_mode: string | null;
-}
-
-export function toolLimitsFrom(profile: Partial<AgentProfileToolLimits>): AgentProfileToolLimits {
-  return {
-    allowed_tools: profile.allowed_tools ?? null,
-    disallowed_tools: profile.disallowed_tools ?? null,
-    always_load_tools: profile.always_load_tools ?? null,
-    claude_permission_mode: profile.claude_permission_mode ?? null,
-  };
-}
-
-export function toolLimitsBody(draft: AgentProfileToolLimits): AgentProfileToolLimits {
-  const items = (list: string[] | null) => list && list.map((item) => item.trim()).filter(Boolean);
-  return {
-    allowed_tools: items(draft.allowed_tools),
-    disallowed_tools: items(draft.disallowed_tools),
-    always_load_tools: items(draft.always_load_tools),
-    claude_permission_mode: draft.claude_permission_mode,
-  };
-}
+import type { AgentProfileToolLimits } from "../../../packages/wire-schema/src/agent_profile";
 
 export function AgentProfileToolLimitFields({ value, scope, onChange }: {
   value: AgentProfileToolLimits;

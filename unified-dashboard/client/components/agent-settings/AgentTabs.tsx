@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { useTranslation } from "react-i18next";
 
 import { DetailTabs } from "../../v3/DetailTabs";
-import { AGENT_TABS, type AgentTab, type TabChanges } from "./agent-profile-model";
+import { AGENT_TABS, type TabChanges } from "../../../../packages/wire-schema/src/agent_profile";
+import type { AgentTab } from "./agent-profile-model";
 import { agentTabLabelKey } from "./useAgentProfileEditor";
 import "./agent-settings.css";
 

@@ -21,7 +21,8 @@
     "backToPersistentAgentSessions": "返回常驻智能体会话上一页",
     "myWorkspace": "我的工作区",
     "chooseASettingToChange": "请选择要修改的设置。",
-    "working": "正在处理…"
+    "working": "正在处理…",
+    "backToAgents": "返回智能体的上一页"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI 连接与用量",
@@ -358,7 +359,8 @@
     "concurrentRunsAndAssignment": "并发执行和自动分配",
     "gitUserKeysAndRepositories": "Git 用户、SSH 密钥、仓库",
     "presetsPricesAndDefaults": "预设、单价、默认值",
-    "skillTextAndChecks": "技能正文和验证结果"
+    "skillTextAndChecks": "技能正文和验证结果",
+    "agentProfiles": "配置与模型"
   },
   "usageStatsSettingsSection": {
     "allProjects": "全部项目",
@@ -415,5 +417,10 @@
     "viewOnly": "仅供查看，请在网页设置的模型目录中修改",
     "on": "开启",
     "off": "关闭"
+  },
+  "agentSettings": {
+    "removePortrait": "删除头像",
+    "keepPortrait": "保留头像",
+    "portraitTooLarge": "头像图片不能超过 5MiB。"
   }
 }

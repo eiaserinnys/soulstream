@@ -21,7 +21,8 @@
     "backToPersistentAgentSessions": "영구 에이전트 세션 이전 화면으로 돌아가기",
     "myWorkspace": "내 작업 환경",
     "chooseASettingToChange": "변경할 항목을 선택하세요.",
-    "working": "처리 중…"
+    "working": "처리 중…",
+    "backToAgents": "에이전트 이전 화면으로 돌아가기"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI 연결과 사용량",
@@ -358,7 +359,8 @@
     "concurrentRunsAndAssignment": "동시 실행과 자동 배정",
     "gitUserKeysAndRepositories": "Git 사용자, SSH 키, 저장소",
     "presetsPricesAndDefaults": "프리셋, 단가, 기본값",
-    "skillTextAndChecks": "스킬 본문과 검증 결과"
+    "skillTextAndChecks": "스킬 본문과 검증 결과",
+    "agentProfiles": "프로필과 실행 모델"
   },
   "usageStatsSettingsSection": {
     "allProjects": "모든 프로젝트",
@@ -415,5 +417,10 @@
     "viewOnly": "보기 전용. 수정은 웹 설정의 모델 카탈로그에서",
     "on": "켜짐",
     "off": "꺼짐"
+  },
+  "agentSettings": {
+    "removePortrait": "초상 지우기",
+    "keepPortrait": "지우기 취소",
+    "portraitTooLarge": "초상 그림은 5MiB 이하여야 합니다."
   }
 }

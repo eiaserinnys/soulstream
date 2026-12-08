@@ -94,10 +94,13 @@ export function SettingsSegmentedControl<T extends string>({
                   {option.dot ? <View testID={`settings-segment-${id}-${option.value}-dot`} style={styles.detailDot} /> : null}
                 </View>
               ) : (
-                <Text testID={`settings-segment-${id}-${option.value}-label`} numberOfLines={wrap || evenRows || intrinsicOptions ? 1 : undefined}
-                  style={[styles.label, selected && styles.selectedLabel]}>
-                  {option.label}
-                </Text>
+                <View style={option.dot ? styles.labelContent : undefined}>
+                  <Text testID={`settings-segment-${id}-${option.value}-label`} numberOfLines={wrap || evenRows || intrinsicOptions ? 1 : undefined}
+                    style={[styles.label, selected && styles.selectedLabel]}>
+                    {option.label}
+                  </Text>
+                  {option.dot ? <View testID={`settings-segment-${id}-${option.value}-dot`} style={styles.detailDot} /> : null}
+                </View>
               )}
               <View
                 testID={`settings-segment-${id}-${option.value}-focus`}

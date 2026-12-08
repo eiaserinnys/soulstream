@@ -27,6 +27,7 @@ import { createCardEndpoints } from './cardEndpoints';
 import { createOwnedAgentsEndpoints } from './ownedAgentsEndpoints';
 import { createPersistentSessionEndpoints } from './persistentSessionEndpoints';
 import { createUsageEndpoints } from './usageEndpoints';
+import { createAgentProfileEndpoints } from './agentProfileEndpoints';
 export type {
   RecurringJobDto,
   RecurringJobRunDto,
@@ -107,6 +108,7 @@ export function createApiClient(baseUrl: string, options?: ApiRequestContextOpti
     ...createOwnedAgentsEndpoints(context),
     ...createPersistentSessionEndpoints(context),
     ...createUsageEndpoints(context),
+    ...createAgentProfileEndpoints(context),
   };
   return {
     ...endpoints,

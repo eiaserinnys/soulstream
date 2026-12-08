@@ -4,6 +4,7 @@ import { SettingsModal } from '../components/settings/SettingsModal';
 import { PersistentSessionApiProvider } from '../components/settings/persistentSessionApi';
 import { FirstConnectionSettingsScreen } from '../screens/SettingsScreen';
 import { nativeSettingsReviewApi } from './native-settings-fixtures';
+import { reviewingAgents } from './agent-settings-review-fixtures';
 import { useTokens } from '../theme';
 import { EntryShellAlertHarness, ReviewEntryShell } from './ReviewEntryShell';
 
@@ -35,6 +36,6 @@ export function ReviewNativeSettings({ entry: requestedEntry, onClose }: { entry
         ? <SettingsModal visible={visible} onClose={close} category="persistent" initialPersistentDestination={{ kind: 'editor', sessionId: 'review-pas-2' }}/>
         : <SettingsModal visible={visible} onClose={close}/>}
     </PersistentSessionApiProvider>
-    {params.get('state') === 'language-error' ? <EntryShellAlertHarness /> : null}
+    {params.get('state') === 'language-error' || reviewingAgents() ? <EntryShellAlertHarness /> : null}
   </View>;
 }

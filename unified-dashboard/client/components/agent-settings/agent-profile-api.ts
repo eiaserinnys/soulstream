@@ -1,6 +1,6 @@
 import type { useTranslation } from "react-i18next";
 
-import { profileBody, type AgentProfile, type ProfileDraft } from "./agent-profile-model";
+import { profileBody, type AgentProfile, type ProfileDraft } from "../../../../packages/wire-schema/src/agent_profile";
 
 export class VersionConflictError extends Error {}
 

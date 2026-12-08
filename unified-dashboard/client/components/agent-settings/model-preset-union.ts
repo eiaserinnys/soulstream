@@ -2,40 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchNodeModelPresets } from "@seosoyoung/soul-ui/shared/model-presets";
 import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
-
-export interface UnionPreset {
-  id: string;
-  label: string;
-  backend: string;
-  nodes: { nodeId: string; preset: ModelPresetAvailability | null }[];
-}
+import { groupPresetsByBackend, type UnionPreset } from "../../../../packages/wire-schema/src/agent_profile";
 
 type NodeCatalog = ModelPresetAvailability[] | "failed";
 
 export interface ModelPresetUnion {
   loading: boolean;
-  groups: { backend: string; presets: UnionPreset[] }[];
+  groups: { backend: string; presets: UnionPreset<ModelPresetAvailability>[] }[];
   nodeIds: string[];
   failedNodeIds: string[];
   retry(): void;
 }
 
 export function unionPresets(catalogs: readonly (readonly [string, ModelPresetAvailability[]])[]): ModelPresetUnion["groups"] {
-  const presets = new Map<string, UnionPreset>();
-  for (const [, list] of catalogs) {
-    for (const preset of list) {
-      if (presets.has(preset.id)) continue;
-      presets.set(preset.id, {
-        id: preset.id,
-        label: preset.label,
-        backend: preset.backend,
-        nodes: catalogs.map(([nodeId, other]) => ({ nodeId, preset: other.find((candidate) => candidate.id === preset.id) ?? null })),
-      });
-    }
-  }
-  const groups = new Map<string, UnionPreset[]>();
-  for (const preset of presets.values()) groups.set(preset.backend, [...groups.get(preset.backend) ?? [], preset]);
-  return Array.from(groups, ([backend, list]) => ({ backend, presets: list }));
+  return groupPresetsByBackend(catalogs);
 }
 
 export function nodeUnion(union: ModelPresetUnion, nodeId: string, connected: boolean, value: string): ModelPresetUnion {

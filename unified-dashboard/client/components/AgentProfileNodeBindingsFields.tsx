@@ -1,17 +1,11 @@
 import { useId, useLayoutEffect, useRef } from "react";
-import type { AgentProfileNodeOverrides } from "@soulstream/agent-profile-contract";
 import { useTranslation } from "react-i18next";
 import { DashboardIconCap } from "@seosoyoung/soul-ui";
 import { Trash2 } from "lucide-react";
 import { LabeledInput, SectionHeading } from "./AgentAtomContextFields";
+import type { AgentProfileNodeBinding } from "../../../packages/wire-schema/src/agent_profile";
 import { CatalogSelectionField } from "./CatalogSelectionField";
 import "./agent-profile-bindings.css";
-
-export interface AgentProfileNodeBinding {
-  node_id: string;
-  workspace_dir: string;
-  overrides?: AgentProfileNodeOverrides;
-}
 
 export function AgentProfileNodeBindingsFields({ value, nodeIds, savedNodeIds, validate, focusWorkspace, onChange }: {
   value: AgentProfileNodeBinding[];

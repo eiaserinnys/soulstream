@@ -2,11 +2,7 @@ import { useTranslation } from "react-i18next";
 import { LabeledInput, RowDeleteButton, SectionHeading, useRowFocus } from "./AgentAtomContextFields";
 import { ModelPresetPicker } from "./agent-settings/ModelPresetPicker";
 import type { ModelPresetUnion } from "./agent-settings/model-preset-union";
-
-export interface AgentProfileAlias {
-  id: string;
-  default_preset: string;
-}
+import type { AgentProfileAlias } from "../../../packages/wire-schema/src/agent_profile";
 
 export function AgentProfileAliasFields({ value, union, onChange }: {
   value: AgentProfileAlias[];
