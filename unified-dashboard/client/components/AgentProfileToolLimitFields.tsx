@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Popover, PopoverPopup, PopoverTrigger } from "@seosoyoung/soul-ui";
 
 import { ToolList } from "./agent-settings/ToolList";
 import { CatalogSelectionField } from "./CatalogSelectionField";
@@ -41,7 +42,13 @@ export function AgentProfileToolLimitFields({ value, onChange }: {
   const followNode = t("agents.profile.toolLimit.followNode");
   return (
     <div className="space-y-4">
-      <p className="break-keep text-xs text-foreground [overflow-wrap:anywhere]">{t("agents.profile.toolLimit.scope")}</p>
+      <p className="agent-tool-scope">
+        {t("agents.profile.toolLimit.summary")}{" "}
+        <Popover>
+          <PopoverTrigger render={<button type="button" className="agent-tool-scope-more" />}>{t("agents.profile.toolLimit.details")}</PopoverTrigger>
+          <PopoverPopup align="start" className="agent-tool-scope-popup">{t("agents.profile.toolLimit.scope")}</PopoverPopup>
+        </Popover>
+      </p>
       <ChoiceField
         label={t("agents.profile.toolLimit.permissionMode")}
         value={value.claude_permission_mode ?? ""}

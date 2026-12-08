@@ -89,22 +89,18 @@ export function useRowFocus(rowCount: number) {
   return { rows, add, focusRow: (index: number) => { rowToFocus.current = index; } };
 }
 
-export function AgentAtomContextFields({ context, index, summary, onChange, onRemove }: {
+export function AgentAtomContextFields({ context, index, title, onChange, onRemove }: {
   context: AgentAtomContext;
   index: number;
-  summary?: { title?: string };
+  title?: string;
   onChange: (context: AgentAtomContext) => void;
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-floor border border-border bg-muted/10 p-3">
-      {summary && context.node_id && (
-        <p className="mb-2 flex min-w-0 items-baseline gap-2 text-sm" data-testid="atom-context-summary">
-          {summary.title && <strong className="min-w-0 truncate" title={summary.title}>{summary.title}</strong>}
-          <span className="agent-help shrink-0 font-mono text-xs" data-v3-selectable-content="true">{context.node_id.slice(0, 8)}</span>
-          <span className="agent-help shrink-0 whitespace-nowrap text-xs">{t("agents.context.bodyDepth", { depth: context.depth ?? 3 })}</span>
-        </p>
+      {title && (
+        <p className="mb-2 truncate text-sm font-semibold" title={title} data-testid="atom-context-summary" data-v3-selectable-content="true">{title}</p>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 lg:grid-cols-[minmax(0,1fr)_7rem_5rem_auto]">
         <div className="col-span-full min-w-0 lg:col-span-1"><LabeledInput

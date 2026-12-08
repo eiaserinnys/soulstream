@@ -6,7 +6,6 @@ import { Button, FrameNotice } from "@seosoyoung/soul-ui";
 import { AgentProfileExecutionFields } from "../AgentProfileExecutionFields";
 import { AgentProfileNodeBindingsFields } from "../AgentProfileNodeBindingsFields";
 import { AgentProfileToolLimitFields } from "../AgentProfileToolLimitFields";
-import { SectionHeading } from "../AgentAtomContextFields";
 import { SettingsDetailHeader } from "../config/SettingsListDetail";
 import { AgentMcpConnectionPane } from "../mcp/AgentMcpConnectionPane";
 import { AgentFormRow } from "./AgentFormRow";
@@ -76,7 +75,6 @@ export function AgentDetail({ editor, union, request, onEditMcpProfile, onOpenBu
         {tab === "instructions" && <InstructionsTab key={id} editor={editor} request={request} onOpenBundles={onOpenBundles} />}
         {tab === "tools" && draft && (
           <section data-testid="agent-profile-tool-limits">
-            <SectionHeading title={t("agents.profile.toolLimit.title")} />
             <AgentProfileToolLimitFields key={id} value={draft} onChange={editor.change} />
           </section>
         )}

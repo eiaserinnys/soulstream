@@ -12,7 +12,6 @@
     "views": "Profile views",
     "edit": "Edit",
     "empty": "Select or create a profile.",
-    "loadingNodeAgents": "Loading node agents…",
     "agentId": "Agent ID",
     "name": "Name",
     "aliases": "Aliases",
@@ -23,7 +22,6 @@
     "inheritPreset": "Inherit default",
     "saveError": "Couldn't save the profile.",
     "toolLimit": {
-      "title": "Tool limits",
       "scope": "All four fields apply to Claude, and the always-loaded tools field covers only Soulstream MCP tools in Claude sessions. Gemini applies them only when the permission mode is dontAsk, Codex applies only MCP tool denials and Bash entries, and OpenCode applies only Soulstream MCP tool denials. An unset field applies no profile-specific restriction. Changes take effect in new sessions.",
       "allowed": "Allowed tools",
       "disallowed": "Denied tools",
@@ -37,7 +35,9 @@
       "addInput": "Tool to add to {{list}}",
       "addPlaceholder": "Tool name or rule",
       "builtin": "Built-in tools",
-      "remove": "Remove {{item}}"
+      "remove": "Remove {{item}}",
+      "summary": "Empty = backend default. Claude: all lists. Codex: MCP denials, Bash.",
+      "details": "Details"
     },
     "execution": {
       "followNode": "Not set",
@@ -138,8 +138,7 @@
     "conditionLabel": "Condition · {{label}}",
     "separateConditions": "Comma for OR",
     "shape": "{{mode}} · depth {{depth}}",
-    "os": "OS",
-    "bodyDepth": "Body depth {{depth}}"
+    "os": "OS"
   },
   "reloadLatest": "Reload latest",
   "requestError": "Request failed.",
@@ -184,7 +183,8 @@
     "rebuildNodes": "Rebuild all nodes",
     "includedCount": "In {{count}}",
     "excludedCount": "Out {{count}}",
-    "noPlacedNodes": "No nodes are assigned."
+    "noPlacedNodes": "No nodes are assigned.",
+    "failedCount": "Failed {{count}}"
   },
   "retry": "Retry",
   "skill": {
@@ -304,7 +304,7 @@
   },
   "mcpTab": {
     "noDefault": "No default, set per node",
-    "editInSettings": "Edit profile contents in Settings > MCP",
+    "editInSettings": "Edit in Settings > MCP",
     "unmanaged": "Nodes without central MCP management",
     "noManagedNodes": "No node has central MCP management.",
     "forkAfterSave": "Save before you can copy it",

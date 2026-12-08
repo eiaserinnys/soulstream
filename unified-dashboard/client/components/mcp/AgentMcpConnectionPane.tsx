@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ExternalLink } from "lucide-react";
 import {
@@ -78,12 +78,11 @@ export function AgentMcpConnectionPane({ mcp, placedNodeIds, openNodeId, onFocus
 
   return (
     <>
-      <div>
-        <AgentSectionHead title={t("mcp.mcpProfile")} note={t("agents.mcpTab.noDefault")} />
+      <AgentSectionHead title={t("mcp.mcpProfile")} note={t("agents.mcpTab.noDefault")}>
         <Button type="button" size="sm" variant="ghost" className="agent-link-button" onClick={() => onEditProfile()}>
           <span>{t("agents.mcpTab.editInSettings")}</span><ExternalLink aria-hidden="true" />
         </Button>
-      </div>
+      </AgentSectionHead>
       {forked ? <p role="status" className="agent-node-text">{t("mcp.profileForked")}</p> : null}
       {config.managed_nodes.length === 0 ? <FrameNotice>{t("agents.mcpTab.noManagedNodes")}</FrameNotice> : (
         <div className="agent-node-rows" data-testid="agent-mcp-nodes">
@@ -123,7 +122,11 @@ export function AgentMcpConnectionPane({ mcp, placedNodeIds, openNodeId, onFocus
                 note={others.length ? (
                   <>
                     <span className="agent-node-note-text" data-v3-selectable-content="true">
-                      {t("mcp.sameProfile")}{" "}{others.map((item) => `${item.agent_id} (${item.node_id})`).join(", ")}
+                      {t("mcp.sameProfile")}{others.map((item, index) => (
+                        <Fragment key={`${item.agent_id}:${item.node_id}`}>
+                          {" "}<span className="agent-node-pair">{item.agent_id} ({item.node_id}){index < others.length - 1 ? "," : ""}</span>
+                        </Fragment>
+                      ))}
                     </span>
                     <Button type="button" size="sm" variant="outline" disabled={mcp.changeCount > 0}
                       onClick={() => { setForked(false); setForking({ nodeId, profileId }); setForkOpen(true); }}>{t("mcp.forkForAgent")}</Button>
@@ -138,13 +141,13 @@ export function AgentMcpConnectionPane({ mcp, placedNodeIds, openNodeId, onFocus
         </div>
       )}
       {unmanaged.length ? (
-        <p className="agent-node-text" data-v3-selectable-content="true">{t("agents.mcpTab.unmanaged")}: {unmanaged.join(", ")}</p>
+        <p className="agent-node-unmanaged" data-v3-selectable-content="true">{t("agents.mcpTab.unmanaged")}: {unmanaged.join(", ")}</p>
       ) : null}
       <Dialog open={forkOpen} onOpenChange={setForkOpen}>
         <DialogPopup className="approved-dialog" initialFocus={cancelButton} finalFocus={() => (forking && triggers.current.get(forking.nodeId)) || true}>
           <DialogHeader>
             <DialogTitle>{t("mcp.forkProfile")}</DialogTitle>
-            <DialogDescription>{t("mcp.confirmFork", { profile: forking?.profileId ?? "" })}</DialogDescription>
+            <DialogDescription>{t("mcp.confirmFork", { node: forking?.nodeId ?? "", profile: forking ? profileName(config, forking.profileId) : "" })}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button ref={cancelButton} type="button" variant="outline" onClick={() => setForkOpen(false)}>{t("mcp.cancel")}</Button>

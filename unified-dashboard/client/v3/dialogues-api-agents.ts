@@ -18,6 +18,14 @@ export function agentSampleModelPresets(nodeId: string, shared: readonly unknown
   ] });
 }
 
+const longConditionBundle = {
+  bundle_id: "긴 조건", description: "견본", version: 1, created_at: "", updated_at: "",
+  atom_contexts: [{ node_id: "10000000-0000-4000-8000-000000000006", depth: 1, applies_when: { source: ["browser", "slack", "soul-app"] } }],
+};
+
+export const agentSampleBundles = (): Record<string, any>[] =>
+  structuredClone<Record<string, any>[]>([...assemblyBundles, ...(query().has("longChips") ? [longConditionBundle] : [])]);
+
 const groupedToolLimits = () => ({
   ...structuredClone(assemblyToolLimits),
   allowed_tools: ["Read", "Grep", "Glob"],
@@ -28,9 +36,9 @@ export function createAgentProfilesSample(now: string, bundles: () => Record<str
   const first: Record<string, any> = {
     agent_id: "agent-q",
     name: "검수 프로필",
-    context_bundles: assemblyBundles.map((bundle) => bundle.bundle_id),
+    context_bundles: agentSampleBundles().map((bundle) => bundle.bundle_id),
     atom_contexts: assemblyContexts,
-    effective_atom_contexts: [...assemblyBundles.flatMap((bundle) => bundle.atom_contexts), ...assemblyContexts],
+    effective_atom_contexts: [...agentSampleBundles().flatMap((bundle) => bundle.atom_contexts), ...assemblyContexts],
     default_preset: "sample-sol",
     aliases: [],
     has_portrait: false,

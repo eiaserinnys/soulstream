@@ -43,10 +43,10 @@ export function ConfigModalFooter({ host, discardPrompt, onKeepEditing, onDiscar
           <Button variant="destructive" onClick={onDiscardAll}>{t("settings.discard")}</Button>
         </div>
       ) : mode === "leave" ? (
-        <SettingsLeaveConfirm count={changeCount} destination={pending!.destination} busy={busy}
+        <SettingsLeaveConfirm count={changeCount} destination={pending!.destination} busy={busy} saveBlocked={draft!.saveBlocked}
           onStay={host.stay} onDiscard={host.discardAndLeave} onSave={() => void host.saveAndLeave()} />
       ) : mode === "draft" ? (
-        <SettingsSaveBar summary={draft!.summary} busy={busy} notice={draft!.notice}
+        <SettingsSaveBar summary={draft!.summary} busy={busy} saveBlocked={draft!.saveBlocked} notice={draft!.notice}
           onDiscard={draft!.discard} onSave={() => void draft!.save()} />
       ) : (
         <div className="config-footer-row">

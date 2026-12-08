@@ -260,7 +260,9 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
       : mcp.failure ? mcpNotice(mcp.failure.cause)
         : message ? { tone: "status", text: message } : null;
 
-  usePublishSettingsDraft({ changeCount, summary, busy: saving, notice, save, discard });
+  const saveBlocked = mcp.conflict && Object.keys(profileChanges).length === 0;
+
+  usePublishSettingsDraft({ changeCount, summary, busy: saving, saveBlocked, notice, save, discard });
 
   const selectedId = nodeProfileId ?? (editing?.draft.version ? editing.draft.agent_id : null);
 

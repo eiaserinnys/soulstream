@@ -112,7 +112,7 @@
   "backend": "백엔드: {{backend}}",
   "olderRevision": "이 노드는 판 {{applied}} 사용 중 (최신 판 {{current}})",
   "centralRevision": "중앙 판 {{revision}} 일치",
-  "confirmFork": "{{profile}} 프로필을 복사해 선택한 노드의 이 에이전트에 연결할까요?",
+  "confirmFork": "{{profile}} 프로필을 복사해 {{node}}의 이 에이전트에 연결할까요?",
   "saveConflict": "다른 곳에서 변경됐습니다. 다시 읽은 뒤 저장해 주세요.",
   "bindingConflict": "연결을 저장할 수 없습니다. 다시 읽은 뒤 확인해 주세요.",
   "requestFailed": "요청에 실패했습니다. 다시 시도해 주세요.",

@@ -112,7 +112,7 @@
   "backend": "バックエンド（{{backend}}）",
   "olderRevision": "このノードは版{{applied}}を使用中（最新版{{current}}）",
   "centralRevision": "中央の版{{revision}}と一致",
-  "confirmFork": "プロフィール「{{profile}}」をコピーして、選択したノードのこのエージェントに接続しますか？",
+  "confirmFork": "プロフィール「{{profile}}」をコピーして、{{node}}のこのエージェントに接続しますか？",
   "saveConflict": "別の場所で変更されました。再読み込みしてから保存してください。",
   "bindingConflict": "接続を保存できません。再読み込みしてから確認してください。",
   "requestFailed": "リクエストに失敗しました。もう一度お試しください。",

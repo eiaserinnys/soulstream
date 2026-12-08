@@ -112,7 +112,7 @@
   "backend": "后端：{{backend}}",
   "olderRevision": "此节点使用版本 {{applied}}，最新版本为 {{current}}。",
   "centralRevision": "与中央版本 {{revision}} 一致",
-  "confirmFork": "要复制配置 {{profile}}，并连接到所选节点上的此智能体吗？",
+  "confirmFork": "要复制配置 {{profile}}，并连接到 {{node}} 上的此智能体吗？",
   "saveConflict": "配置已在其他位置更改。请重新加载后保存。",
   "bindingConflict": "无法保存连接。请重新加载后检查。",
   "requestFailed": "请求失败。请重试。",

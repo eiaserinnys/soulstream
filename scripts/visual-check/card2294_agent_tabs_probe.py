@@ -12,6 +12,7 @@ from playwright.sync_api import expect
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from card2294_agent_shell_pages import NO_SERVICE_WORKER, footer, open_agent, open_tab, row, shot, tab
 from card2294_agent_shell_tabs import TAB_LANGUAGES, text
+from card2294_agent_tabs_checks import assembly_counts, bundle_alignment, head_link_at_edge, left, near_trigger, note_alignment, scope_lines
 from card2294_agent_tabs_pages import (GROUPS, LONG_MCP, choose_profile, group_head, instructions, mcp, mcp_rows, node_row, rows_fit,
                                        show_assembly, toggle, tool_list, tools)
 from settings_i18n import start_vite
@@ -27,12 +28,14 @@ def instructions_tab(page, ctx):
     dialog = instructions(page, ctx)
     expect(dialog.get_by_role("combobox", name="실행 노드")).to_have_count(0)
     expect(dialog.get_by_test_id("bundle-condition").first).to_be_visible()
+    expect(dialog.get_by_test_id("atom-context-summary")).to_have_count(0)
     rows_fit(page, ctx, dialog)
     shot(page, ctx, "instructions")
     nodes = show_assembly(dialog)
     expect(node_row(nodes, "sample-node")).to_contain_text(re.compile(r"들어감 \d+"))
     expect(node_row(nodes, "node-b")).to_contain_text("연결 끊김")
     expect(toggle(nodes, "node-b")).to_have_count(0)
+    expect(dialog.get_by_test_id("atom-context-summary")).to_have_text("프로필 지침")
     rows_fit(page, ctx, dialog)
     shot(page, ctx, "assembly")
     toggle(nodes, "sample-node").click()
@@ -48,7 +51,17 @@ def tools_tab(page, ctx):
     listing = tool_list(dialog)
     expect(group_head(listing, "내장 도구")).to_have_attribute("aria-expanded", "true")
     expect(group_head(listing, "Bash(…)")).to_have_attribute("aria-expanded", "false")
+    scope_lines(page, dialog)
     rows_fit(page, ctx, dialog)
+    shot(page, ctx, "tools-head")
+    dialog.get_by_role("button", name="자세히", exact=True).click()
+    detail = page.get_by_text("Gemini는 권한 모드가 dontAsk일 때만", exact=False)
+    expect(detail).to_be_visible()
+    near_trigger(page, dialog.get_by_role("button", name="자세히", exact=True))
+    shot(page, ctx, "tools-detail")
+    page.keyboard.press("Escape")
+    expect(detail).to_have_count(0)
+    expect(dialog.get_by_role("button", name="자세히", exact=True)).to_be_focused()
     listing.scroll_into_view_if_needed()
     shot(page, ctx, "tools")
     group_head(listing, "Bash(…)").click()
@@ -74,6 +87,7 @@ def mcp_tab(page, ctx):
     expect(rows.locator("[data-node-id]")).to_have_count(3)
     expect(node_row(rows, "node-b").get_by_role("img", name="연결 끊김")).to_be_visible()
     expect(node_row(rows, "sample-node")).to_contain_text("empty-sample (sample-node)")
+    head_link_at_edge(page, dialog)
     rows_fit(page, ctx, dialog)
     shot(page, ctx, "mcp")
     toggle(rows, "sample-node").click()
@@ -125,7 +139,9 @@ def fork_dialog(page, ctx):
 def mcp_states(page, ctx):
     dialog = mcp(page, ctx, "&mcpState=unmanaged")
     expect(mcp_rows(dialog).locator("[data-node-id]")).to_have_count(2)
-    expect(dialog.get_by_text("MCP를 중앙에서 관리하지 않는 노드: node-b")).to_be_visible()
+    unmanaged = dialog.get_by_text("MCP를 중앙에서 관리하지 않는 노드: node-b")
+    expect(unmanaged).to_be_visible()
+    assert abs(left(unmanaged) - left(mcp_rows(dialog))) <= 1, "관리하지 않는 노드 줄의 시작선이 어긋남"
     rows_fit(page, ctx, dialog)
     shot(page, ctx, "mcp-unmanaged")
     dialog = mcp(page, ctx, "&mcpState=forbidden")
@@ -314,6 +330,12 @@ def failure(page, ctx):
         expect(footer(dialog).get_by_role("alert")).to_contain_text(message)
         expect(dialog.get_by_role("combobox", name="sample-node MCP 프로필", exact=True)).to_have_text(LONG_MCP)
         expect(footer(dialog)).to_contain_text("MCP 1곳")
+        save = footer(dialog).get_by_role("button", name="저장", exact=True)
+        if state == "conflict":
+            expect(save).to_be_disabled()
+            expect(footer(dialog).get_by_role("button", name="새로 읽기")).to_be_focused()
+        else:
+            expect(save).to_be_enabled()
         shot(page, ctx, name)
     open_tab(page, dialog, "overview")
     open_tab(page, dialog, "mcp")
@@ -367,11 +389,13 @@ def languages(language):
         shot(page, ctx, f"lang-{language}-instructions")
         tabs.nth(3).click()
         expect(dialog.get_by_test_id("tool-list-disallowed")).to_be_visible()
+        scope_lines(page, dialog)
         rows_fit(page, ctx, dialog)
         dialog.get_by_test_id("tool-list-disallowed").scroll_into_view_if_needed()
         shot(page, ctx, f"lang-{language}-tools")
         tabs.nth(4).click()
         expect(dialog.get_by_text(agents("mcpTab.editInSettings"))).to_be_visible()
+        head_link_at_edge(page, dialog, one_line=language == "ko")
         toggle(mcp_rows(dialog), "sample-node").click()
         expect(dialog.locator(".agent-mcp-server").first).to_be_visible()
         rows_fit(page, ctx, dialog)
@@ -425,11 +449,15 @@ def scenario(probe):
     other_samples = [{"rule": rule, "selector": selector, "why": "대상 밖: 검수 창의 다른 견본에 있는 기존 결함. 새 견본 안은 그대로 검사한다"}
                      for rule, selector in (("contrast", outside_new), ("clipped-text", outside_new), ("console-error", "console"))]
     extras = {instructions_tab: assembly_view, mcp_tab: expected_errors, mcp_states: expected_errors, failure: expected_errors + assembly_view,
-              narrow_long: assembly_view, focus_after_action: assembly_view, keyboard: assembly_view, fork_dialog: behind, review_samples: other_samples}
+              narrow_long: assembly_view, focus_after_action: assembly_view, keyboard: assembly_view, fork_dialog: behind, review_samples: other_samples,
+              assembly_counts: assembly_view, note_alignment: expected_errors + behind + assembly_view}
     both = [1440, 360]
     themes = ["light", "dark"]
     states = [
         ("instructions", instructions_tab, both, themes),
+        ("assembly-counts", assembly_counts, both, ["light"]),
+        ("bundle-align", bundle_alignment, both, themes),
+        ("note-align", note_alignment, both, ["light"]),
         ("tools", tools_tab, both, themes),
         ("mcp", mcp_tab, both, themes),
         ("mcp-dirty", mcp_dirty, both, themes),

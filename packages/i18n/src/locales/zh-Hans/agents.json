@@ -12,7 +12,6 @@
     "views": "配置视图",
     "edit": "编辑",
     "empty": "请选择要编辑的配置，或新建配置。",
-    "loadingNodeAgents": "正在加载节点智能体…",
     "agentId": "智能体 ID",
     "name": "名称",
     "aliases": "别名",
@@ -23,7 +22,6 @@
     "inheritPreset": "继承默认值",
     "saveError": "配置保存失败。",
     "toolLimit": {
-      "title": "工具限制",
       "scope": "四项设置对 Claude 全部生效，其中“始终加载的工具”仅针对 Claude 会话中的 Soulstream MCP 工具。Gemini 仅在权限模式为 dontAsk 时生效，Codex 仅应用 MCP 工具禁用和 Bash 条目，OpenCode 仅应用 Soulstream MCP 工具禁用。未设置的字段不指定配置专属限制。修改将在新会话中生效。",
       "allowed": "允许的工具",
       "disallowed": "禁用的工具",
@@ -37,7 +35,9 @@
       "addInput": "要添加到{{list}}的工具",
       "addPlaceholder": "工具名称或规则",
       "builtin": "内置工具",
-      "remove": "移除 {{item}}"
+      "remove": "移除 {{item}}",
+      "summary": "留空用后端默认值。Claude 应用三项，Codex 仅 MCP 禁用和 Bash",
+      "details": "详情"
     },
     "execution": {
       "followNode": "未设置",
@@ -138,8 +138,7 @@
     "conditionLabel": "条件 · {{label}}",
     "separateConditions": "逗号分隔，满足任一条件",
     "shape": "{{mode}} · 深度 {{depth}}",
-    "os": "OS",
-    "bodyDepth": "正文深度 {{depth}}"
+    "os": "OS"
   },
   "reloadLatest": "重新加载最新版本",
   "requestError": "请求处理失败。",
@@ -184,7 +183,8 @@
     "rebuildNodes": "重新组装所有节点",
     "includedCount": "纳入 {{count}}",
     "excludedCount": "排除 {{count}}",
-    "noPlacedNodes": "尚未分配节点。"
+    "noPlacedNodes": "尚未分配节点。",
+    "failedCount": "失败 {{count}}"
   },
   "retry": "重试",
   "skill": {

@@ -112,7 +112,7 @@
   "backend": "Backend: {{backend}}",
   "olderRevision": "Using rev {{applied}} (latest: {{current}})",
   "centralRevision": "Central rev {{revision}} applied",
-  "confirmFork": "Copy {{profile}} and connect it to this agent on the selected nodes?",
+  "confirmFork": "Copy {{profile}} and connect it to this agent on {{node}}?",
   "saveConflict": "Changed elsewhere. Reload before saving.",
   "bindingConflict": "Couldn’t save the connection. Reload and check the settings.",
   "requestFailed": "Request failed. Try again.",

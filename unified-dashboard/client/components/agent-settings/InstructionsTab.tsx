@@ -68,19 +68,21 @@ function BundleSection({ draft, editor, onOpenBundles }: { draft: ProfileDraft; 
           const chips = conditionChips(bundle?.atom_contexts ?? []);
           return (
             <div key={bundleId} className="agent-bundle-row" data-bundle-id={bundleId}>
-              <div className="agent-bundle-name" data-v3-selectable-content="true">
-                <strong title={bundleId}>{bundleId}</strong>
-                {bundle?.description ? <small title={bundle.description}>{bundle.description}</small> : null}
-              </div>
-              {chips.length > 0 && (
-                <div className="agent-bundle-chips">
-                  {chips.map((chip) => (
-                    <span key={chip.key} className="agent-chip" data-testid="bundle-condition">
-                      {chip.labelKey ? t(chip.labelKey) : chip.field} {chip.values}
-                    </span>
-                  ))}
+              <div className="agent-bundle-text">
+                <div className="agent-bundle-name" data-v3-selectable-content="true">
+                  <strong title={bundleId}>{bundleId}</strong>
+                  {bundle?.description ? <small title={bundle.description}>{bundle.description}</small> : null}
                 </div>
-              )}
+                {chips.length > 0 && (
+                  <div className="agent-bundle-chips">
+                    {chips.map((chip) => (
+                      <span key={chip.key} className="agent-chip" data-testid="bundle-condition">
+                        {chip.labelKey ? t(chip.labelKey) : chip.field} {chip.values}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
               <div className="agent-bundle-actions">
                 <DashboardIconCap size="small" data-bundle-action="up" label={t("agents.bundle.moveUpLabel", { bundleId })} disabled={index === 0} onClick={() => move(index, -1)}>
                   <ArrowUp className="size-4" aria-hidden="true" />
@@ -144,7 +146,7 @@ function AtomSection({ draft, editor, titles, assemblyButton }: {
             key={index}
             context={context}
             index={index}
-            summary={{ title: titles[context.node_id] }}
+            title={titles[context.node_id]}
             onChange={(next) => update(index, next)}
             onRemove={() => {
               atomRows.focusRow(index);

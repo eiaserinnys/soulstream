@@ -8,7 +8,7 @@ import { Button, ContextContentRenderer, DashboardIconCap, FrameLoading, FrameNo
 
 import { conditionSummary, inputClassName, type AgentAtomContext } from "./AgentAtomContextFields";
 import { formatChars, reportTime as formatReport, skillsByEntryCard as indexSkills, useSkillGuides, type SkillGuide } from "../lib/skill-guides";
-import { buildRows, collectListedSkills, contextShape, rowTitle, skillChoices, type PreviewResponse, type Row } from "./agent-context-assembly-model";
+import { buildRows, collectListedSkills, contextShape, rowTitle, skillChoices, type PreviewResponse, type Row, type RowStatus } from "./agent-context-assembly-model";
 import { AssemblyRow, SourceItem, useCompact } from "./AssemblyRows";
 import { LinkChips, SkillLintBadge, howLabel } from "./guides/GuideParts";
 import "../v3/v3-run-history.css";
@@ -26,6 +26,18 @@ type View =
 const CALLER_SOURCES = ["browser", "agent", "api", "channel_observer", "execute-proxy", "llm", "slack", "soul-app", "system", "trello_watcher"];
 const CARD_ROLES: ReadonlyArray<readonly [string, string]> = [["", "agents.assembly.noCard"], ["assignee", "agents.assembly.assignee"], ["member", "agents.assembly.member"]];
 
+function countRows(rows: readonly Row[]) {
+  const count = (status: RowStatus) => rows.filter((row) => row.status === status).length;
+  return { included: count("ok"), excluded: count("filtered"), failed: count("error") };
+}
+
+export interface AssemblySummary {
+  status: "loading" | "ready" | "error";
+  counts: ReturnType<typeof countRows> | null;
+  message: string | null;
+  retry(): void;
+}
+
 export interface AgentContextAssemblyViewProps {
   target: AssemblyTarget;
   nodeId: string;
@@ -34,9 +46,13 @@ export interface AgentContextAssemblyViewProps {
   /** 고른 노드의 에이전트 목록에 이 프로필이 있는가. */
   presentOnNode: boolean;
   request?: typeof fetch;
+  waiting?: boolean;
+  refreshKey?: number;
+  onRows?(rows: Row[]): void;
+  frame?(summary: AssemblySummary, body: ReactNode): ReactNode;
 }
 
-export function AgentContextAssemblyView({ target, nodeId, initialBackend, presentOnNode, request = fetch }: AgentContextAssemblyViewProps) {
+export function AgentContextAssemblyView({ target, nodeId, initialBackend, presentOnNode, request = fetch, waiting = false, refreshKey = 0, onRows, frame }: AgentContextAssemblyViewProps) {
   const { t, i18n } = useTranslation();
   const [callerSource, setCallerSource] = useState("browser");
   const [backend, setBackend] = useState(initialBackend);
@@ -63,11 +79,12 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
   }),
   // 중앙 프로필의 편집 중인 값은 「다시 조립」으로만 반영한다.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [target.kind, target.agentId, nodeId, callerSource, backend, cardRole, attempt]);
+  [target.kind, target.agentId, nodeId, callerSource, backend, cardRole, attempt, refreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();
     setState({ status: "loading" });
+    if (waiting) return;
     void (async () => {
       try {
         const response = await request(`/api/nodes/${encodeURIComponent(nodeId)}/agents/context-preview`, {
@@ -80,13 +97,14 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
         if (!json.manifest || !Array.isArray(json.sections)) throw new Error();
         lastData.current = { data: json as PreviewResponse, specs: requested.specs };
         setState({ status: "ready", data: json as PreviewResponse });
+        onRows?.(buildRows(requested.specs, json as PreviewResponse, ""));
       } catch (caught) {
         if (controller.signal.aborted) return;
         setState({ status: "error", message: caught instanceof Error && caught.message ? caught.message : null });
       }
     })();
     return () => controller.abort();
-  }, [requested, nodeId, request, attempt]);
+  }, [requested, nodeId, request, attempt, waiting]);
 
   const data = state.status === "ready" ? state.data : null;
   const displayedData = data ?? lastData.current?.data ?? null;
@@ -154,7 +172,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
 
   const selectedRow = view.kind === "source" || view.kind === "skill" ? rows.find(row => row.key === view.key) ?? null : null;
 
-  return (
+  const body = (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="agent-context-assembly">
       {conditions}
       {view.kind !== "list" && displayedData ? (
@@ -250,6 +268,13 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
       </>)}
     </div>
   );
+  if (!frame) return body;
+  return <>{frame({
+    status: state.status,
+    counts: state.status !== "loading" && displayedData ? countRows(rows) : null,
+    message: state.status === "error" ? state.message : null,
+    retry: () => setAttempt((value) => value + 1),
+  }, body)}</>;
 }
 
 function DetailHeader({ title, meta, copyText, copyLabel, atomUrl, onBack, backLabel }: {

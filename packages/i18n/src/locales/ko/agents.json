@@ -12,7 +12,6 @@
     "views": "프로필 보기",
     "edit": "편집",
     "empty": "편집할 프로필을 선택하거나 새로 만드세요.",
-    "loadingNodeAgents": "노드 에이전트를 불러오는 중...",
     "agentId": "에이전트 ID",
     "name": "이름",
     "aliases": "별칭",
@@ -23,7 +22,6 @@
     "inheritPreset": "기본값 상속",
     "saveError": "프로필 저장에 실패했습니다.",
     "toolLimit": {
-      "title": "도구 제한",
       "scope": "Claude는 네 칸이 모두 걸리며, 처음부터 싣는 도구는 Claude 세션의 소울스트림 MCP 도구에만 해당합니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 비워 두면 해당 제한을 지정하지 않습니다. 바꾼 값은 새 세션부터 걸립니다.",
       "allowed": "허용 도구",
       "disallowed": "금지 도구",
@@ -37,7 +35,9 @@
       "addInput": "{{list}}에 추가할 도구",
       "addPlaceholder": "도구 이름이나 규칙",
       "builtin": "내장 도구",
-      "remove": "{{item}} 빼기"
+      "remove": "{{item}} 빼기",
+      "summary": "비우면 백엔드 기본값. Claude는 세 칸 모두, Codex는 MCP 금지와 Bash만 적용",
+      "details": "자세히"
     },
     "execution": {
       "followNode": "미설정",
@@ -138,8 +138,7 @@
     "conditionLabel": "조건 · {{label}}",
     "separateConditions": "쉼표로 OR",
     "shape": "{{mode}} · 깊이 {{depth}}",
-    "os": "OS",
-    "bodyDepth": "본문 깊이 {{depth}}"
+    "os": "OS"
   },
   "reloadLatest": "최신 버전 다시 불러오기",
   "requestError": "요청 처리에 실패했습니다.",
@@ -184,7 +183,8 @@
     "rebuildNodes": "모든 노드 다시 조립",
     "includedCount": "들어감 {{count}}",
     "excludedCount": "빠짐 {{count}}",
-    "noPlacedNodes": "배치한 노드가 없습니다."
+    "noPlacedNodes": "배치한 노드가 없습니다.",
+    "failedCount": "실패 {{count}}"
   },
   "retry": "다시 시도",
   "skill": {

@@ -7,8 +7,8 @@ import { createOwnedAgentsFixture } from "./owned-agents-fixture";
 import { createModelCatalogFixture } from "./model-catalog-fixture";
 import { createNodePlacementFixture } from "./node-placement-fixture";
 import { useOrchestratorStore } from "../store/orchestrator-store";
-import { assemblyAgents, assemblyBundles, assemblyPreview } from "./agent-profile-assembly-fixture";
-import { agentSampleModelPresets, createAgentProfilesSample } from "./dialogues-api-agents";
+import { assemblyAgents, assemblyPreview } from "./agent-profile-assembly-fixture";
+import { agentSampleBundles, agentSampleModelPresets, createAgentProfilesSample } from "./dialogues-api-agents";
 import {
   dialoguesAssignment,
   dialoguesFolders,
@@ -58,7 +58,7 @@ export function createDialoguesApi() {
       createdBy: "sample",
     },
   ];
-  let bundles: Record<string, unknown>[] = structuredClone(assemblyBundles);
+  let bundles: Record<string, unknown>[] = agentSampleBundles();
   const agentProfiles = createAgentProfilesSample(now, () => bundles);
   let document = {
     id: "sample-document",
