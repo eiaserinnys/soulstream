@@ -454,10 +454,12 @@ describe("ProviderUsageService", () => {
         })),
       });
 
-      expect(await service.fetchProvider("codex")).toMatchObject({
+      const limits = await service.fetchProvider("codex");
+      expect(limits).toMatchObject({
         status: "error",
         error: rejectRefresh ? "HTTP 400" : "HTTP 401",
       });
+      expect(limits.unavailable).toBe(rejectRefresh ? undefined : true);
       expect(readProviderUsageObservation("codex")?.result.unavailable).toBe(rejectRefresh ? undefined : true);
     } finally {
       await rm(home, { recursive: true, force: true });

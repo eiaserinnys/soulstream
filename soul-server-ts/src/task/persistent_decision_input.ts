@@ -82,13 +82,14 @@ export async function buildPersistentDecisionInput(
   const fallbackModels = (settings?.fallback_models ?? catalog.persistent_defaults.fallback_models)
     .map((selection) => selection.model_preset);
   const presetProviders: Record<string, DecisionProvider> = {};
-  presetProviders[currentPreset] = providerForPreset(currentPreset, deps.modelCatalog, catalog);
-  presetProviders[defaultModel] = providerForPreset(defaultModel, deps.modelCatalog, catalog);
+  const nonPoolClaudePresets = new Set<string>();
+  presetProviders[currentPreset] = providerForPreset(currentPreset, deps.modelCatalog, catalog, nonPoolClaudePresets);
+  presetProviders[defaultModel] = providerForPreset(defaultModel, deps.modelCatalog, catalog, nonPoolClaudePresets);
   const supportedFallbackModels: string[] = [];
   for (const preset of fallbackModels) {
     let resolved: { backend: string; provider: DecisionProvider | undefined };
     try {
-      resolved = resolveProvider(preset, deps.modelCatalog, catalog);
+      resolved = resolveProvider(preset, deps.modelCatalog, catalog, nonPoolClaudePresets);
     } catch (error) {
       if (!(error instanceof UnknownModelPresetError)) throw error;
       deps.logger.warn(
@@ -205,6 +206,9 @@ export async function buildPersistentDecisionInput(
     first_call_cache_bins_by_preset: cacheBins,
     context_max_tokens: task.claudeContextUsage?.maxTokens ?? contextUsage?.maxTokens ?? 1_000_000,
     accounts,
+    ...(nonPoolClaudePresets.size > 0 && readProviderUsageObservation("claude")?.result.mode === "pool"
+      ? { non_pool_claude_presets: [...nonPoolClaudePresets] }
+      : {}),
     ...(options.limitResetAt ? { limit_reset_at: options.limitResetAt } : {}),
   };
 }
@@ -453,8 +457,9 @@ function providerForPreset(
   preset: string,
   modelCatalog: Pick<ModelCatalog, "resolve">,
   catalog: ReturnType<ModelCatalog["snapshot"]>,
+  nonPoolClaudePresets: Set<string>,
 ): DecisionProvider {
-  const { backend, provider } = resolveProvider(preset, modelCatalog, catalog);
+  const { backend, provider } = resolveProvider(preset, modelCatalog, catalog, nonPoolClaudePresets);
   if (provider === undefined) {
     throw new Error(`Persistent decision does not support preset backend: ${backend}`);
   }
@@ -465,15 +470,14 @@ function resolveProvider(
   preset: string,
   modelCatalog: Pick<ModelCatalog, "resolve">,
   catalog: ReturnType<ModelCatalog["snapshot"]>,
+  nonPoolClaudePresets: Set<string>,
 ): { backend: string; provider: DecisionProvider | undefined } {
   const resolved = modelCatalog.resolve(preset);
   const { backend } = resolved;
   if (backend === "claude") {
     const provider = resolvePresetProvider(resolved, catalog);
-    return {
-      backend,
-      provider: isClaudeAccountPoolTarget(backend, provider, resolved.env) ? "claude" : undefined,
-    };
+    if (!isClaudeAccountPoolTarget(backend, provider, resolved.env)) nonPoolClaudePresets.add(preset);
+    return { backend, provider: "claude" };
   }
   return { backend, provider: backend === "codex" || backend === "antigravity" ? backend : undefined };
 }

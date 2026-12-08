@@ -861,6 +861,23 @@ describe("ranked persistent fallback models", () => {
     });
   });
 
+  it.each([
+    { candidates: ["claude-tango"], target: "claude-tango" },
+    { candidates: ["claude-tango", "codex-6.1-quebec"], target: "codex-6.1-quebec" },
+  ])("selects an available fallback without applying pool quota to non-pool Claude", ({ candidates, target }) => {
+    const input = makeInput({
+      fallback_models: candidates,
+      non_pool_claude_presets: ["claude-tango"],
+      accounts: { claude: { ...healthyAccount, short_remaining_percent: 0 } },
+    });
+
+    expect(decidePersistentGeneration(input)).toMatchObject({
+      action: "new_generation",
+      rule: "arrival.current_exhausted",
+      target_preset: target,
+    });
+  });
+
   it("moves on from an exhausted current Claude account during arrival", () => {
     const result = decidePersistentGeneration(makeInput({
       trigger: "arrival",

@@ -591,6 +591,11 @@ describe("TaskExecutor persistent decision wiring", () => {
     expect(rollOver).not.toHaveBeenCalled();
     expect(engineFactory).toHaveBeenCalledWith(expect.anything(), "claude", task.agentSessionId);
     expect(task.modelPreset).toBe(claudePreset.id);
+    expect(decisionEvents(runtime)).toContainEqual(expect.objectContaining({
+      trigger: "arrival",
+      action: "continue",
+      rule: "arrival.warm.within_budget",
+    }));
   });
 
   it("records continue at arrival without creating a pending generation", async () => {
