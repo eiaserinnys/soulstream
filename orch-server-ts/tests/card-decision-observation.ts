@@ -100,7 +100,9 @@ export function normalizeDecisionObservation(r: DecisionObservation) {
     if (v == null) return v;
     if (key === 'now' && typeof v === 'number') return 'command.clock';
     if (Array.isArray(v)) return v.map(x => walk(x, key, base));
-    if (typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, value]) => [k, walk(value, k, base)]));
+    if (typeof v === 'object') return Object.fromEntries(Object.entries(v)
+      .filter(([k, value]) => k !== 'termination_detail' || value !== null)
+      .map(([k, value]) => [k, walk(value, k, base)]));
     if (/session_?id$/i.test(key) || key === 'sessionId') return session(v);
     if (/event_?id$/i.test(key) || key === 'eventId' || key === 'baseline_event_id') return v === previous[key] ? 'previous.event' : 'event';
     if (key === 'number' || key === 'card_numbers') return 'card.number';

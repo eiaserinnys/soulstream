@@ -191,7 +191,7 @@ describe("interrupted card recovery", () => {
 
   it.each([
     { openQuestion: true, detail: "node_disconnect" },
-    { openQuestion: false, detail: "manual cancellation" },
+    { openQuestion: false, detail: "user_stop" },
   ])("leaves intentional stops alone ($detail)", async (options) => {
     const { dispatcher, resolveTarget, sendMessage } = makeDispatcher({
       ...options, status: "interrupted", reason: "killed", recovery: true,
