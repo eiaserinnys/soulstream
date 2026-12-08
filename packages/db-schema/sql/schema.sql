@@ -4963,3 +4963,17 @@ CREATE TABLE IF NOT EXISTS mcp_config_revisions (
 
 CREATE INDEX IF NOT EXISTS idx_mcp_config_revisions_target
     ON mcp_config_revisions (target, target_id, id DESC);
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS outcome TEXT;
+
+CREATE TABLE IF NOT EXISTS card_links (
+    id TEXT PRIMARY KEY,
+    from_card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    to_card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    on_status TEXT NOT NULL CHECK (on_status IN ('review', 'done', 'cancelled', 'blocked')),
+    on_outcome TEXT CHECK (char_length(on_outcome) <= 24),
+    created_by_session_id TEXT REFERENCES sessions(session_id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_card_links_from ON card_links(from_card_id);
+CREATE INDEX IF NOT EXISTS idx_card_links_to ON card_links(to_card_id);

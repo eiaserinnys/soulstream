@@ -107,7 +107,6 @@
     "dark": "다크",
     "photo": "사진",
     "couldntLoadYourPhotoShowingASample": "사진을 불러오지 못해 예시 이미지를 표시합니다.",
-    "displayAndBackground": "화면과 배경",
     "appearance": "외양",
     "yourPhotoIsSet": "내 사진이 설정돼 있습니다.",
     "chooseAPhotoToApplyItImmediately": "사진을 선택하면 바로 적용합니다.",
@@ -341,13 +340,11 @@
     "checkTheStandingInstructions": "지속 지시 내용을 확인해 주세요."
   },
   "settingsCategories": {
-    "displayAndBackground": "화면과 배경",
     "appearanceAndBackground": "외양, 배경",
     "namesAndConnectionKeys": "이름과 연결 키 관리",
     "serverConnection": "서버 연결",
     "serverAddressAndConnectionTest": "서버 주소와 연결 확인",
     "schedulesAndUpcomingRuns": "일정과 다음 실행",
-    "aiConnectionsAndUsage": "AI 연결과 사용량",
     "aiBackendsAndSignInStatus": "AI 백엔드와 인증 상태",
     "tokensAndListPriceByPeriod": "기간별 토큰과 정가",
     "reviewResultsFromNewSessions": "새 세션 실행 후 결과 검수",

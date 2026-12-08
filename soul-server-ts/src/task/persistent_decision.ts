@@ -37,6 +37,7 @@ export interface DecisionInput {
   first_call_cache_bins_by_preset?: Record<string, FirstCallCacheBin[] | undefined>;
   context_max_tokens?: number;
   accounts: Partial<Record<Provider, AccountObservation>>;
+  non_pool_claude_presets?: string[];
   limit_reset_at?: string;
 }
 
@@ -392,6 +393,7 @@ function selectPreset(
   if (
     afterShortFloor.length >= 2
     && afterShortFloor.some((preset) => {
+      if (input.non_pool_claude_presets?.includes(preset)) return false;
       const account = accountForPreset(input, preset);
       return (
         !hasFreshObservationWithoutShortWindow(input, account, config)
@@ -431,10 +433,10 @@ function eligibleOtherProviderCandidates(
   config: PersistentDecisionConfig,
 ): string[] {
   const currentProvider = input.preset_providers[input.current_preset];
-  return rankedCandidates(input)
+  const candidates = rankedCandidates(input).filter((preset) => preset !== input.current_preset);
+  const observed = candidates
     .filter((preset) =>
-      preset !== input.current_preset
-      && input.preset_providers[preset] !== currentProvider,
+      input.preset_providers[preset] !== currentProvider,
     )
     .filter((preset) => {
       const account = accountForPreset(input, preset);
@@ -447,6 +449,9 @@ function eligibleOtherProviderCandidates(
         && !isStaleForValue(input, account, account?.weekly_remaining_percent, config)
         && !isWeeklyExhausted(account!.weekly_remaining_percent!, config);
     });
+  if (observed.length > 0) return observed;
+  // The pool gives no availability information about custom Claude endpoints.
+  return candidates.filter((preset) => input.non_pool_claude_presets?.includes(preset)).slice(0, 1);
 }
 
 function isWeeklyExhausted(remainingPercent: number, config: PersistentDecisionConfig): boolean {
@@ -501,6 +506,7 @@ function accountForPreset(
   input: DecisionInput,
   preset: string,
 ): AccountObservation | undefined {
+  if (input.non_pool_claude_presets?.includes(preset)) return undefined;
   return input.accounts[input.preset_providers[preset]!];
 }
 

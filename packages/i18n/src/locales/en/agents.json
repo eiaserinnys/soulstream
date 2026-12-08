@@ -7,25 +7,20 @@
     "saved": "Profile saved.",
     "savedOrderChanged": "Profile saved. Reload to check the server's context order.",
     "loading": "Loading profiles…",
-    "new": "New profile",
     "nodeSettings": "Node settings",
     "overview": "Overview",
-    "loadingNodeAgentsEllipsis": "Loading node agents…",
     "views": "Profile views",
-    "assembly": "Assembly",
     "edit": "Edit",
     "empty": "Select or create a profile.",
     "loadingNodeAgents": "Loading node agents…",
     "agentId": "Agent ID",
     "name": "Name",
-    "defaultPreset": "Default preset",
     "aliases": "Aliases",
     "addAlias": "Add alias",
     "aliasId": "Alias ID",
     "aliasPreset": "Alias preset",
     "removeAlias": "Delete alias {{number}}",
     "inheritPreset": "Inherit default",
-    "save": "Save profile",
     "saveError": "Couldn't save the profile.",
     "toolLimit": {
       "title": "Tool limits",
@@ -42,7 +37,6 @@
       "deleteItem": "Delete {{item}}"
     },
     "execution": {
-      "title": "Execution settings",
       "followNode": "Not set",
       "backend": "Backend",
       "model": "Model",
@@ -68,7 +62,6 @@
   },
   "portrait": {
     "saved": "Portrait saved.",
-    "save": "Save portrait",
     "label": "Portrait",
     "remove": "Remove current portrait",
     "invalidFormat": "Use PNG, JPEG, WebP, or GIF for portraits.",
@@ -253,5 +246,46 @@
     "composition": "Composition",
     "usedBy": "Skills using this catalog"
   },
-  "charCount": "{{chars}} chars"
+  "charCount": "{{chars}} chars",
+  "editor": {
+    "tab": {
+      "overview": "Overview",
+      "execution": "Execution",
+      "instructions": "Instructions",
+      "tools": "Tools and permissions",
+      "toolsShort": "Tools",
+      "mcp": "MCP",
+      "nodes": "Nodes"
+    },
+    "search": "Search {{count}}",
+    "noMatch": "No matches.",
+    "newAgent": "New agent",
+    "runsOn": "Runs on {{count}}",
+    "backToList": "Back to list",
+    "changed": "Changed",
+    "tabChanges": "{{tab}} {{count}}",
+    "discard": "Discard",
+    "save": "Save",
+    "leaveTitle": "{{count}} unsaved changes.",
+    "leaveDetail": "Moving to {{destination}} discards them",
+    "discardAndMove": "Discard and move",
+    "saveAndMove": "Save and move",
+    "closeDetail": "Closing discards {{count}} agent changes.",
+    "retry": "Retry",
+    "delete": "Delete agent",
+    "deleteTitle": "Delete {{name}}",
+    "deleteDetail": "A deleted agent cannot be restored.",
+    "deleteDraftDetail": "The unsaved draft is discarded.",
+    "deleteConfirm": "Delete",
+    "deleteError": "Failed to delete the agent.",
+    "model": {
+      "available": "Available",
+      "unavailable": "Unavailable",
+      "absent": "Not offered",
+      "allAvailable": "Available on {{nodes}}",
+      "missing": "Not in any connected node list",
+      "loadFailed": "Could not load {{nodes}}.",
+      "legend": "Dots: {{nodes}}"
+    }
+  }
 }

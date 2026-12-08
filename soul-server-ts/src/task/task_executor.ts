@@ -798,7 +798,6 @@ export class TaskExecutor {
     if (
       hasUnappliedOrNonArrivalPendingGeneration(task)
       || task.runnerRetainedForDetachedWork === true
-      || !task.codexThreadId
     ) return undefined;
     const firstIntervention = sortInterventionsByPriority(task.interventionQueue)[0];
     if (!firstIntervention || isRuntimeFollowup(firstIntervention)) return undefined;
@@ -848,6 +847,7 @@ export class TaskExecutor {
       { task, trigger: "arrival", now: new Date() },
     );
     if (decision?.action !== "new_generation" || !decision.target_preset) return;
+    if (!task.codexThreadId && decision.rule !== "arrival.current_exhausted") return;
 
     const reasoningEffort = this.persistentTargetReasoningEffort(task, decision.target_preset);
     const existingPending = task.persistentGeneration?.pending;

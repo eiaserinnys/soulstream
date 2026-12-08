@@ -1,0 +1,108 @@
+import { Text } from 'react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
+
+let mockDeviceType = 'phone';
+let mockDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => mockDimensions }));
+jest.mock('../../theme/useDeviceType', () => ({ TABLET_BREAKPOINT: 600, useDeviceType: () => mockDeviceType, deviceTypeToBaseKey: (type: string) => type === 'phone' ? 'phone' : 'tablet' }));
+jest.mock('../../api/client', () => ({ createApiClient: jest.fn() }));
+
+import { createApiClient } from '../../api/client';
+import { useAuthStore } from '../../store/authStore';
+import { useSettingsStore } from '../../store/settingsStore';
+import { SettingsScreen } from '../SettingsScreen';
+
+const job = {
+  job_id: 'job-1', name: '아침 정리', prompt: '정리한다', timezone: 'Asia/Seoul', schedule_expressions: ['0 9 * * 1-5'],
+  node_id: 'node-a', agent_id: 'agent-a', folder_id: 'folder-a', enabled: true, version: 1, archived_at: null,
+  next_run_at: '2026-09-22T00:00:00.000Z', created_at: '2026-09-21T00:00:00.000Z', updated_at: '2026-09-21T00:00:00.000Z',
+};
+const api = {
+  getConfig: jest.fn(), listNodes: jest.fn(), getAuthStatus: jest.fn(), getSessionReviewPolicy: jest.fn(),
+  listNodeAgents: jest.fn(), listModelPresets: jest.fn(), getProjectTasks: jest.fn(), previewRecurringSchedule: jest.fn(),
+  listRecurringJobs: jest.fn(), listRecurringJobRuns: jest.fn(),
+};
+const ADMIN_TOC = [
+  '개인 환경', '화면과 읽기', '외부 에이전트', '서버 연결',
+  '세션과 작업', '영구 에이전트 세션', '반복 작업',
+  '노드와 연결', 'AI 연결과 사용량',
+  '기록과 관리', '세션 통계', '요청 검수', '진단과 로그',
+];
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockDeviceType = 'phone';
+  mockDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
+  jest.mocked(createApiClient).mockReturnValue(api as never);
+  api.getConfig.mockResolvedValue({ mode: 'single', nodeId: 'node-a' });
+  api.getAuthStatus.mockResolvedValue({ authenticated: true, user: { isAdmin: true } });
+  api.getSessionReviewPolicy.mockResolvedValue({ policy: { sourceAllowlist: ['slack'], version: 1 }, sourceCatalog: [], conditionalRules: [] });
+  api.listNodes.mockResolvedValue({ nodes: [{ nodeId: 'node-a' }] });
+  api.listNodeAgents.mockResolvedValue({ agents: [{ id: 'agent-a', name: '에이전트 A' }] });
+  api.listModelPresets.mockResolvedValue({ model_presets: [] });
+  api.getProjectTasks.mockResolvedValue({ items: [] });
+  api.previewRecurringSchedule.mockResolvedValue({ nextRuns: [] });
+  api.listRecurringJobs.mockResolvedValue({ jobs: [job] });
+  api.listRecurringJobRuns.mockResolvedValue({ runs: [] });
+  useSettingsStore.setState({ serverUrl: 'https://soul.test' });
+  useAuthStore.setState({ jwt: 'native-jwt' });
+});
+
+function visibleToc(screen: ReturnType<typeof render>) {
+  const words = new Set([...ADMIN_TOC, '에이전트']);
+  return screen.getByTestId('settings-category-sidebar').findAllByType(Text)
+    .map(node => node.props.children).filter(value => words.has(value));
+}
+
+test.each([
+  ['phone', 390, 844],
+  ['tabletLandscape', 1210, 834],
+])('%s 목차는 다섯 묶음 순서를 보이고 항목 없는 에이전트 묶음은 그리지 않는다', async (device, width, height) => {
+  mockDeviceType = device;
+  mockDimensions = { width, height, scale: 1, fontScale: 1 };
+  const screen = render(<SettingsScreen />);
+  await act(async () => {});
+  expect(visibleToc(screen)).toEqual(ADMIN_TOC);
+});
+
+test('관리자가 아니면 요청 검수가 목차에 없다', async () => {
+  api.getAuthStatus.mockResolvedValue({ authenticated: true, user: { isAdmin: false } });
+  const screen = render(<SettingsScreen />);
+  await act(async () => {});
+  expect(visibleToc(screen)).toEqual(ADMIN_TOC.filter(label => label !== '요청 검수'));
+});
+
+test('관리자 판정 전에는 요청 검수 화면에 머물고, 관리자 아님으로 끝나면 화면과 읽기로 옮긴다', async () => {
+  let decide!: (value: unknown) => void;
+  api.getAuthStatus.mockReturnValue(new Promise(resolve => { decide = resolve; }));
+  const screen = render(<SettingsScreen category="review-policy" />);
+  await act(async () => {});
+  expect(screen.getByTestId('settings-modal-header')).toHaveTextContent('요청 검수');
+  expect(screen.getByPlaceholderText('예: external-llm')).toBeTruthy();
+
+  await act(async () => { decide({ authenticated: true, user: { isAdmin: false } }); });
+  expect(screen.getByTestId('settings-modal-header')).toHaveTextContent('화면과 읽기');
+  expect(screen.queryByPlaceholderText('예: external-llm')).toBeNull();
+});
+
+test('반복 작업은 실행 기록에서 편집, 목록, 설정 목차 순서로 뒤로 돌아간다', async () => {
+  const screen = render(<SettingsScreen />);
+  await act(async () => {});
+  const back = () => fireEvent.press(screen.getByLabelText('반복 작업 이전 화면으로 돌아가기'));
+  fireEvent.press(screen.getByTestId('settings-category-recurring-jobs'));
+  fireEvent.press(await screen.findByTestId('recurring-job-job-1'));
+  fireEvent.press(await screen.findByTestId('recurring-job-history'));
+  await act(async () => {});
+  expect(screen.getByTestId('settings-jobs-history-scroll')).toBeTruthy();
+
+  back();
+  expect(screen.getByTestId('recurring-job-editor')).toBeTruthy();
+  expect(screen.queryByTestId('settings-jobs-history-scroll')).toBeNull();
+  back();
+  expect(screen.getByTestId('recurring-job-job-1')).toBeTruthy();
+  expect(screen.queryByTestId('recurring-job-editor')).toBeNull();
+  expect(screen.queryByLabelText('반복 작업 이전 화면으로 돌아가기')).toBeNull();
+
+  fireEvent.press(within(screen.getByTestId('settings-modal-header')).getByLabelText('모든 설정으로 돌아가기'));
+  expect(screen.getByTestId('settings-category-recurring-jobs')).toBeTruthy();
+});

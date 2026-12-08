@@ -7,25 +7,20 @@
     "saved": "配置已保存。",
     "savedOrderChanged": "配置已保存。服务器实际注入顺序有变，请重新查看最新版本。",
     "loading": "正在加载配置…",
-    "new": "新建配置",
     "nodeSettings": "节点设置",
     "overview": "概览",
-    "loadingNodeAgentsEllipsis": "正在加载节点智能体…",
     "views": "配置视图",
-    "assembly": "组成",
     "edit": "编辑",
     "empty": "请选择要编辑的配置，或新建配置。",
     "loadingNodeAgents": "正在加载节点智能体…",
     "agentId": "智能体 ID",
     "name": "名称",
-    "defaultPreset": "默认预设",
     "aliases": "别名",
     "addAlias": "添加别名",
     "aliasId": "别名 ID",
     "aliasPreset": "别名预设",
     "removeAlias": "删除别名 {{number}}",
     "inheritPreset": "继承默认值",
-    "save": "保存配置",
     "saveError": "配置保存失败。",
     "toolLimit": {
       "title": "工具限制",
@@ -42,7 +37,6 @@
       "deleteItem": "删除{{item}}"
     },
     "execution": {
-      "title": "执行设置",
       "followNode": "未设置",
       "backend": "后端",
       "model": "模型",
@@ -68,7 +62,6 @@
   },
   "portrait": {
     "saved": "头像已保存。",
-    "save": "保存头像",
     "label": "头像",
     "remove": "删除现有头像",
     "invalidFormat": "头像仅支持 PNG、JPEG、WebP 和 GIF。",
@@ -253,5 +246,46 @@
     "composition": "组成",
     "usedBy": "使用此目录的技能"
   },
-  "charCount": "{{chars}} 字"
+  "charCount": "{{chars}} 字",
+  "editor": {
+    "tab": {
+      "overview": "概览",
+      "execution": "运行",
+      "instructions": "指令",
+      "tools": "工具与权限",
+      "toolsShort": "工具",
+      "mcp": "MCP",
+      "nodes": "节点"
+    },
+    "search": "在{{count}}项中查找",
+    "noMatch": "没有匹配项。",
+    "newAgent": "新建智能体",
+    "runsOn": "在{{count}}处运行",
+    "backToList": "返回列表",
+    "changed": "已更改",
+    "tabChanges": "{{tab}} {{count}}处",
+    "discard": "放弃",
+    "save": "保存",
+    "leaveTitle": "有{{count}}处更改尚未保存。",
+    "leaveDetail": "切换到{{destination}}会丢失这些更改",
+    "discardAndMove": "放弃并切换",
+    "saveAndMove": "保存并切换",
+    "closeDetail": "关闭窗口会丢失智能体的{{count}}处更改。",
+    "retry": "重试",
+    "delete": "删除智能体",
+    "deleteTitle": "删除{{name}}",
+    "deleteDetail": "删除的智能体无法恢复。",
+    "deleteDraftDetail": "放弃尚未保存的草稿。",
+    "deleteConfirm": "删除",
+    "deleteError": "无法删除智能体。",
+    "model": {
+      "available": "可用",
+      "unavailable": "不可用",
+      "absent": "无",
+      "allAvailable": "{{nodes}}均可用",
+      "missing": "已连接节点的列表中没有此预设",
+      "loadFailed": "无法读取{{nodes}}的列表。",
+      "legend": "圆点顺序：{{nodes}}"
+    }
+  }
 }

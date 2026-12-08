@@ -31,8 +31,8 @@ export function RecurringJobsSettingsSection({
   const workspace = useSettingsWorkspace();
   const editorScroll = useRef<ScrollView>(null);
   const [localPanel, setLocalPanel] = useState<WidePanel>({ kind: 'list' });
-  const panel = workspace?.jobs ?? localPanel;
-  const setPanel = workspace?.setJobs ?? setLocalPanel;
+  const panel = workspace?.destinations.jobs ?? localPanel;
+  const setPanel = workspace ? (next: WidePanel) => workspace.setDestination('jobs', next) : setLocalPanel;
   const [editorId, setEditorId] = useState<string | undefined>(panel.kind === 'list' ? undefined : panel.jobId);
   const [historyId, setHistoryId] = useState<string | null>(panel.kind === 'history' ? panel.jobId : null);
   const [listRevision, setListRevision] = useState(0);

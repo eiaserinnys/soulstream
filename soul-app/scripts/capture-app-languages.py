@@ -13,7 +13,7 @@ from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
 PREFIX = "/assets/ios-components/"
-SETTINGS = {"ko": "화면과 배경", "en": "Display and background", "ja": "画面と背景", "zh-Hans": "显示与背景"}
+SETTINGS = {"ko": "화면과 읽기", "en": "Appearance", "ja": "画面と文字", "zh-Hans": "外观与阅读"}
 LANGUAGE = {"ko": "언어", "en": "Language", "ja": "言語", "zh-Hans": "语言"}
 LOGIN = {"en": "Sign in with Google", "ja": "Google でログイン"}
 TABLET_MENU = {"ko": "메뉴", "en": "Menu", "ja": "メニュー", "zh-Hans": "菜单"}

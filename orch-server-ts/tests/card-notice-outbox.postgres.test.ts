@@ -112,6 +112,75 @@ describe("card notices are written to the delivery ledger in the card transactio
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("fires matching links once in the status transaction and replays them after restarts", async () => {
+    const source = await ownedCard("출발");
+    const target = (await cards.createCard({ ...human, folderId: "notice-folder", title: "다음", request: "", idempotencyKey: key() })).operation.target_id;
+    const unstarted = (await cards.createCard({ ...human, folderId: "notice-folder", title: "대기", request: "", idempotencyKey: key() })).operation.target_id;
+    const ended = (await cards.createCard({ ...human, folderId: "notice-folder", title: "종료", request: "", idempotencyKey: key() })).operation.target_id;
+    await sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,status,metadata) VALUES
+      ('target-session','notice-folder','node-a','worker','running','[]'),
+      ('coordinator','notice-folder','node-a','worker','running','[{"type":"persistent_session"}]')`;
+    await sql`UPDATE cards SET assignee_kind='session',assignee_session_id='target-session',status='running' WHERE id=${target}`;
+    await sql`UPDATE cards SET status='done' WHERE id=${ended}`;
+    const owner = { actorKind: "agent" as const, actorSessionId: "owner" };
+    await cards.setCardLinks({ ...owner, cardId: source, idempotencyKey: key(),
+      links: [target, unstarted, ended].map(to_card_id => ({ to_card_id, on_status: "done", on_outcome: "pass" })) });
+    const before = await cards.mcpRead.getCard(target, {}, null);
+    const complete = { ...human, cardId: source, status: "done" as const, idempotencyKey: key() };
+    await cards.requestCardReview({ ...owner, cardId: source, outcome: "pass", idempotencyKey: key() });
+    await cards.setCardStatus(complete);
+    await cards.setCardStatus(complete);
+
+    const rows = () => sql<LedgerRow[]>`SELECT delivery_id,target_session_id,state,source,intent,producer_id,payload
+      FROM session_deliveries WHERE source IN ('card_link','card_link_unbound') ORDER BY created_at,delivery_id`;
+    const [delivery] = await rows();
+    expect(await rows()).toHaveLength(1);
+    expect(delivery).toMatchObject({ source: "card_link", state: "pending", target_session_id: "target-session" });
+    expect(delivery!.payload.text).toContain("출발 · done · pass");
+    expect((await cards.getCard(target))!.card.links.incoming).toMatchObject([{ from_status: "done", from_outcome: "pass" }]);
+    const changed = await cards.mcpRead.getCard(target, { since: String(before.changeToken) }, null);
+    expect(changed.card).toMatchObject({ links: { incoming: [{ from_status: "done", from_outcome: "pass" }] } });
+    expect((await cards.getCard(unstarted))!.card).toMatchObject({ status: "queued", queue_position_key: expect.any(String) });
+    expect((await cards.getCard(unstarted))!.comments).toMatchObject([{ author_kind: "agent", author_id: "card-link" }]);
+    expect(changes.find(change => change.committedCard?.id === unstarted && change.previousStatus === "todo")?.committedCard?.status).toBe("queued");
+
+    const warn = vi.fn();
+    const replay = (connectionId: string) => replayPendingImmediateDeliveriesForNode({
+      nodeId: "node-a", connectionId, deliveries: new SessionDeliveryRepository(sql as never), warn,
+      sessionRouter: { routeExistingSessionPendingCommand: async (payload: unknown) => payload } as never,
+      sessionBridge: { sendPendingCommand: nodeSend } as never,
+    });
+    await replay("orchestrator-restart");
+    expect(nodeSend.mock.calls.filter(([sent]) => sent.delivery_id === delivery!.delivery_id)).toHaveLength(1);
+
+    await sql`INSERT INTO system_settings(setting_key,value,updated_by)
+      VALUES('coordinator','{"session_id":"coordinator"}','test')`;
+    await cards.setCardStatus({ ...human, cardId: source, status: "running", idempotencyKey: key() });
+    expect((await cards.getCard(source))!.card.outcome).toBeNull();
+    await cards.setCardStatus({ ...complete, outcome: "fail", idempotencyKey: key() });
+    expect(await rows()).toHaveLength(1);
+    await cards.setCardStatus({ ...human, cardId: source, status: "running", idempotencyKey: key() });
+    await cards.requestCardReview({ ...owner, cardId: source, outcome: "pass", idempotencyKey: key() });
+    await cards.setCardStatus({ ...complete, idempotencyKey: key() });
+    const after = await rows();
+    expect(after).toHaveLength(3);
+    const request = after.find(row => row.source === "card_link_unbound")!;
+    expect(request).toMatchObject({ target_session_id: "coordinator", state: "pending" });
+    expect(request.payload.text).toContain("종료 · done · 보관 아니오");
+    await replay("node-restart");
+    expect(nodeSend.mock.calls.filter(([sent]) => sent.delivery_id === request.delivery_id)).toEqual([[
+      expect.objectContaining({ extra_context_items: [{
+        key: "coordinator_request",
+        content: { delivery_id: request.delivery_id, card_id: source, sender: "system",
+          target_card_id: ended, target_card_number: (await cards.getCard(ended))!.card.number,
+          target_card_title: "종료", target_card_status: "done", target_card_archived: false },
+      }] }),
+    ]]);
+    expect(nodeSend.mock.calls.filter(([sent]) => sent.delivery_id === delivery!.delivery_id)).toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+    await sql`DELETE FROM system_settings WHERE setting_key='coordinator'`;
+  });
+
   it("stores a user comment without a ledger row when the dispatched session has no sessions row", async () => {
     const cardId = (await cards.createCard({ ...human, folderId: "notice-folder", title: "사라진 세션", request: "", idempotencyKey: key() })).operation.target_id;
     await sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,actor_kind,payload_json)

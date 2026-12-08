@@ -20,5 +20,6 @@
 | 커멘트 | Comment |
 | 작업 이력 | Work history |
 | 선행 카드 | Prerequisite cards |
+| 카드 연결 | Card link |
 | 인계 요약 | Handoff summary |
 | 지금 | Now |

@@ -7,25 +7,20 @@
     "saved": "프로필을 저장했습니다.",
     "savedOrderChanged": "프로필을 저장했습니다. 서버의 실제 주입 순서가 달라 최신 버전을 다시 확인하세요.",
     "loading": "프로필을 불러오는 중...",
-    "new": "새 프로필",
     "nodeSettings": "노드 설정",
     "overview": "한눈에",
-    "loadingNodeAgentsEllipsis": "노드 에이전트를 불러오는 중…",
     "views": "프로필 보기",
-    "assembly": "구성",
     "edit": "편집",
     "empty": "편집할 프로필을 선택하거나 새로 만드세요.",
     "loadingNodeAgents": "노드 에이전트를 불러오는 중...",
     "agentId": "에이전트 ID",
     "name": "이름",
-    "defaultPreset": "기본 프리셋",
     "aliases": "별칭",
     "addAlias": "별칭 추가",
     "aliasId": "별칭 ID",
     "aliasPreset": "별칭 프리셋",
     "removeAlias": "별칭 {{number}} 삭제",
     "inheritPreset": "기본값 상속",
-    "save": "프로필 저장",
     "saveError": "프로필 저장에 실패했습니다.",
     "toolLimit": {
       "title": "도구 제한",
@@ -42,7 +37,6 @@
       "deleteItem": "{{item}} 삭제"
     },
     "execution": {
-      "title": "실행 설정",
       "followNode": "미설정",
       "backend": "백엔드",
       "model": "모델",
@@ -68,7 +62,6 @@
   },
   "portrait": {
     "saved": "초상화를 저장했습니다.",
-    "save": "초상화 저장",
     "label": "초상화",
     "remove": "기존 초상화 삭제",
     "invalidFormat": "초상화는 PNG, JPEG, WebP, GIF만 지원합니다.",
@@ -253,5 +246,46 @@
     "composition": "구성",
     "usedBy": "쓰는 스킬"
   },
-  "charCount": "{{chars}}자"
+  "charCount": "{{chars}}자",
+  "editor": {
+    "tab": {
+      "overview": "개요",
+      "execution": "실행",
+      "instructions": "지침",
+      "tools": "도구와 권한",
+      "toolsShort": "도구",
+      "mcp": "MCP",
+      "nodes": "노드"
+    },
+    "search": "{{count}}개 중 찾기",
+    "noMatch": "일치하는 항목이 없습니다.",
+    "newAgent": "새 에이전트",
+    "runsOn": "{{count}}곳에서 실행",
+    "backToList": "목록으로",
+    "changed": "바뀜",
+    "tabChanges": "{{tab}} {{count}}곳",
+    "discard": "버리기",
+    "save": "저장",
+    "leaveTitle": "저장하지 않은 변경 {{count}}곳이 있어요.",
+    "leaveDetail": "{{destination}}(으)로 옮기면 사라져요",
+    "discardAndMove": "버리고 이동",
+    "saveAndMove": "저장하고 이동",
+    "closeDetail": "창을 닫으면 에이전트 변경 {{count}}곳이 사라집니다.",
+    "retry": "다시 시도",
+    "delete": "에이전트 삭제",
+    "deleteTitle": "{{name}} 삭제",
+    "deleteDetail": "삭제한 에이전트는 되돌릴 수 없습니다.",
+    "deleteDraftDetail": "저장하지 않은 초안을 버립니다.",
+    "deleteConfirm": "삭제",
+    "deleteError": "에이전트 삭제에 실패했습니다.",
+    "model": {
+      "available": "가능",
+      "unavailable": "사용 불가",
+      "absent": "없음",
+      "allAvailable": "{{nodes}} 모두 가능",
+      "missing": "연결된 노드의 목록에 없는 프리셋",
+      "loadFailed": "{{nodes}} 목록을 읽지 못했습니다.",
+      "legend": "점: {{nodes}} 순서"
+    }
+  }
 }
