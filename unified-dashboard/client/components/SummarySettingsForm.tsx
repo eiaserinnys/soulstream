@@ -3,13 +3,12 @@ import { useTranslation } from "react-i18next";
 import { Button, FrameLoading, Switch } from "@seosoyoung/soul-ui";
 import { CardApiError, cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import { isRecord } from "../../../packages/wire-schema/src/json_record";
+import type { SummaryPart, SummarySettingsValue } from "../../../packages/wire-schema/src/summary_settings";
 import type { NodeModelPresetCatalog } from "../lib/use-node-model-preset-catalog";
 import { NodeModelPresetSelect } from "./NodeModelPresetSelect";
 import { ModelOrderList } from "./PersistentModelOrderList";
 import { loadDefaultNodeModelPresets } from "./PersistentDefaultsSettingsForm";
 
-export type SummaryPart = { enabled: boolean; model_presets: string[] };
-export type SummarySettingsValue = { turn: SummaryPart; session: SummaryPart };
 export type SummarySettingsPayload = {
   value: SummarySettingsValue;
   version: number;

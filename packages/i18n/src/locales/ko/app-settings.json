@@ -351,7 +351,10 @@
     "diagnosticsAndLogs": "진단과 로그",
     "troubleshootingAndDiagnostics": "문제 해결과 진단 정보",
     "nodeConnectionsAndSessions": "연결 상태와 세션 수",
-    "defaultNodeAndSessionIsolation": "기본 실행 노드와 세션 격리"
+    "defaultNodeAndSessionIsolation": "기본 실행 노드와 세션 격리",
+    "defaultAndFallbackModels": "기본 모델과 대체 순서",
+    "turnAndSessionSummaryModels": "턴, 세션 요약 모델",
+    "concurrentRunsAndAssignment": "동시 실행과 자동 배정"
   },
   "usageStatsSettingsSection": {
     "allProjects": "모든 프로젝트",
@@ -400,5 +403,8 @@
     "disconnected": "연결 안 됨",
     "sessionCount": "세션 {{count}}개",
     "unchecked": "확인 못 함"
+  },
+  "cardDispatchSettings": {
+    "checkThePolicy": "자동 배정 설정을 확인해 주세요. 후보의 칸을 모두 채우고, 최소 잔여 사용량은 0~100, 폴더 ID는 UUID여야 합니다."
   }
 }

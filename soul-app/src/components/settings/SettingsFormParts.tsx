@@ -32,20 +32,20 @@ export function SettingsInput({ label, variant, presentation = 'default', ...pro
   const singleLine = Math.max(t.hitTarget.min, lineHeight + t.spacing.sm * 2 + styles.input.borderWidth * 2);
   const height = Math.max(singleLine, props.value ? measurement.contentHeight + styles.input.borderWidth * 2 : 0);
   const expanded = height > singleLine;
-  const showLabel = variant !== 'chat' || label.length > 0;
+  const showLabel = label.length > 0;
   const codeInputProps = variant === 'code'
     ? { autoCapitalize: 'none' as const, autoCorrect: false, spellCheck: false, keyboardType: 'ascii-capable' as const }
     : undefined;
-  return <View>{showLabel ? <Text style={[styles.label, chatTypography]}>{label}</Text> : null}<TextInput {...codeInputProps} {...props} accessibilityLabel={variant === 'chat' ? props.accessibilityLabel ?? label : label}
+  return <View>{showLabel ? <Text style={[styles.label, chatTypography]}>{label}</Text> : null}<TextInput {...codeInputProps} {...props} accessibilityLabel={props.accessibilityLabel ?? label}
     ref={props.multiline ? measurement.ref : undefined} onContentSizeChange={props.multiline ? measurement.onContentSizeChange : undefined}
     scrollEnabled={props.multiline ? false : undefined} onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }}
     style={[styles.input, chatTypography, codeTypography, variant === 'chat' && presentation === 'manuscript' && { borderColor: t.persistentSession.line }, variant === 'chat' && Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : undefined, props.multiline && { height, paddingVertical: expanded ? t.spacing.sm : (singleLine - lineHeight - styles.input.borderWidth * 2) / 2, textAlignVertical: expanded ? 'top' : 'center' }, focused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }]}
     placeholderTextColor={t.colors.textPlaceholder} /></View>;
 }
 
-export function SettingsAction({ label, onPress, disabled, primary = false, testID }: { label: string; onPress(): void; disabled?: boolean; primary?: boolean; testID?: string }) {
+export function SettingsAction({ label, onPress, disabled, primary = false, testID, accessibilityLabel }: { label: string; onPress(): void; disabled?: boolean; primary?: boolean; testID?: string; accessibilityLabel?: string }) {
   const styles = useSettingsFormStyles();
-  return <TouchableOpacity testID={testID} accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.action, primary && styles.actionPrimary, disabled && styles.disabled]}><Text style={[styles.actionText, primary && styles.actionTextPrimary]}>{label}</Text></TouchableOpacity>;
+  return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} onPress={onPress} style={[styles.action, primary && styles.actionPrimary, disabled && styles.disabled]}><Text style={[styles.actionText, primary && styles.actionTextPrimary]}>{label}</Text></TouchableOpacity>;
 }
 
 export function SettingsNotice({ text }: { text: string }) {
@@ -85,8 +85,9 @@ export function SettingsFormGroup({ title, children }: { title?: string; childre
   return <View style={styles.group}>{title ? <Text style={styles.heading}>{title}</Text> : null}{children}</View>;
 }
 
-export function SettingsToggleRow({ label, value, onValueChange, disabled, testID, help, error, divider = true }: {
+export function SettingsToggleRow({ label, value, onValueChange, disabled, testID, help, error, divider = true, accessibilityLabel = label }: {
   label: string;
+  accessibilityLabel?: string;
   value: boolean;
   onValueChange(value: boolean): void;
   disabled?: boolean;
@@ -96,15 +97,38 @@ export function SettingsToggleRow({ label, value, onValueChange, disabled, testI
   error?: string;
   divider?: boolean;
 }) {
+  return <SettingsControlRow label={label} help={help} error={error} divider={divider}>
+    <Switch accessibilityLabel={accessibilityLabel} testID={testID} value={value} disabled={disabled} onValueChange={onValueChange} />
+  </SettingsControlRow>;
+}
+
+/** The toggle row's frame with a short number field in place of the switch. */
+export function SettingsNumberRow({ label, ...input }: { label: string; accessibilityLabel: string } & React.ComponentProps<typeof TextInput>) {
+  const t = useTokens();
+  return <SettingsControlRow label={label} labelLines={1} divider={false}>
+    <View style={{ width: t.hitTarget.min * 2 }}><SettingsInput keyboardType="number-pad" {...input} label="" /></View>
+  </SettingsControlRow>;
+}
+
+/** The name on the left, its control at the row's end. */
+function SettingsControlRow({ label, labelLines, help, error, divider, children }: { label: string; labelLines?: number; help?: string; error?: string; divider: boolean; children: React.ReactNode }) {
   const styles = useSettingsFormStyles();
   return <View style={[styles.listRow, divider === false && styles.listRowNoDivider]}>
     <View style={styles.grow}>
-      <Text style={styles.body}>{label}</Text>
+      <Text numberOfLines={labelLines} style={styles.body}>{label}</Text>
       {help ? <Text style={styles.help}>{help}</Text> : null}
       {error ? <Text accessibilityRole="alert" lineBreakStrategyIOS="hangul-word"
         style={[styles.errorHelp, Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as TextStyle) : undefined]}>{error}</Text> : null}
     </View>
-    <Switch accessibilityLabel={label} testID={testID} value={value} disabled={disabled} onValueChange={onValueChange} />
+    {children}
+  </View>;
+}
+
+/** Two fields side by side beside the settings sidebar, stacked on a phone. */
+export function SettingsFieldPair({ sideBySide, children }: { sideBySide: boolean; children: [React.ReactNode, React.ReactNode] }) {
+  const t = useTokens();
+  return <View style={{ flexDirection: sideBySide ? 'row' : 'column', alignItems: sideBySide ? 'flex-start' : 'stretch', gap: t.spacing.sm }}>
+    {children.map((child, index) => <View key={index} style={sideBySide ? { flex: 1, minWidth: 0 } : undefined}>{child}</View>)}
   </View>;
 }
 

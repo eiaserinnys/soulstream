@@ -1,16 +1,19 @@
 import type Ionicons from '@expo/vector-icons/Ionicons';
 import type React from 'react';
 import { AIBackendSettingsSection } from './AIBackendSettingsSection';
+import { CardDispatchSettingsSection } from './CardDispatchSettingsSection';
 import { ConnectionSettingsSection } from './ConnectionSettingsSection';
 import { DiagnosticsSettingsSection } from './DiagnosticsSettingsSection';
 import { DisplaySettingsSection } from './DisplaySettingsSection';
 import { NodePlacementSettingsSection } from './NodePlacementSettingsSection';
 import { NodesSettingsSection } from './NodesSettingsSection';
 import { OwnedAgentsSettingsSection } from './OwnedAgentsSettingsSection';
+import { PersistentDefaultsSettingsSection } from './PersistentDefaultsSettingsSection';
 import { PersistentSessionsSettingsSection } from './PersistentSessionsSettingsSection';
 import { RecurringJobsSettingsSection } from './RecurringJobsSettingsSection';
 import { SessionReviewPolicySettingsSection } from './SessionReviewPolicySettingsSection';
 import type { SettingsDestinationKey } from './SettingsWorkspaceContext';
+import { SummarySettingsSection } from './SummarySettingsSection';
 import { UsageStatsSettingsSection } from './usage-stats/UsageStatsSettingsSection';
 
 export type SettingsCategory =
@@ -23,6 +26,9 @@ export type SettingsCategory =
   | 'usage-stats'
   | 'recurring-jobs'
   | 'persistent'
+  | 'persistent-defaults'
+  | 'summaries'
+  | 'card-dispatch'
   | 'review-policy'
   | 'diagnostics';
 
@@ -73,6 +79,12 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
   { id: 'persistent', group: 'sessions', labelKey: 'settings:tabs.persistent.label', descriptionKey: 'app-settings:persistentSessionViews.manageOngoingSessions', icon: 'infinite-outline',
     screen: ({ serverUrl }) => <PersistentSessionsSettingsSection serverUrl={serverUrl}/>,
     nested: { destination: 'persistent', backLabelKey: 'app-settings:settingsScreen.backToPersistentAgentSessions' } },
+  { id: 'persistent-defaults', group: 'sessions', adminOnly: true, labelKey: 'settings:tabs.persistent_defaults.label', descriptionKey: 'app-settings:settingsCategories.defaultAndFallbackModels', icon: 'layers-outline',
+    screen: ({ flattened, serverUrl, active }) => <PersistentDefaultsSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
+  { id: 'summaries', group: 'sessions', adminOnly: true, labelKey: 'settings:tabs.summaries.label', descriptionKey: 'app-settings:settingsCategories.turnAndSessionSummaryModels', icon: 'document-text-outline',
+    screen: ({ flattened, serverUrl, active }) => <SummarySettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
+  { id: 'card-dispatch', group: 'sessions', adminOnly: true, labelKey: 'settings:tabs.card_dispatch.label', descriptionKey: 'app-settings:settingsCategories.concurrentRunsAndAssignment', icon: 'git-branch-outline',
+    screen: ({ flattened, serverUrl, active }) => <CardDispatchSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'recurring-jobs', group: 'sessions', labelKey: 'settings:tabs.recurring_jobs.label', descriptionKey: 'app-settings:settingsCategories.schedulesAndUpcomingRuns', icon: 'repeat-outline',
     screen: ({ flattened, serverUrl }) => <RecurringJobsSettingsSection flattened={flattened} serverUrl={serverUrl}/>,
     nested: { destination: 'jobs', backLabelKey: 'app-settings:settingsScreen.backToScheduledJobs', create: { id: 'job-add', labelKey: 'app-settings:settingsScreen.newScheduledJob' } } },

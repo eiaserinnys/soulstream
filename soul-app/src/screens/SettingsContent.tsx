@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { createApiClient } from '../api/client';
 import { SETTINGS_CATEGORIES, type SettingsCategory, type SettingsScreenHost } from '../components/settings/settingsCategories';
@@ -11,6 +11,7 @@ import type { WallpaperMode } from '../../../packages/soul-ui/src/lib/wallpaper-
 import { useTokens } from '../theme';
 import { useSettingsWorkspace, useSettingsSaveScope } from '../components/settings/SettingsWorkspaceContext';
 import { makeSettingsStyles } from './SettingsScreen.styles';
+import { SettingsPageScroll } from '../components/settings/SettingsPageScroll';
 import { useDisplayPreferenceActions } from '../components/settings/useDisplayPreferenceActions';
 
 type NodeInfo = Awaited<
@@ -266,7 +267,7 @@ export function SettingsContent({
         <View key={id} style={{ flex: 1, minHeight: 0, display: includes(id) ? 'flex' : 'none' }} accessibilityElementsHidden={!includes(id)} importantForAccessibility={!includes(id) ? 'no-hide-descendants' : 'auto'}>
           {screen}
         </View>
-      ) : <ScrollView key={id} {...pageProps(id)}>{screen}</ScrollView>;
+      ) : <SettingsPageScroll key={id} {...pageProps(id)}>{screen}</SettingsPageScroll>;
     })}
   </View>;
 }

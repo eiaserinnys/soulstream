@@ -351,7 +351,10 @@
     "diagnosticsAndLogs": "診断とログ",
     "troubleshootingAndDiagnostics": "トラブルシューティングと診断情報",
     "nodeConnectionsAndSessions": "接続状態とセッション数",
-    "defaultNodeAndSessionIsolation": "既定の実行ノードとセッション分離"
+    "defaultNodeAndSessionIsolation": "既定の実行ノードとセッション分離",
+    "defaultAndFallbackModels": "既定モデルと代替順",
+    "turnAndSessionSummaryModels": "ターン・セッション要約モデル",
+    "concurrentRunsAndAssignment": "同時実行と自動割り当て"
   },
   "usageStatsSettingsSection": {
     "allProjects": "すべてのプロジェクト",
@@ -400,5 +403,8 @@
     "disconnected": "未接続",
     "sessionCount": "セッション {{count}}件",
     "unchecked": "確認できません"
+  },
+  "cardDispatchSettings": {
+    "checkThePolicy": "割り当て設定を確認してください。候補の欄をすべて入力し、最低残量は0〜100、フォルダーIDはUUIDにしてください。"
   }
 }

@@ -1,0 +1,46 @@
+import { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Text, View } from 'react-native';
+
+import { useTokens } from '../../theme';
+import { FrameLoading } from '../FrameLoading';
+import { SettingsAction, SettingsNotice, useSettingsFormStyles } from './SettingsFormParts';
+import { useSettingsReveal } from './SettingsPageScroll';
+import type { AdminSetting } from './useAdminSetting';
+
+/** Where the values will stand: a spinner until the first read, or the reason it failed with a way to retry. */
+export function SettingsLoadState({ setting, testID }: { setting: AdminSetting; testID: string }) {
+  const { t: translate } = useTranslation();
+  const t = useTokens();
+  const styles = useSettingsFormStyles();
+  if (setting.loadError) return <View testID={`${testID}-load-error`} style={{ gap: t.spacing.sm }}>
+    <Text accessibilityRole="alert" selectable style={styles.errorHelp}>{setting.loadError}</Text>
+    <View style={styles.actions}><SettingsAction testID={`${testID}-retry`} label={translate('jobs:common.reload')} onPress={setting.reload}/></View>
+  </View>;
+  return setting.payload ? null : <FrameLoading testID={`${testID}-loading`} inline text={translate('jobs:common.loading')}/>;
+}
+
+/** Outcome of the last save: success, the server's reasons, or a version conflict with a reload. */
+export function SettingsSaveResult({ setting, testID, savedText }: { setting: AdminSetting; testID: string; savedText?: string }) {
+  const { t: translate } = useTranslation();
+  const t = useTokens();
+  const styles = useSettingsFormStyles();
+  const reveal = useSettingsReveal();
+  const box = useRef<View>(null);
+  const shown = useRef('');
+  const { errors, conflict, saved } = setting;
+  if (!errors.length && !conflict && !saved) { shown.current = ''; return null; }
+  const key = JSON.stringify([errors, conflict]);
+  return <View ref={box} testID={`${testID}-result`} style={{ gap: t.spacing.sm }} onLayout={() => {
+    if (shown.current === key || (!errors.length && !conflict) || !box.current) return;
+    shown.current = key;
+    reveal(box.current);
+  }}>
+    {conflict ? <>
+      <Text accessibilityRole="alert" selectable style={styles.errorHelp}>{translate('jobs:common.conflict')}</Text>
+      <View style={styles.actions}><SettingsAction testID={`${testID}-reload`} label={translate('jobs:common.reload')} onPress={setting.reload}/></View>
+    </> : null}
+    {errors.map(error => <Text key={error} accessibilityRole="alert" selectable style={styles.errorHelp}>{error}</Text>)}
+    {saved ? <SettingsNotice text={savedText ?? translate('jobs:common.saved')}/> : null}
+  </View>;
+}
