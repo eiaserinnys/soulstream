@@ -82,9 +82,9 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 
 这条命令也会把服务器更新到 `beta` 渠道最新的已验证版本，并立即将新密码用于仪表盘和 atom。没有终端时，用 `--admin-password-file <path>` 代替 `--set-admin-password`。详情见[更改管理员密码](docs/guide/installation.zh-Hans.md#changing-the-administrator-password)。
 
-#### 连接编程智能体
+#### AI 连接与用量
 
-以管理员身份登录后，打开**设置 → 连接编程智能体**，在浏览器中连接 Claude、Codex 和 Antigravity。
+以管理员身份登录后，打开**设置 → AI 连接与用量**，在浏览器中连接 Claude、Codex 和 Antigravity。
 
 - **Claude** 使用安装程序启用的账号池。展开 Claude 所在的行，选择**添加账号**。
 - **Codex** 使用设备代码认证。打开仪表盘显示的网址，输入一次性代码。如果仪表盘提示设备代码认证已关闭，请在 ChatGPT 设置的安全部分开启后重试。

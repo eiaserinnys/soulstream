@@ -745,6 +745,9 @@ export function createDialoguesApi() {
     assignment: dialoguesAssignment,
   };
   if (sample === "settings") {
+    if (new URLSearchParams(window.location.search).has("longNode")) {
+      config.nodes.set("sample-remote-node", { ...config.nodes.get("sample-node")!, nodeId: "sample-remote-node" });
+    }
     useOrchestratorStore.setState({ nodes: assemblyState === "no-nodes" ? new Map() : config.nodes });
   }
   return { request, config, record, requests, mutations, local };

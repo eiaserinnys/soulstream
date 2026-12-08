@@ -10,7 +10,9 @@ from playwright.sync_api import expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from settings_i18n import start_vite
+from settings_toc import MEMBER_TOC, SERVER_CATEGORIES, TOC_READ
 from settings_toolbar_fakes import Fake
+from settings_toolbar_fakes import open_settings as open_from_toolbar
 
 TOC = [
     ["개인 환경", ["화면과 읽기", "외부 에이전트", "접속 링크", "웹훅"]],
@@ -21,6 +23,12 @@ TOC = [
     ["기록과 관리", ["세션 통계", "사용 로그", "요청 검수", "사용자", "파일 저장소", "실행 설정"]],
 ]
 LONG_BUNDLE = "공통 지침과 긴 이름을 가진 검수용 번들"
+LONG_NODE = "sample-remote-node"
+CLIPPED = """el => [...el.querySelectorAll('button span, h3')]
+    .filter(item => item.scrollWidth > item.clientWidth).map(item => item.textContent)"""
+NO_SERVICE_WORKER = """Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+  addEventListener() {}, removeEventListener() {}, register: async () => ({ update: async () => {}, addEventListener() {} })
+}});"""
 
 
 def stop(process):
@@ -28,15 +36,13 @@ def stop(process):
     process.wait(timeout=20)
 
 
-def open_settings(page, ctx, query=""):
+def open_settings(page, ctx, query="", lang="ko"):
     fake = Fake(user_prefs={"wallpaper": {"mode": "bokeh"}, "uploaded": False})
     page.route("**/api/**", fake.handle)
     page.route("**/cogito/**", fake.handle)
     page.route("**/api/bootstrap", lambda route: route.fulfill(json={}))
-    page.add_init_script("""localStorage.setItem('soul-language', 'ko'); localStorage.setItem('ls.webglGlass', '0');
-      Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
-        addEventListener() {}, removeEventListener() {}, register: async () => ({ update: async () => {}, addEventListener() {} })
-      }});""")
+    page.add_init_script(f"localStorage.setItem('soul-language', '{lang}'); localStorage.setItem('ls.webglGlass', '0');")
+    page.add_init_script(NO_SERVICE_WORKER)
     page.add_init_script(f"localStorage.setItem('soul-dashboard-theme', '{ctx['theme']}')")
     page.goto(f"{ctx['base_url']}/dialogues?sample=settings{query}", wait_until="domcontentloaded")
     dialog = page.locator('[data-slot="dialog-popup"].config-dialog')
@@ -77,7 +83,7 @@ def toc(page, ctx):
     shown = nav.evaluate("""el => [...el.querySelectorAll(':scope > section')].map(section =>
         [section.querySelector('h3').textContent, [...section.querySelectorAll('button')].map(button => button.textContent)])""")
     assert shown == TOC, shown
-    clipped = nav.evaluate("el => [...el.querySelectorAll('button span, h3')].filter(item => item.scrollWidth > item.clientWidth).map(item => item.textContent)")
+    clipped = nav.evaluate(CLIPPED)
     assert not clipped, clipped
     edges = nav.evaluate("""el => [...el.querySelectorAll('button')].map(button => {
         const box = button.getBoundingClientRect(); return [Math.round(box.left), Math.round(box.right)]; })""")
@@ -90,6 +96,42 @@ def toc(page, ctx):
     nav.evaluate("""el => { const section = el.querySelectorAll(':scope > section')[2];
         el.scrollTop += section.getBoundingClientRect().top - el.getBoundingClientRect().top; }""")
     return dialog
+
+
+def member_toc(page, ctx):
+    fake = Fake(atom=True, admin=False)
+    page.route("**/api/**", fake.handle)
+    page.route("**/cogito/**", fake.handle)
+    page.route("**/api/config/settings", lambda route: route.fulfill(json=SERVER_CATEGORIES))
+    page.route("**/api/planner/starred-folders**", lambda route: route.fulfill(json={"items": [], "nextCursor": None}))
+    page.add_init_script(f"""localStorage.setItem('soul-language', 'ko'); localStorage.setItem('ls.webglGlass', '0');
+      localStorage.setItem('soul-dashboard-theme', '{ctx['theme']}');
+      localStorage.setItem('soulstream-pas-device:qa@example.test', JSON.stringify({{ openOnStart: false, lastSessionId: null }}));""")
+    page.add_init_script(NO_SERVICE_WORKER)
+    page.goto(ctx["base_url"] + "/", wait_until="domcontentloaded")
+    expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=30000)
+    open_from_toolbar(page)
+    dialog = page.locator('[data-slot="dialog-popup"].config-dialog')
+    nav = dialog.get_by_test_id("config-category-nav")
+    expect(nav.get_by_role("button", name="런타임", exact=True)).to_be_attached(timeout=15000)
+    shown = [(group["group"], [item["label"] for item in group["items"]]) for group in page.evaluate(TOC_READ)]
+    assert shown == MEMBER_TOC, shown
+    assert not nav.evaluate(CLIPPED), nav.evaluate(CLIPPED)
+    return dialog
+
+
+def locale_toc(lang):
+    def run(page, ctx):
+        dialog = open_settings(page, ctx, lang=lang)
+        nav = dialog.get_by_test_id("config-category-nav")
+        page.evaluate("() => document.fonts.ready")
+        expect(nav.locator(".config-category-item")).to_have_count(sum(len(items) for _, items in TOC))
+        clipped = nav.evaluate(CLIPPED)
+        assert not clipped, clipped
+        nav.evaluate("""el => { const section = el.querySelectorAll(':scope > section')[3];
+            el.scrollTop += section.getBoundingClientRect().top - el.getBoundingClientRect().top; }""")
+        return dialog
+    return run
 
 
 def bundles(page, ctx):
@@ -107,16 +149,40 @@ def bundles(page, ctx):
 
 
 def overview(page, ctx):
-    dialog = ready_bundle_tab(page, ctx)
+    dialog = ready_bundle_tab(page, ctx, "&longNode=1")
     detail = dialog.locator(".config-detail")
-    detail.get_by_role("button", name="한눈에", exact=True).click()
-    expect(detail.get_by_label("실행 노드")).to_be_visible()
+    to_overview = detail.get_by_role("button", name="한눈에", exact=True)
+    to_edit = detail.get_by_role("button", name="← 번들 편집으로", exact=True)
+    edit_box = to_overview.bounding_box()
+    editor = detail.get_by_test_id("context-bundle-editor").locator("..").bounding_box()
+    gap = editor["y"] - (edit_box["y"] + edit_box["height"])
+    assert 0 <= gap <= 12, f"편집 모드의 단추와 편집기 사이 {gap}px"
+    to_overview.dblclick()
+    expect(to_overview).to_be_visible()
+    center = (edit_box["x"] + edit_box["width"] / 2, edit_box["y"] + edit_box["height"] / 2)
+    page.mouse.click(*center)
+    expect(to_edit).to_be_visible()
+    over_box = to_edit.bounding_box()
+    for key in ("y", "height"):
+        assert abs(edit_box[key] - over_box[key]) <= 0.5, (key, edit_box, over_box)
+    assert abs((edit_box["x"] + edit_box["width"]) - (over_box["x"] + over_box["width"])) <= 0.5, (edit_box, over_box)
+    page.mouse.click(*center)
+    expect(to_overview).to_be_visible()
+    page.mouse.click(*center)
+    node = detail.get_by_label("실행 노드")
+    node.select_option(LONG_NODE)
     expect(detail.locator("table.guides-matrix")).to_be_visible(timeout=15000)
     expect(detail.get_by_test_id("context-bundle-editor")).to_be_hidden()
     no_overflow(page, dialog)
-    select = detail.get_by_label("실행 노드").bounding_box()
+    select = node.bounding_box()
     frame = detail.get_by_test_id("agent-context-overview").bounding_box()
     assert abs(select["x"] - frame["x"]) <= 1, (select, frame)
+    assert select["y"] >= over_box["y"] + over_box["height"], (select, over_box)
+    if ctx["width"] <= 640:
+        assert abs(select["width"] - frame["width"]) <= 1, (select, frame)
+    needed = node.evaluate("""el => { const copy = el.cloneNode(true); copy.style.cssText = 'position:absolute;width:max-content';
+        el.parentElement.append(copy); const width = copy.getBoundingClientRect().width; copy.remove(); return width; }""")
+    assert needed <= select["width"] + 0.5, f"노드 이름이 잘림: 필요 {needed}px, 칸 {select['width']}px"
     return dialog
 
 
@@ -197,11 +263,11 @@ def keyboard(page, ctx):
     expect(detail.get_by_role("button", name="새 번들", exact=True)).to_be_focused()
     toggle.focus()
     page.keyboard.press("Enter")
-    page.keyboard.press("Shift+Tab")
-    expect(detail.get_by_label("실행 노드")).to_be_focused()
     expect(detail.locator("table.guides-matrix")).to_be_visible(timeout=15000)
     page.keyboard.press("Tab")
+    expect(detail.get_by_label("실행 노드")).to_be_focused()
     page.keyboard.press("Tab")
+    expect(detail.get_by_test_id("agent-context-overview")).to_be_focused()
     assert detail.get_by_test_id("context-bundle-editor").evaluate("el => !el.parentElement.contains(document.activeElement)")
     shot(page, ctx, "keyboard-overview")
     page.keyboard.press("Escape")
@@ -264,11 +330,15 @@ def scenario(probe):
     for name, fn, widths, themes in [
         ("toc", toc, [1440, 360], ["light", "dark"]),
         ("bundles", bundles, [1440, 360], ["light", "dark"]),
-        ("bundles-overview", overview, [1440, 360], ["light"]),
-        ("bundles-loading", loading, [1440], ["light"]),
-        ("bundles-failure", failure, [1440, 360], ["light"]),
-        ("bundles-empty", empty, [1440], ["light"]),
-        ("agents-top", agents_top, [1440, 360], ["light"]),
+        ("toc-member", member_toc, [1440, 360], ["light", "dark"]),
+        ("toc-en", locale_toc("en"), [1440, 1280, 360], ["light"]),
+        ("toc-ja", locale_toc("ja"), [1440, 1280, 360], ["light"]),
+        ("toc-zh-Hans", locale_toc("zh-Hans"), [1440, 1280, 360], ["light"]),
+        ("bundles-overview", overview, [1440, 360], ["light", "dark"]),
+        ("bundles-loading", loading, [1440, 360], ["light", "dark"]),
+        ("bundles-failure", failure, [1440, 360], ["light", "dark"]),
+        ("bundles-empty", empty, [1440, 360], ["light", "dark"]),
+        ("agents-top", agents_top, [1440, 360], ["light", "dark"]),
         ("focus-14", focus_after_action, [1440], ["light"]),
         ("keyboard-15", keyboard, [1440], ["light"]),
         ("overflow-16", narrow_long, [360], ["light"]),
@@ -276,6 +346,9 @@ def scenario(probe):
         ("resize-18", resize, [1440], ["light"]),
     ]:
         expected = [{"rule": "console-error", "selector": "console", "why": "견본이 일부러 실패 응답(503)을 돌려줌"}] if fn in (failure, retry, focus_after_action) else []
+        if fn is member_toc:
+            expected = [{"rule": "console-error", "selector": "console", "why": "대역이 흉내내지 않는 대시보드 바탕 화면 호출(카드, 폴더, 일정, 초상 등)의 500"},
+                        {"rule": "contrast", "selector": "#root *", "why": "대상 밖: 설정 창 뒤의 대시보드 바탕 화면"}]
         if fn is keyboard:
             expected = [{"rule": "contrast", "selector": "#root p", "why": "대상 밖 기존 결함: Esc로 창을 닫은 뒤 보이는 견본 바탕 페이지"}]
         probe.state(name, fn, widths=widths, themes=themes, allow=allow + expected)

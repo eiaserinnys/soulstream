@@ -61,7 +61,7 @@ Soulstream 仪表盘和 atom 共用管理员密码。
 
 安装结束前，安装程序会刷新模型预设状态，最多尝试 6 次。每次请求最多用时 60 秒，重试间隔为 10 秒。刷新失败时，安装仍会继续。
 
-安装后，在仪表盘中打开**设置 → 连接编程智能体**，即可连接 Claude、Codex 和 Antigravity，无需在服务器上运行命令。该节点的模型预设会立即刷新。
+安装后，在仪表盘中打开**设置 → AI 连接与用量**，即可连接 Claude、Codex 和 Antigravity，无需在服务器上运行命令。该节点的模型预设会立即刷新。
 
 - **Claude** 使用安装程序启用的账号池。账号数可以为 0。展开 Claude 所在的行，选择**添加账号**。账号池存储尚未建立时，工作进程每次启动都会尝试导入现有的 `~/.claude/.credentials.json`。如果账号身份验证失败，就跳过导入。
 - **Codex** 使用设备代码认证。打开仪表盘显示的网址，输入一次性代码。如果仪表盘提示设备代码认证已关闭，请在 ChatGPT 设置的安全部分开启后重试。
@@ -245,7 +245,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/instal
 
 安装完成后，打开 `http://127.0.0.1:5200`，用管理员密码登录。安装程序不会显示密码，只告知保存密码的文件路径 `<InstallRoot>\soulstream\.admin-password`。atom 在 `http://127.0.0.1:4200`，使用同一密码登录。如果 atom 仪表盘构建失败，atom API 仍可使用，Soulstream 仪表盘会隐藏 atom 链接，安装程序会在 Notes 中说明这一情况。
 
-Soulstream 把自己的 Claude 和 Codex 登录凭据保存在 `<InstallRoot>\agent-home`。你原有的 Claude Code 和 Codex CLI 登录仍可继续使用。安装后，请在仪表盘中登录一次。要连接编程智能体，打开**设置 → 连接编程智能体**。连接 Claude 时，展开对应行并选择**添加账号**。连接 Codex 时，打开仪表盘显示的网址并输入一次性代码。
+Soulstream 把自己的 Claude 和 Codex 登录凭据保存在 `<InstallRoot>\agent-home`。你原有的 Claude Code 和 Codex CLI 登录仍可继续使用。安装后，请在仪表盘中登录一次。要连接编程智能体，打开**设置 → AI 连接与用量**。连接 Claude 时，展开对应行并选择**添加账号**。连接 Codex 时，打开仪表盘显示的网址并输入一次性代码。
 
 你登录 Windows 时，Soulstream 通过名为 `SoulstreamServer` 的计划任务启动。任务不保存 Windows 密码，因此只在你登录期间运行。安装程序会立即启动任务。如果在当前会话中任务未启动，安装程序会说明这一情况并直接启动 Soulstream。下一次登录时由计划任务接管。
 

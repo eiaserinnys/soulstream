@@ -46,16 +46,18 @@ export function ContextBundleSettingsTab({ request = fetch }: { request?: typeof
 
   return (
     <div data-testid="context-bundle-settings" className="sm:flex sm:min-h-0 sm:flex-1 sm:flex-col">
-      <div className="mb-2 grid grid-cols-2 items-end gap-2 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-0">
-        {overview ? <ExecNodeSelect value={selectedNodeId} nodeIds={connectedNodeIds} onChange={setSelectedNodeId} /> : <span />}
-        <div className="flex justify-end">
-          <Button ref={overviewToggle} type="button" size="sm" variant="outline" onClick={() => setOverview(!overview)}>
-            {overview ? t("agents.bundle.backToEdit") : t("agents.profile.overview")}
-          </Button>
-        </div>
+      <div className="mb-2 flex justify-end">
+        <Button ref={overviewToggle} type="button" size="sm" variant="outline" onClick={() => setOverview(!overview)}>
+          {overview ? t("agents.bundle.backToEdit") : t("agents.profile.overview")}
+        </Button>
       </div>
       {/* 한눈에를 보는 동안에도 편집기는 남겨 둔다. 저장하지 않은 번들 초안이 지워지지 않는다. */}
       <ContextBundleEditor hidden={overview} request={request} bundles={bundles} onBundlesChanged={refreshBundles} />
+      {overview && (
+        <div className="mb-2 sm:w-52">
+          <ExecNodeSelect value={selectedNodeId} nodeIds={connectedNodeIds} onChange={setSelectedNodeId} />
+        </div>
+      )}
       {overview && (!selectedNodeId
         ? <FrameNotice>{t("agents.assignment.noNodes")}</FrameNotice>
         : <ProfileOverviewMatrix nodeId={selectedNodeId} request={request} />)}

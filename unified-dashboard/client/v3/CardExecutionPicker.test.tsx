@@ -96,7 +96,7 @@ it("고른 노드에 쓸 수 있는 모델이 없으면 안내 문구를 보인�
   await mount({ agentId: "agent-q", nodeId: "bare-node", modelPreset: "" });
 
   const guide = [...section("모델").querySelectorAll("p")].map(node => node.textContent);
-  expect(guide).toEqual(["쓸 수 있는 모델이 없습니다. 설정의 「코딩 에이전트 연결」에서 이 노드의 로그인을 확인하세요."]);
+  expect(guide).toEqual(["쓸 수 있는 모델이 없습니다. 설정의 「AI 연결과 사용량」에서 이 노드의 로그인을 확인하세요."]);
   expect(confirm().disabled).toBe(true);
 });
 

@@ -63,7 +63,7 @@
     },
     "coding_agents": {
       "label": "AI connections and usage",
-      "shortLabel": "AI connections and usage",
+      "shortLabel": "AI connections",
       "description": "Connect coding agent logins on each node."
     },
     "git_repos": {

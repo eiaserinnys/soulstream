@@ -82,9 +82,9 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 
 이 명령은 서버를 `beta` 채널의 최신 검증 버전으로 업데이트하고, 두 서비스에 새 비밀번호를 바로 적용합니다. 터미널 없이 바꾸려면 `--set-admin-password` 대신 `--admin-password-file <path>`를 넘기세요. 자세한 내용은 [관리자 비밀번호 변경](docs/guide/installation.ko.md#changing-the-administrator-password)을 참고하세요.
 
-#### 코딩 에이전트 연결
+#### AI 연결과 사용량
 
-관리자로 로그인한 뒤 **설정 → 코딩 에이전트 연결**을 열어 브라우저에서 Claude, Codex, Antigravity를 연결하세요.
+관리자로 로그인한 뒤 **설정 → AI 연결과 사용량**을 열어 브라우저에서 Claude, Codex, Antigravity를 연결하세요.
 
 - **Claude**는 설치기가 켜 둔 계정 풀을 사용합니다. Claude 행을 펼치고 **계정 추가**를 누르세요.
 - **Codex**는 기기 코드 인증을 사용합니다. 대시보드에 표시된 URL을 열고 일회용 코드를 입력하세요. 대시보드에서 기기 코드 인증이 꺼져 있다고 알리면 ChatGPT 설정의 보안에서 켜고 다시 시도하세요.

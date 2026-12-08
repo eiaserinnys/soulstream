@@ -260,7 +260,7 @@ it('shows a save failure as a save failure, not a refused start',async()=>{
 
 it('tells the user there is no usable model when the node has none',async()=>{
  await renderExecutionSettings({assignment:executionAssignment([{id:'sol',label:'Quebec',backend:'codex',available:false,reason:'not_authenticated',reason_label:'미인증',resets_at:null,usage_warning:false}])});
- expect(document.body.textContent).toContain('쓸 수 있는 모델이 없습니다. 설정의 「코딩 에이전트 연결」에서 이 노드의 로그인을 확인하세요.');
+ expect(document.body.textContent).toContain('쓸 수 있는 모델이 없습니다. 설정의 「AI 연결과 사용량」에서 이 노드의 로그인을 확인하세요.');
 });
 
 it('sends closeWhen machine only when the close-when switch is on', async () => {

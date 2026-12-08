@@ -61,7 +61,7 @@ Soulstream 대시보드와 atom은 관리자 비밀번호를 함께 씁니다.
 
 설치가 끝나기 전에 모델 프리셋 상태를 새로 고칩니다. 최대 6회 시도하며 요청당 60초, 재시도 간격은 10초입니다. 새로 고침에 실패해도 설치는 계속됩니다.
 
-설치 후 대시보드에서 **설정 → 코딩 에이전트 연결**을 열면 서버 명령 없이 Claude, Codex, Antigravity를 연결할 수 있습니다. 해당 노드의 모델 프리셋은 바로 갱신됩니다.
+설치 후 대시보드에서 **설정 → AI 연결과 사용량**을 열면 서버 명령 없이 Claude, Codex, Antigravity를 연결할 수 있습니다. 해당 노드의 모델 프리셋은 바로 갱신됩니다.
 
 - **Claude**는 설치기가 활성화한 계정 풀을 사용합니다. 계정이 0개여도 됩니다. Claude 행을 펼치고 **계정 추가**를 누르세요. 풀 저장소가 아직 없으면 워커가 시작할 때마다 기존 `~/.claude/.credentials.json`을 가져오려고 시도하며, 계정 확인에 실패하면 건너뜁니다.
 - **Codex**는 기기 코드 인증을 사용합니다. 대시보드가 표시하는 URL을 열고 일회용 코드를 입력하세요. 기기 코드 인증이 꺼졌다고 표시되면 ChatGPT 설정의 보안에서 켠 뒤 다시 시도하세요.
@@ -245,7 +245,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/instal
 
 설치가 끝나면 `http://127.0.0.1:5200`을 열고 관리자 비밀번호로 로그인하세요. 비밀번호는 화면에 표시하지 않고, 설치기가 저장 파일 `<InstallRoot>\soulstream\.admin-password`의 경로를 알려 줍니다. atom은 같은 비밀번호로 `http://127.0.0.1:4200`에서 열립니다. atom 대시보드 빌드가 실패하면 atom API는 계속 동작하고 Soulstream 대시보드는 atom 링크를 숨깁니다. 설치기는 이 사실을 Notes에 표시합니다.
 
-Soulstream은 `<InstallRoot>\agent-home`에 Claude와 Codex 로그인 정보를 따로 보관하므로 사용자의 Claude Code 및 Codex CLI 로그인은 그대로입니다. 설치 후 대시보드에서 한 번 로그인하세요. 코딩 에이전트를 연결하려면 **설정 → 코딩 에이전트 연결**을 여세요. Claude 행을 펼쳐 **계정 추가**를 누르세요. Codex는 대시보드에 표시되는 URL을 열어 일회용 코드를 입력하세요.
+Soulstream은 `<InstallRoot>\agent-home`에 Claude와 Codex 로그인 정보를 따로 보관하므로 사용자의 Claude Code 및 Codex CLI 로그인은 그대로입니다. 설치 후 대시보드에서 한 번 로그인하세요. 코딩 에이전트를 연결하려면 **설정 → AI 연결과 사용량**을 여세요. Claude 행을 펼쳐 **계정 추가**를 누르세요. Codex는 대시보드에 표시되는 URL을 열어 일회용 코드를 입력하세요.
 
 Soulstream은 Windows에 로그인할 때 `SoulstreamServer` 예약 작업으로 시작합니다. Windows 비밀번호를 저장하지 않으므로 로그인 중에만 실행됩니다. 설치기는 예약 작업을 바로 시작합니다. 현재 세션에서 작업이 시작되지 않으면 안내를 표시하고 Soulstream을 직접 시작합니다. 다음 로그인부터 예약 작업이 시작을 맡습니다.
 

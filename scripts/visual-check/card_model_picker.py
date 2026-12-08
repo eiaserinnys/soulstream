@@ -39,7 +39,7 @@ HOME_PREFERENCES = {"openOnStart": False, "lastSessionId": None, "showWeeklyUsag
 OVERFLOW = "() => document.documentElement.scrollWidth <= window.innerWidth"
 RESETS_AT = "2026-11-28T03:20:00.000Z"
 MONTH_RESETS_AT = "2026-12-20T00:00:00.000Z"
-NO_MODELS = "쓸 수 있는 모델이 없습니다. 설정의 「코딩 에이전트 연결」에서 이 노드의 로그인을 확인하세요."
+NO_MODELS = "쓸 수 있는 모델이 없습니다. 설정의 「AI 연결과 사용량」에서 이 노드의 로그인을 확인하세요."
 MAIN_NODE, BARE_NODE = "node-m", "node-k"
 
 
