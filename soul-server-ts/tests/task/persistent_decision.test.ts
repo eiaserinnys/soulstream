@@ -878,6 +878,49 @@ describe("ranked persistent fallback models", () => {
     });
   });
 
+  it.each([
+    {
+      scenario: "a healthy pooled default",
+      defaultModel: "claude-sigma",
+      claudeAccount: healthyAccount,
+      target: "claude-sigma",
+      rule: "preset.default",
+    },
+    {
+      scenario: "a non-pool default",
+      defaultModel: "claude-tango",
+      claudeAccount: undefined,
+      target: "claude-tango",
+      rule: "preset.default",
+    },
+    {
+      scenario: "a stale pooled default",
+      defaultModel: "claude-sigma",
+      claudeAccount: { ...healthyAccount, observed_at: "2026-10-06T00:00:00.000Z" },
+      target: "codex-6.1-quebec",
+      rule: "preset.stale_keep_current",
+    },
+  ])("selects the rollover preset with a non-pool entry and $scenario", ({
+    defaultModel, claudeAccount, target, rule,
+  }) => {
+    const input = makeInput({
+      current_preset: "codex-6.1-quebec",
+      default_model: defaultModel,
+      fallback_models: ["codex-6.1-quebec", "claude-tango"],
+      non_pool_claude_presets: ["claude-tango"],
+      context_tokens: 120_001,
+      last_call_ended_at: NOW,
+      accounts: { claude: claudeAccount, codex: healthyAccount },
+    });
+
+    expect(decidePersistentGeneration(input)).toMatchObject({
+      action: "new_generation",
+      rule: "arrival.warm.over_budget",
+      target_preset: target,
+      inputs_snapshot: { preset_rule: rule },
+    });
+  });
+
   it("moves on from an exhausted current Claude account during arrival", () => {
     const result = decidePersistentGeneration(makeInput({
       trigger: "arrival",

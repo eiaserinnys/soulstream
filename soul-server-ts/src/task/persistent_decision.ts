@@ -393,6 +393,7 @@ function selectPreset(
   if (
     afterShortFloor.length >= 2
     && afterShortFloor.some((preset) => {
+      if (input.non_pool_claude_presets?.includes(preset)) return false;
       const account = accountForPreset(input, preset);
       return (
         !hasFreshObservationWithoutShortWindow(input, account, config)
