@@ -59,9 +59,12 @@ function deniedRule(rules, text) {
       if (rule) return rule;
     }
     const command = rest.replace(/\s+/g, " ").trim();
+    const normalizedGit = rest.replace(
+      /^git(?:\s+(?:-[Cc]\s+|--(?:git-dir|work-tree)=)(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^\s'"\\])+|\s+(?:--no-pager|-P)(?=\s|$))+(?=\s|$)/,
+      "git",
+    ).replace(/\s+/g, " ").trim();
     if (!command) continue;
-    const withoutDanglingQuote = command.replace(/["']+$/, "").trimEnd();
-    const candidates = [command, withoutDanglingQuote];
+    const candidates = [command, normalizedGit].flatMap(value => [value, value.replace(/["']+$/, "").trimEnd()]);
     for (const rule of rules) {
       if (candidates.some(value => value === rule.command || (rule.prefix && value.startsWith(rule.command + " ")))) {
         return rule;

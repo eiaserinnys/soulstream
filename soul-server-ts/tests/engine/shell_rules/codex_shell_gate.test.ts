@@ -37,6 +37,20 @@ function expectDenied(stdout: string): void {
 }
 
 describe("Codex PreToolUse shell gate", () => {
+  it.each([
+    "git push origin HEAD",
+    "git -C x push origin HEAD",
+    "git -C 'test repo' -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD",
+    "git --git-dir=x/.git --work-tree=x --no-pager -P push origin HEAD",
+    'bash -c "cd x && git -C x push origin HEAD"',
+  ])("denies git push with global options in %j", (command) => {
+    expectDenied(gate({ disallowed_tools: ["Bash(git push:*)"] })("Bash", { command }));
+  });
+
+  it("allows git log with global options", () => {
+    expect(gate({ disallowed_tools: ["Bash(git push:*)"] })("Bash", { command: "git -C x log" })).toBe("");
+  });
+
   const denyMerge = { disallowed_tools: ["Bash(gh pr merge:*)"] };
 
   it.each([
