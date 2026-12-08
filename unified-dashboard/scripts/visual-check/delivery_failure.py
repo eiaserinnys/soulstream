@@ -149,7 +149,8 @@ def main() -> int:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
-            page = browser.new_page(device_scale_factor=1)
+            page = browser.new_page(device_scale_factor=1, locale="ko-KR")
+            page.add_init_script("localStorage.setItem('soul-language', 'ko')")
             install_routes(page)
             for width, height in VIEWPORTS:
                 run_width(page, args.web, width, height, out_dir, result)
