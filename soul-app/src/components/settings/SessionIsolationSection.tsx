@@ -7,15 +7,32 @@ import type { SessionIsolationPayload } from '../../api/nodeSettingsEndpoints';
 import { translate as translateNow } from '../../i18n/appI18n';
 import { useAuthStore } from '../../store/authStore';
 import { FrameLoading } from '../FrameLoading';
-import { documentText, emptyIsolationDocument, jsonSyntaxError } from './sessionIsolationDraft';
 import { settingsServerFailure } from './settingsServerFailure';
 import { SettingsAction, SettingsFormGroup, SettingsInput, SettingsNotice, useSettingsFormStyles } from './SettingsFormParts';
 
 type Draft = { base: string; text: string; version: number };
 const draftOf = (value: unknown, version: number): Draft => {
-  const text = documentText(value);
+  const text = JSON.stringify(value, null, 2);
   return { base: text, text, version };
 };
+
+const emptyDocument = {
+  additionalSensitiveRoots: [],
+  writableSensitiveRoots: [],
+  readOnlyReexposedPaths: [],
+  nodes: {},
+  localMcp: [],
+  excludedMcpServerNames: [],
+};
+
+function jsonSyntaxError(text: string): string | null {
+  try {
+    JSON.parse(text);
+    return null;
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
 
 export function useSessionIsolation(serverUrl: string) {
   const jwt = useAuthStore(state => state.jwt);
@@ -72,7 +89,7 @@ export function useSessionIsolation(serverUrl: string) {
 
   return {
     payload, draft, created, loading, error, issues, loadFailed, conflict, saved, changed, syntax, sendable, load, save,
-    create: () => { if (payload) { setDraft(draftOf(emptyIsolationDocument(), payload.version)); setCreated(true); clearResult(); } },
+    create: () => { if (payload) { setDraft(draftOf(emptyDocument, payload.version)); setCreated(true); clearResult(); } },
     edit: (text: string) => { setDraft(current => current && { ...current, text }); clearResult(); },
     discard: () => {
       setDraft(payload && payload.value !== null ? draftOf(payload.value, payload.version) : null);

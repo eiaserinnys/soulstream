@@ -1,6 +1,6 @@
-import { isRecord } from '../../../../packages/wire-schema/src/json_record';
+import { asRecord, isRecord } from '../../../../packages/wire-schema/src/json_record';
 
-export type CogitoNodeStatus = 'ok' | 'timeout' | 'unavailable' | 'error';
+type CogitoNodeStatus = 'ok' | 'timeout' | 'unavailable' | 'error';
 
 export interface CogitoNodeHealth {
   nodeId: string;
@@ -21,15 +21,15 @@ export function summarizeCogitoNodes(aggregate: unknown): Map<string, CogitoNode
 }
 
 function summarizeNode(node: Record<string, unknown>): CogitoNodeHealth {
-  const data = record(node.data);
+  const data = asRecord(node.data) ?? {};
   const brief = isRecord(data.sections)
     ? data
     : records(data.services).map((service) => service.data).find(isRecord) ?? data;
-  const runtime = record(record(brief.sections).runtime);
-  const runtimeData = record(runtime.data);
-  const processData = record(runtimeData.process);
-  const memory = record(processData.memory);
-  const counts = record(runtimeData.counts);
+  const runtime = asRecord(asRecord(brief.sections)?.runtime) ?? {};
+  const runtimeData = asRecord(runtime.data) ?? {};
+  const processData = asRecord(runtimeData.process) ?? {};
+  const memory = asRecord(processData.memory) ?? {};
+  const counts = asRecord(runtimeData.counts) ?? {};
   const agents = numberOf(counts.agent_count);
   const tasks = numberOf(counts.active_task_count);
   const uptime = formatDuration(numberOf(processData.uptime_seconds));
@@ -55,11 +55,11 @@ function summarizeNode(node: Record<string, unknown>): CogitoNodeHealth {
 
 function dependencyText(data: Record<string, unknown>): string {
   const statuses = new Map<string, string>();
-  for (const [name, value] of Object.entries(record(data.dependencies))) {
-    const status = textOf(record(value).status);
+  for (const [name, value] of Object.entries(asRecord(data.dependencies) ?? {})) {
+    const status = textOf(asRecord(value)?.status);
     if (status) statuses.set(name, status);
   }
-  for (const [name, value] of Object.entries(record(data.dependency_statuses))) {
+  for (const [name, value] of Object.entries(asRecord(data.dependency_statuses) ?? {})) {
     const status = textOf(value);
     if (status) statuses.set(name, status);
   }
@@ -89,7 +89,6 @@ function normalizeStatus(status: string | undefined): CogitoNodeStatus {
   return status === 'ok' || status === 'timeout' || status === 'unavailable' ? status : 'error';
 }
 
-const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 const records = (value: unknown) => (Array.isArray(value) ? value.filter(isRecord) : []);
 const textOf = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
 const numberOf = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
