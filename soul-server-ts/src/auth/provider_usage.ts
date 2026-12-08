@@ -245,10 +245,10 @@ export class ProviderUsageService implements ProviderUsageCommandHandler {
       if (provider === "antigravity") {
         if (limits.status === "auto") this.antigravitySucceeded = true;
         else if (limits.status === "error" && !this.antigravitySucceeded) {
-          limits = emptyLimits("not_configured");
+          limits = { ...emptyLimits("not_configured"), unavailable: limits.unavailable };
         }
       }
-      if ((provider === "claude" || provider === "codex" || provider === "antigravity") && limits.status !== "error") {
+      if ((provider === "claude" || provider === "codex" || provider === "antigravity") && (limits.status !== "error" || limits.unavailable)) {
         rememberProviderUsageObservation(provider, limits);
       }
       providerUsageSummary(
@@ -435,6 +435,9 @@ export class ProviderUsageService implements ProviderUsageCommandHandler {
     if (timedOut) {
       throw signal.reason
         ?? new DOMException("Codex provider usage budget exhausted", "TimeoutError");
+    }
+    if (isRefreshableCodexAuthError(lastError)) {
+      return { ...emptyLimits("error", stringifyError(lastError)), unavailable: true };
     }
     const fallback = this.readCodexRuntimeLimits(attempts);
     if (fallback.status !== "not_configured") {

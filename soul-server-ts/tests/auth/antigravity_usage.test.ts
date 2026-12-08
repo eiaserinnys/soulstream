@@ -112,7 +112,7 @@ describe("Antigravity usage on a node that is not logged in", () => {
     const started = Date.now();
     const limits = await collectAntigravityUsage(config, new AbortController().signal);
     expect(Date.now() - started).toBeLessThan(10_000);
-    expect(limits).toMatchObject({ status: "error", error: "Antigravity authentication required", quotas: [] });
+    expect(limits).toMatchObject({ status: "error", unavailable: true, error: "Antigravity authentication required", quotas: [] });
     // 한 번도 성공하지 않았으면 지금처럼 not_configured로 바뀐다.
     const service = new ProviderUsageService({ antigravity: config });
     expect(await service.fetchProvider("antigravity")).toMatchObject({ status: "not_configured" });
@@ -168,7 +168,7 @@ describe("Antigravity usage child cleanup", () => {
     const started = Date.now();
     const limits = await collectAntigravityUsage(config, new AbortController().signal);
     expect(Date.now() - started).toBeLessThan(1_500);
-    expect(limits).toMatchObject({ status: "error", error: "Antigravity authentication required" });
+    expect(limits).toMatchObject({ status: "error", unavailable: true, error: "Antigravity authentication required" });
     await expectGone((await pidsReady(config.stateDirectory)));
   }, 15_000);
 

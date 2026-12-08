@@ -436,6 +436,36 @@ describe("ProviderUsageService", () => {
     }
   });
 
+  it.each([false, true])("classifies rejected Codex credentials (refresh HTTP 400: %s)", async (rejectRefresh) => {
+    resetProviderUsageObservationMemo();
+    const home = await mkdtemp(join(tmpdir(), "provider-usage-auth-reject-"));
+    try {
+      await mkdir(join(home, ".codex"), { recursive: true });
+      await writeFile(join(home, ".codex", "auth.json"), JSON.stringify({
+        tokens: {
+          access_token: "expired-access",
+          ...(rejectRefresh ? { refresh_token: "refresh-fixture" } : {}),
+        },
+      }));
+      const service = new ProviderUsageService({
+        homeDir: home,
+        fetchImpl: vi.fn(async (url) => new Response(null, {
+          status: String(url) === "https://auth.openai.com/oauth/token" ? 400 : 401,
+        })),
+      });
+
+      const limits = await service.fetchProvider("codex");
+      expect(limits).toMatchObject({
+        status: "error",
+        error: rejectRefresh ? "HTTP 400" : "HTTP 401",
+      });
+      expect(limits.unavailable).toBe(rejectRefresh ? undefined : true);
+      expect(readProviderUsageObservation("codex")?.result.unavailable).toBe(rejectRefresh ? undefined : true);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("does not start an orphaned Codex rollout scan after the provider signal aborts", async () => {
     const home = await mkdtemp(join(tmpdir(), "provider-usage-aborted-fallback-"));
     try {

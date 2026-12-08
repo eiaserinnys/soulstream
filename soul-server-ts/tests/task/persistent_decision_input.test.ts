@@ -278,7 +278,50 @@ describe("buildPersistentDecisionInput", () => {
     expect(fetchUsage.mock.calls.map((call) => call[2]).sort()).toEqual(["antigravity", "claude"]);
   });
 
-  it("treats an exhausted Claude account pool as zero availability and selects Argon", async () => {
+  it.each([
+    ["codex", "codex-6.1-quebec", "antigravity", "gemini-4-argon"],
+    ["antigravity", "gemini-4-argon", "claude", "claude-sigma"],
+    ["claude", "claude-sigma", "codex", "codex-6.1-quebec"],
+  ] as const)("switches from unavailable %s to its configured fallback", async (
+    primaryProvider, primary, fallbackProvider, fallback,
+  ) => {
+    const task = makeTask();
+    task.modelPreset = primary;
+    task.metadata = [{
+      type: "persistent_settings",
+      value: {
+        default_model: { model_preset: primary },
+        fallback_models: [{ model_preset: fallback }],
+      },
+    }];
+    rememberProviderUsageObservation(primaryProvider, {
+      ...makeUsage(0, 0),
+      unavailable: true,
+      observedAt: null,
+    }, now.toISOString());
+    rememberProviderUsageObservation(fallbackProvider, makeUsage(45, 15), now.toISOString());
+    const input = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, {
+      db: { readEvents: vi.fn(async () => []) } as unknown as Pick<SessionDB, "readEvents">,
+      modelCatalog: {
+        resolve: (id: string) => ({ id, model: id, backend: id === primary ? primaryProvider : fallbackProvider }),
+        snapshot: () => ({ presets: [], models: [], persistent_defaults: { fallback_models: [] } }),
+      } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
+      providerUsage: { fetchUsage: vi.fn() } as unknown as ProviderUsageCommandHandler,
+      logger: { warn: vi.fn() },
+    });
+    expect(decidePersistentGeneration(input)).toMatchObject({
+      action: "new_generation",
+      rule: "arrival.current_exhausted",
+      target_preset: fallback,
+    });
+    expect(decidePersistentGeneration({ ...input, fallback_models: [] }).action).toBe("continue");
+    expect(decidePersistentGeneration({
+      ...input,
+      accounts: { ...input.accounts, [fallbackProvider]: input.accounts[primaryProvider] },
+    }).action).toBe("continue");
+  });
+
+  it.each([2, 0])("treats a Claude pool with %i enabled accounts and none available as exhausted", async (total_count) => {
     const task = makeTask();
     task.metadata = [{
       type: "persistent_settings",
@@ -298,11 +341,11 @@ describe("buildPersistentDecisionInput", () => {
       shortResetAt: null,
       mode: "pool",
       pool: {
-        total_count: 2,
+        total_count,
         available_count: 0,
         best_weekly_remaining_percent: null,
         best_weekly_resets_at: null,
-        earliest_available_at: "2026-11-01T22:00:00.000Z",
+        earliest_available_at: total_count === 0 ? null : "2026-11-01T22:00:00.000Z",
       },
     }, now.toISOString());
     rememberProviderUsageObservation("antigravity", makeUsage(45, 15), now.toISOString());
@@ -331,7 +374,7 @@ describe("buildPersistentDecisionInput", () => {
     expect(input.accounts.claude).toMatchObject({
       short_remaining_percent: 0,
       weekly_remaining_percent: 0,
-      short_reset_at: "2026-11-01T22:00:00.000Z",
+      short_reset_at: total_count === 0 ? null : "2026-11-01T22:00:00.000Z",
     });
     expect(decision).toMatchObject({
       action: "new_generation",
