@@ -10,13 +10,18 @@
 - nav / toc-non-admin: 휴대폰 목차에서 들어갔다 뒤로, 아이패드 사이드바와 본문, 관리자 아님
 - empty-* / saved-* / conflict-* / invalid-* / summary-blocked: 빈 값, 저장 성공, 409 충돌, 서버 검증 오류, 저장 전 차단
 - op13~op18: ui-design 0절의 로딩과 조작 항목
+- review-number-row: 검수 창 「선택·설정」의 숫자 칸 줄 견본
 """
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 from playwright.sync_api import expect
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from card2294_app_sessions_arrangement import check_limits, check_pickers, close_to  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 WIDTHS = [360, 390, 834, 1210]
@@ -100,6 +105,11 @@ def check_layout(page, ctx, item, width=None):
     return layout
 
 
+def check_arrangement(page, ctx, item, lang='ko', width=None):
+    check = {'persistent-defaults': check_pickers, 'card-dispatch': check_limits}.get(item)
+    return check(page, text_of, lang, (width or ctx['width']) >= WIDE_FROM) if check else None
+
+
 def modal(page):
     return page.get_by_test_id('settings-modal')
 
@@ -155,6 +165,7 @@ def view(item):
         expect(page.get_by_test_id('settings-active-footer')).to_be_visible()
         expect(footer_save(page)).to_be_disabled()
         layout = check_layout(page, ctx, item)
+        layout['arrangement'] = check_arrangement(page, ctx, item)
         scroll_to_end(page, item)
         check_layout(page, ctx, item)
         shot(page, ctx, 'end')
@@ -335,6 +346,7 @@ def narrow_overflow(page, ctx):
         for item in ITEMS:
             open_item(page, ctx, item, lang=lang)
             results[f'{lang}-{item}'] = check_layout(page, ctx, item)
+            results[f'{lang}-{item}']['arrangement'] = check_arrangement(page, ctx, item, lang)
             shot(page, ctx, f'{lang}-{item}')
             scroll_to_end(page, item)
             check_layout(page, ctx, item)
@@ -384,9 +396,21 @@ def resize(page, ctx):
         expect(page.get_by_test_id('settings-wide-layout' if wide else 'settings-compact-layout')).to_be_visible()
         expect(field).to_have_value('창 크기를 바꿔도 남는 에이전트')
         check_layout(page, ctx, 'card-dispatch', width)
+        check_arrangement(page, ctx, 'card-dispatch', width=width)
         layouts.append({'width': width, 'wide': wide})
     save_json(ctx, {'layouts': layouts})
     return modal(page)
+
+
+def review_sample(page, ctx):
+    page.goto(f"{ctx['base_url']}/assets/ios-components/index.html?section=settings" + ('&theme=dark' if ctx['theme'] == 'dark' else ''), wait_until='load')
+    sample = page.get_by_test_id('review-number-rows')
+    expect(sample).to_be_visible(timeout=30000)
+    sample.scroll_into_view_if_needed()
+    page.wait_for_timeout(500)
+    ends = [box['x'] + box['width'] for box in [sample.locator('input[type="text"], input:not([type])').nth(0).bounding_box(), sample.get_by_role('switch').bounding_box()]]
+    assert close_to(*ends), f'견본의 숫자 칸 끝선이 스위치 끝선과 다르다 {ends}'
+    return sample
 
 
 def scenario(probe):
@@ -426,3 +450,4 @@ def scenario(probe):
     probe.state('op17-load-error', load_error, widths=[390, 1210], themes=THEMES, allow=ALLOW)
     probe.state('op17-conflict-reload', conflict_reload, widths=[390, 1210], themes=THEMES, allow=ALLOW)
     probe.state('op18-resize', resize, widths=[1210], themes=THEMES, allow=ALLOW)
+    probe.state('review-number-row', review_sample, widths=[390, 1210], themes=THEMES, allow=ALLOW)

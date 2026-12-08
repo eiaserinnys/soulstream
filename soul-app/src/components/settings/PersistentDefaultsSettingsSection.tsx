@@ -1,15 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
 
 import type { PersistentDefaultModel, PersistentDefaultsPayload, PersistentDefaultsValue } from '../../api/adminSettingsEndpoints';
 import type { ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
 import { reasoningEffortLabel } from '../../../../packages/soul-ui/src/lib/reasoning-effort';
 import { PERSISTENT_FALLBACK_MODELS_MAX } from '../../../../packages/wire-schema/src/persistent_session_settings';
 import { translate as appTranslate } from '../../i18n/appI18n';
-import { useTokens } from '../../theme';
 import { readAdminFailure } from './adminSettingsFailure';
 import { SettingsLoadState, SettingsSaveResult } from './SettingsAdminStates';
-import { SettingsField, SettingsFormGroup, SettingsNotice } from './SettingsFormParts';
+import { SettingsFieldPair, SettingsFormGroup, SettingsNotice } from './SettingsFormParts';
 import { loadDefaultNodeModelPresets, SettingsModelPresetField } from './SettingsModelPresetField';
 import { SettingsOptionRow } from './SettingsOptionRow';
 import { moveItem, SettingsOrderList } from './SettingsOrderList';
@@ -21,8 +19,7 @@ type Payload = PersistentDefaultsPayload & { presets: ModelPresetAvailability[] 
 
 export function PersistentDefaultsSettingsSection({ flattened, serverUrl, active }: { flattened: boolean; serverUrl: string; active: boolean }) {
   const { t: translate } = useTranslation();
-  const t = useTokens();
-  const columns = useSettingsWorkspace()?.columns ?? false;
+  const wide = useSettingsWorkspace()?.wide ?? false;
   const setting = useAdminSetting<Payload, PersistentDefaultsValue>({
     serverUrl, active,
     read: async api => {
@@ -72,24 +69,16 @@ export function PersistentDefaultsSettingsSection({ flattened, serverUrl, active
               labels: index
                 ? { up: translate('jobs:defaults.moveUp', number), down: translate('jobs:defaults.moveDown', number), remove: translate('jobs:defaults.removeFallback', number) }
                 : { up: translate('jobs:defaults.primaryMoveUp'), down: translate('jobs:defaults.primaryMoveDown'), remove: translate('jobs:defaults.primaryRemove') },
-              content: <View style={{ flexDirection: columns ? 'row' : 'column', alignItems: columns ? 'flex-start' : 'stretch', gap: t.spacing.sm }}>
-                <View style={columns ? { flex: 1, minWidth: 0 } : undefined}>
-                  <SettingsField label={translate('jobs:common.model')}>
-                    <SettingsModelPresetField
-                      label={index ? translate('jobs:defaults.fallbackModel', number) : translate('jobs:common.defaultModel')}
-                      value={row.model_preset} presets={payload.presets} disabled={disabled}
-                      onSelect={model_preset => updateRow(index, { model_preset, reasoning_effort: null })}/>
-                  </SettingsField>
-                </View>
-                <View style={columns ? { flex: 1, minWidth: 0 } : undefined}>
-                  <SettingsField label={translate('sessions:reasoningEffort')}>
-                    <SettingsOptionRow label={effortLabel} pickerMode="picker" disabled={disabled} emptyLabel={effortLabel}
-                      selected={row.reasoning_effort ?? ''}
-                      options={[{ id: '', label: translate('sessions:default') }, ...efforts.map(effort => ({ id: effort, label: reasoningEffortLabel(effort) }))]}
-                      onSelect={effort => updateRow(index, { reasoning_effort: effort || null })}/>
-                  </SettingsField>
-                </View>
-              </View>,
+              content: <SettingsFieldPair sideBySide={wide}>
+                <SettingsModelPresetField
+                  label={index ? translate('jobs:defaults.fallbackModel', number) : translate('jobs:common.defaultModel')}
+                  value={row.model_preset} presets={payload.presets} disabled={disabled}
+                  onSelect={model_preset => updateRow(index, { model_preset, reasoning_effort: null })}/>
+                <SettingsOptionRow label={effortLabel} pickerMode="picker" disabled={disabled} emptyLabel={effortLabel}
+                  selected={row.reasoning_effort ?? ''}
+                  options={[{ id: '', label: translate('sessions:default') }, ...efforts.map(effort => ({ id: effort, label: reasoningEffortLabel(effort) }))]}
+                  onSelect={effort => updateRow(index, { reasoning_effort: effort || null })}/>
+              </SettingsFieldPair>,
             };
           })}
         />

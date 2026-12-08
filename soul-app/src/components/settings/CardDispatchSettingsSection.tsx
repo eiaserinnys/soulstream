@@ -1,11 +1,12 @@
 import { useTranslation } from 'react-i18next';
+import { View } from 'react-native';
 
 import type { CardDispatchSettings, CardDispatchValue } from '../../api/adminSettingsEndpoints';
 import { translate as appTranslate } from '../../i18n/appI18n';
 import { readAdminFailure } from './adminSettingsFailure';
 import { CardOrchestrationGroup, useCardOrchestrationSetting } from './CardOrchestrationGroup';
 import { SettingsLoadState, SettingsSaveResult } from './SettingsAdminStates';
-import { SettingsFormGroup, SettingsInput, SettingsToggleRow } from './SettingsFormParts';
+import { SettingsFormGroup, SettingsNumberRow, SettingsToggleRow } from './SettingsFormParts';
 import { SettingsSection } from './SettingsSection';
 import { useSettingsSaveScope } from './SettingsWorkspaceContext';
 import { useAdminSetting } from './useAdminSetting';
@@ -59,16 +60,16 @@ export function CardDispatchSettingsSection({ flattened, serverUrl, active }: { 
   return <SettingsSection id="card-dispatch" title={translate('jobs:dispatch.title')} flattened={flattened} fullWidthChildIndexes={[0, 1, 2]}>
     <SettingsFormGroup title={translate('jobs:dispatch.nodeLimit')}>
       <SettingsLoadState setting={dispatch} testID="card-dispatch"/>
-      {draft ? <>
+      {draft ? <View>
         {nodeKeys.map(key => {
           const node = key === 'default' ? translate('jobs:dispatch.defaultLimit') : key;
-          return <SettingsInput key={key} label={node} accessibilityLabel={translate('jobs:dispatch.nodeLimitLabel', { node })}
-            keyboardType="number-pad" editable={!disabled}
+          return <SettingsNumberRow key={key} label={node} accessibilityLabel={translate('jobs:dispatch.nodeLimitLabel', { node })}
+            editable={!disabled}
             placeholder={String(draft.nodeConcurrency.default ?? '')}
             value={String(draft.nodeConcurrency[key] ?? '')}
             onChangeText={text => setLimit(key, digits(text))}/>;
         })}
-      </> : null}
+      </View> : null}
     </SettingsFormGroup>
     {draft ? <SettingsFormGroup title={translate('jobs:dispatch.prerequisites')}>
       <SettingsToggleRow label={translate('jobs:dispatch.reviewMeetsDependency')} divider={false}

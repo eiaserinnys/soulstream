@@ -15,7 +15,7 @@ let summaries: SummarySettingsPayload = { version: 2, selectable_preset_ids: ['c
   turn: { enabled: true, model_presets: ['public-model', 'claude-sigma'] },
   session: { enabled: false, model_presets: [] },
 } };
-let dispatch: CardDispatchSettings = { version: 3, nodeConcurrency: { default: 2, 'public-node': 4 }, reviewMeetsDependency: false, startReleasedDependents: true };
+let dispatch: CardDispatchSettings = { version: 3, nodeConcurrency: { default: 2, 'public-node': 4, 'public-node-with-a-very-long-identifier-that-must-truncate-in-one-line': 100 }, reviewMeetsDependency: false, startReleasedDependents: true };
 let orchestration: CardOrchestrationPayload = { settings: { key: 'card_orchestration', version: 5, updatedAt: '2026-12-01T00:00:00Z', updatedBy: '공개 예시', policy: {
   enabled: true, usageMaxAgeMs: 300000, sessionFolderId: null, systemFolderParentId: null,
   candidates: [

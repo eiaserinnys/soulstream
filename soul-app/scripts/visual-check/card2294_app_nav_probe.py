@@ -30,7 +30,7 @@ ITEMS = {
     'nodes': ['nodes', 'node-placement', 'backends'],
     'records': ['usage-stats', 'review-policy', 'diagnostics'],
 }
-ADMIN_ONLY = {'node-placement', 'review-policy'}
+ADMIN_ONLY = {'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'review-policy'}
 LABELS = {
     'display': ('settings', 'tabs.appearance.label'),
     'owned-agents': ('settings', 'tabs.owned_agents.label'),
@@ -47,7 +47,6 @@ LABELS = {
     'review-policy': ('settings', 'tabs.session_review.label'),
     'diagnostics': ('app-settings', 'settingsCategories.diagnosticsAndLogs'),
 }
-ADMIN_ONLY = ('persistent-defaults', 'summaries', 'card-dispatch', 'review-policy')
 ROWS_JS = """() => [...document.querySelectorAll('[data-testid="settings-category-sidebar"] [data-testid^="settings-category-"]')].map(row => {
   const box = row.getBoundingClientRect();
   const clipped = [...row.querySelectorAll('div[dir]')].filter(text => {

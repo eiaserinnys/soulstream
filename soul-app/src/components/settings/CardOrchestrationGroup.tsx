@@ -4,8 +4,9 @@ import type { CardOrchestrationPayload } from '../../api/adminSettingsEndpoints'
 import { parseOrchestrationPolicy, type OrchestrationCandidate, type OrchestrationPolicy } from '../../../../packages/wire-schema/src/card_orchestration';
 import { translate as appTranslate } from '../../i18n/appI18n';
 import { SettingsLoadState, SettingsSaveResult } from './SettingsAdminStates';
-import { SettingsFormGroup, SettingsInput, SettingsNotice, SettingsToggleRow } from './SettingsFormParts';
+import { SettingsFieldPair, SettingsFormGroup, SettingsInput, SettingsNotice, SettingsToggleRow } from './SettingsFormParts';
 import { moveItem, SettingsOrderList } from './SettingsOrderList';
+import { useSettingsWorkspace } from './SettingsWorkspaceContext';
 import { useAdminSetting } from './useAdminSetting';
 
 function policyProblem(policy: OrchestrationPolicy): string | null {
@@ -35,6 +36,7 @@ const FOLDERS = [
 export function CardOrchestrationGroup({ setting, disabled }: { setting: ReturnType<typeof useCardOrchestrationSetting>; disabled: boolean }) {
   const { t: translate } = useTranslation();
   const { payload, draft } = setting;
+  const wide = useSettingsWorkspace()?.wide ?? false;
   const updateCandidates = (update: (current: OrchestrationCandidate[]) => OrchestrationCandidate[]) =>
     setting.change(current => ({ ...current, candidates: update(current.candidates) }));
   const updateCandidate = (index: number, patch: Partial<OrchestrationCandidate>) =>
@@ -56,16 +58,20 @@ export function CardOrchestrationGroup({ setting, disabled }: { setting: ReturnT
         onRemove={index => updateCandidates(current => current.filter((_, position) => position !== index))}
         rows={draft.candidates.map((item, index) => {
           const priority = { priority: index + 1 };
+          const textField = (field: typeof FIELDS[number]) => <SettingsInput label={translate(field.label)} accessibilityLabel={translate(field.aria, priority)}
+            autoCapitalize="none" autoCorrect={false} editable={!disabled} value={item[field.key]}
+            onChangeText={value => updateCandidate(index, { [field.key]: value })}/>;
           return {
             name: translate('jobs:dispatch.priority', priority),
             labels: { up: translate('jobs:dispatch.movePriorityUp', priority), down: translate('jobs:dispatch.movePriorityDown', priority), remove: translate('jobs:dispatch.removePriority', priority) },
             content: <>
-              {FIELDS.map(field => <SettingsInput key={field.key} label={translate(field.label)} accessibilityLabel={translate(field.aria, priority)}
-                autoCapitalize="none" autoCorrect={false} editable={!disabled} value={item[field.key]}
-                onChangeText={value => updateCandidate(index, { [field.key]: value })}/>)}
-              <SettingsInput label={translate('jobs:dispatch.minRemaining')} accessibilityLabel={translate('jobs:dispatch.priorityMinRemaining', priority)}
-                keyboardType="number-pad" editable={!disabled} value={String(item.minimumRemainingPercent)}
-                onChangeText={value => updateCandidate(index, { minimumRemainingPercent: Number(value.replace(/[^0-9]/g, '')) })}/>
+              <SettingsFieldPair sideBySide={wide}>{textField(FIELDS[0])}{textField(FIELDS[1])}</SettingsFieldPair>
+              <SettingsFieldPair sideBySide={wide}>
+                {textField(FIELDS[2])}
+                <SettingsInput label={translate('jobs:dispatch.minRemaining')} accessibilityLabel={translate('jobs:dispatch.priorityMinRemaining', priority)}
+                  keyboardType="number-pad" editable={!disabled} value={String(item.minimumRemainingPercent)}
+                  onChangeText={value => updateCandidate(index, { minimumRemainingPercent: Number(value.replace(/[^0-9]/g, '')) })}/>
+              </SettingsFieldPair>
             </>,
           };
         })}
