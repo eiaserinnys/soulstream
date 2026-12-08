@@ -2118,7 +2118,10 @@
               "sessions",
               "now_history",
               "questions_history",
-              "items_evidence"
+              "items_evidence",
+              "items",
+              "questions",
+              "now"
             ],
             "type": "string"
           },
@@ -4167,6 +4170,7 @@
           "type": "string"
         },
         "caveat": {
+          "maxLength": 60,
           "type": "string"
         },
         "check": {
@@ -4250,6 +4254,7 @@
           "type": "string"
         },
         "result": {
+          "maxLength": 80,
           "type": "string"
         },
         "state": {
@@ -4406,6 +4411,7 @@
       "properties": {
         "ask": {
           "description": "사용자가 볼 것 한 줄. 60자까지, 식별자 없이",
+          "maxLength": 60,
           "type": "string"
         },
         "caller_session_id": {
@@ -5427,6 +5433,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
         "ask": {
+          "maxLength": 60,
           "type": "string"
         },
         "caller_session_id": {
@@ -5443,6 +5450,7 @@
           "type": "integer"
         },
         "now": {
+          "maxLength": 60,
           "type": "string"
         },
         "turn": {

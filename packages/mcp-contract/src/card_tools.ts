@@ -37,6 +37,10 @@ export const cardEvidenceSchema = z.union([
 ]);
 export const cardQuestionAttachmentsSchema = z.array(cardEvidenceSchema).max(4, "첨부는 4개까지입니다");
 export const CARD_QUESTION_TEXT_MAX = 1200;
+export const CARD_SHORT_TEXT_MAX = { now: 60, ask: 60, result: 80, caveat: 60 } as const;
+const shortCardText = (field: keyof typeof CARD_SHORT_TEXT_MAX) =>
+  z.string().max(CARD_SHORT_TEXT_MAX[field], `${field}은 ${CARD_SHORT_TEXT_MAX[field]}자까지입니다`);
+export const CARD_ALWAYS_INCLUDED_SECTIONS = ["items", "questions", "now"] as const;
 export type CardQuestionInputShape = {
   text: string;
   title?: string;
@@ -93,7 +97,7 @@ const itemEvidence = cardEvidenceSchema;
 const reviewReport = z.string().refine(value => value.trim().length > 0 && [...value.trim()].length <= 2000)
   .describe("일을 마친 결과 보고. 카드 커멘트로 남는다. 2000자까지");
 const knownCardVersion = z.number().int().positive().optional().describe("알면 넣는다. 지금 판과 다르면 CARD_VERSION_CONFLICT");
-const reviewInput = { ...scope, ask:z.string().describe("사용자가 볼 것 한 줄. 60자까지, 식별자 없이").optional(), report:reviewReport, expected_version:knownCardVersion };
+const reviewInput = { ...scope, ask:shortCardText("ask").describe("사용자가 볼 것 한 줄. 60자까지, 식별자 없이").optional(), report:reviewReport, expected_version:knownCardVersion };
 
 export const cardTools = {
   ...cardMaintenanceTools,
@@ -129,7 +133,7 @@ export const cardTools = {
   }, audience: "all" },
   get_card: { name: "get_card", config: {
     description: "card_id에 전체 UUID, 카드 번호(#785) 또는 숫자 문자열(785)을 넣습니다. 기본은 카드 현황, 저장된 결과와 근거, 미답 질문, 전문별 이용 가능 수와 changeToken만 반환합니다. include로 필요한 종류만 펼치고 limit/text_limit/cursors로 페이지를 읽습니다. since가 같으면 unchanged만 반환하고, 바뀐 종류는 현재값으로 교체(replace)됩니다. 항목(items)의 증거는 기본으로 type, label, attachment_id만 싣고, 주소와 descriptor까지 전부 받으려면 include에 items_evidence를 넣는다.",
-    inputSchema: { ...scope, include: z.array(z.enum(["request", "brief", "attachments", "comments", "notes", "reports", "sessions", "now_history", "questions_history", "items_evidence"])).optional(),
+    inputSchema: { ...scope, include: z.array(z.enum(["request", "brief", "attachments", "comments", "notes", "reports", "sessions", "now_history", "questions_history", "items_evidence", ...CARD_ALWAYS_INCLUDED_SECTIONS])).optional(),
       limit: z.number().int().min(1).max(50).optional().describe("각 목록 페이지의 항목 수. 정수 1~50, 생략 시 20."), text_limit: z.number().int().min(1).max(4000).optional().describe("텍스트 전문 한 페이지의 문자 수. 정수 1~4000, 생략 시 4000. 다음 페이지는 해당 전문의 nextCursor를 cursors에 넣어 읽는다."),
       cursors: z.record(z.string(), id).optional(), since: id.optional() },
   }, audience: "all" },
@@ -190,11 +194,11 @@ export const cardTools = {
   }, audience: "internal" },
   report_card_item: { name: "report_card_item", config: {
     description: "담당 항목을 doing, done, dropped로 알립니다. 끝나거나 빼면 result에 결과나 까닭 한 줄(80자까지)을 쓰고 evidence에 캡처와 링크를 넷까지 답니다(설명 40자까지). 못 본 것은 caveat(60자까지)에 적습니다. 사용자가 확인한 항목을 고칠 때는 reopen_reason(80자까지)이 필요합니다. 커밋, 경로, URL 같은 식별자는 노트에 적습니다.",
-    inputSchema: { ...scope,item_id:itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:z.array(itemEvidence).optional(),caveat:z.string().optional(),reopen_reason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional(),expected_version:knownCardVersion },
+    inputSchema: { ...scope,item_id:itemId,state:z.enum(["doing","done","dropped"]),result:shortCardText("result").optional(),evidence:z.array(itemEvidence).optional(),caveat:shortCardText("caveat").optional(),reopen_reason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional(),expected_version:knownCardVersion },
   }, audience: "internal" },
   update_card_now: { name: "update_card_now", config: {
     description: "담당 카드의 지금 한 줄과 누구 차례인지를 고쳐 씁니다. now와 ask는 각각 60자까지이며 식별자를 넣지 않습니다. turn=user면 ask에 사용자가 볼 것을 적으세요. 실행 중에는 턴을 끝내기 전에 현재와 맞춥니다. 검수를 요청했거나 완료, 취소, 보류한 카드는 다시 맞추지 않고 턴을 끝냅니다. 검수 대기 카드에는 ask만 바뀌고 지금 한 줄은 버려지며, 완료·취소·보류 카드에는 거부됩니다.",
-    inputSchema: { ...scope,now:z.string(),turn:z.enum(["agent","user","outside"]),ask:z.string().optional(),expected_version:knownCardVersion },
+    inputSchema: { ...scope,now:shortCardText("now"),turn:z.enum(["agent","user","outside"]),ask:shortCardText("ask").optional(),expected_version:knownCardVersion },
   }, audience: "internal" },
   set_card_depends_on: { name: "set_card_depends_on", config: {
     description: "담당 카드의 선행 카드(#12 또는 UUID, 10장까지)를 통째로 바꿉니다. 빈 배열이면 모두 지웁니다. 시작한 카드에도 씁니다. 순환과 취소된 카드는 거부합니다. 선행을 기다리는 동안은 카드를 막힘으로 두세요. 선행이 모두 끝나면 서버가 [선행 카드 완료]를 보냅니다. 시작 전 카드는 update_unstarted_card를 쓰세요.",
