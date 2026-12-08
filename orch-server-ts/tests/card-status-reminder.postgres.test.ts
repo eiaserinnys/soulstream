@@ -114,6 +114,13 @@ describe("durable card status reminders", () => {
     await dispatcher.sessionEnded("root"); expect(messages).toHaveBeenCalledTimes(2);
     await unchanged(id, "blocked");
   });
+  it.each([["question", 0], ["no_report", 1]])("not_running for a card blocked by %s sends %i reminders", async (blockedKind, sent) => {
+    const id = await seed("blocked", "running");
+    await h.sql`UPDATE cards SET blocked_kind=${blockedKind} WHERE id=${id}`;
+    await dispatcher.sessionEnded("root");
+    expect(messages).toHaveBeenCalledTimes(sent);
+    await unchanged(id, "blocked");
+  });
   it("reminds once when a delivered user comment has no later card change", async () => {
     const id = await seed("review", undefined, "running");
     const comment = await deliveredComment(id, "수정해 주세요", "unhandled-comment");

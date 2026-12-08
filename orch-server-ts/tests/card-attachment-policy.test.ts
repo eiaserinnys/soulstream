@@ -146,6 +146,17 @@ describe("requireCardAttachmentReuse", () => {
   });
 });
 
+describe("card attachment link denial message", () => {
+  it("says who can make the attachment linkable to the card", async () => {
+    const { sql } = fakeSql(() => [committedAsset({ registration_scope: { type: "card", id: "card-9" } })]);
+    await expect(requireCardAttachmentTx(sql, { id: "card-1", assignee_session_id: "session-owner" }, { sessionId: "session-owner" }, "asset-1", "link"))
+      .rejects.toMatchObject({
+        code: "ATTACHMENT_CARD_SCOPE_DENIED",
+        message: expect.stringContaining("담당 세션이나 이 카드에 속한 세션이 파일을 이 카드 범위로 새로 등록하면 연결할 수 있습니다."),
+      });
+  });
+});
+
 describe("card attachment reuse preparation", () => {
   it.each(["alias", "materialized"])("denies a foreign %s before reading or uploading", async (kind) => {
     const path = kind === "alias" ? "media/foreign.png" : "incoming/session-other/assets/asset-1/shot.png";

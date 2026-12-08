@@ -109,6 +109,15 @@ describe("worker attachment read service", () => {
       .resolves.toMatchObject({ upload_status: "committed" });
   });
 
+  it("says how the session can get read access when no reference exists", async () => {
+    const fixture = makeFixture();
+
+    await expect(fixture.service.metadata(input)).rejects.toMatchObject({
+      code: "ATTACHMENT_REF_REQUIRED",
+      message: expect.stringMatching(/^Attachment access denied\. .*카드에 첨부를 연결하거나.*읽을 수 있습니다\.$/),
+    });
+  });
+
   it("rejects canonical delivery-only access for resolve mode", async () => {
     const fixture = makeFixture({ delivery: {
       targetSessionId: input.sessionId,
