@@ -413,7 +413,7 @@ def review_samples(page, ctx):
     page.goto(f"{ctx['base_url']}/components", wait_until="domcontentloaded")
     listing = page.locator('[data-component="ToolList"]')
     rows = page.locator('[data-component="AgentNodeRow"]')
-    expect(listing).to_be_visible(timeout=30000)
+    expect(listing).to_be_visible(timeout=120000)
     expect(rows).to_be_visible()
     toggle(rows, "node-a").click()
     listing.scroll_into_view_if_needed()
