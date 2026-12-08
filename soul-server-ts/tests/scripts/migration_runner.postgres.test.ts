@@ -148,6 +148,7 @@ describe.sequential("versioned migration runner", () => {
       expect(eventTypeIndex).toMatchObject({ indisvalid: true, indisready: true, indnkeyatts: 1, indnatts: 4 });
       expect(eventTypeIndex!.definition).toContain("INCLUDE (session_id, id, created_at)");
 
+      await sql`ALTER TABLE session_deliveries DROP COLUMN closed_at, DROP COLUMN close_outcome`;
       await seedLegacyV1Ledger(sql);
       const ledgerRows = async () => [...await sql<MigrationLedgerRow[]>`
         SELECT ordinal, migration_id, checksum, release_id, applied_at::text AS applied_at, applied_kind
@@ -227,6 +228,14 @@ describe.sequential("versioned migration runner", () => {
         release_id: "baseline-rebase-test",
         applied_kind: "migration",
       }))]);
+      expect([...await sql`
+        SELECT column_name, data_type, character_maximum_length FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'session_deliveries'
+          AND column_name IN ('closed_at', 'close_outcome') ORDER BY column_name
+      `]).toEqual([
+        { column_name: "close_outcome", data_type: "character varying", character_maximum_length: 24 },
+        { column_name: "closed_at", data_type: "timestamp with time zone", character_maximum_length: null },
+      ]);
 
       const backups = readdirSync(backupDirectory)
         .filter((name) => /^schema-migrations-v1-backup-.+\.tsv$/.test(name));

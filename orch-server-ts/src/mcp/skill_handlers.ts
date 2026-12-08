@@ -22,6 +22,43 @@ function catalogLoadError(error: unknown, fallback: string): string {
   return fallback;
 }
 
+const SCRIPT_FOLDER_GUIDE =
+  "스크립트만 든 공통 파일 폴더는 load_skill 대상이 아니며 $AGENT_COMMON_FILES_DIR/skills/<이름>/scripts/ 아래 파일을 경로로 직접 실행합니다.";
+
+function editDistance(left: string, right: string): number {
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= left.length; row += 1) {
+    const current = [row];
+    for (let column = 1; column <= right.length; column += 1) {
+      const substitution = previous[column - 1]! + (left[row - 1] === right[column - 1] ? 0 : 1);
+      current.push(Math.min(previous[column]! + 1, current[column - 1]! + 1, substitution));
+    }
+    previous = current;
+  }
+  return previous[right.length]!;
+}
+
+function similarNames(requested: string, names: readonly string[]): string[] {
+  const target = requested.trim().toLowerCase();
+  const maxDistance = Math.min(3, Math.floor(target.length / 3));
+  return names
+    .map((name) => ({ name, lower: name.toLowerCase() }))
+    .map(({ name, lower }) => ({ name, lower, distance: editDistance(target, lower) }))
+    .filter(({ lower, distance }) => lower.includes(target) || target.includes(lower) || distance <= maxDistance)
+    .sort((left, right) => left.distance - right.distance || left.name.localeCompare(right.name))
+    .slice(0, 3)
+    .map(({ name }) => name);
+}
+
+function skillNotFound(name: string, visibleNames: readonly string[]) {
+  const similar = similarNames(name, visibleNames);
+  return errorResult([
+    `Skill not found: ${name}`,
+    ...(similar.length > 0 ? [`비슷한 이름: ${similar.join(", ")}`] : []),
+    SCRIPT_FOLDER_GUIDE,
+  ].join("\n"));
+}
+
 export const skillHandlers = {
   search_skills: async (options, { query, limit }) => {
       const skills = options.skills;
@@ -218,6 +255,7 @@ export const skillHandlers = {
     );
     const atom = { enabled: skills.enabled, serverUrl: skills.serverUrl, apiKey: skills.apiKey };
     if (!skill) {
+      const visibleNames = catalog.map((item) => item.name);
       try {
         const catalogs = await loadDomainCatalog({
           nodeId: skills.catalogsNodeId ?? "",
@@ -225,6 +263,7 @@ export const skillHandlers = {
           logger: skills.logger,
           httpClient: skills.httpClient,
         });
+        visibleNames.push(...catalogs.map((item) => item.name));
         const requestedName = String(name).trim().toLowerCase();
         const entry = catalogs.find((item) =>
           [item.name, ...(item.aliases ?? [])].some((candidate) => candidate.trim().toLowerCase() === requestedName),
@@ -244,9 +283,9 @@ export const skillHandlers = {
           });
         }
       } catch {
-        return errorResult(`Skill not found: ${String(name)}`);
+        return skillNotFound(String(name), visibleNames);
       }
-      return errorResult(`Skill not found: ${String(name)}`);
+      return skillNotFound(String(name), visibleNames);
     }
     if (!skill.nodeId) return errorResult(`Skill catalog entry has no source node id: ${skill.name}`);
 

@@ -28,6 +28,7 @@ import { readSupervisedCardContext } from "./supervised_card_context.js";
 import {
   parseCardReference,
   cardQuestionInputIssues,
+  cardQuestionTitleSchema,
   type CardReferenceLookupResult,
   type CardCheck,
   type CardCloseWhen,
@@ -81,6 +82,7 @@ import {
   type CardNowTurn,
   type ReportCardItemInput,
 } from "./card_item_rules.js";
+import { normalizeCardQuestionText, normalizeCardVisibleText } from "./card_visible_text.js";
 import { hasQuestionThreadUserInputAfterLastReplyTx, hasUserInputAfterLastReplyTx, readCardItemSourceTx } from "./control_plane/card_item_store.js";
 import { parseVerificationWakeAt, verificationWaitNow } from "./card_verification_wait.js";
 import { claimableCardSessions, assertSingleCardAssignee, translateAssigneeConflict, invalidCard } from "./card_assignee.js";
@@ -541,7 +543,7 @@ export class CardControlPlaneService {
     const commentId=existingCommentId ?? randomUUID();
     const prepared=this.prepareAddComment(params,commentId);
     const result=await this.mutateCard(params,"add_card_comment",prepared.payload,async (sql,card,eventId,payload) => {
-      return this.applyAddCommentTx(sql,card,eventId,payload,params,commentId,prepared.kind,prepared.external,prepared.reply);
+      return this.applyAddCommentTx(sql,card,eventId,payload,prepared.params,commentId,prepared.kind,prepared.external,prepared.reply);
     });
     const storedId=String(result.operation.payload_json.comment_id ?? commentId);
     const comment=await this.repo.getComment(params.cardId,storedId);
@@ -568,7 +570,7 @@ export class CardControlPlaneService {
         if (params.expectedVersion!==undefined && locked.version!==params.expectedVersion)
           throw new CardVersionConflict("card",card.id,params.expectedVersion,locked.version,locked.number);
         previousStatus=locked.status;
-        questionChanged=await this.applyAddCommentTx(tx,locked,eventId,payload,params,params.commentId,prepared.kind,prepared.external,prepared.reply,entrance);
+        questionChanged=await this.applyAddCommentTx(tx,locked,eventId,payload,prepared.params,params.commentId,prepared.kind,prepared.external,prepared.reply,entrance);
       },
     });
     const savedCard=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${params.cardId}`)[0];
@@ -579,8 +581,11 @@ export class CardControlPlaneService {
     return {...result,card:savedCard,comment,previousStatus,questionChanged};
   }
   markCommentDelivered(cardId:string,commentId:string) { return this.repo.markCommentDelivered(cardId,commentId); }
-  async askQuestion(params: CardMutationParams & { text:string; title?:string; kind?:CardQuestionKind;
+  async askQuestion(input: CardMutationParams & { text:string; title?:string; kind?:CardQuestionKind;
     options?:(string | CardQuestionOption)[]; attachments?:CardQuestionAttachmentInput[]; questionId?:string }) {
+    const params=input.actorKind === "agent" ? normalizeCardQuestionText(input) : input;
+    const titleIssue=cardQuestionTitleSchema.optional().safeParse(params.title).error?.issues[0];
+    if (titleIssue) throw invalid(`title: ${titleIssue.message}`);
     const issues=cardQuestionInputIssues(params);
     if (issues.length) { const first=issues[0]!; throw invalid(`${first.path.join(".")}: ${first.message}`); }
     const editing=params.questionId !== undefined;
@@ -700,12 +705,14 @@ export class CardControlPlaneService {
     assertCardCommandEntrance('ADD_COMMENT',{hasMode:Boolean(params.mode),requestedSpoken:params.kind==='spoken'}, {kind:params.actorKind,sessionId:params.actorSessionId});
     const external=params.actorKind === "llm";
     const reply=params.mode === "reply";
+    const body=reply ? normalizeCardVisibleText(params.body) : params.body;
     const kind=external ? "comment" : params.actorKind === "agent" ? reply ? "comment" : "spoken" : params.kind ?? "comment";
     return {
       external,
       reply,
       kind,
-      payload:{ comment_id:commentId,body:params.body,kind,
+      params:{...params,body},
+      payload:{ comment_id:commentId,body,kind,
         ...(params.itemId===undefined?{}:{item_id:params.itemId}),...(params.questionId===undefined?{}:{question_id:params.questionId}),...(reply ? {author_kind:"agent",session_id:params.actorSessionId} : {}) },
     };
   }
@@ -1009,7 +1016,7 @@ function invalid(message:string) { return Object.assign(new Error(message),{ sta
 /** 결과 보고는 앞뒤 공백을 걷어 본문으로 쓰고, 비었거나 2000자를 넘으면 트랜잭션 전에 거절한다. */
 function reportCommentText(value:string | undefined):string | null {
   if (value === undefined) return null;
-  const report=value.trim(),length=codePointLength(report);
+  const report=normalizeCardVisibleText(value.trim()),length=codePointLength(report);
   if (length === 0) throw invalid("report를 비워 둘 수 없습니다");
   if (length > 2000) throw invalid(`report는 2000자까지입니다. 지금 ${length}자로 ${length-2000}자 넘습니다. 결과 보고는 300~800자가 보통이니 파일, 커밋, 시험 수 같은 세부는 add_card_note로 옮기고 800자 안팎으로 다시 쓰세요`);
   return report;

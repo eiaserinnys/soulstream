@@ -44,7 +44,7 @@ export function focusCardRail(container: HTMLElement | null) {
   (container?.querySelector<HTMLElement>(CURRENT_ROW) ?? container?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
 }
 
-function readCollapsed(): CardRailGroupKey[] {
+export function readCollapsed(): CardRailGroupKey[] {
   try {
     const stored = JSON.parse(window.localStorage.getItem(COLLAPSED_STORAGE_KEY) ?? "null") as { collapsed?: unknown } | null;
     if (Array.isArray(stored?.collapsed)) return stored.collapsed.filter((key): key is CardRailGroupKey => key === "archived" || TASK_STATUSES.some(status => status === key));

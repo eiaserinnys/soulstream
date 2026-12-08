@@ -39,7 +39,8 @@ const EMPTY_PENDING_CONFIRMATIONS:Readonly<Record<number,boolean>>={};
 export { cardRequestMarkdown } from "./card-request-markdown";
 export type CardDetailPaneProps={cardId:string;folders:readonly CatalogFolder[];onClose():void;onOpenSession(session:SessionSummary,selection?:CardSessionSelection):void;onOpenSessionById?(sessionId:string):void;onOpenCard?(cardId:string):void;focus?:string|null;initialSessionId?:string|null;sampleDetail?:CardDetail;sampleExecution?:CardExecutionState;onSampleChange?(update:(current:CardDetail)=>CardDetail):void;escapeRef?:Ref<CardEscapeLayer>;leadingAction?:ReactNode;trailingAction?:ReactNode;
  /** 처리를 시작할 때 부른다. 처리 뒤에 넘어갈 카드가 있을 수 있으면 넘어가는 함수를 낸다. */
- planAdvance?(cardId:string):(()=>void)|null};
+ planAdvance?(cardId:string):(()=>void)|null;
+ planCompleteAdvance?(cardId:string):((written:Promise<unknown>)=>void)|null};
 export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneProps) {
  const {t,i18n}=useTranslation();
  const {cardId,folders,onClose,onOpenSession,initialSessionId,sampleDetail,sampleExecution,onSampleChange}=props;
@@ -97,7 +98,14 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  const decision=useCardDecision(cardId,card,sampleDetail?patch=>updateSample(current=>({...current,card:{...current.card,...patch}})):undefined);
  const composing=useRef(composer.open);composing.current=composer.open;
  const planAdvance=()=>props.planAdvance?.(cardId);
+ const planCompletion=()=>composing.current?null:props.planCompleteAdvance?.(cardId);
  const decide=(target:"done"|"on_hold")=>{
+  if(target==="done"){
+   const advance=planCompletion();
+   const written=decision.decide(target);
+   advance?.(written);
+   return;
+  }
   const advance=planAdvance();
   void decision.decide(target,advance?()=>{if(!composing.current)advance();}:undefined);
  };
@@ -218,11 +226,17 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   onAskBack:()=>{setTargetItemId(null);composer.unfold("[data-card-ask-back]");setCardQuestionTarget(questionScope,{kind:"ask",questionId:openQuestion.id},true);},
   onAnswerFreely:()=>{setTargetItemId(null);composer.unfold("[data-card-answer-freely]");setCardQuestionTarget(questionScope,null,true);},
  }:null;
+ const changeStatus=async(...[latest,status,reason]:Parameters<CardStatusControl["change"]>)=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,...latest,status,...(status==="running"?{assigneeKind:"session",assigneeSessionId:current.sessions[0]?.sessionId??"sample-session"}: {})}}));else if(status==="running")await useCardStore.getState().execute(cardId,latest.version,t,resolveLanguage(i18n.resolvedLanguage,[i18n.language]));else await useCardStore.getState().mutate(cardId,"/status",{status,...(reason?{reason}:{})},"POST",t);};
  const statusControl:CardStatusControl={pending,
   assignment:sampleDetail?dialoguesAssignment:undefined,folders,
   saveSettings:sampleDetail?async(value)=>{const saved={...card,folderId:value.folderId,nodeId:value.nodeId,assigneeAgentId:value.agentId,modelPreset:value.modelPreset,version:card.version+1};updateSample(current=>({...current,card:saved}));return saved;}:undefined,
   load:()=>sampleDetail ? Promise.resolve(activeSample!) : useCardStore.getState().loadCard(cardId,t),
-  change:async(latest,status,reason)=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,...latest,status,...(status==="running"?{assigneeKind:"session",assigneeSessionId:current.sessions[0]?.sessionId??"sample-session"}: {})}}));else if(status==="running")await useCardStore.getState().execute(cardId,latest.version,t,resolveLanguage(i18n.resolvedLanguage,[i18n.language]));else await useCardStore.getState().mutate(cardId,"/status",{status,...(reason?{reason}:{})},"POST",t);},
+  change:async(latest,status,reason)=>{
+   const advance=status==="done"?planCompletion():null;
+   const written=changeStatus(latest,status,reason);
+   advance?.(written);
+   await written;
+  },
   changeColor:async(latest,color:CardColor)=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,color,version:latest.version+1}}));else await useCardStore.getState().mutate(cardId,"",{color},"PATCH",t);},
  };
  const dockStyle={"--v3-card-dock-height":`${dockHeight}px`} as CSSProperties;
@@ -242,10 +256,10 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  return <article ref={surface} className="v3-detail-pane v3-card-detail border border-glass-border glass-strong glass-chrome lg-rim" data-liquid-glass-webgl={webglActive?"true":undefined} data-testid="card-detail">
   <header className="v3-panel-header v3-panel-head v3-panel-head--card v3-folder-header v3-workspace-toolbar v3-detail-gutter">
    <PanelHeaderLayout leading={<>{props.leadingAction}<DashboardIconCap data-card-close label={t("cards.closeCard")} onClick={onClose}><ArrowLeft className="h-4 w-4"/></DashboardIconCap></>}
-    chips={<CardStatusPicker sampleExecution={sampleExecution} ref={statusPicker} card={card} onOpen={()=>{}} control={statusControl}/>}
+    chips={<CardStatusPicker key={card.id} sampleExecution={sampleExecution} ref={statusPicker} card={card} onOpen={()=>{}} control={statusControl}/>}
     title={<FolderTitleEditor variant="card" title={card.title} headingLevel={1} onRename={async title=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,title}}));else await useCardStore.getState().mutate(cardId,"",{title},"PATCH",t);}}/>}
     actions={<><div className="v3-folder-header-actions" data-complete-emphasis={allChecked||undefined}>
-    <CardStatusPicker trigger="more" triggerSize="default" card={card} onOpen={()=>{}} control={statusControl} sampleExecution={sampleExecution}/>
+    <CardStatusPicker key={card.id} trigger="more" triggerSize="default" card={card} onOpen={()=>{}} control={statusControl} sampleExecution={sampleExecution}/>
     <DashboardIconCap label={actionLabel} disabled={pending||decision.busy||execution?.phase==='pending'||card.status==='done'&&!execution} onClick={()=>{if(!allChecked&&(execution||startable))statusPicker.current?.request('running');else decide('done');}}>{execution?.phase==='pending'?<LoaderCircle className="h-4 w-4 animate-spin"/>:allChecked?<Check className="h-4 w-4"/>:execution?<RotateCw className="h-4 w-4"/>:startable?<Play className="h-4 w-4"/>:<Check className="h-4 w-4"/>}</DashboardIconCap>
    </div>
    {props.trailingAction}</>}/>

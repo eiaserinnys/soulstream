@@ -3,6 +3,7 @@ import {
   antigravityGatewayServerName,
 } from "./mcp_gateway.js";
 import { SHELL_COMMAND_ALLOW_SOURCE } from "../shell_rules/command_allow_source.js";
+import { PROCESS_KILL_DENIAL_SOURCE } from "../shell_rules/process_kill_denial.js";
 
 /**
  * dontAsk 프로필의 Claude 도구 정책을 agy 정의 `tools`와 PreToolUse 게이트로 옮긴다.
@@ -283,6 +284,8 @@ function protectedPath(value) {
 
 ${SHELL_COMMAND_ALLOW_SOURCE}
 
+${PROCESS_KILL_DENIAL_SOURCE}
+
 function wildcard(pattern, value) {
   const parts = pattern.split("*");
   if (parts.length === 1) return value === pattern;
@@ -309,8 +312,10 @@ if (WRITE_TOOLS.indexOf(name) >= 0 || EDIT_TOOLS.indexOf(name) >= 0) {
 }
 
 if (name === "run_command") {
-  if (isSubagent) allow();
   const command = typeof args.CommandLine === "string" ? args.CommandLine.trim() : "";
+  const processKill = processKillDenial(command);
+  if (processKill) deny(processKill);
+  if (isSubagent) allow();
   if (command === "") deny("missing command");
   const reason = commandDenial(policy.command, command);
   if (reason) deny(reason);

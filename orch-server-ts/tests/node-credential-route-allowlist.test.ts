@@ -279,6 +279,7 @@ function createRouteInventoryApp() {
       authBearerToken: "test-token",
       folders: { serviceProvider: async () => inert as never, authBearerToken: "test-token" },
     },
+    coordinatorSettingsRoutes: inert,
     cardDispatchSettingsRoutes: inert,
     cardOrchestrationRoutes: inert,
     cardOrchestrationDecisionRoutes: inert,

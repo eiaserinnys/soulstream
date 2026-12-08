@@ -977,7 +977,7 @@ describe("load_skill MCP execution", () => {
     const result = await call(h.options, "load_skill", { name: "not-found" });
 
     expect(result.isError).toBe(true);
-    expect(result.content).toContainEqual({ type: "text", text: "Skill not found: not-found" });
+    expect(result.content).toContainEqual({ type: "text", text: expect.stringMatching(/^Skill not found: not-found\n/) });
   });
 
   it("reads the selected skill body without reading the domain catalog or calling Jev when it has no pick", async () => {

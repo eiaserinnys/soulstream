@@ -6,7 +6,8 @@ import type { SessionDeliveryLookupRepository } from "../control_plane/repositor
 import { requireRequestSessionAccess, type SessionRequestAccessGuard } from "./session_resource_access.js";
 
 export type DeliveryRouteOptions = {
-  lookup: Pick<SessionDeliveryLookupRepository, "get" | "list">;
+  lookup: Pick<SessionDeliveryLookupRepository, "get" | "list">
+    & Partial<Pick<SessionDeliveryLookupRepository, "coordinatorSessionId" | "listOpenRequests" | "closeRequest">>;
   accessProvider: SessionRequestAccessGuard;
 };
 
@@ -35,7 +36,7 @@ export function registerDeliveryRoutes(app: FastifyInstance, options: DeliveryRo
     const { session_id: sessionId } = request.params as { session_id: string };
     const status = queryValue(request.query, "status");
     if (status !== undefined && status !== "" && !(typeof status === "string" && isDeliveryVisibleStatus(status))) {
-      return sendInvalidQuery(reply, "status", "status must be one of pending, queued, consumed, failed, superseded");
+      return sendInvalidQuery(reply, "status", "status must be one of pending, queued, consumed, closed, failed, superseded");
     }
     const limit = parseLimit(queryValue(request.query, "limit"));
     if (limit === null) {

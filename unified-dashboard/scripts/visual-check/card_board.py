@@ -76,6 +76,26 @@ NODES = [{
     "sessionCount": 1,
 }]
 NODES_STREAM = "event: snapshot\ndata: " + json.dumps(NODES) + "\n\n"
+PERSISTENT_SESSIONS = {
+    "sessions": [],
+    "total": 0,
+    "create_defaults": {
+        "node_id": "node-m",
+        "preferred_agent_id": None,
+        "settings": {
+            "default_model": {"model_preset": None, "reasoning_effort": None},
+            "fallback_models": [],
+            "show_generation_separator": True,
+            "show_character": True,
+            "show_jev_candidates": False,
+            "animate_character": True,
+            "turn_usage_mode": "collapsed",
+            "show_turn_usage": True,
+        },
+        "initial_instruction": "",
+        "unavailable_reason": None,
+    },
+}
 
 INIT_SCRIPT = """
 localStorage.setItem('soul-dashboard-theme', '__THEME__');
@@ -174,6 +194,10 @@ def install_page(context, theme: str) -> None:
     context.route(
         "**/api/nodes/*/agents",
         lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"agents": []})),
+    )
+    context.route(
+        "**/api/persistent-sessions",
+        lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(PERSISTENT_SESSIONS)),
     )
     context.route(
         "**/api/folders*",
@@ -415,6 +439,7 @@ def main() -> int:
                         viewport={"width": width, "height": 1000 if width >= 1280 else 1400},
                         color_scheme=theme,
                         reduced_motion="reduce",
+                        locale="ko-KR",
                     )
                     install_page(context, theme)
                     page = context.new_page()

@@ -226,6 +226,7 @@ function createAllOptInRouteApp() {
     defaultExecutionNodeRoutes: inert,
     installationSettingsRoutes: inert,
     summarySettingsRoutes: inert,
+    coordinatorSettingsRoutes: inert,
     cardDispatchSettingsRoutes: inert,
     cardOrchestrationRoutes: inert,
     cardOrchestrationDecisionRoutes: inert,

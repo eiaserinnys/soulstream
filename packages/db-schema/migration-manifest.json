@@ -12,6 +12,14 @@
     {
       "id": "003_u03b_async_event_search_outbox.sql",
       "sha256": "6baf263c8eae743d44ed8fc4204344e0fb3bf9e2814e93ff61cc08d0ae6e8903"
+    },
+    {
+      "id": "004_agent_profile_node_overrides.sql",
+      "sha256": "a15ab2be78db3f1d537ccfe41b754d8b98761abc27abd48fd27bfa5f2a84c970"
+    },
+    {
+      "id": "005_coordinator_requests.sql",
+      "sha256": "203d5c575c3a340f5fb9c07d76df132cc8aec2bd128d477da05d6ea14726a6e6"
     }
   ]
 }

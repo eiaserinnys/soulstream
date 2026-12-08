@@ -23,13 +23,12 @@ export const CHILD_SESSION_CHECK_THRESHOLD_MS = 300_000;
 export const CHILD_SESSION_CHECK_SECOND_THRESHOLD_MS = 900_000;
 /** 세 번째부터 같은 하위 세션의 확인 간격. */
 export const CHILD_SESSION_CHECK_REPEAT_THRESHOLD_MS = 1_200_000;
-/** 봉인이나 무거운 검증 명령이 도는 첫 확인은 이만큼 기다린다. */
+/** 도구 결과를 기다리는 중이면 첫 확인은 이만큼 기다린다. */
 export const CHILD_SESSION_LONG_COMMAND_THRESHOLD_MS = 900_000;
 export const CHILD_SESSION_CHECK_MAX_PER_CHECK = 10;
 export const CHILD_SESSION_CHECK_SOURCE = "child_session_check";
 
 const LIVE_TEXT_EVENT_TYPES = new Set(["text_start", "text_delta", "text_end"]);
-const LONG_RUNNING_COMMAND_PATTERN = /(?:^|[\s/"'])seal\.py\b|(?:^|[\s/"'])heavy_verify\.py\b/;
 const COMMAND_PREVIEW_CHARS = 120;
 const ERROR_SUMMARY_CHARS = 120;
 
@@ -70,7 +69,7 @@ type Candidate = {
 /**
  * 진행 중인 하위 세션이 유효 응답 없이 기준 시간을 넘겼는지 60초 주기로 확인하고,
  * 담당 세션에 알린다. 같은 하위 세션의 확인 간격은 5분, 15분, 이후 20분으로 늘리고,
- * 봉인이나 무거운 검증 명령이 도는 첫 확인은 15분까지 기다린다. 실시간 text 이벤트는 DB에
+ * 도구 결과를 기다리는 중이면 첫 확인은 15분까지 기다린다. 실시간 text 이벤트는 DB에
  * 없으므로 노드 이벤트 sink에서 세션별 마지막 수신 시각과 종류만 메모리에 모아 판정에 쓴다.
  */
 export class ChildSessionCheckService {
@@ -201,26 +200,14 @@ export class ChildSessionCheckService {
   }
 }
 
-/**
- * 하위 세션에서 이미 보낸 확인 수에 따른 필요 무응답 시간.
- * 첫 확인만 5분이고, 봉인이나 무거운 검증 명령이 도는 중이면 15분으로 늦춘다.
- */
 function thresholdForSilence(
   priorCount: number,
   toolStarts: readonly ChildSessionCheckToolStart[],
 ): number {
   if (priorCount === 1) return CHILD_SESSION_CHECK_SECOND_THRESHOLD_MS;
   if (priorCount >= 2) return CHILD_SESSION_CHECK_REPEAT_THRESHOLD_MS;
-  const primary = toolStarts.filter((tool) => !tool.answered)[0];
-  if (
-    primary !== undefined
-    && primary.toolUseId !== null
-    && primary.command !== null
-    && LONG_RUNNING_COMMAND_PATTERN.test(primary.command)
-  ) {
-    return CHILD_SESSION_LONG_COMMAND_THRESHOLD_MS;
-  }
-  return CHILD_SESSION_CHECK_THRESHOLD_MS;
+  const awaitingToolResult = toolStarts.some((tool) => !tool.answered && tool.toolUseId !== null);
+  return awaitingToolResult ? CHILD_SESSION_LONG_COMMAND_THRESHOLD_MS : CHILD_SESSION_CHECK_THRESHOLD_MS;
 }
 
 function deliveryIdFor(candidate: Candidate): string {

@@ -23,7 +23,7 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
           AND other.id<>${card.id} AND NOT other.archived)
       )
       SELECT c.id AS "cardId",c.number AS "cardNumber",c.title AS "cardTitle",c.version AS "cardVersion",
-        c.status AS "cardStatus",
+        c.status AS "cardStatus",c.blocked_kind AS "blockedKind",
         (EXTRACT(EPOCH FROM c.status_changed_at)*1000000)::bigint::text AS "statusEpochUs",
         r.session_id AS "rootSessionId",r.status AS "rootStatus",r.termination_reason AS "rootTerminationReason",
         r.termination_event_id AS "rootTerminationEventId",

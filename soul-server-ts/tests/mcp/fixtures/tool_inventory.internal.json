@@ -926,6 +926,32 @@
     "name": "call_settings_api"
   },
   {
+    "description": "조율 세션이 모델에 입력됐거나 전달 결과가 불확실한 요청을 처리 완료로 표시한다.",
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "delivery_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "outcome": {
+          "maxLength": 24,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "delivery_id"
+      ],
+      "type": "object"
+    },
+    "name": "close_request"
+  },
+  {
     "description": "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID만 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다. card_id를 주면 그 카드에 연결된 첨부를 첫 턴에 받는다.",
     "execution": {
       "taskSupport": "forbidden"
@@ -2118,7 +2144,10 @@
               "sessions",
               "now_history",
               "questions_history",
-              "items_evidence"
+              "items_evidence",
+              "items",
+              "questions",
+              "now"
             ],
             "type": "string"
           },
@@ -2229,7 +2258,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "send_message_to_session 결과의 delivery_id로 그 메시지의 전달 상태를 읽는다. 보이는 상태 status(pending, queued, consumed, failed, superseded), 원상태 state와 aggregate_state, 실패 사유 reason, 시도 횟수, 접수와 대기와 전달과 소비와 실패 시각을 돌려준다. 메시지 본문은 싣지 않는다.",
+    "description": "send_message_to_session 결과의 delivery_id로 그 메시지의 전달 상태를 읽는다. 보이는 상태 status(pending, queued, consumed, closed, failed, superseded), 원상태 state와 aggregate_state, 실패 사유 reason, 시도 횟수, 접수와 대기와 전달과 소비와 실패 시각을 돌려준다. 메시지 본문은 싣지 않는다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -2799,7 +2828,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "한 세션의 전달 기록을 최근 것부터 돌려준다. target_session_id(그 세션으로 온 메시지)나 source_session_id(그 세션이 보낸 메시지) 중 정확히 하나를 준다. status(pending, queued, consumed, failed, superseded)를 주면 그 상태만 남긴다. limit 기본 50, 최대 200. 항목 꼴은 get_delivery와 같다.",
+    "description": "한 세션의 전달 기록을 최근 것부터 돌려준다. target_session_id(그 세션으로 온 메시지)나 source_session_id(그 세션이 보낸 메시지) 중 정확히 하나를 준다. status(pending, queued, consumed, closed, failed, superseded)를 주면 그 상태만 남긴다. limit 기본 50, 최대 200. 항목 꼴은 get_delivery와 같다. 조율 세션은 open_requests=true만 전달해 모든 열린 요청의 본문과 카드 번호를 읽을 수 있다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -2811,6 +2840,9 @@
           "maximum": 200,
           "minimum": 1,
           "type": "integer"
+        },
+        "open_requests": {
+          "type": "boolean"
         },
         "source_session_id": {
           "minLength": 1,
@@ -4167,6 +4199,7 @@
           "type": "string"
         },
         "caveat": {
+          "maxLength": 60,
           "type": "string"
         },
         "check": {
@@ -4250,6 +4283,7 @@
           "type": "string"
         },
         "result": {
+          "maxLength": 80,
           "type": "string"
         },
         "state": {
@@ -4406,6 +4440,7 @@
       "properties": {
         "ask": {
           "description": "사용자가 볼 것 한 줄. 60자까지, 식별자 없이",
+          "maxLength": 60,
           "type": "string"
         },
         "caller_session_id": {
@@ -4854,6 +4889,31 @@
       "type": "object"
     },
     "name": "search_skills"
+  },
+  {
+    "description": "설정된 조율 세션의 다음 턴에 요청을 전달하고 장부의 delivery_id를 돌려준다.",
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "card_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "name": "send_message_to_coordinator"
   },
   {
     "description": "대상 세션에 메시지 전달. running이면 현재 턴 개입을 먼저 시도하고, 지금 전달할 수 없을 때만 next_turn 큐로 보낸다. 결과의 delivered·reason·consumeWhen을 확인한다. 종료된 세션은 auto-resume. local 실패 시 orch /intervene fallback. 영구 세션(PAS)에 보낼 때는 list_persistent_sessions로 고른 session_id 전체를 쓰고, ID를 짐작해 적지 않는다. 결과의 delivery_id로 get_delivery를 불러 전달 상태를 본다.",
@@ -5427,6 +5487,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
         "ask": {
+          "maxLength": 60,
           "type": "string"
         },
         "caller_session_id": {
@@ -5443,6 +5504,7 @@
           "type": "integer"
         },
         "now": {
+          "maxLength": 60,
           "type": "string"
         },
         "turn": {
@@ -5566,7 +5628,7 @@
     "name": "update_card_orchestration_settings"
   },
   {
-    "description": "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. 저장한 값은 각 노드가 30초 안에 받아 가 새 세션부터 적용되며 별도 적용 단계는 없다. node_bindings는 배열 전체를 교체한다. expected_version이 null이면 새 행을 만든다(이때 name 필수). allowed_tools, disallowed_tools, always_load_tools, claude_permission_mode는 빼면 유지하고 null이면 비우며 빈 배열은 빈 목록으로 저장한다.",
+    "description": "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. 저장한 값은 각 노드가 30초 안에 받아 가 새 세션부터 적용되며 별도 적용 단계는 없다. node_bindings는 배열 전체를 교체한다. 항목의 overrides는 그 노드에서만 최상위 값을 덮어쓰며, 키가 있으면 통째로 바꾸고({}는 모두 해제) 키가 없으면 기존 값을 유지한다. expected_version이 null이면 새 행을 만든다(이때 name 필수). allowed_tools, disallowed_tools, always_load_tools, claude_permission_mode는 빼면 유지하고 null이면 비우며 빈 배열은 빈 목록으로 저장한다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -5860,6 +5922,79 @@
               "node_id": {
                 "minLength": 1,
                 "type": "string"
+              },
+              "overrides": {
+                "additionalProperties": false,
+                "properties": {
+                  "allowed_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "always_load_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "backend": {
+                    "enum": [
+                      "claude",
+                      "codex",
+                      "antigravity",
+                      "opencode"
+                    ],
+                    "type": "string"
+                  },
+                  "claude_auto_memory_enabled": {
+                    "type": "boolean"
+                  },
+                  "claude_permission_mode": {
+                    "enum": [
+                      "default",
+                      "acceptEdits",
+                      "bypassPermissions",
+                      "plan",
+                      "dontAsk",
+                      "auto"
+                    ],
+                    "type": "string"
+                  },
+                  "context_scope": {
+                    "enum": [
+                      "full",
+                      "focused",
+                      "minimal"
+                    ],
+                    "type": "string"
+                  },
+                  "dedicated_purpose": {
+                    "enum": [
+                      "card_orchestration_decision"
+                    ],
+                    "type": "string"
+                  },
+                  "default_preset": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "disallowed_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "max_turns": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "type": "integer"
+                  },
+                  "requires_trusted_execution": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
               },
               "workspace_dir": {
                 "minLength": 1,

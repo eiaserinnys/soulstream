@@ -6,6 +6,8 @@ import {
   type DeliveryVisibleStatus,
 } from "../delivery_visible_status.js";
 
+const REQUEST_SOURCES = ["coordinator_request", "card_link_unbound"];
+
 export type DeliveryLookupRecord = {
   delivery_id: string;
   status: DeliveryVisibleStatus;
@@ -22,6 +24,8 @@ export type DeliveryLookupRecord = {
   delivered_at: string | null;
   consumed_at: string | null;
   failed_at: string | null;
+  closed_at?: string;
+  close_outcome?: string | null;
   updated_at: string;
 };
 
@@ -48,6 +52,8 @@ type DeliveryLookupRow = {
   consumed_at: Date | null;
   dead_lettered_at: Date | null;
   updated_at: Date;
+  closed_at: Date | null;
+  close_outcome: string | null;
 };
 
 export class SessionDeliveryLookupRepository {
@@ -60,6 +66,38 @@ export class SessionDeliveryLookupRepository {
     return rows[0] ? toRecord(rows[0]) : null;
   }
 
+  async coordinatorSessionId(): Promise<string | undefined> {
+    const rows = await this.sql<{ session_id: string }[]>`
+      SELECT sessions.session_id FROM system_settings
+      JOIN sessions ON sessions.session_id = system_settings.value->>'session_id'
+      WHERE setting_key = 'coordinator'
+        AND sessions.metadata @> '[{"type":"persistent_session"}]'::jsonb
+    `;
+    return rows[0]?.session_id;
+  }
+
+  async closeRequest(sessionId: string, deliveryId: string, outcome: string | undefined): Promise<boolean> {
+    const rows = await this.sql`
+      UPDATE session_deliveries
+      SET closed_at = COALESCE(closed_at, NOW()),
+          close_outcome = CASE WHEN closed_at IS NULL THEN ${outcome ?? null} ELSE close_outcome END
+      WHERE delivery_id = ${deliveryId} AND target_session_id = ${sessionId}
+        AND source = ANY(${REQUEST_SOURCES}::text[]) AND state IN ('consumed', 'uncertain')
+      RETURNING delivery_id
+    `;
+    return rows.length > 0;
+  }
+
+  async listOpenRequests(sessionId: string) {
+    const rows = await this.sql<(DeliveryLookupRow & { text: string; card_id: string | null })[]>`
+      SELECT ${this.sql(LOOKUP_COLUMNS)}, payload->>'text' AS text, producer_id AS card_id
+      FROM session_deliveries
+      WHERE target_session_id = ${sessionId} AND closed_at IS NULL AND source = ANY(${REQUEST_SOURCES}::text[])
+      ORDER BY created_at DESC, enqueue_sequence DESC
+    `;
+    return rows.map(row => ({ ...toRecord(row), text: row.text, card_id: row.card_id }));
+  }
+
   async list(query: DeliveryListQuery): Promise<DeliveryLookupRecord[]> {
     const sessionFilter = "target_session_id" in query.session
       ? this.sql`target_session_id = ${query.session.target_session_id}`
@@ -70,7 +108,8 @@ export class SessionDeliveryLookupRepository {
         : this.sql`(aggregate_state <> 'dead_letter' AND state = ANY(${deliveryStatesForVisibleStatus(query.status)}::text[]))`;
     const rows = await this.sql<DeliveryLookupRow[]>`
       SELECT ${this.sql(LOOKUP_COLUMNS)} FROM session_deliveries
-      WHERE ${sessionFilter} AND ${statusFilter}
+      WHERE ${sessionFilter} AND (${query.status === "closed" ? this.sql`closed_at IS NOT NULL`
+        : query.status === undefined ? this.sql`TRUE` : this.sql`closed_at IS NULL AND ${statusFilter}`})
       ORDER BY created_at DESC, enqueue_sequence DESC
       LIMIT ${query.limit}
     `;
@@ -81,7 +120,7 @@ export class SessionDeliveryLookupRepository {
 const LOOKUP_COLUMNS = [
   "delivery_id", "state", "aggregate_state", "dead_letter_reason", "last_error", "source", "intent",
   "source_session_id", "target_session_id", "attempt_count", "created_at", "queued_at", "delivered_at",
-  "consumed_at", "dead_lettered_at", "updated_at",
+  "consumed_at", "dead_lettered_at", "updated_at", "closed_at", "close_outcome",
 ] as const;
 
 function toRecord(row: DeliveryLookupRow): DeliveryLookupRecord {
@@ -102,6 +141,7 @@ function toRecord(row: DeliveryLookupRow): DeliveryLookupRecord {
     consumed_at: isoOrNull(row.consumed_at),
     failed_at: isoOrNull(row.dead_lettered_at),
     updated_at: row.updated_at.toISOString(),
+    ...(row.closed_at ? { closed_at: row.closed_at.toISOString(), close_outcome: row.close_outcome } : {}),
   };
 }
 

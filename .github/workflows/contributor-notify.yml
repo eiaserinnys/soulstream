@@ -1,0 +1,170 @@
+# Contributor feedback notification (sandbox workflow and draft for the maintainer).
+#
+# What it is for: a contributor's own Soulstream learns that there is maintainer
+# feedback on a PR or issue. Put the relay address in the repository secret
+# CONTRIB_PR_WEBHOOK_URL contains only the HTTPS endpoint. CONTRIB_PR_WEBHOOK_TOKEN
+# is the dedicated receiver bearer token. If either is empty, delivery is skipped.
+#
+# The payload is only a pointer: ids, URLs, titles, logins and states. The text of
+# comments, reviews and PRs is never sent. The receiver re-reads every item from
+# the GitHub API and applies its own rules about whose feedback counts, so the repo
+# owner is deliberately NOT skipped here (the owner is usually the reviewer). Bot
+# authors are skipped. request_id is stable per GitHub item, so a re-run of a job
+# is not delivered twice. It names the repository, so two repositories can share one
+# webhook, and for pull_request_target it carries the event's timestamp, so closing a
+# PR again after a reopen is a new delivery.
+#
+# Reviews and inline review comments take two steps, because GitHub gives no secrets
+# to those runs on a fork PR: contributor-notify-capture.yml (no secrets) stores the
+# ids as an artifact, and the notify-captured job below, which runs in the base
+# repository through workflow_run, reads them back and sends the notification. Both
+# files must be on the default branch. The other triggers here (issue_comment, issues,
+# pull_request_target) work for forks as they are.
+#
+# pull_request_target and workflow_run have secrets, so this workflow must never check
+# out or execute anything from the PR. It reads only the event file and, from the
+# artifact, whole numbers.
+
+name: Contributor feedback notify
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: [Contributor feedback capture]
+    types: [completed]
+  pull_request_target:
+    types: [opened, reopened, closed]
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      (github.event_name == 'issue_comment' &&
+      github.event.comment.user.type != 'Bot') ||
+      (github.event_name == 'pull_request_target' &&
+      github.event.pull_request.user.type != 'Bot') ||
+      (github.event_name == 'issues' &&
+      github.event.issue.user.type != 'Bot')
+    steps:
+      - name: Send metadata to the contributor's Soulstream
+        env:
+          WEBHOOK_URL: ${{ secrets.CONTRIB_PR_WEBHOOK_URL }}
+          WEBHOOK_TOKEN: ${{ secrets.CONTRIB_PR_WEBHOOK_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${WEBHOOK_URL:-}" ] || [ -z "${WEBHOOK_TOKEN:-}" ]; then
+            echo "::warning::contributor notification webhook not configured; nothing sent"
+            exit 0
+          fi
+
+          payload_file="$RUNNER_TEMP/contributor-notify.json"
+
+          jq --arg event "$GITHUB_EVENT_NAME" --arg repo "$GITHUB_REPOSITORY" '
+            def head($kind; $id):
+              {kind: $kind, request_id: "gh-\($repo | gsub("/"; "-"))-\($id)", test: false, trigger: $event, action: .action, repo: $repo};
+            def pr_ref:
+              {number, title, url: .html_url, author: .user.login, state};
+            def comment_ref:
+              {id, url: .html_url, author: .user.login, author_association, created_at};
+
+            if $event == "issue_comment" then
+              head("soulstream-comment"; "comment-\(.comment.id)") + {
+                issue: (.issue | {number, title, url: .html_url, is_pr: (.pull_request != null), state, author: .user.login}),
+                comment: (.comment | comment_ref)
+              }
+            elif $event == "pull_request_target" then
+              head("soulstream-pr"; "pr-\(.pull_request.number)-\(.action)-\(.pull_request.updated_at | gsub("[^0-9]"; ""))") + {
+                pr: (.pull_request | {
+                  number, title, url: .html_url, author: .user.login, author_association,
+                  base_ref: .base.ref, head_ref: .head.ref, head_repo: (.head.repo.full_name // null),
+                  draft, state, merged
+                })
+              }
+            elif $event == "issues" then
+              head("soulstream-issue"; "issue-\(.issue.number)-\(.action)") + {
+                issue: (.issue | {number, title, url: .html_url, author: .user.login, author_association, state, created_at})
+              }
+            else
+              error("unexpected event \($event)")
+            end
+          ' "$GITHUB_EVENT_PATH" > "$payload_file"
+
+          echo "sending $(jq -r '.request_id' "$payload_file")"
+
+          # Keep the relay address and credentials out of curl logs.
+          if ! curl -sS --fail --max-time 20 --retry 2 -X POST \
+            -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer $WEBHOOK_TOKEN" \
+            --data-binary @"$payload_file" "$WEBHOOK_URL" > /dev/null 2>&1; then
+            echo "::warning::contributor notification webhook failed"
+            exit 0
+          fi
+
+  notify-captured:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success'
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: contributor-feedback
+          path: ${{ runner.temp }}/captured
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Send metadata to the contributor's Soulstream
+        env:
+          WEBHOOK_URL: ${{ secrets.CONTRIB_PR_WEBHOOK_URL }}
+          WEBHOOK_TOKEN: ${{ secrets.CONTRIB_PR_WEBHOOK_TOKEN }}
+          SOURCE_EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${WEBHOOK_URL:-}" ] || [ -z "${WEBHOOK_TOKEN:-}" ]; then
+            echo "::warning::contributor notification webhook not configured; nothing sent"
+            exit 0
+          fi
+
+          payload_file="$RUNNER_TEMP/contributor-notify.json"
+
+          # Rebuild the payload from numbers only; nothing else in the artifact is passed on.
+          jq --arg event "$SOURCE_EVENT" --arg repo "$GITHUB_REPOSITORY" '
+            def int: if type == "number" and . > 0 and . == floor then . else error("not an id") end;
+            def head($kind; $id; $action):
+              {kind: $kind, request_id: "gh-\($repo | gsub("/"; "-"))-\($id)", test: false, trigger: $event, action: $action, repo: $repo};
+            (.pr.number | int) as $pr
+            | "https://github.com/\($repo)/pull/\($pr)" as $url
+            | if $event == "pull_request_review" then
+                (.review.id | int) as $id
+                | head("soulstream-review"; "review-\($id)"; "submitted")
+                  + {pr: {number: $pr, url: $url}, review: {id: $id, url: "\($url)#pullrequestreview-\($id)"}}
+              elif $event == "pull_request_review_comment" then
+                (.comment.id | int) as $id
+                | head("soulstream-inline"; "inline-\($id)"; "created")
+                  + {pr: {number: $pr, url: $url}, comment: {id: $id, url: "\($url)#discussion_r\($id)"}}
+              else
+                error("unexpected event \($event)")
+              end
+          ' "$RUNNER_TEMP/captured/feedback.json" > "$payload_file"
+
+          echo "sending $(jq -r '.request_id' "$payload_file")"
+
+          # Keep the relay address and credentials out of curl logs.
+          if ! curl -sS --fail --max-time 20 --retry 2 -X POST \
+            -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer $WEBHOOK_TOKEN" \
+            --data-binary @"$payload_file" "$WEBHOOK_URL" > /dev/null 2>&1; then
+            echo "::warning::contributor notification webhook failed"
+            exit 0
+          fi

@@ -1,0 +1,40 @@
+# Step one of two for reviews and inline review comments (sandbox workflow and draft
+# for the maintainer). Step two is the workflow_run job in contributor-notify.yml.
+#
+# GitHub gives no secrets to pull_request_review or pull_request_review_comment runs
+# of a fork PR. This job therefore needs none: it only stores the event's metadata
+# (ids, never the text) as an artifact. A fork PR can change this file in its own
+# run, so step two treats the artifact as untrusted.
+
+name: Contributor feedback capture
+
+on:
+  pull_request_review:
+    types: [submitted]
+  pull_request_review_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      (github.event_name == 'pull_request_review' &&
+      github.event.review.user.type != 'Bot') ||
+      (github.event_name == 'pull_request_review_comment' &&
+      github.event.comment.user.type != 'Bot')
+    steps:
+      - name: Store the event metadata
+        run: |
+          set -euo pipefail
+
+          jq '{pr: {number: .pull_request.number}, review: {id: .review.id}, comment: {id: .comment.id}}' \
+            "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/feedback.json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: contributor-feedback
+          path: ${{ runner.temp }}/feedback.json
+          retention-days: 1

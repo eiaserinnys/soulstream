@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { STATUS_CODES } from "node:http";
-import { START_CARD_WORK_EXECUTION_REQUIRED, callWithReferenceTranslation, errorResultFromError, jsonResult, readOrchErrorEnvelopeText, type CallToolResult, type cardTools } from "@soulstream/mcp-contract";
+import { CARD_ALWAYS_INCLUDED_SECTIONS, START_CARD_WORK_EXECUTION_REQUIRED, callWithReferenceTranslation, errorResultFromError, jsonResult, readOrchErrorEnvelopeText, type CallToolResult, type cardTools } from "@soulstream/mcp-contract";
 import { allowed, readCardRouteBody, mutateCardRouteBody, cardRouteErrorResponse } from "../cards/card_route_body.js";
 import type { DispatchWorkInput } from "../cards/card_work_dispatch_service.js";
 import type { CardMcpGetInput, CardMcpListInput, CardMcpSearchInput } from "../cards/card_mcp_read.js";
@@ -222,10 +222,10 @@ function searchReadInput(args: Args): CardMcpSearchInput {
   if (typeof args.limit === "number") input.limit = args.limit;
   return input;
 }
-/** include의 items_evidence는 이 층이 처리하는 값이라 읽기 서비스에는 넘기지 않는다. */
 function splitItemsEvidence(include: unknown): { include: unknown; withEvidence: boolean } {
   if (!Array.isArray(include)) return { include, withEvidence: false };
-  return { include: include.filter(kind => kind !== "items_evidence"), withEvidence: include.includes("items_evidence") };
+  const handledHere: readonly unknown[] = ["items_evidence", ...CARD_ALWAYS_INCLUDED_SECTIONS];
+  return { include: include.filter(kind => !handledHere.includes(kind)), withEvidence: include.includes("items_evidence") };
 }
 /** 기본 get_card 응답의 항목 증거는 type, label, attachment_id만 남긴다. */
 function summarizeItemsEvidence<T extends Args>(result: T): T {
