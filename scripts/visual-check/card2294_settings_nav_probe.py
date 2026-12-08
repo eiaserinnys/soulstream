@@ -219,11 +219,11 @@ def agents_top(page, ctx):
     dialog = open_settings(page, ctx)
     choose(dialog, "에이전트")
     detail = dialog.locator(".config-detail")
-    expect(detail.get_by_test_id("agent-profile-editor")).to_be_visible()
-    expect(detail.get_by_label("실행 노드")).to_be_visible()
+    expect(detail.get_by_test_id("agent-profile-list-detail")).to_be_visible()
+    expect(detail.get_by_label("실행 노드")).to_have_count(0)
     for name in ("한눈에", "컨텍스트 번들 편집", "번들 관리"):
         expect(detail.get_by_role("button", name=name, exact=True)).to_have_count(0)
-    expect(detail.locator('[data-status="filtered"]').first).to_be_visible(timeout=15000)
+    expect(detail.locator("[data-settings-list-row]").first).to_be_visible(timeout=15000)
     no_overflow(page, dialog)
     return dialog
 
@@ -324,8 +324,8 @@ def scenario(probe):
          "why": "대상 밖 기존 결함: 옮겨 온 번들 편집기의 흐린 글과 기본 단추 대비가 조금 모자람"},
         {"rule": "contrast", "selector": ".guides-matrix tbody th span",
          "why": "대상 밖 기존 결함: 한눈에 표 아래 끝에 잘려 걸친 줄을 감사기가 재는 것(보이는 줄은 통과)"},
-        {"rule": "contrast", "selector": "[data-testid='agent-profile-settings'] aside p, [data-testid='agent-profile-settings'] aside button span",
-         "why": "대상 밖 기존 결함: 에이전트 목록의 흐린 글 대비(다음 단위에서 개편)"},
+        {"rule": "contrast", "selector": "[data-testid='agent-profile-settings'] aside p, [data-testid='agent-profile-settings'] aside button span, .agent-detail header p",
+         "why": "대상 밖 기존 결함: 공용 SettingsListRow, SettingsListSection, SettingsDetailHeader의 흐린 글 대비"},
     ]
     for name, fn, widths, themes in [
         ("toc", toc, [1440, 360], ["light", "dark"]),

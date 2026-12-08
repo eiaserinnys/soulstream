@@ -15,7 +15,6 @@ export function AgentProfilePortraitField({ name, previewUrl, savedUrl, removePo
   const fileInput = useRef<HTMLInputElement>(null);
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium">{t("agents.portrait.label")}</label>
       <div className="flex flex-wrap items-start gap-3">
         {!removePortrait && (previewUrl || savedUrl) ? (
           <img

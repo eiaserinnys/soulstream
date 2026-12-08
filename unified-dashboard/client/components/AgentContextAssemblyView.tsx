@@ -46,7 +46,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const guides = useSkillGuides(request);
-  const lastData = useRef<PreviewResponse | null>(null);
+  const lastData = useRef<{ data: PreviewResponse; specs: typeof specs } | null>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const [listRef, compact] = useCompact();
   const returnFocus = useRef<string | null>(null);
@@ -55,9 +55,12 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
   useEffect(() => setView({ kind: "list" }), [target.agentId, target.kind]);
 
   const specs = target.kind === "central" ? target.specs : null;
-  const body = useMemo(() => JSON.stringify(target.kind === "central"
-    ? { atom_contexts: target.specs.map(({ context }) => context), session: { source: callerSource, backend, ...(cardRole ? { card_role: cardRole } : {}), agent: target.agentId } }
-    : { agent_id: target.agentId, session: { source: callerSource, backend, ...(cardRole ? { card_role: cardRole } : {}), agent: target.agentId } }),
+  const requested = useMemo(() => ({
+    specs,
+    body: JSON.stringify(target.kind === "central"
+      ? { atom_contexts: target.specs.map(({ context }) => context), session: { source: callerSource, backend, ...(cardRole ? { card_role: cardRole } : {}), agent: target.agentId } }
+      : { agent_id: target.agentId, session: { source: callerSource, backend, ...(cardRole ? { card_role: cardRole } : {}), agent: target.agentId } }),
+  }),
   // 중앙 프로필의 편집 중인 값은 「다시 조립」으로만 반영한다.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [target.kind, target.agentId, nodeId, callerSource, backend, cardRole, attempt]);
@@ -68,14 +71,14 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
     void (async () => {
       try {
         const response = await request(`/api/nodes/${encodeURIComponent(nodeId)}/agents/context-preview`, {
-          method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body, signal: controller.signal,
+          method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: requested.body, signal: controller.signal,
         });
         const json = await response.json().catch(() => ({}));
         if (controller.signal.aborted) return;
         if (!response.ok) throw new Error(readServerError(json).message);
         // 미리보기가 아닌 응답(소스 목록이 없는 꼴)은 화면을 깨뜨리지 않고 실패로 다룬다.
         if (!json.manifest || !Array.isArray(json.sections)) throw new Error();
-        lastData.current = json as PreviewResponse;
+        lastData.current = { data: json as PreviewResponse, specs: requested.specs };
         setState({ status: "ready", data: json as PreviewResponse });
       } catch (caught) {
         if (controller.signal.aborted) return;
@@ -83,15 +86,16 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
       }
     })();
     return () => controller.abort();
-  }, [body, nodeId, request, attempt]);
+  }, [requested, nodeId, request, attempt]);
 
   const data = state.status === "ready" ? state.data : null;
-  const displayedData = data ?? lastData.current;
+  const displayedData = data ?? lastData.current?.data ?? null;
   // 브라우저가 열 수 있는 주소(오케스트레이터)를 먼저 쓰고, 없으면 워커가 준 주소를 쓴다.
   const publicAtomUrl = useAtomPublicUrl();
   const atomBaseUrl = publicAtomUrl ?? displayedData?.atom_base_url ?? null;
   const nodeSettings = t("agents.profile.nodeSettings");
-  const rows = useMemo(() => buildRows(specs, displayedData, nodeSettings), [specs, displayedData, nodeSettings]);
+  const rowSpecs = lastData.current && displayedData ? lastData.current.specs : specs;
+  const rows = useMemo(() => buildRows(rowSpecs, displayedData, nodeSettings), [rowSpecs, displayedData, nodeSettings]);
   const skillsByEntryCard = useMemo(
     () => indexSkills(guides.state.status === "ready" ? guides.state.data.skills : []),
     [guides.state],

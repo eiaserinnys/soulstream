@@ -92,6 +92,7 @@ export function SettingsListRow({ title, meta, selected, onSelect, portrait, bad
     <button
       type="button"
       data-settings-list-row
+      aria-current={selected ? "true" : undefined}
       className={`block w-full rounded-floor px-2 py-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${selected ? "bg-accent-blue/15 text-foreground" : "hover:bg-muted"}`}
       onClick={onSelect}
     >
