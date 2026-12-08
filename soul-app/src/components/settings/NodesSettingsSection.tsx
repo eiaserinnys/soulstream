@@ -131,8 +131,8 @@ function UsageClock({ node }: { node: AppUsageSummaryNode | null }) {
 function CogitoLine({ nodeId, cogito, expanded, onToggle }: { nodeId: string; cogito: Cogito; expanded: boolean; onToggle(): void }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
-  const styles = useMemo(() => makeStyles(t), [t]);
-  const pool = useMemo(() => makeClaudePoolStyles(t), [t]);
+  const own = useMemo(() => makeStyles(t), [t]);
+  const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
   const health = cogito instanceof Map ? cogito.get(nodeId) : undefined;
   if (cogito instanceof Map && !health) return null;
   const status = cogito === 'failed' ? 'failed' : health?.status ?? 'loading';
@@ -144,8 +144,8 @@ function CogitoLine({ nodeId, cogito, expanded, onToggle }: { nodeId: string; co
     ok: null, timeout: 'Timeout', unavailable: 'Unavailable', error: 'Error',
     failed: translate('app-settings:nodesSettings.unchecked'), loading: translate('accounts:common.checking'),
   }[status];
-  const badgeStyle = status === 'error' ? [pool.statusBadge, pool.dangerBadge, { color: t.colors.errorText }]
-    : status === 'loading' ? pool.statusBadge : pool.blockedBadge;
+  const badgeStyle = status === 'error' ? [styles.statusBadge, styles.dangerBadge, { color: t.colors.errorText }]
+    : status === 'loading' ? styles.statusBadge : styles.blockedBadge;
   const checked = clockLabel(health?.checkedAt);
   const lines = health ? [
     checked ? `${health.serviceStatus} / ${checked}` : health.serviceStatus,
@@ -153,10 +153,10 @@ function CogitoLine({ nodeId, cogito, expanded, onToggle }: { nodeId: string; co
     health.dependencies ? `deps ${health.dependencies}` : '',
     health.warning ?? '',
   ].filter(Boolean) : [];
-  const header = <View style={pool.accountHeaderRow}>
-    <View style={[pool.statusDot, { backgroundColor: dot }]} />
-    <View style={pool.accountIdentity}>
-      <Text style={pool.providerName}>Cogito</Text>
+  const header = <View style={styles.accountHeaderRow}>
+    <View style={[styles.statusDot, { backgroundColor: dot }]} />
+    <View style={styles.accountIdentity}>
+      <Text style={styles.providerName}>Cogito</Text>
     </View>
     {badge ? <Text style={badgeStyle}>{badge}</Text> : null}
     {health ? <DisclosureIcon expanded={expanded} /> : null}
@@ -164,10 +164,10 @@ function CogitoLine({ nodeId, cogito, expanded, onToggle }: { nodeId: string; co
   return <View testID={`node-cogito-${nodeId}`}>
     <SettingsDivider />
     {health
-      ? <Pressable testID={`node-cogito-toggle-${nodeId}`} accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={onToggle} style={pool.providerHeaderRow}>{header}</Pressable>
-      : <View style={pool.providerHeaderRow}>{header}</View>}
-    {health && expanded ? <View style={[pool.accountBlock, styles.cogitoDetail]}>
-      {lines.map((line, index) => <Text key={index} selectable style={pool.metaText}>{line}</Text>)}
+      ? <Pressable testID={`node-cogito-toggle-${nodeId}`} accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={onToggle} style={styles.providerHeaderRow}>{header}</Pressable>
+      : <View style={styles.providerHeaderRow}>{header}</View>}
+    {health && expanded ? <View style={[styles.accountBlock, own.cogitoDetail]}>
+      {lines.map((line, index) => <Text key={index} selectable style={styles.metaText}>{line}</Text>)}
     </View> : null}
   </View>;
 }
