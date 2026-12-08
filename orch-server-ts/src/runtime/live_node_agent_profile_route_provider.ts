@@ -17,6 +17,7 @@ import type {
 } from "./live_provider_dependencies.js";
 import { LiveNodeHttpClientError } from "./live_node_http_client.js";
 import type { AgentProfileRepository } from "../node/agent_profile_routes.js";
+import { nodeDefaultPreset } from "../node/agent_profile_execution.js";
 import type { SessionCommandTransportBridge } from "../session/session_command_transport.js";
 import { mapNodeCommandError } from "../http/api_errors.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -84,7 +85,7 @@ function createLiveNodeAgentProfileProvider(
             max_turns: agent.max_turns,
             backend: agent.backend,
             default_preset: dbProfile
-              ? dbProfile.defaultPreset ?? undefined
+              ? nodeDefaultPreset(dbProfile, nodeId)
               : agent.default_preset,
             aliases: dbProfile?.aliases,
             source: dbProfile ? "db" : "yaml",

@@ -15,7 +15,7 @@ import type { ContextBundleRecord, ContextBundleRepository } from "./context_bun
 import { projectAgentPortrait, type AgentPortraitRepository } from "./agent_portrait_model.js";
 import { invalid, parseAtomContexts, type AgentAtomContext, type AtomContextsParse } from "./atom_contexts.js";
 
-import { parseProfileExecution, projectProfileExecution, projectRuntimeExecution, resolveProfileExecution } from "./agent_profile_execution.js";
+import { parseNodeOverrides, parseProfileExecution, projectProfileExecution, projectRuntimeExecution, resolveProfileExecution } from "./agent_profile_execution.js";
 
 export type { AgentAtomContext } from "./atom_contexts.js";
 
@@ -151,6 +151,8 @@ export function registerAgentProfileRoutes(
   app.put<{ Params: AgentParams }>("/api/agent-profiles/:agent_id", async (request, reply) => {
     const toolRestrictions = parseToolRestrictions(request.body);
     if (!toolRestrictions.ok) return reply.code(400).send({ detail: toolRestrictions.error });
+    const overrides = parseNodeOverrides(request.body);
+    if (!overrides.ok) return reply.code(400).send({ detail: overrides.error });
     const patch = parseAgentProfilePatch(request.body);
     if (!patch.ok) return reply.code(422).send({ detail: patch.error });
     const current = patch.value.expectedVersion === null ? null : await options.repository.get(agentId(request));

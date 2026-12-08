@@ -5620,7 +5620,7 @@
     "name": "update_card_orchestration_settings"
   },
   {
-    "description": "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. 저장한 값은 각 노드가 30초 안에 받아 가 새 세션부터 적용되며 별도 적용 단계는 없다. node_bindings는 배열 전체를 교체한다. expected_version이 null이면 새 행을 만든다(이때 name 필수). allowed_tools, disallowed_tools, always_load_tools, claude_permission_mode는 빼면 유지하고 null이면 비우며 빈 배열은 빈 목록으로 저장한다.",
+    "description": "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. 저장한 값은 각 노드가 30초 안에 받아 가 새 세션부터 적용되며 별도 적용 단계는 없다. node_bindings는 배열 전체를 교체한다. 항목의 overrides는 그 노드에서만 최상위 값을 덮어쓰며, 키가 있으면 통째로 바꾸고({}는 모두 해제) 키가 없으면 기존 값을 유지한다. expected_version이 null이면 새 행을 만든다(이때 name 필수). allowed_tools, disallowed_tools, always_load_tools, claude_permission_mode는 빼면 유지하고 null이면 비우며 빈 배열은 빈 목록으로 저장한다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -5914,6 +5914,79 @@
               "node_id": {
                 "minLength": 1,
                 "type": "string"
+              },
+              "overrides": {
+                "additionalProperties": false,
+                "properties": {
+                  "allowed_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "always_load_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "backend": {
+                    "enum": [
+                      "claude",
+                      "codex",
+                      "antigravity",
+                      "opencode"
+                    ],
+                    "type": "string"
+                  },
+                  "claude_auto_memory_enabled": {
+                    "type": "boolean"
+                  },
+                  "claude_permission_mode": {
+                    "enum": [
+                      "default",
+                      "acceptEdits",
+                      "bypassPermissions",
+                      "plan",
+                      "dontAsk",
+                      "auto"
+                    ],
+                    "type": "string"
+                  },
+                  "context_scope": {
+                    "enum": [
+                      "full",
+                      "focused",
+                      "minimal"
+                    ],
+                    "type": "string"
+                  },
+                  "dedicated_purpose": {
+                    "enum": [
+                      "card_orchestration_decision"
+                    ],
+                    "type": "string"
+                  },
+                  "default_preset": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "disallowed_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "max_turns": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "type": "integer"
+                  },
+                  "requires_trusted_execution": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
               },
               "workspace_dir": {
                 "minLength": 1,
