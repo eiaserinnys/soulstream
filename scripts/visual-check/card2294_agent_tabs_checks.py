@@ -148,7 +148,7 @@ def right(locator):
     return box["x"] + box["width"]
 
 
-def line_count(locator):
+def rendered_lines(locator):
     return locator.evaluate("""element => {
       const range = document.createRange();
       range.selectNodeContents(element);
@@ -164,7 +164,7 @@ def head_link_at_edge(page, dialog, one_line=True):
     gap = right(link) - right(rows)
     assert abs(gap) <= 1, f"설정 바로가기 오른쪽 끝이 노드 줄 상자와 {gap:.1f}px 어긋남"
     label = link.locator("span")
-    lines = line_count(label)
+    lines = rendered_lines(label)
     assert lines == 1, f"설정 바로가기 글이 {lines}줄"
     icon_gap = link.locator("svg").bounding_box()["x"] - right(label)
     button_gap = link.evaluate("element => parseFloat(getComputedStyle(element).columnGap)")
@@ -176,7 +176,7 @@ def head_link_at_edge(page, dialog, one_line=True):
 
 
 def scope_lines(page, dialog):
-    lines = line_count(dialog.locator(".agent-tool-scope"))
+    lines = rendered_lines(dialog.locator(".agent-tool-scope"))
     limit = 1 if page.viewport_size["width"] >= 1440 else 2
     assert lines <= limit, f"도구 설명이 {lines}줄"
 
