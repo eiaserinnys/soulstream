@@ -360,9 +360,10 @@ def selection(page, ctx):
     ):
         scroll_to(page, locator)
         page.evaluate('() => window.getSelection().removeAllRanges()')
-        locator.dblclick()
+        box = locator.bounding_box()
+        page.mouse.dblclick(box['x'] + 12, box['y'] + box['height'] / 2)
         page.wait_for_timeout(200)
-        picked[name] = page.evaluate('() => window.getSelection().toString()')
+        picked[name] = page.evaluate('() => window.getSelection().toString().trim()')
     save(ctx, picked)
     assert not picked.pop('preset-row'), '누르는 행의 글이 선택된다'
     assert all(picked.values()), f'값을 고를 수 없다 {picked}'
