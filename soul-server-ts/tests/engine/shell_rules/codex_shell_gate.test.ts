@@ -67,6 +67,14 @@ describe("Codex PreToolUse shell gate", () => {
     expect(run("apply_patch", { command: "*** Begin Patch\n*** End Patch" })).toBe("");
   });
 
+  it("denies killing processes by name without any profile shell rule", () => {
+    const run = gate({});
+    const stdout = run("Bash", { command: "pkill node" });
+    expectDenied(stdout);
+    expect(stdout).toContain("kill <PID>");
+    expect(run("Bash", { command: "kill 12345" })).toBe("");
+  });
+
   it("keeps the dontAsk allow list", () => {
     const run = gate({ claude_permission_mode: "dontAsk", allowed_tools: ["Bash(git status:*)"] });
     expect(run("Bash", { command: "git status -s" })).toBe("");
@@ -86,8 +94,7 @@ describe("Codex PreToolUse shell gate", () => {
       "git status $(rm x)", "git status `rm x`", "",
     ];
     for (const allowed of tables) {
-      const policy = codexShellPolicy({ claude_permission_mode: "dontAsk", allowed_tools: allowed });
-      const codexRun = policy ? gate({ claude_permission_mode: "dontAsk", allowed_tools: allowed }) : undefined;
+      const codexRun = gate({ claude_permission_mode: "dontAsk", allowed_tools: allowed });
       const directory = makeTempDirSync("gemini-gate-parity-");
       const gatePath = join(directory, "tool-gate.cjs");
       const policyPath = join(directory, "policy.json");
@@ -96,23 +103,23 @@ describe("Codex PreToolUse shell gate", () => {
         computeAntigravityToolPolicy({ allowedTools: allowed, agentId: "parity" }).gate,
       ));
       for (const command of commands) {
-        // 허용 목록이 Bash 전체면 Codex에는 훅을 붙이지 않는다. Gemini가 모두 허용해야 같다.
-        const codexAllows = codexRun ? codexRun("Bash", { command }) === "" : true;
+        const codexAllows = codexRun("Bash", { command }) === "";
         const gemini = spawnSync(process.execPath, [gatePath, policyPath], {
           input: JSON.stringify({ toolCall: { name: "run_command", args: { CommandLine: command } } }),
           encoding: "utf8",
         });
         const geminiAllows = (JSON.parse(gemini.stdout) as { decision: string }).decision === "allow";
-        if (command === "" && !codexRun) continue;
+        if (command === "" && allowed.includes("Bash")) continue;
         expect({ allowed, command, allows: codexAllows }).toEqual({ allowed, command, allows: geminiAllows });
       }
     }
   });
 
-  it("builds no hook without shell rules", () => {
-    expect(codexShellPolicy({})).toBeUndefined();
-    expect(codexShellPolicy({ disallowed_tools: ["Read", "mcp__atom__get_card"] })).toBeUndefined();
-    expect(codexShellPolicy({ allowed_tools: ["Read"] })).toBeUndefined();
-    expect(codexShellPolicy({ claude_permission_mode: "dontAsk" })).toBeUndefined();
+  it("builds a hook with no profile restriction without shell rules", () => {
+    const unrestricted = { denyAll: false, deny: [], allow: null };
+    expect(codexShellPolicy({})).toEqual(unrestricted);
+    expect(codexShellPolicy({ disallowed_tools: ["Read", "mcp__atom__get_card"] })).toEqual(unrestricted);
+    expect(codexShellPolicy({ allowed_tools: ["Read"] })).toEqual(unrestricted);
+    expect(codexShellPolicy({ claude_permission_mode: "dontAsk" })).toEqual(unrestricted);
   });
 });

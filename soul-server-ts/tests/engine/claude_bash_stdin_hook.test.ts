@@ -36,6 +36,16 @@ describe("Claude Bash stdin hook", () => {
     });
   });
 
+  it("denies a command that kills processes by name", async () => {
+    expect(await runBashPreToolUse({ command: "pkill node" })).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: expect.stringContaining("kill <PID>"),
+      },
+    });
+  });
+
   it("leaves a command without a heredoc untouched", async () => {
     expect(await runBashPreToolUse({ command: "ls -la" })).toEqual({});
   });

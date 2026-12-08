@@ -17,8 +17,8 @@ export interface CodexShellPolicy {
 
 type ShellRuleSource = Pick<AgentProfile, "allowed_tools" | "disallowed_tools" | "claude_permission_mode">;
 
-/** 프로필의 Bash 항목에서 Codex 셸 규칙을 만든다. 규칙이 없으면 undefined다. */
-export function codexShellPolicy(agent: ShellRuleSource): CodexShellPolicy | undefined {
+/** 프로필의 Bash 항목에서 Codex 셸 규칙을 만든다. 항목이 없어도 공통 판정이 걸리도록 늘 만든다. */
+export function codexShellPolicy(agent: ShellRuleSource): CodexShellPolicy {
   let denyAll = false;
   const deny: CodexShellDenyRule[] = [];
   for (const item of agent.disallowed_tools ?? []) {
@@ -32,9 +32,7 @@ export function codexShellPolicy(agent: ShellRuleSource): CodexShellPolicy | und
     const command = prefix ? parsed.parameter.slice(0, -2) : parsed.parameter;
     deny.push({ item, command: command.replace(/\s+/g, " ").trim(), prefix });
   }
-  const allow = allowedCommands(agent);
-  if (!denyAll && deny.length === 0 && !allow) return undefined;
-  return { denyAll, deny, allow };
+  return { denyAll, deny, allow: allowedCommands(agent) };
 }
 
 function allowedCommands(agent: ShellRuleSource): AntigravityGateCommandPolicy | null {
