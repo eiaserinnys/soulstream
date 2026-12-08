@@ -436,6 +436,28 @@ describe("ProviderUsageService", () => {
     }
   });
 
+  it("records rejected Codex credentials as unavailable for PAS", async () => {
+    const home = await mkdtemp(join(tmpdir(), "provider-usage-auth-reject-"));
+    try {
+      await mkdir(join(home, ".codex"), { recursive: true });
+      await writeFile(join(home, ".codex", "auth.json"), JSON.stringify({
+        tokens: { access_token: "expired-access" },
+      }));
+      const service = new ProviderUsageService({
+        homeDir: home,
+        fetchImpl: vi.fn(async () => new Response(null, { status: 401 })),
+      });
+
+      expect(await service.fetchProvider("codex")).toMatchObject({
+        status: "error",
+        unavailable: true,
+      });
+      expect(readProviderUsageObservation("codex")?.result.unavailable).toBe(true);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("does not start an orphaned Codex rollout scan after the provider signal aborts", async () => {
     const home = await mkdtemp(join(tmpdir(), "provider-usage-aborted-fallback-"));
     try {

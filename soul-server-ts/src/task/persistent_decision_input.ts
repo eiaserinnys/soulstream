@@ -394,16 +394,17 @@ function toAccountObservation(
     | "shortResetAt"
     | "mode"
     | "pool"
+    | "unavailable"
   >,
   observedAt: string | null,
   now: Date,
 ): AccountObservation {
-  if (isExhaustedClaudePool(result, now)) {
+  if (result.unavailable || isExhaustedClaudePool(result, now)) {
     return {
       weekly_headroom: -100,
       weekly_remaining_percent: 0,
       short_remaining_percent: 0,
-      short_reset_at: result.pool!.earliest_available_at,
+      short_reset_at: result.pool?.earliest_available_at ?? null,
       observed_at: observedAt ?? now.toISOString(),
     };
   }

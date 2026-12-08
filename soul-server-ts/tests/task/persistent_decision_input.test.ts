@@ -278,6 +278,49 @@ describe("buildPersistentDecisionInput", () => {
     expect(fetchUsage.mock.calls.map((call) => call[2]).sort()).toEqual(["antigravity", "claude"]);
   });
 
+  it.each([
+    ["codex", "codex-6.1-quebec", "antigravity", "gemini-4-argon"],
+    ["antigravity", "gemini-4-argon", "claude", "claude-sigma"],
+    ["claude", "claude-sigma", "codex", "codex-6.1-quebec"],
+  ] as const)("switches from unavailable %s to its configured fallback", async (
+    primaryProvider, primary, fallbackProvider, fallback,
+  ) => {
+    const task = makeTask();
+    task.modelPreset = primary;
+    task.metadata = [{
+      type: "persistent_settings",
+      value: {
+        default_model: { model_preset: primary },
+        fallback_models: [{ model_preset: fallback }],
+      },
+    }];
+    rememberProviderUsageObservation(primaryProvider, {
+      ...makeUsage(0, 0),
+      unavailable: true,
+      observedAt: null,
+    }, now.toISOString());
+    rememberProviderUsageObservation(fallbackProvider, makeUsage(45, 15), now.toISOString());
+    const input = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, {
+      db: { readEvents: vi.fn(async () => []) } as unknown as Pick<SessionDB, "readEvents">,
+      modelCatalog: {
+        resolve: (id: string) => ({ id, model: id, backend: id === primary ? primaryProvider : fallbackProvider }),
+        snapshot: () => ({ presets: [], models: [], persistent_defaults: { fallback_models: [] } }),
+      } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
+      providerUsage: { fetchUsage: vi.fn() } as unknown as ProviderUsageCommandHandler,
+      logger: { warn: vi.fn() },
+    });
+    expect(decidePersistentGeneration(input)).toMatchObject({
+      action: "new_generation",
+      rule: "arrival.current_exhausted",
+      target_preset: fallback,
+    });
+    expect(decidePersistentGeneration({ ...input, fallback_models: [] }).action).toBe("continue");
+    expect(decidePersistentGeneration({
+      ...input,
+      accounts: { ...input.accounts, [fallbackProvider]: input.accounts[primaryProvider] },
+    }).action).toBe("continue");
+  });
+
   it.each([2, 0])("treats a Claude pool with %i enabled accounts and none available as exhausted", async (total_count) => {
     const task = makeTask();
     task.metadata = [{
