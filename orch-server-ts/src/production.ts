@@ -1213,6 +1213,8 @@ export async function createLiveProductionApplication(
       memoryStats,
       ephemeralLlmRoutes,
       cardServiceProvider: cardDispatchRuntime.serviceProvider,
+      githubVerificationWaits: cardDispatchRuntime.githubVerificationWaits,
+      reportGithubVerification: cardDispatchRuntime.reportGithubVerification,
       scheduleRepositoryProvider: createScheduleRepositoryProvider(sqlResolver),
       folderControlPlaneServiceProvider: createFolderControlPlaneServiceProvider(sqlResolver),
       databaseSchemaProvider: new LiveDatabaseSchemaProvider(sqlResolver),
@@ -1846,6 +1848,8 @@ type ProductionRouteOptionDeps = {
   readonly folderProjectIdentityService?: FolderProjectIdentityService;
   readonly memoryStats?: ReturnType<typeof createOrchestratorMemoryStatsCollector>;
   readonly ephemeralLlmRoutes?: EphemeralLlmRouteOptions;
+  readonly githubVerificationWaits?: NonNullable<CreateAppOptions["folderRoutes"]>["githubVerificationWaits"];
+  readonly reportGithubVerification?: NonNullable<CreateAppOptions["folderRoutes"]>["reportGithubVerification"];
   readonly cardServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardServiceProvider"];
   readonly scheduleRepositoryProvider?: NonNullable<CreateAppOptions["scheduleHostRoutes"]>["repositoryProvider"];
   readonly folderControlPlaneServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["controlPlaneServiceProvider"];
@@ -1884,6 +1888,8 @@ export function buildProductionRouteOptions({
   memoryStats,
   ephemeralLlmRoutes,
   cardServiceProvider,
+  githubVerificationWaits,
+  reportGithubVerification,
   scheduleRepositoryProvider,
   folderControlPlaneServiceProvider,
   databaseSchemaProvider,
@@ -2102,6 +2108,8 @@ export function buildProductionRouteOptions({
       nodeCredentials,
       ...(cardExecutionServiceProvider ? {cardExecutionServiceProvider} : {}),
       ...(cardServiceProvider ? { cardServiceProvider } : {}),
+      githubVerificationWaits,
+      reportGithubVerification,
       ...(cardServiceProvider ? {
         uploadCardCommentAttachment: createCardCommentAttachmentUploader(
           providers.attachmentRoutes, { defaultNodeId: defaultExecutionNodeId }),

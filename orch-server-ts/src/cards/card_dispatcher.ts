@@ -1,3 +1,4 @@
+import { VerificationWakeChanged } from "./card_verification_wait.js";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { hasPendingSessionModelFallback } from "@soulstream/wire-schema/model-preset-fallbacks";
 import { recoveryDeliveryId, resumeInterruptedCards } from "./card_interruption_recovery.js";
@@ -89,6 +90,9 @@ export class CardDispatcher {
     resume(): void { this.paused = false; }
     dispatch(): Promise<void> { return this.enqueue(() => this.dispatchOnce()); }
     checkLimits(): Promise<void> { return this.enqueue(async () => { await this.resumeAutoLimits(); await this.wakeAwaitingVerifications(this.options.now?.() ?? Date.now()); if (await this.options.orchestration?.enabled()) { await this.options.orchestration!.kick(); return; } await this.resumeLimits(); await this.dispatchOnce(); }); }
+    checkVerificationWaits(): Promise<void> {
+        return this.enqueue(() => this.wakeAwaitingVerifications(this.options.now?.() ?? Date.now()));
+    }
     async tick(): Promise<void> {
         await this.enqueue(() => resumeInterruptedCards(this.options));
         const now = this.options.now?.() ?? Date.now();
@@ -235,6 +239,15 @@ export class CardDispatcher {
         }
         const settings = mayMeetDependency(previousStatus, card.status) ? await this.options.repository.settings() : null;
         const released = settings !== null && newlyMeetsDependency(previousStatus!, card.status, settings.reviewMeetsDependency);
+        const condition = card.verification_condition;
+        const registered = op.operation_type === "set_card_status" && payload.verification_condition
+            && card.status === "awaiting_verification";
+        if (registered && condition?.kind === "github_pr") {
+            try { await this.options.repository.checkGithubVerification(condition.repo, condition.number); }
+            catch (error) { this.options.warn("GitHub verification lookup failed: " + String(error)); }
+        }
+        if (released || registered)
+            await this.wakeAwaitingVerifications(this.options.now?.() ?? Date.now());
         if (released && settings.startReleasedDependents && !(await this.options.orchestration?.enabled())) {
             const ids = new Set((await this.options.repository.dependents(card.id)).map(item => item.id));
             for (const waiting of await this.options.repository.queued()) {
@@ -304,27 +317,36 @@ export class CardDispatcher {
         const detail = await cards.getCard(card.id);
         if (!detail || detail.card.status !== "awaiting_verification" || detail.card.archived
             || detail.card.version !== card.version || detail.card.assignee_session_id !== card.assignee_session_id) return;
+        if (card.verification_exception) {
+            await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked",
+                blockedKind: "no_report", blockedDetail: card.verification_exception, reason: card.verification_exception, expectedVersion: card.version });
+            return;
+        }
+        const eligibleAt = Math.min(new Date(card.wake_at!).getTime(),
+            card.verification_eligible_at ? new Date(card.verification_eligible_at).getTime() : Infinity);
         const owner = card.assignee_session_id ? await this.options.repository.ownerSession(card.assignee_session_id) : null;
         if (!owner) {
             await this.blockVerificationWake(card, cards, "담당 세션이 없습니다");
             return;
         }
         if (owner.node_id && this.options.isNodeConnected && !this.options.isNodeConnected(owner.node_id)
-            && now - new Date(card.wake_at!).getTime() < VERIFICATION_WAKE_GRACE_MS) return;
+            && now - eligibleAt < VERIFICATION_WAKE_GRACE_MS) return;
         const wakeAt = new Date(card.wake_at!).toISOString();
-        const deliveryId = `card-verify-wake:${card.id}:${wakeAt}`;
+        const deliveryId = `card-verify-wake:${card.id}:${card.verification_generation ?? wakeAt}`;
         let unconfirmed = false;
         try {
             if (!(await this.options.deliveryExists(deliveryId))) {
                 await this.deliver(card, owner.session_id,
-                    `[검증 대기 시각] 기다리던 것: ${card.waiting_for}. 확인해 결과를 항목에 남기고, 아직이면 다시 검증 대기로 둔다.\n\n${buildCardStatus(detail)}`,
-                    { deliveryId, actorKind: "system", actorSessionId: null });
+                    `${card.verification_reason ? "[검증 대기] " + card.verification_reason : "[검증 대기 시각]"} 기다리던 것: ${card.waiting_for}. 확인해 결과를 항목에 남기고, 아직이면 다시 검증 대기로 둔다.\n\n${buildCardStatus(detail)}`,
+                    { deliveryId, actorKind: "system", actorSessionId: null,
+                      verification: { cardId: card.id, version: card.version, generation: card.verification_generation ?? null, wakeAt } });
             } else if (!(await this.options.deliveryExists(deliveryId, true)) && owner.status !== "running") {
-                if (now - new Date(card.wake_at!).getTime() < VERIFICATION_WAKE_GRACE_MS) return;
+                if (now - eligibleAt < VERIFICATION_WAKE_GRACE_MS) return;
                 unconfirmed = true;
             }
         } catch (error) {
-            if (error instanceof PendingNodeCommandTimeoutError || (error instanceof PendingNodeCommandRejectedError && !error.response)) return;
+            if (error instanceof VerificationWakeChanged || error instanceof PendingNodeCommandTimeoutError
+                || (error instanceof PendingNodeCommandRejectedError && !error.response)) return;
             await this.options.abandonDelivery(deliveryId, String(error));
             await this.blockVerificationWake(card, cards, String(error));
             return;
@@ -335,7 +357,8 @@ export class CardDispatcher {
             await this.blockVerificationWake(card, cards, reason);
             return;
         }
-        await cards.resumeVerificationCard({ cardId: card.id, sessionId: owner.session_id, wakeAt });
+        await cards.resumeVerificationCard({ cardId: card.id, sessionId: owner.session_id, wakeAt,
+            generation: card.verification_generation, reason: card.verification_reason, expectedVersion: card.version });
     }
     private async blockVerificationWake(card: DispatchCard, cards: CardControlPlaneService, reason: string): Promise<void> {
         await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked",

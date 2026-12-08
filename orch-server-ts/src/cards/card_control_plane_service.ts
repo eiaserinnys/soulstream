@@ -49,7 +49,8 @@ import { CardRepository } from "./control_plane/card_repository.js";
 import { readCardLinks, replaceCardLinks, type CardLinkInput, type CardLinkQueueTarget } from "./card_links.js";
 import { registerCardNoticesTx, type RegisteredCardNotice } from "./card_notice_registration.js";
 import { CardMaintenanceService, type BulkSetCardStatusInput, type CardMaintenanceChange, type MergeCardsInput, type MergeCardsResult, type UpdateUnstartedFields, type UpdateUnstartedResult, type AuthorizeFolder } from "./card_maintenance_service.js";
-import { dependentCards, replaceCardDependencies } from "./card_dependencies.js";
+import type { CardVerificationCondition } from "@soulstream/mcp-contract";
+import { dependentCards, readCardDependencies, replaceCardDependencies } from "./card_dependencies.js";
 import type {
   CardRow,
   CardMutationResult,
@@ -350,17 +351,20 @@ export class CardControlPlaneService {
       await this.serverDecision(sql,card,{...params,type:'CONFIRM_EXECUTION'},params,eventId);
     });
   }
-  async setCardStatus(params: CardMutationParams & { status: CardStatus; blockedKind?: CardRow["blocked_kind"]; blockedDetail?: string | null; wakeAt?: string; waitingFor?: string; report?: string; outcome?: string }) {
+  async setCardStatus(params: CardMutationParams & { status: CardStatus; blockedKind?: CardRow["blocked_kind"]; blockedDetail?: string | null; wakeAt?: string; waitingFor?: string; verificationCondition?: CardVerificationCondition; report?: string; outcome?: string }) {
     // 재시도 비교가 시간대 표기 차이로 깨지지 않도록 페이로드에 넣기 전에 정규화한다.
     // 지금보다 뒤인지와 7일 이내인지는 상태를 확정하는 트랜잭션 안에서 따진다.
     const wakeAt = params.wakeAt === undefined ? null : parseVerificationWakeAt(params.wakeAt);
     if (params.wakeAt !== undefined && !wakeAt) throw invalid("wake_at은 오프셋이 있는 ISO 8601 시각이어야 합니다");
     const waitingFor = params.waitingFor === undefined ? null : params.waitingFor.trim();
+    const condition = params.verificationCondition;
+    if (condition && params.status !== "awaiting_verification") throw invalid("검증 대기 상태에서만 조건을 줄 수 있습니다");
     const report=reportCommentText(params.report);
     const reportCommentId=report===null?null:await this.reportCommentId(params);
     return this.mutateCard(params,"set_card_status",{
       status:params.status,blocked_kind:params.blockedKind ?? null,blocked_detail:params.blockedDetail ?? null,
       wake_at:wakeAt?.toISOString() ?? null,waiting_for:waitingFor,outcome:params.outcome,
+      ...(condition ? { verification_condition: condition } : {}),
       ...(reportCommentId===null?{}:{report_comment_id:reportCommentId}),
     },async (sql,card,eventId,payload) => {
       const candidates=params.actorKind==='agent'&&params.actorSessionId?await claimableCardSessions(sql,card.id,params.actorSessionId):[];
@@ -371,6 +375,13 @@ export class CardControlPlaneService {
         {...humanCardEvidence(candidates,params.actorSessionId,false),supervises},{lazy:{'formatted.verification':()=>verificationWaitNow(waitingFor!,wakeAt!,new Date(),params.actorSessionId,this.control?.systemTimezone?.() ?? 'UTC')}});
       if(writes.some(write=>write.fields.assignee_session_id===params.actorSessionId))payload.claimed_assignee=true;
       await this.patchDecisionWrites(sql,card,writes,params,eventId,params.outcome);
+      if (params.status === "awaiting_verification") {
+        if (condition?.kind === "dependencies" && !(await readCardDependencies(sql, [card.id])).get(card.id)?.length)
+          throw invalid("선행 카드가 하나 이상 필요합니다");
+        await sql`UPDATE cards SET verification_condition=${condition ? sql.json(condition) : null},
+          verification_generation=${randomUUID()}, verification_eligible_at=NULL,
+          verification_reason=NULL, verification_exception=NULL WHERE id=${card.id}`;
+      }
       if(report!==null) await this.insertReportCommentTx(sql,card,params,writes,reportCommentId!,report);
     });
   }
@@ -703,10 +714,11 @@ export class CardControlPlaneService {
     });
   }
   /** 검증 대기 시각이 되어 담당을 깨운 뒤 실행 중으로 되돌린다. 새 실행이나 배정 판단이 아니다. */
-  resumeVerificationCard(params:{cardId:string;sessionId:string;wakeAt:string}) {
+  resumeVerificationCard(params:{cardId:string;sessionId:string;wakeAt:string;generation?:string|null;reason?:string|null;expectedVersion?:number}) {
     const actor={actorKind:"system" as const,actorSessionId:null};
-    return this.mutateCard({...actor,cardId:params.cardId,reason:"검증 대기 시각이 되어 담당을 깨웠습니다"},"resume_card",
+    return this.mutateCard({...actor,cardId:params.cardId,expectedVersion:params.expectedVersion,reason:params.reason ?? "검증 대기 시각이 되어 담당을 깨웠습니다"},"resume_card",
       {session_id:params.sessionId,wake_at:params.wakeAt},async(sql,card,eventId)=>{
+      if (card.archived || card.verification_exception || (card.verification_generation ?? null) !== (params.generation ?? null)) return false;
       await this.serverDecision(sql,card,{...params,type:'RESUME_VERIFICATION'},actor,eventId);
     });
   }

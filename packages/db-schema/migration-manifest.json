@@ -24,6 +24,10 @@
     {
       "id": "006_card_links.sql",
       "sha256": "6ef615fa57ec788e656a69faeca1ad662226360dbe6a4160e1292a680c040aec"
+    },
+    {
+      "id": "007_verification_conditions.sql",
+      "sha256": "42415f06791b24e961e8021c08766c08abee7a0c8966cd4f4241d4b859e8b2c0"
     }
   ]
 }

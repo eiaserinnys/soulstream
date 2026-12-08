@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CARD_STATUSES } from "@soulstream/wire-schema";
 import { CARD_COLOR_KEYS } from "@soulstream/wire-schema/card-colors";
-import { cardCheckSchema, cardCloseWhenSchema, cardVerdictSchema, cardEvidenceSchema, cardQuestionAttachmentsSchema, cardQuestionInputIssues, cardQuestionKindSchema, cardQuestionOptionsInputSchema, cardQuestionTitleSchema, cardVerificationWakeAtSchema, cardVerificationWaitingForSchema } from "@soulstream/mcp-contract";
+import { cardCheckSchema, cardCloseWhenSchema, cardVerdictSchema, cardEvidenceSchema, cardQuestionAttachmentsSchema, cardQuestionInputIssues, cardQuestionKindSchema, cardQuestionOptionsInputSchema, cardQuestionTitleSchema, cardVerificationConditionSchema, cardVerificationWakeAtSchema, cardVerificationWaitingForSchema } from "@soulstream/mcp-contract";
 import type { CardControlPlaneService } from "./card_control_plane_service.js";
 import type { FolderActorParams } from "./control_plane/card_types.js";
 import type { CardQuestionAnswerInput } from "./card_question_rules.js";
@@ -46,7 +46,7 @@ export const cardOperationSchemas={
   update_card:updateCardSchema(),
   start_card_work:mutation.extend({execution:z.object({registrationId:id,executionCommandId:id}).strict()}),
   set_card_status:transition.extend({ status:z.enum(CARD_STATUSES),blockedKind:z.enum(["limit","question","no_report"]).nullable().optional(),blockedDetail:z.string().nullable().optional(),
-    wakeAt:cardVerificationWakeAtSchema.optional(),waitingFor:cardVerificationWaitingForSchema.optional(),report:z.string().optional(),outcome:outcome.optional() })
+    wakeAt:cardVerificationWakeAtSchema.optional(),waitingFor:cardVerificationWaitingForSchema.optional(),verificationCondition:cardVerificationConditionSchema.optional(),report:z.string().optional(),outcome:outcome.optional() })
     .superRefine((value,ctx)=>{
       if (value.outcome !== undefined && value.status !== "done" && value.status !== "cancelled") ctx.addIssue({code:"custom",path:["outcome"],message:"결과는 완료나 취소에서만 받습니다"});
       if (value.report !== undefined && value.status !== "done") ctx.addIssue({ code:"custom",path:["report"],message:"결과 보고는 완료(done)로 옮길 때만 받습니다" });
@@ -102,7 +102,7 @@ function assertVerificationWaitBoundary(operation:CardOperation,input:unknown) {
   const hasWake=has("wakeAt"),hasWaiting=has("waitingFor");
   if (body.status === "awaiting_verification" && (!hasWake || !hasWaiting))
     throw boundaryError("검증 대기에는 wakeAt과 waitingFor가 필요합니다");
-  if (body.status !== "awaiting_verification" && (hasWake || hasWaiting))
+  if (body.status !== "awaiting_verification" && (hasWake || hasWaiting || has("verificationCondition")))
     throw boundaryError("검증 대기가 아니면 wakeAt과 waitingFor를 주지 않습니다");
 }
 function assertReadStateVersion(operation:CardOperation,input:unknown,actor:FolderActorParams) {

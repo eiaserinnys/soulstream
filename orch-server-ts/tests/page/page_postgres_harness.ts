@@ -579,7 +579,8 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     tables: ["file_assets", "attachment_legacy_aliases", "card_execution_requests", "card_dependencies"],
     indexes: ["uq_card_execution_pending", "idx_card_dependencies_on"],
   });
-  await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/006_card_links.sql", import.meta.url), "utf8"));
+  for (const file of ["006_card_links.sql", "007_verification_conditions.sql"])
+    await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/" + file, import.meta.url), "utf8"));
 }
 
 async function assertSafeExternalDatabase(url: string): Promise<void> {
