@@ -25,17 +25,17 @@ def narrow(page):
     return page.viewport_size["width"] < 1024
 
 
-def open_agents(page, ctx, query=""):
+def open_agents(page, ctx, query="", language="ko", nav="에이전트"):
     fake = Fake(user_prefs={"wallpaper": {"mode": "bokeh"}, "uploaded": False})
     page.route("**/api/**", fake.handle)
     page.route("**/cogito/**", fake.handle)
     page.route("**/api/bootstrap", lambda route: route.fulfill(json={}))
-    page.add_init_script(f"localStorage.setItem('soul-language', 'ko'); localStorage.setItem('ls.webglGlass', '0'); localStorage.setItem('soul-dashboard-theme', '{ctx['theme']}')")
+    page.add_init_script(f"localStorage.setItem('soul-language', '{language}'); localStorage.setItem('ls.webglGlass', '0'); localStorage.setItem('soul-dashboard-theme', '{ctx['theme']}')")
     page.add_init_script(NO_SERVICE_WORKER)
     page.goto(f"{ctx['base_url']}/dialogues?sample=settings{query}", wait_until="domcontentloaded")
     dialog = page.locator('[data-slot="dialog-popup"].config-dialog')
     expect(dialog.get_by_test_id("config-category-nav")).to_be_visible(timeout=30000)
-    dialog.get_by_test_id("config-category-nav").get_by_role("button", name="에이전트", exact=True).click()
+    dialog.get_by_test_id("config-category-nav").locator("button").filter(has=page.get_by_text(nav, exact=True)).first.click()
     return dialog
 
 
@@ -51,8 +51,8 @@ def tab(dialog, name):
     return dialog.locator("#agent-profile-tabs").get_by_role("tab", name=re.compile(rf"^{name}"))
 
 
-def open_agent(page, ctx, query="", agent_id="agent-q"):
-    dialog = open_agents(page, ctx, query)
+def open_agent(page, ctx, query="", agent_id="agent-q", **locale):
+    dialog = open_agents(page, ctx, query, **locale)
     expect(row(dialog, agent_id)).to_be_visible()
     row(dialog, agent_id).click()
     expect(dialog.locator("#agent-profile-tabs")).to_be_visible()

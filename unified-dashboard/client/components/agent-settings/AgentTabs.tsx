@@ -1,12 +1,10 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import { DetailTabs } from "../../v3/DetailTabs";
 import { AGENT_TABS, type AgentTab, type TabChanges } from "./agent-profile-model";
 import { agentTabLabelKey } from "./useAgentProfileEditor";
 import "./agent-settings.css";
-
-const NARROW_QUERY = "(max-width: 40rem)";
 
 export function AgentTabs({ value, changes, enabled, onChange }: {
   value: AgentTab;
@@ -15,9 +13,10 @@ export function AgentTabs({ value, changes, enabled, onChange }: {
   onChange(tab: AgentTab): void;
 }) {
   const { t } = useTranslation();
-  const narrow = useNarrow();
+  const container = useRef<HTMLDivElement>(null);
+  const shortTools = useOverflow(container, t("agents.editor.tab.tools"));
   return (
-    <div id="agent-profile-tabs" className="agent-tabs">
+    <div ref={container} id="agent-profile-tabs" className="agent-tabs">
       <DetailTabs<AgentTab>
         id="agent-profile-pane"
         label={t("agents.profile.views")}
@@ -27,7 +26,7 @@ export function AgentTabs({ value, changes, enabled, onChange }: {
         tabs={AGENT_TABS.map((tab) => [
           tab,
           <>
-            {t(narrow && tab === "tools" ? "agents.editor.tab.toolsShort" : agentTabLabelKey(tab))}
+            {t(shortTools && tab === "tools" ? "agents.editor.tab.toolsShort" : agentTabLabelKey(tab))}
             {changes[tab] ? <span role="img" aria-label={t("agents.editor.changed")} className="agent-tab-dot" /> : null}
           </>,
           !enabled(tab),
@@ -37,13 +36,20 @@ export function AgentTabs({ value, changes, enabled, onChange }: {
   );
 }
 
-function useNarrow(): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      const query = window.matchMedia?.(NARROW_QUERY);
-      query?.addEventListener("change", notify);
-      return () => query?.removeEventListener("change", notify);
-    },
-    () => window.matchMedia?.(NARROW_QUERY).matches ?? false,
-  );
+function useOverflow(container: RefObject<HTMLDivElement | null>, fullLabel: string): boolean {
+  const [width, setWidth] = useState(0);
+  const [overflowedAt, setOverflowedAt] = useState("");
+  const measured = `${width}:${fullLabel}`;
+  const overflowed = overflowedAt === measured;
+  useEffect(() => {
+    if (!container.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(container.current);
+    return () => observer.disconnect();
+  }, [container]);
+  useLayoutEffect(() => {
+    const strip = container.current?.firstElementChild;
+    if (!overflowed && strip && strip.scrollWidth > strip.clientWidth + 1) setOverflowedAt(measured);
+  });
+  return overflowed;
 }

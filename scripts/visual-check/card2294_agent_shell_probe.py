@@ -12,6 +12,7 @@ from playwright.sync_api import expect
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from card2294_agent_shell_fields import MOVED_ROWS, added_row_focus, assembly_loading, incomplete_binding
 from card2294_agent_shell_pages import NO_SERVICE_WORKER, TABS, fits, footer, narrow, open_agent, open_agents, open_tab, row, shot, tab
+from card2294_agent_shell_tabs import TAB_FIT_WIDTHS, TAB_LANGUAGES, tabs_fit
 from settings_i18n import start_vite
 from settings_toolbar_fakes import Fake
 
@@ -438,6 +439,7 @@ def scenario(probe):
     states = [
         ("list", agent_list, both, themes),
         *[(f"tab-{tab_id}", tab_view(tab_id), both, themes) for tab_id in TABS],
+        *[(f"tabs-fit-{language}", tabs_fit(language), TAB_FIT_WIDTHS, ["light"]) for language in TAB_LANGUAGES],
         ("model-picker", model_picker, both, themes),
         ("dirty", dirty, both, themes),
         ("leave-confirm", leave_confirm, both, themes),

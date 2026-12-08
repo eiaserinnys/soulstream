@@ -15,8 +15,8 @@
 .agent-panel > * { flex:none; min-width:0; }
 
 .agent-tabs .v3-folder-picker-tabs { display:flex; gap:var(--v3-space-1); overflow-x:auto; padding:var(--v3-space-1); border-bottom:1px solid var(--border); scrollbar-width:thin; }
-.agent-tabs .v3-folder-picker-tabs [role="tab"] { flex:none; }
-.agent-tab-dot { display:inline-block; width:var(--v3-space-2); height:var(--v3-space-2); border-radius:var(--radius-pill); background:var(--info); }
+.agent-tabs .v3-folder-picker-tabs [role="tab"] { flex:none; padding-inline:var(--v3-space-2); }
+.agent-tab-dot { position:absolute; top:50%; right:1px; transform:translateY(-50%); width:calc(var(--spacing) * 1.5); height:calc(var(--spacing) * 1.5); border-radius:var(--radius-pill); background:var(--info); }
 
 .agent-form-row { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--v3-space-2); }
 .agent-form-label { color:var(--v3-text-secondary); font:var(--v3-type-body) var(--v3-font-family); }
