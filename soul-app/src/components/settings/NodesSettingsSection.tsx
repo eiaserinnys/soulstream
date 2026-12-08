@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { clock24Options } from '../../../../packages/i18n/src/app';
 import { findUsageSummaryNode } from '../../../../packages/soul-ui/src/lib/usage-summary';
@@ -9,6 +9,7 @@ import type { AppUsageSummaryNode, AppUsageSummarySnapshot } from '../../api/usa
 import { getAppLocale } from '../../i18n/appI18n';
 import { useAuthStore } from '../../store/authStore';
 import { useTokens, type DesignTokens } from '../../theme';
+import { DisclosureIcon } from '../DisclosureIcon';
 import { FrameLoading } from '../FrameLoading';
 import { GlassButton } from '../GlassSurface';
 import { makeClaudePoolStyles } from './claudeAccountPoolStyles';
@@ -37,6 +38,12 @@ function NodeList({ flattened, serverUrl, active }: { flattened: boolean; server
   const [usageFailed, setUsageFailed] = useState(false);
   const [cogito, setCogito] = useState<Cogito>(null);
   const [busy, setBusy] = useState(false);
+  const [openCogito, setOpenCogito] = useState<ReadonlySet<string>>(new Set());
+  const toggleCogito = (nodeId: string) => setOpenCogito(current => {
+    const next = new Set(current);
+    if (!next.delete(nodeId)) next.add(nodeId);
+    return next;
+  });
 
   const load = useCallback(async (refreshUsage: boolean) => {
     const request = ++revision.current;
@@ -74,7 +81,7 @@ function NodeList({ flattened, serverUrl, active }: { flattened: boolean; server
           <UsageClock node={findUsageSummaryNode(usage, node.nodeId) as AppUsageSummaryNode | null} />
         </View>
       </View>
-      <CogitoLine nodeId={node.nodeId} cogito={cogito} />
+      <CogitoLine nodeId={node.nodeId} cogito={cogito} expanded={openCogito.has(node.nodeId)} onToggle={() => toggleCogito(node.nodeId)} />
     </View>;
   });
 
@@ -121,9 +128,10 @@ function UsageClock({ node }: { node: AppUsageSummaryNode | null }) {
     : <Text style={pool.metaText}>{translate('accounts:claude.updated', { time })}</Text>;
 }
 
-function CogitoLine({ nodeId, cogito }: { nodeId: string; cogito: Cogito }) {
+function CogitoLine({ nodeId, cogito, expanded, onToggle }: { nodeId: string; cogito: Cogito; expanded: boolean; onToggle(): void }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
+  const styles = useMemo(() => makeStyles(t), [t]);
   const pool = useMemo(() => makeClaudePoolStyles(t), [t]);
   const health = cogito instanceof Map ? cogito.get(nodeId) : undefined;
   if (cogito instanceof Map && !health) return null;
@@ -134,27 +142,33 @@ function CogitoLine({ nodeId, cogito }: { nodeId: string; cogito: Cogito }) {
   }[status];
   const badge = {
     ok: null, timeout: 'Timeout', unavailable: 'Unavailable', error: 'Error',
-    failed: translate('app-settings:nodesSettings.unchecked'), loading: null,
+    failed: translate('app-settings:nodesSettings.unchecked'), loading: translate('accounts:common.checking'),
   }[status];
+  const badgeStyle = status === 'error' ? [pool.statusBadge, pool.dangerBadge, { color: t.colors.errorText }]
+    : status === 'loading' ? pool.statusBadge : pool.blockedBadge;
   const checked = clockLabel(health?.checkedAt);
   const lines = health ? [
     checked ? `${health.serviceStatus} / ${checked}` : health.serviceStatus,
     health.runtimeItems.map(item => item.replace(/ /g, '\u00a0')).join(' / '),
     health.dependencies ? `deps ${health.dependencies}` : '',
     health.warning ?? '',
-  ].filter(Boolean) : cogito === null ? [translate('accounts:common.checking')] : [];
+  ].filter(Boolean) : [];
+  const header = <View style={pool.accountHeaderRow}>
+    <View style={[pool.statusDot, { backgroundColor: dot }]} />
+    <View style={pool.accountIdentity}>
+      <Text style={pool.providerName}>Cogito</Text>
+    </View>
+    {badge ? <Text style={badgeStyle}>{badge}</Text> : null}
+    {health ? <DisclosureIcon expanded={expanded} /> : null}
+  </View>;
   return <View testID={`node-cogito-${nodeId}`}>
     <SettingsDivider />
-    <View style={pool.accountBlock}>
-      <View style={pool.accountHeaderRow}>
-        <View style={[pool.statusDot, { backgroundColor: dot }]} />
-        <View style={pool.accountIdentity}>
-          <Text style={pool.providerName}>Cogito</Text>
-        </View>
-        {badge ? <Text style={status === 'error' ? [pool.statusBadge, pool.dangerBadge, { color: t.colors.errorText }] : pool.blockedBadge}>{badge}</Text> : null}
-      </View>
+    {health
+      ? <Pressable testID={`node-cogito-toggle-${nodeId}`} accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} onPress={onToggle} style={pool.providerHeaderRow}>{header}</Pressable>
+      : <View style={pool.providerHeaderRow}>{header}</View>}
+    {health && expanded ? <View style={[pool.accountBlock, styles.cogitoDetail]}>
       {lines.map((line, index) => <Text key={index} selectable style={pool.metaText}>{line}</Text>)}
-    </View>
+    </View> : null}
   </View>;
 }
 
@@ -168,6 +182,7 @@ function makeStyles(t: DesignTokens) {
     toolbar: { minHeight: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: t.spacing.sm, marginRight: -(t.hitTarget.min - t.foundation.iconFrame.compact) / 2, marginBottom: t.spacing.sm },
     name: { ...t.foundation.typography.body, flex: 1, minWidth: 0, fontWeight: '700', color: t.colors.textPrimary },
     facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.spacing.sm },
+    cogitoDetail: { paddingTop: 0 },
     state: { minHeight: t.foundation.minHeight.row, alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm },
   });
 }

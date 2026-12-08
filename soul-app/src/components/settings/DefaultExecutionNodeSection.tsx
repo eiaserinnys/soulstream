@@ -89,7 +89,7 @@ export function DefaultExecutionNodeSection({ setting, disabled }: { setting: Re
     <SettingsNotice text={translate('admin:nodePlacement.defaultNode.description')} />
     {loading && !payload ? <FrameLoading testID="default-node-loading" inline /> : null}
     {payload ? <SettingsListRow testID="default-node-row" accessibilityLabel={[title, value, mark].filter(Boolean).join(', ')}
-      title={value} detail={mark} disabled={disabled || loading || connected.length === 0} onPress={pick} /> : null}
+      title={value} detail={mark} divider={false} disabled={disabled || loading || connected.length === 0} onPress={pick} /> : null}
     {payload && !payload.value ? <SettingsNotice text={translate('admin:nodePlacement.defaultNode.unsetHelp')} /> : null}
     {conflict ? <Text accessibilityRole="alert" style={form.errorHelp}>{translate('jobs:common.conflict')}</Text> : null}
     {error ? <Text accessibilityRole="alert" selectable style={form.errorHelp}>{error}</Text> : null}

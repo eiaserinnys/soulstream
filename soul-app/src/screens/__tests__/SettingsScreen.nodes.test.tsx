@@ -156,3 +156,21 @@ test('격리만 409면 기본 노드 저장은 남고, 새로 읽기 전에는 �
   await press(screen, 'settings-scope-save');
   expect(writes[2]).toEqual({ path: ISOLATION, body: { value: { nodes: {} }, expectedVersion: 3 } });
 });
+
+test('정상 노드의 cogito 줄은 접혀 runtime 글이 없고, 누르면 그 노드만 펼쳐지며 새로 고침 뒤에도 펼친 채 남는다', async () => {
+  const brief = (node_id: string) => ({ node_id, status: 'ok', data: { status: 'ok', sections: { runtime: { status: 'ok', data: {} } } } });
+  routes['GET /cogito/briefs'] = () => ({ body: { status: 'ok', nodes: [brief('alpha-node'), brief('beta-node')] } });
+  routes['POST /api/usage/refresh'] = () => ({ body: { nodes: [] } });
+  const screen = await open('nodes');
+  const runtimeOf = (nodeId: string) => within(screen.getByTestId(`node-cogito-${nodeId}`)).queryByText(/runtime\s+ok/);
+  expect(runtimeOf('alpha-node')).toBeNull();
+  expect(runtimeOf('beta-node')).toBeNull();
+
+  await press(screen, 'node-cogito-toggle-alpha-node');
+  expect(runtimeOf('alpha-node')).toBeTruthy();
+  expect(runtimeOf('beta-node')).toBeNull();
+
+  await press(screen, 'nodes-refresh');
+  expect(runtimeOf('alpha-node')).toBeTruthy();
+  expect(runtimeOf('beta-node')).toBeNull();
+});

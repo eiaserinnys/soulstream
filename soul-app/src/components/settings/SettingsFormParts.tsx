@@ -63,9 +63,9 @@ export function SettingsListHeader({ title, help, children }: { title: string; h
 }
 
 /** The whole row is one touch target: name, detail line and a disclosure mark. */
-export function SettingsListRow({ title, detail, onPress, disabled = false, testID, accessibilityLabel }: { title: string; detail?: string; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string }) {
+export function SettingsListRow({ title, detail, onPress, disabled = false, testID, accessibilityLabel, divider = true }: { title: string; detail?: string; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean }) {
   const styles = useSettingsFormStyles();
-  return <TouchableOpacity testID={testID} style={styles.listRow} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel}><View style={styles.grow}><Text style={styles.body}>{title}</Text>{detail === undefined ? null : <Text style={styles.help}>{detail}</Text>}</View><Text style={styles.disclosure}>›</Text></TouchableOpacity>;
+  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel}><View style={styles.grow}><Text style={styles.body}>{title}</Text>{detail === undefined ? null : <Text style={styles.help}>{detail}</Text>}</View><Text style={styles.disclosure}>›</Text></TouchableOpacity>;
 }
 
 export function SettingsField({ label, children }: { label: string; children: React.ReactNode }) {
