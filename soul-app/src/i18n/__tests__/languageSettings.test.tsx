@@ -117,9 +117,9 @@ test('saving display settings omits language even when the reader supplied it', 
 });
 
 test.each([
-  ['en', 'Display and background'],
-  ['ja', '画面と背景'],
-  ['zh-Hans', '显示与背景'],
+  ['en', 'Appearance'],
+  ['ja', '画面と文字'],
+  ['zh-Hans', '外观与阅读'],
 ] as const)('%s translates the settings categories', async (language, label) => {
   await appI18n.changeLanguage(language);
   const screen = render(<SettingsCategorySidebar selected="display" showAdmin compact onSelect={() => undefined} />);

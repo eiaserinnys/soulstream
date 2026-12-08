@@ -8,8 +8,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { AppKeyboardAvoidingView } from '../components/AppKeyboardAvoidingView';
 import { GlassButton } from '../components/GlassSurface';
 import { SettingsCategorySidebar, settingsSidebarTextInset } from '../components/settings/SettingsCategorySidebar';
-import { SETTINGS_CATEGORIES, type SettingsCategory } from '../components/settings/settingsCategories';
-import { SettingsWorkspaceContext, confirmSettingsDiscard, type SettingsSaveScope, type SettingsJobDestination, type SettingsPersistentDestination } from '../components/settings/SettingsWorkspaceContext';
+import { SETTINGS_CATEGORIES, findSettingsCategory, type SettingsCategory } from '../components/settings/settingsCategories';
+import { SettingsWorkspaceContext, confirmSettingsDiscard, SETTINGS_LIST_DESTINATIONS, type SettingsSaveScope, type SettingsDestinationKey, type SettingsDestinations, type SettingsPersistentDestination } from '../components/settings/SettingsWorkspaceContext';
 import { useDashboardAdminStatus } from '../components/settings/useDashboardAdminStatus';
 import { TABLET_BREAKPOINT, useDeviceType, useTokens, type DesignTokens } from '../theme';
 import { usePhoneRailMode } from '../navigation/tabContract';
@@ -56,17 +56,21 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
   const ownsSavedWorkspace = !connectionOnly && initialCategory === undefined && initialPersistentDestination === undefined;
   const savedWorkspace = ownsSavedWorkspace ? continuity?.getViewState<SettingsWorkspaceContinuityState>(SETTINGS_WORKSPACE_CONTINUITY_KEY) : undefined;
   const [category, setCategory] = useState<SettingsCategory | null>(connectionOnly ? 'connection' : initialCategory ?? savedWorkspace?.category ?? null);
-  const [jobs, setJobs] = useState<SettingsJobDestination>(savedWorkspace?.jobs ?? { kind: 'list' });
-  const [persistent, setPersistent] = useState<SettingsPersistentDestination>(initialPersistentDestination ?? savedWorkspace?.persistent ?? { kind: 'list' });
+  const [destinations, setDestinations] = useState<SettingsDestinations>(() => ({
+    jobs: savedWorkspace?.jobs ?? SETTINGS_LIST_DESTINATIONS.jobs,
+    persistent: initialPersistentDestination ?? savedWorkspace?.persistent ?? SETTINGS_LIST_DESTINATIONS.persistent,
+  }));
+  const setDestination = useCallback(<K extends SettingsDestinationKey>(key: K, value: SettingsDestinations[K]) =>
+    setDestinations(current => ({ ...current, [key]: value })), []);
   useEffect(() => {
-    if (ownsSavedWorkspace) continuity?.setViewState(SETTINGS_WORKSPACE_CONTINUITY_KEY, { category, jobs, persistent });
-  }, [continuity, ownsSavedWorkspace, category, jobs, persistent]);
+    if (ownsSavedWorkspace) continuity?.setViewState(SETTINGS_WORKSPACE_CONTINUITY_KEY, { category, ...destinations });
+  }, [continuity, ownsSavedWorkspace, category, destinations]);
   const [scopes, setScopes] = useState<Partial<Record<SettingsCategory, SettingsSaveScope>>>({});
   const register = useCallback((id: SettingsCategory, scope: SettingsSaveScope | null) => setScopes(current => {
     const next = { ...current }; if (scope) next[id] = scope; else delete next[id]; return next;
   }), []);
   const active = category ?? (wide ? 'display' : null);
-  useEffect(() => { if (!isAdmin && category === 'review-policy') setCategory('display'); }, [category, isAdmin]);
+  useEffect(() => { if (isAdmin === false && findSettingsCategory(category)?.adminOnly) setCategory('display'); }, [category, isAdmin]);
   const guard = useCallback((id: SettingsCategory, action: () => void) => {
     const scope = scopes[id];
     if (scope?.dirty) confirmSettingsDiscard(() => { scope.discard(); action(); }, () => setCategory(id));
@@ -78,41 +82,43 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     else onClose?.();
   }, [scopes, onClose]);
   useEffect(() => { registerCloseRequest?.(close); }, [close, registerCloseRequest]);
+  const entry = findSettingsCategory(active);
+  const nested = entry?.nested;
+  const destination = nested ? destinations[nested.destination] : undefined;
+  const nestedSettings = !!destination && destination.kind !== 'list';
   const back = useCallback(() => {
-    if (active === 'recurring-jobs' && jobs.kind !== 'list') {
-      if (jobs.kind === 'history') setJobs({ kind: 'editor', jobId: jobs.jobId });
-      else guard('recurring-jobs', () => setJobs({ kind: 'list' }));
-    } else if (active === 'persistent' && persistent.kind !== 'list') guard('persistent', () => setPersistent({ kind: 'list' }));
-    else setCategory(null);
-  }, [active, jobs, persistent, guard]);
+    if (!entry?.nested || !destination || destination.kind === 'list') { setCategory(null); return; }
+    const key = entry.nested.destination;
+    if (destination.kind === 'history') setDestination(key, { ...destination, kind: 'editor' });
+    else guard(entry.id, () => setDestination(key, { kind: 'list' }));
+  }, [entry, destination, guard, setDestination]);
+  const hasNestedDestination = Object.values(destinations).some(item => item.kind !== 'list');
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!connectionOnly && (category || jobs.kind !== 'list' || persistent.kind !== 'list')) { back(); return true; }
+      if (!connectionOnly && (category || hasNestedDestination)) { back(); return true; }
       return false;
     });
     return () => subscription.remove();
-  }, [category, jobs.kind, persistent.kind, connectionOnly, back]);
-  const title = connectionOnly ? translate('app-settings:settingsScreen.connectToAServer') : active ? SETTINGS_CATEGORIES.find(item => item.id === active)?.label : translate('settings:title');
-  const scope = active && (active !== 'recurring-jobs' || jobs.kind === 'editor') && (active !== 'persistent' || persistent.kind === 'editor') ? scopes[active] : null;
+  }, [category, hasNestedDestination, connectionOnly, back]);
+  const title = connectionOnly ? translate('app-settings:settingsScreen.connectToAServer') : entry ? translate(entry.labelKey) : translate('settings:title');
+  const scope = entry && (!destination || destination.kind === 'editor') ? scopes[entry.id] : null;
   const changeConnection = useCallback((action: () => void) => {
     const dirty = SETTINGS_CATEGORIES.find(item => item.id !== 'connection' && scopes[item.id]?.dirty);
     if (dirty) confirmSettingsDiscard(() => { Object.entries(scopes).forEach(([id, scope]) => { if (id !== 'connection') scope?.discard(); }); action(); }, () => setCategory(dirty.id));
     else action();
   }, [scopes]);
-  const context = useMemo(() => ({ category: active, wide, columns: width - (wide ? 240 : 0) >= SETTINGS_FORM_COLUMNS_MIN_WIDTH, jobs, setJobs, persistent, setPersistent, register, select: setCategory, guard, changeConnection }), [active, wide, width, jobs, persistent, register, guard, changeConnection]);
-  const nestedSettings = (active === 'recurring-jobs' && jobs.kind !== 'list') || (active === 'persistent' && persistent.kind !== 'list');
+  const context = useMemo(() => ({ category: active, wide, columns: width - (wide ? 240 : 0) >= SETTINGS_FORM_COLUMNS_MIN_WIDTH, destinations, setDestination, register, select: setCategory, guard, changeConnection }), [active, wide, width, destinations, setDestination, register, guard, changeConnection]);
   const railBack = nestedSettings || (!!active && !wide);
   const railActions: PhoneRailAction[] = [
     { id: 'back', label: railBack ? translate('app-settings:settingsScreen.back') : translate('app-settings:settingsScreen.closeSettings'), icon: railBack ? 'chevron-back' : 'close', onPress: railBack ? back : close },
-    ...(active === 'recurring-jobs' && jobs.kind === 'list' ? [{ id: 'job-add', label: translate('app-settings:settingsScreen.newScheduledJob'), icon: 'add' as const, onPress: () => setJobs({ kind: 'editor' }) }] : []),
+    ...(nested?.create && destination?.kind === 'list' ? [{ id: nested.create.id, label: translate(nested.create.labelKey), icon: 'add' as const, onPress: () => setDestination(nested.destination, { kind: 'editor' }) }] : []),
   ];
   useRegisterDuoRailOverride('settings', duo && screenActive && !connectionOnly && (!!active || !!onClose), railActions);
   const ownsTop = topSafeAreaOwner === 'columns';
   const columnEdges = ownsTop && wide ? ['top' as const] : [];
   const header = !(duo && !wide && !active && !onClose) ? <View testID="settings-modal-header" style={[styles.header, wide && styles.detailHeader]}>
     {!duo && !connectionOnly && !wide && active && !nestedSettings ? <GlassButton testID="settings-modal-back" accessibilityLabel={translate('app-settings:settingsScreen.backToAllSettings')} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={() => setCategory(null)}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
-    {!duo && active === 'recurring-jobs' && jobs.kind !== 'list' ? <GlassButton testID="settings-modal-back" accessibilityLabel={translate('app-settings:settingsScreen.backToScheduledJobs')} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={back}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
-    {!duo && active === 'persistent' && persistent.kind !== 'list' ? <GlassButton testID="settings-modal-back" accessibilityLabel={translate('app-settings:settingsScreen.backToPersistentAgentSessions')} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={back}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
+    {!duo && nested && nestedSettings ? <GlassButton testID="settings-modal-back" accessibilityLabel={translate(nested.backLabelKey)} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={back}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
     <Text style={[styles.title, wide && styles.singleLineTitle]} numberOfLines={wide ? 1 : undefined}>{title}</Text>
     {!duo && onClose ? <GlassButton testID="settings-modal-close" accessibilityLabel={translate('app-settings:settingsScreen.closeSettings')} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerClose} onPress={close}><Ionicons name="close" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
   </View> : null;
@@ -133,10 +139,10 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
         <View testID={wide ? 'settings-wide-layout' : 'settings-compact-layout'} style={[styles.body, wide && styles.wide]}>
           <ScrollView testID={wide ? 'settings-sidebar-scroll' : 'settings-phone-index'} style={[wide ? styles.sidebar : styles.root, (connectionOnly || (!wide && active)) && styles.hidden]} accessibilityElementsHidden={connectionOnly || (!wide && active !== null)} importantForAccessibility={connectionOnly || (!wide && active !== null) ? 'no-hide-descendants' : 'auto'} contentContainerStyle={[styles.index, { paddingBottom: t.spacing.xl + columnBottomInset }]}>
             {!wide ? <View style={styles.introduction}><Text style={styles.introTitle}>{translate('app-settings:settingsScreen.myWorkspace')}</Text><Text style={styles.help}>{translate('app-settings:settingsScreen.chooseASettingToChange')}</Text></View> : null}
-            <SettingsCategorySidebar compact={!wide} selected={active} onSelect={setCategory} showAdmin={isAdmin} dirty={Object.keys(scopes).filter(id => scopes[id as SettingsCategory]?.dirty) as SettingsCategory[]}/>
+            <SettingsCategorySidebar compact={!wide} selected={active} onSelect={setCategory} showAdmin={isAdmin === true} dirty={Object.keys(scopes).filter(id => scopes[id as SettingsCategory]?.dirty) as SettingsCategory[]}/>
           </ScrollView>
           <View style={[styles.root, !active && styles.hidden, { paddingBottom: columnBottomInset }]} accessibilityElementsHidden={!active} importantForAccessibility={!active ? 'no-hide-descendants' : 'auto'}>
-            <SettingsContent flattened category={active ?? 'display'} showAdmin={isAdmin} connectionOnly={connectionOnly}/>
+            <SettingsContent flattened category={active ?? 'display'} isAdmin={isAdmin} connectionOnly={connectionOnly}/>
             {scope ? <View testID="settings-active-footer" style={[styles.footer, { paddingBottom: t.spacing.md + extraBottomPadding }]}>
               {scope.dirty ? <GlassButton accessibilityLabel={translate('settings:discard')} tone="link" onPress={() => active && guard(active, () => undefined)} style={styles.footerAction}>{({ contentColor }) => (<Text style={[styles.actionText, { color: contentColor }]}>{translate('settings:discard')}</Text>)}</GlassButton> : null}
               <GlassButton variant="primary" testID={scope.saveTestID ?? 'settings-scope-save'} accessibilityLabel={scope.saveLabel ?? translate('accounts:common.save')} busy={scope.busy} disabled={scope.canSave === false} onPress={() => void scope.save()} style={styles.footerAction}>{({ contentColor }) => (<Text style={[styles.primaryText, { color: contentColor }]}>{scope.busy ? translate('app-settings:settingsScreen.working') : scope.saveLabel ?? translate('accounts:common.save')}</Text>)}</GlassButton>

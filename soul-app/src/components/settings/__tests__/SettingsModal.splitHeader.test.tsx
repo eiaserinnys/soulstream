@@ -44,7 +44,7 @@ test('the wide layout splits the header into a list column header and a detail c
   expect(sidebarHeader.props.accessibilityRole).toBe('header');
   expect(within(sidebarCell).queryByTestId('settings-modal-header')).toBeNull();
   const detailHeader = within(detailCell).getByTestId('settings-modal-header');
-  expect(detailHeader).toHaveTextContent('화면과 배경');
+  expect(detailHeader).toHaveTextContent('화면과 읽기');
   expect(within(detailHeader).getByLabelText('설정 닫기')).toBeTruthy();
   expect(screen.getAllByTestId('settings-modal-header')).toHaveLength(1);
 

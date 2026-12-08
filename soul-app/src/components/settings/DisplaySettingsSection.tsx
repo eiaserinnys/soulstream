@@ -111,7 +111,7 @@ export function DisplaySettingsSection({
   }
 
   return (
-    <SettingsSection id="display" title={text('app-settings:display.displayAndBackground')} flattened={flattened}>
+    <SettingsSection id="display" title={text('settings:tabs.appearance.label')} flattened={flattened}>
       <View style={styles.block}>
         <Text style={styles.rowLabel}>{translate('app-settings:display.appearance')}</Text>
         <SettingsSegmentedControl

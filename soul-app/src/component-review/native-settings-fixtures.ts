@@ -267,7 +267,7 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
       latestGeneration,
     ], next_cursor: 'public-older' };
   },
-  getAuthStatus: async () => ({ authenticated: true, user: { isAdmin: true } }),
+  getAuthStatus: async () => ({ authenticated: true, user: { isAdmin: state() !== 'non-admin' } }),
   listNodes: async () => { if (state() === 'nodes-error') throw new Error('공개 예시 오류'); if (operational()) return { nodes: operationalNodes.map(nodeId => ({ nodeId })) }; return { nodes: Array.from({ length: 8 }, (_, index) => ({ nodeId: index === 0 ? 'public-node' : `public-node-${index}` })) }; },
   getProviderUsage: async () => { if (state() === 'usage-error') throw new Error('공개 예시 오류'); return usage; },
   getUsageSummary: async () => reviewUsageSummary('public-node', state()),

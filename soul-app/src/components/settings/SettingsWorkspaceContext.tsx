@@ -14,14 +14,18 @@ export interface SettingsSaveScope {
 }
 export type SettingsJobDestination = { kind: 'list' } | { kind: 'editor'; jobId?: string } | { kind: 'history'; jobId: string };
 export type SettingsPersistentDestination = { kind: 'list' } | { kind: 'editor'; sessionId?: string };
+export interface SettingsDestinations {
+  jobs: SettingsJobDestination;
+  persistent: SettingsPersistentDestination;
+}
+export type SettingsDestinationKey = keyof SettingsDestinations;
+export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { jobs: { kind: 'list' }, persistent: { kind: 'list' } };
 export interface SettingsWorkspaceState {
   category: SettingsCategory | null;
   wide: boolean;
   columns: boolean;
-  jobs: SettingsJobDestination;
-  setJobs(value: SettingsJobDestination): void;
-  persistent: SettingsPersistentDestination;
-  setPersistent(value: SettingsPersistentDestination): void;
+  destinations: SettingsDestinations;
+  setDestination<K extends SettingsDestinationKey>(key: K, value: SettingsDestinations[K]): void;
   register(id: SettingsCategory, scope: SettingsSaveScope | null): void;
   changeConnection(action: () => void): void;
   select(id: SettingsCategory): void;

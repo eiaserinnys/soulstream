@@ -107,7 +107,6 @@
     "dark": "ダーク",
     "photo": "写真",
     "couldntLoadYourPhotoShowingASample": "写真を読み込めなかったため、サンプル画像を表示しています。",
-    "displayAndBackground": "画面と背景",
     "appearance": "外観",
     "yourPhotoIsSet": "自分の写真を設定済みです。",
     "chooseAPhotoToApplyItImmediately": "写真を選ぶとすぐに反映されます。",
@@ -341,13 +340,11 @@
     "checkTheStandingInstructions": "継続指示の内容を確認してください。"
   },
   "settingsCategories": {
-    "displayAndBackground": "画面と背景",
     "appearanceAndBackground": "外観、背景",
     "namesAndConnectionKeys": "名前と接続キーの管理",
     "serverConnection": "サーバー接続",
     "serverAddressAndConnectionTest": "サーバーアドレスと接続確認",
     "schedulesAndUpcomingRuns": "スケジュールと次回の実行",
-    "aiConnectionsAndUsage": "AI 接続と使用量",
     "aiBackendsAndSignInStatus": "AI バックエンドと認証状態",
     "tokensAndListPriceByPeriod": "期間別のトークン数と定価",
     "reviewResultsFromNewSessions": "新規セッションの実行結果をレビュー",
