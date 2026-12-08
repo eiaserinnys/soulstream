@@ -14,7 +14,8 @@ export function AgentTabs({ value, changes, enabled, onChange }: {
 }) {
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
-  const shortTools = useOverflow(container, t("agents.editor.tab.tools"));
+  const dots = AGENT_TABS.filter((tab) => changes[tab]).length;
+  const shortTools = useOverflow(container, `${t("agents.editor.tab.tools")}:${dots}`);
   return (
     <div ref={container} id="agent-profile-tabs" className="agent-tabs">
       <DetailTabs<AgentTab>
@@ -36,10 +37,10 @@ export function AgentTabs({ value, changes, enabled, onChange }: {
   );
 }
 
-function useOverflow(container: RefObject<HTMLDivElement | null>, fullLabel: string): boolean {
+function useOverflow(container: RefObject<HTMLDivElement | null>, content: string): boolean {
   const [width, setWidth] = useState(0);
   const [overflowedAt, setOverflowedAt] = useState("");
-  const measured = `${width}:${fullLabel}`;
+  const measured = `${width}:${content}`;
   const overflowed = overflowedAt === measured;
   useEffect(() => {
     if (!container.current || typeof ResizeObserver === "undefined") return;

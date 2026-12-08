@@ -23,6 +23,34 @@ MEASURE = """strip => {
     broken: tabs.filter(tab => lines(tab) !== 1 || tab.scrollWidth > tab.clientWidth + 1).map(tab => tab.textContent),
   };
 }"""
+DOTS = """strip => [...strip.querySelectorAll('[role=tab]')].filter(tab => tab.querySelector('.agent-tab-dot')).map(tab => {
+  const range = document.createRange(); range.selectNodeContents(tab.firstChild);
+  const label = range.getBoundingClientRect();
+  const dot = tab.querySelector('.agent-tab-dot').getBoundingClientRect();
+  return {
+    label: tab.textContent,
+    textGap: dot.left - label.right,
+    edgeGap: tab.getBoundingClientRect().right - dot.right,
+    offCenter: Math.abs((dot.top + dot.bottom) - (label.top + label.bottom)) / 2,
+  };
+})"""
+
+
+def dots_apart(strip, where):
+    dots = strip.evaluate(DOTS)
+    assert len(dots) == 5, dots
+    tight = [dot for dot in dots if dot["textGap"] < 3.9 or dot["edgeGap"] < 3.9 or dot["offCenter"] > 1]
+    assert not tight, f"{where}: 점 간격 {tight}"
+
+
+def fits_whichever_selected(strip, where):
+    tabs = strip.locator("[role=tab]")
+    for index in range(6):
+        tabs.nth(index).click()
+        expect(tabs.nth(index)).to_have_attribute("aria-selected", "true")
+        hidden = strip.evaluate(MEASURE)["hidden"]
+        assert not hidden, f"{where}, {index + 1}번째 탭을 고름: 탭 줄 밖 {hidden}"
+    tabs.nth(0).click()
 
 
 def text(language, namespace, key, **values):
@@ -70,5 +98,11 @@ def tabs_fit(language):
         assert clean["height"] == dirty["height"], (clean["height"], dirty["height"])
         expect(footer(dialog)).to_contain_text(text(language, "agents", "editor.tabChanges", tab=full, count=1))
         shot(page, ctx, f"tabs-{language}")
+        dots_apart(strip, f"{language} {ctx['width']} light")
+        if language == "en" and ctx["width"] == TAB_FIT_WIDTHS[0]:
+            fits_whichever_selected(strip, f"en {ctx['width']} 점 5개")
+        page.evaluate("document.documentElement.classList.add('dark')")
+        dots_apart(strip, f"{language} {ctx['width']} dark")
+        shot(page, {**ctx, "theme": "dark"}, f"tabs-{language}")
         return dialog
     return view
