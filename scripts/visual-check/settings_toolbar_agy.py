@@ -25,7 +25,7 @@ def open_tab(browser, base, width, fake, height=900, theme="dark"):
     open_settings(page)
     if width < 600:
         page.get_by_role("button", name="모든 설정").click()
-    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="코딩 에이전트 연결", exact=True).click()
+    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="AI 연결과 사용량", exact=True).click()
     expect(page.get_by_test_id("coding-agents-tab")).to_be_visible(timeout=15000)
     return context, page
 

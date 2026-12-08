@@ -41,9 +41,13 @@
       "description": "반복할 작업과 다음 실행 시점을 관리합니다."
     },
     "agents": {
-      "label": "에이전트 프로필",
-      "shortLabel": "에이전트 프로필",
+      "label": "에이전트",
+      "shortLabel": "에이전트",
       "description": "에이전트 프로필과 기본 실행 환경을 관리합니다."
+    },
+    "context_bundles": {
+      "label": "컨텍스트 번들",
+      "description": "여러 프로필이 함께 쓰는 atom 컨텍스트 묶음을 관리합니다."
     },
     "mcp": {
       "label": "MCP",
@@ -58,8 +62,8 @@
       "description": "모델 프리셋, 단가, 기본값을 관리합니다."
     },
     "coding_agents": {
-      "label": "코딩 에이전트 연결",
-      "shortLabel": "코딩 에이전트 연결",
+      "label": "AI 연결과 사용량",
+      "shortLabel": "AI 연결과 사용량",
       "description": "노드마다 코딩 에이전트 로그인을 연결합니다."
     },
     "git_repos": {
@@ -103,7 +107,8 @@
   "groups": {
     "personal": "개인 환경",
     "sessions": "세션과 작업",
-    "agents": "에이전트와 노드",
+    "agents": "에이전트",
+    "nodes": "노드와 연결",
     "records": "기록과 관리"
   },
   "title": "설정",

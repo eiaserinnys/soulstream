@@ -14,7 +14,7 @@
 ## 画面表示と実行時の文字列
 
 - `skill.soulstream_guide.body`の「atomを開く」は`sessions.openAtom`。設定の操作例は`settings.title`、`settings.tabs.coding_agents.label`、`accounts.common.connect`、`settings.tabs.agents.label`、`settings.tabs.persistent_defaults.label`にそろえた。
-- `skill.git_setup.body`の「エージェントとノード」「Gitとリポジトリ」は`settings.groups.agents`と`settings.tabs.git_repos.label`。依頼への回答値「했어」はサーバーが生成する値なので維持し、画面表示「対応しました」(`cards.doneResponse`)を併記した。
+- `skill.git_setup.body`の「ノードと接続」「Gitとリポジトリ」は`settings.groups.nodes`と`settings.tabs.git_repos.label`。依頼への回答値「했어」はサーバーが生成する値なので維持し、画面表示「対応しました」(`cards.doneResponse`)を併記した。
 - `skill.html_make.body`の「記録と管理」「ファイルストレージ」は`settings.groups.records`と`settings.tabs.file_storage.label`。
 - `skill.daily_review.body`の「모두 진행」「일부만」「오늘은 건너뜀」「새로 닫힌 카드 N장으로 건너뜀」は画面辞書にない。エージェントが入力する選択肢と確認項目なので、「すべて進める」「一部だけ進める」「今日は見送る」「新たに閉じたカードはN枚のためスキップ」とした。
 - `skill.skill_link_blocks.body`はコンパイラーの出力例と、出力を指す引用に韓国語を残した。「작업에 맞는 것을 골라 읽는다」も`skill_compile.ts`が出力する。

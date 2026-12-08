@@ -4,7 +4,7 @@
     "prompt": "运行 daily-review 技能，整理过去一天的工作。"
   },
   "workspaceFolder": "工作区",
-  "codingAgentsPath": "设置 → 连接编程智能体",
+  "codingAgentsPath": "设置 → AI 连接与用量",
   "finish": {
     "installed": "安装完成 {head}。后端: {backends}",
     "soulstream": "Soulstream: {url}",

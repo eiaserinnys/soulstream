@@ -14,7 +14,15 @@ export interface ContextBundle {
 }
 
 
-export function ContextBundleEditor({ bundles, onBundlesChanged, request = fetch }: {
+export async function fetchBundles(request: typeof fetch, t: ReturnType<typeof useTranslation>["t"]): Promise<ContextBundle[]> {
+  const response = await request("/api/context-bundles", { credentials: "same-origin" });
+  const body = await responseJson(response);
+  if (!response.ok) throw new Error(typeof body.error?.message === "string" ? body.error.message : responseMessage(body, t("agents.bundle.loadError")));
+  return Array.isArray(body.bundles) ? body.bundles as ContextBundle[] : [];
+}
+
+export function ContextBundleEditor({ bundles, onBundlesChanged, request = fetch, hidden = false }: {
+  hidden?: boolean;
   request?: typeof fetch;
   bundles: ContextBundle[];
   onBundlesChanged: () => Promise<void>;
@@ -124,12 +132,8 @@ export function ContextBundleEditor({ bundles, onBundlesChanged, request = fetch
   };
 
   return (
-    <div className="grid h-[520px] min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_minmax(0,2fr)] overflow-hidden rounded-floor border border-border sm:h-auto sm:flex-1 sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[auto_minmax(0,1fr)]">
-      <header className="border-b border-border px-4 py-3 sm:col-span-2">
-        <h2 className="text-sm font-semibold">{t("agents.bundle.title")}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">{t("agents.bundle.help")}</p>
-      </header>
-      <aside className="min-h-0 overflow-y-auto border-r border-border bg-muted/20 p-2">
+    <div hidden={hidden} className="grid h-[520px] min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,2fr)] overflow-hidden rounded-floor border border-border sm:h-auto sm:flex-1 sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]">
+      <aside className="min-h-0 overflow-y-auto border-border bg-muted/20 p-2 max-sm:border-b sm:border-r">
         <Button type="button" size="sm" variant="outline" className="mb-2 w-full" onClick={startBundle}>
           {t("agents.bundle.new")}
         </Button>

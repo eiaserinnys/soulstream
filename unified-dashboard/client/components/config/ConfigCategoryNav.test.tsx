@@ -67,3 +67,17 @@ it("목차를 직접 누르면 일부만 보이는 칸이어도 목차가 움직
   expect(onSelect).toHaveBeenCalledWith("persistent");
   expect(nav().scrollTop).toBe(0);
 });
+
+it("목차는 승인 시안의 다섯 묶음과 항목 순서를 따른다", async () => {
+  await render("appearance");
+  expect([...nav().querySelectorAll("section")].map(section => [
+    section.querySelector("h3")!.textContent,
+    [...section.querySelectorAll("button")].map(button => button.textContent),
+  ])).toEqual([
+    ["개인 환경", ["화면과 읽기", "외부 에이전트", "접속 링크", "웹훅"]],
+    ["세션과 작업", ["영구 에이전트 세션", "영구 세션 기본 모델", "요약", "카드 실행", "반복 작업"]],
+    ["에이전트", ["에이전트", "컨텍스트 번들", "MCP", "스킬과 카탈로그", "모델 카탈로그"]],
+    ["노드와 연결", ["노드", "노드 배치와 격리", "AI 연결과 사용량", "Git과 저장소", "설치 환경"]],
+    ["기록과 관리", ["세션 통계", "사용 로그", "요청 검수", "사용자", "파일 저장소"]],
+  ]);
+});

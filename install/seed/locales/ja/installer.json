@@ -4,7 +4,7 @@
     "prompt": "daily-reviewスキルを実行し、この1日の作業をまとめる。"
   },
   "workspaceFolder": "ワークスペース",
-  "codingAgentsPath": "設定 → コーディングエージェントの接続",
+  "codingAgentsPath": "設定 → AI接続と使用量",
   "finish": {
     "installed": "インストールが完了しました {head}。バックエンド: {backends}",
     "soulstream": "Soulstream: {url}",

@@ -173,7 +173,7 @@ def open_node(page, ctx, node_id):
     page.get_by_test_id("dev-login-button").click()
     expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=30000)
     open_settings(page)
-    page.locator(DIALOG).first.get_by_role("navigation").get_by_role("button", name="코딩 에이전트 연결", exact=True).click()
+    page.locator(DIALOG).first.get_by_role("navigation").get_by_role("button", name="AI 연결과 사용량", exact=True).click()
     tab = page.get_by_test_id("coding-agents-tab")
     expect(tab).to_be_visible()
     tab.locator("aside").get_by_text(node_id, exact=True).click()

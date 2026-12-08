@@ -45,6 +45,7 @@ import { AccessLinksTab } from "./AccessLinksTab";
 import { WebhooksTab } from "./WebhooksTab";
 import { McpSettingsTab } from "./mcp/McpSettingsTab";
 import { AgentProfileEditorTab } from "./AgentProfileEditorTab";
+import { ContextBundleSettingsTab } from "./ContextBundleSettingsTab";
 import { SkillCatalogTab } from "./guides/SkillCatalogTab";
 import { resetGuideSession } from "../lib/skill-guides";
 import { SettingFieldWidget } from "./config/SettingFieldWidget";
@@ -228,6 +229,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 open && !mobileIndex ? <McpSettingsTab request={api?.request} initialProfileId={mcpProfileTarget} onOpenAgent={(agentId, nodeId) => { setAgentMcpTarget({ agentId, nodeId }); setSelectedTab("agents"); setMobileIndex(false); }} /> : null
               ) : selectedDefinition?.id === "agents" ? (
                 <AgentProfileEditorTab request={api?.request} initialMcpTarget={agentMcpTarget} onEditMcpProfile={profileId => { setMcpProfileTarget(profileId); setSelectedTab("mcp"); setMobileIndex(false); }} />
+              ) : selectedDefinition?.id === "context_bundles" ? (
+                <ContextBundleSettingsTab request={api?.request} />
               ) : selectedDefinition?.id === "skills" ? (
                 open && !mobileIndex ? <SkillCatalogTab request={api?.request} /> : null
               ) : selectedDefinition?.id === "owned_agents" ? (

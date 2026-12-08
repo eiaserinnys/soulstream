@@ -311,8 +311,8 @@ test('guidance cards carry the first-conversation, daily-review, repository and 
   assert.ok(contentOf('skill.worktree_manager.body').includes('`git-setup`'));
   assert.ok(contentOf('common.rules.skill_dispatch').includes('스크립트와 자산은 `$AGENT_COMMON_FILES_DIR/skills/<스킬명>/`에서 읽는다.'));
   const settings = contentOf('common.soulstream_guide.settings');
-  for (const heading of ['## 개인 환경', '## 세션과 작업', '## 에이전트와 노드', '## 기록과 관리']) assert.ok(settings.includes(heading), `settings is missing ${heading}`);
-  for (const tab of ['Git과 저장소', '스킬과 카탈로그', '코딩 에이전트 연결', '파일 저장소']) assert.ok(settings.includes(tab), `settings is missing ${tab}`);
+  for (const heading of ['## 개인 환경', '## 세션과 작업', '## 에이전트', '## 노드와 연결', '## 기록과 관리']) assert.ok(settings.includes(heading), `settings is missing ${heading}`);
+  for (const tab of ['Git과 저장소', '스킬과 카탈로그', 'AI 연결과 사용량', '파일 저장소']) assert.ok(settings.includes(tab), `settings is missing ${tab}`);
   assert.ok(contentOf('common.soulstream_guide.config_files').includes('`AGENT_COMMON_FILES_DIR`'));
 });
 
@@ -326,9 +326,9 @@ test('seed guidance names the settings tabs the way the dashboard does', () => {
   const unified = SEED.entries.filter((entry) => /작업과 실행/.test(`${entry.title ?? ''}\n${entry.content ?? ''}`)).map((entry) => entry.key);
   assert.deepEqual(unified, [], 'the dashboard has no 작업과 실행 group');
   const codingLogin = contentOf('common.soulstream_guide.coding_login');
-  assert.ok(codingLogin.includes('코딩 에이전트 연결') && codingLogin.includes('에이전트와 노드'));
-  assert.ok(contentOf('common.soulstream_guide.first_window').includes('코딩 에이전트 연결'));
-  const staleTab = /설정 → 코딩 에이전트(?! 연결)|설정 → 에이전트(?!와 노드| 프로필)/;
+  assert.ok(codingLogin.includes('AI 연결과 사용량') && codingLogin.includes('노드와 연결'));
+  assert.ok(contentOf('common.soulstream_guide.first_window').includes('AI 연결과 사용량'));
+  const staleTab = /설정 → 코딩 에이전트|설정 → 에이전트 프로필|에이전트와 노드/;
   const stale = SEED.entries.filter((entry) => staleTab.test(entry.content ?? '')).map((entry) => entry.key);
   assert.deepEqual(stale, [], 'settings tabs must use the dashboard labels');
 });
@@ -432,8 +432,8 @@ for (const lang of completeLanguages) {
     const tabs = [...source.matchAll(/\{ id: "(\w+)", label: "([^"]+)",[^\n]*?group: "(\w+)", adminOnly: (true|false)/g)]
       .map(([, id, , group, admin]) => ({ label: dictionary.tabs[id].label, group, adminOnly: admin === 'true' }));
     const groups = [...source.matchAll(/\{ id: "(\w+)", label: "([^"]+)" \}/g)].map(([, id]) => dictionary.groups[id]);
-    assert.equal(tabs.length, 23, 'expected 23 CONFIG_TABS labels');
-    assert.equal(groups.length, 4, 'expected 4 CONFIG_TAB_GROUPS labels');
+    assert.equal(tabs.length, 24, 'expected 24 CONFIG_TABS labels');
+    assert.equal(groups.length, 5, 'expected 5 CONFIG_TAB_GROUPS labels');
     const settings = seed.entries.find((entry) => entry.key === 'common.soulstream_guide.settings').content;
     for (const group of groups) assert.ok(settings.includes(`## ${group}\n`), `settings is missing the group heading ${group}`);
     for (const tab of tabs) {
