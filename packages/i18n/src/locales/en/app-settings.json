@@ -107,7 +107,6 @@
     "dark": "Dark",
     "photo": "Photo",
     "couldntLoadYourPhotoShowingASample": "Couldn’t load your photo. Showing a sample image.",
-    "displayAndBackground": "Display and background",
     "appearance": "Appearance",
     "yourPhotoIsSet": "Your photo is set.",
     "chooseAPhotoToApplyItImmediately": "Choose a photo to apply it immediately.",
@@ -341,13 +340,11 @@
     "checkTheStandingInstructions": "Check the standing instructions."
   },
   "settingsCategories": {
-    "displayAndBackground": "Display and background",
     "appearanceAndBackground": "Appearance and background",
     "namesAndConnectionKeys": "Names and connection keys",
     "serverConnection": "Server connection",
     "serverAddressAndConnectionTest": "Server address and connection test",
     "schedulesAndUpcomingRuns": "Schedules and upcoming runs",
-    "aiConnectionsAndUsage": "AI connections and usage",
     "aiBackendsAndSignInStatus": "AI backends and sign-in status",
     "tokensAndListPriceByPeriod": "Tokens and list price by period",
     "reviewResultsFromNewSessions": "Review results from new sessions",

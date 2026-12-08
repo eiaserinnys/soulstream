@@ -1,0 +1,86 @@
+import type Ionicons from '@expo/vector-icons/Ionicons';
+import type React from 'react';
+import { AIBackendSettingsSection } from './AIBackendSettingsSection';
+import { ConnectionSettingsSection } from './ConnectionSettingsSection';
+import { DiagnosticsSettingsSection } from './DiagnosticsSettingsSection';
+import { DisplaySettingsSection } from './DisplaySettingsSection';
+import { OwnedAgentsSettingsSection } from './OwnedAgentsSettingsSection';
+import { PersistentSessionsSettingsSection } from './PersistentSessionsSettingsSection';
+import { RecurringJobsSettingsSection } from './RecurringJobsSettingsSection';
+import { SessionReviewPolicySettingsSection } from './SessionReviewPolicySettingsSection';
+import type { SettingsDestinationKey } from './SettingsWorkspaceContext';
+import { UsageStatsSettingsSection } from './usage-stats/UsageStatsSettingsSection';
+
+export type SettingsCategory =
+  | 'display'
+  | 'owned-agents'
+  | 'connection'
+  | 'backends'
+  | 'usage-stats'
+  | 'recurring-jobs'
+  | 'persistent'
+  | 'review-policy'
+  | 'diagnostics';
+
+export const SETTINGS_GROUPS = ['personal', 'sessions', 'agents', 'nodes', 'records'] as const;
+export type SettingsGroup = typeof SETTINGS_GROUPS[number];
+
+/** Form state that outlives one screen and is therefore owned by the settings content host. */
+export interface SettingsScreenHost {
+  display: Omit<React.ComponentProps<typeof DisplaySettingsSection>, 'flattened'>;
+  connection: Omit<React.ComponentProps<typeof ConnectionSettingsSection>, 'flattened'>;
+  backends: Omit<React.ComponentProps<typeof AIBackendSettingsSection>, 'flattened' | 'serverUrl'>;
+}
+
+export interface SettingsScreenProps {
+  flattened: boolean;
+  serverUrl: string;
+  active: boolean;
+  host: SettingsScreenHost;
+}
+
+/** A screen that goes list → editor (→ history). It scrolls each destination itself. */
+export interface SettingsNestedScreen {
+  destination: SettingsDestinationKey;
+  backLabelKey: string;
+  /** Side rail action offered on the list. */
+  create?: { id: string; labelKey: string };
+}
+
+export interface SettingsCategoryDefinition {
+  id: SettingsCategory;
+  group: SettingsGroup;
+  adminOnly?: boolean;
+  labelKey: string;
+  descriptionKey: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  screen: React.ComponentType<SettingsScreenProps>;
+  nested?: SettingsNestedScreen;
+}
+
+/** Table order is the order inside each group. A group without an entry is not drawn. */
+export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
+  { id: 'display', group: 'personal', labelKey: 'settings:tabs.appearance.label', descriptionKey: 'app-settings:settingsCategories.appearanceAndBackground', icon: 'color-palette-outline',
+    screen: ({ flattened, host }) => <DisplaySettingsSection flattened={flattened} {...host.display}/> },
+  { id: 'owned-agents', group: 'personal', labelKey: 'settings:tabs.owned_agents.label', descriptionKey: 'app-settings:settingsCategories.namesAndConnectionKeys', icon: 'people-outline',
+    screen: ({ flattened, serverUrl, active }) => <OwnedAgentsSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
+  { id: 'connection', group: 'personal', labelKey: 'app-settings:settingsCategories.serverConnection', descriptionKey: 'app-settings:settingsCategories.serverAddressAndConnectionTest', icon: 'server-outline',
+    screen: ({ flattened, host }) => <ConnectionSettingsSection flattened={flattened} {...host.connection}/> },
+  { id: 'persistent', group: 'sessions', labelKey: 'settings:tabs.persistent.label', descriptionKey: 'app-settings:persistentSessionViews.manageOngoingSessions', icon: 'infinite-outline',
+    screen: ({ serverUrl }) => <PersistentSessionsSettingsSection serverUrl={serverUrl}/>,
+    nested: { destination: 'persistent', backLabelKey: 'app-settings:settingsScreen.backToPersistentAgentSessions' } },
+  { id: 'recurring-jobs', group: 'sessions', labelKey: 'settings:tabs.recurring_jobs.label', descriptionKey: 'app-settings:settingsCategories.schedulesAndUpcomingRuns', icon: 'repeat-outline',
+    screen: ({ flattened, serverUrl }) => <RecurringJobsSettingsSection flattened={flattened} serverUrl={serverUrl}/>,
+    nested: { destination: 'jobs', backLabelKey: 'app-settings:settingsScreen.backToScheduledJobs', create: { id: 'job-add', labelKey: 'app-settings:settingsScreen.newScheduledJob' } } },
+  { id: 'backends', group: 'nodes', labelKey: 'settings:tabs.coding_agents.label', descriptionKey: 'app-settings:settingsCategories.aiBackendsAndSignInStatus', icon: 'terminal-outline',
+    screen: ({ flattened, serverUrl, host }) => <AIBackendSettingsSection flattened={flattened} serverUrl={serverUrl} {...host.backends}/> },
+  { id: 'usage-stats', group: 'records', labelKey: 'settings:tabs.usage_stats.label', descriptionKey: 'app-settings:settingsCategories.tokensAndListPriceByPeriod', icon: 'stats-chart-outline',
+    screen: ({ flattened }) => <UsageStatsSettingsSection flattened={flattened}/> },
+  { id: 'review-policy', group: 'records', adminOnly: true, labelKey: 'settings:tabs.session_review.label', descriptionKey: 'app-settings:settingsCategories.reviewResultsFromNewSessions', icon: 'checkmark-done-outline',
+    screen: ({ flattened, serverUrl }) => <SessionReviewPolicySettingsSection flattened={flattened} serverUrl={serverUrl}/> },
+  { id: 'diagnostics', group: 'records', labelKey: 'app-settings:settingsCategories.diagnosticsAndLogs', descriptionKey: 'app-settings:settingsCategories.troubleshootingAndDiagnostics', icon: 'pulse-outline',
+    screen: ({ flattened }) => <DiagnosticsSettingsSection flattened={flattened}/> },
+];
+
+export const findSettingsCategory = (id: SettingsCategory | null | undefined) =>
+  SETTINGS_CATEGORIES.find(item => item.id === id);

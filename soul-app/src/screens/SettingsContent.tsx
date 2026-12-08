@@ -3,17 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { createApiClient } from '../api/client';
-import { AIBackendSettingsSection } from '../components/settings/AIBackendSettingsSection';
-import { ConnectionSettingsSection } from '../components/settings/ConnectionSettingsSection';
-import { DiagnosticsSettingsSection } from '../components/settings/DiagnosticsSettingsSection';
-import { DisplaySettingsSection } from '../components/settings/DisplaySettingsSection';
-import { OwnedAgentsSettingsSection } from '../components/settings/OwnedAgentsSettingsSection';
-import { SessionReviewPolicySettingsSection } from '../components/settings/SessionReviewPolicySettingsSection';
-import { RecurringJobsSettingsSection } from '../components/settings/RecurringJobsSettingsSection';
-import { PersistentSessionsSettingsSection } from '../components/settings/PersistentSessionsSettingsSection';
-import { UsageStatsSettingsSection } from '../components/settings/usage-stats/UsageStatsSettingsSection';
-import type { SettingsCategory } from '../components/settings/settingsCategories';
-import { useDashboardAdminStatus } from '../components/settings/useDashboardAdminStatus';
+import { SETTINGS_CATEGORIES, type SettingsCategory, type SettingsScreenHost } from '../components/settings/settingsCategories';
 import { resolveBackgroundImageSource } from '../lib/wallpaper-source';
 import { useAuthStore } from '../store/authStore';
 import { useSettingsStore, type ServerType } from '../store/settingsStore';
@@ -31,7 +21,7 @@ interface Props {
   extraBottomPadding?: number;
   flattened?: boolean;
   category?: SettingsCategory;
-  showAdmin?: boolean;
+  isAdmin: boolean | null;
   connectionOnly?: boolean;
 }
 
@@ -39,9 +29,9 @@ export function SettingsContent({
   extraBottomPadding = 0,
   flattened = false,
   category,
-  showAdmin,
+  isAdmin,
   connectionOnly = false,
-}: Props = {}) {
+}: Props) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeSettingsStyles(t), [t]);
@@ -58,8 +48,6 @@ export function SettingsContent({
     applyUserPreferences,
   } = useSettingsStore();
   const jwt = useAuthStore((state) => state.jwt);
-  const detectedAdmin = useDashboardAdminStatus(showAdmin === undefined);
-  const canManageReviewPolicy = showAdmin ?? detectedAdmin;
   const [urlInput, setUrlInput] = useState(serverUrl);
   const [typeInput, setTypeInput] = useState<ServerType>(serverType);
   const [testing, setTesting] = useState(false);
@@ -230,104 +218,55 @@ export function SettingsContent({
     keyboardShouldPersistTaps: 'handled' as const,
     contentContainerStyle: [styles.container, { paddingBottom: t.spacing.xl + extraBottomPadding }],
   });
+  const host: SettingsScreenHost = {
+    display: {
+      appearance,
+      wallpaper,
+      wallpaperPreviewSource,
+      savingBackground,
+      status: backgroundStatus,
+      onAppearanceChange: (value) => void handleAppearanceChange(value),
+      onWallpaperModeChange: (value) => void handleWallpaperModeChange(value),
+      onPickBackground: () => void handlePickBackground(),
+      onResetBackground: () => void handleResetBackground(),
+    },
+    connection: {
+      url: urlInput,
+      serverType: typeInput,
+      testing,
+      result: testResult,
+      savedUrl: serverUrl,
+      savedType: serverType,
+      runtimeMode: mode,
+      saved: connectionSaved,
+      hideSave: Boolean(workspace),
+      onUrlChange: (value) => {
+        ++testRevision.current; setTesting(false); setConnectionSaved(false);
+        setUrlInput(value);
+        setTestResult(null);
+      },
+      onServerTypeChange: value => { setTypeInput(value); setConnectionSaved(false); ++testRevision.current; setTesting(false); setTestResult(null); },
+      onTest: () => void handleTest(),
+      onSave: handleSave,
+    },
+    backends: {
+      mode,
+      currentNodeId: nodeId,
+      nodes,
+      loadingNodes,
+      error: backendError,
+      onRetry: () => setBackendReload(value => value + 1),
+    },
+  };
   return <View style={{ flex: 1, minHeight: 0 }}>
-          {renderCategory('display') ? (
-            <ScrollView {...pageProps('display')}>
-            <DisplaySettingsSection
-              flattened={flattened}
-              appearance={appearance}
-              wallpaper={wallpaper}
-              wallpaperPreviewSource={wallpaperPreviewSource}
-              savingBackground={savingBackground}
-              status={backgroundStatus}
-              onAppearanceChange={(value) =>
-                void handleAppearanceChange(value)
-              }
-              onWallpaperModeChange={(value) =>
-                void handleWallpaperModeChange(value)
-              }
-              onPickBackground={() => void handlePickBackground()}
-              onResetBackground={() => void handleResetBackground()}
-            />
-            </ScrollView>
-          ) : null}
-          {renderCategory('owned-agents') ? (
-            <ScrollView {...pageProps('owned-agents')}>
-              <OwnedAgentsSettingsSection
-                flattened={flattened}
-                serverUrl={serverUrl}
-                active={includes('owned-agents')}
-              />
-            </ScrollView>
-          ) : null}
-          {renderCategory('connection') ? (
-            <ScrollView {...pageProps('connection')}>
-            <ConnectionSettingsSection
-              flattened={flattened}
-              url={urlInput}
-              serverType={typeInput}
-              testing={testing}
-              result={testResult}
-              savedUrl={serverUrl}
-              savedType={serverType}
-              runtimeMode={mode}
-              saved={connectionSaved}
-              hideSave={Boolean(workspace)}
-              onUrlChange={(value) => {
-                ++testRevision.current; setTesting(false); setConnectionSaved(false);
-                setUrlInput(value);
-                setTestResult(null);
-              }}
-              onServerTypeChange={value => { setTypeInput(value); setConnectionSaved(false); ++testRevision.current; setTesting(false); setTestResult(null); }}
-              onTest={() => void handleTest()}
-              onSave={handleSave}
-            />
-            </ScrollView>
-          ) : null}
-          {renderCategory('backends') ? (
-            <ScrollView {...pageProps('backends')}>
-            <AIBackendSettingsSection
-              flattened={flattened}
-              serverUrl={serverUrl}
-              mode={mode}
-              currentNodeId={nodeId}
-              nodes={nodes}
-              loadingNodes={loadingNodes}
-              error={backendError}
-              onRetry={() => setBackendReload(value => value + 1)}
-            />
-            </ScrollView>
-          ) : null}
-          {renderCategory('usage-stats') ? (
-            <ScrollView {...pageProps('usage-stats')}>
-              <UsageStatsSettingsSection flattened={flattened} />
-            </ScrollView>
-          ) : null}
-          {renderCategory('recurring-jobs') ? (
-            <View style={{ flex: 1, minHeight: 0, display: includes('recurring-jobs') ? 'flex' : 'none' }} accessibilityElementsHidden={!includes('recurring-jobs')} importantForAccessibility={!includes('recurring-jobs') ? 'no-hide-descendants' : 'auto'}>
-            <RecurringJobsSettingsSection
-              flattened={flattened}
-              serverUrl={serverUrl}
-            />
-            </View>
-          ) : null}
-          {renderCategory('persistent') ? (
-            <View style={{ flex: 1, minHeight: 0, display: includes('persistent') ? 'flex' : 'none' }} accessibilityElementsHidden={!includes('persistent')} importantForAccessibility={!includes('persistent') ? 'no-hide-descendants' : 'auto'}>
-            <PersistentSessionsSettingsSection serverUrl={serverUrl} />
-            </View>
-          ) : null}
-          {renderCategory('review-policy') && canManageReviewPolicy ? (
-            <ScrollView {...pageProps('review-policy')}>
-            <SessionReviewPolicySettingsSection
-              flattened={flattened}
-              serverUrl={serverUrl}
-            />
-            </ScrollView>
-          ) : null}
-          {renderCategory('diagnostics') ? (
-            <ScrollView {...pageProps('diagnostics')}>
-            <DiagnosticsSettingsSection flattened={flattened} />
-            </ScrollView>
-          ) : null}
+    {SETTINGS_CATEGORIES.map(({ id, adminOnly, nested, screen: CategoryScreen }) => {
+      if (!renderCategory(id) || (adminOnly && isAdmin === false)) return null;
+      const screen = <CategoryScreen flattened={flattened} serverUrl={serverUrl} active={includes(id)} host={host}/>;
+      return nested ? (
+        <View key={id} style={{ flex: 1, minHeight: 0, display: includes(id) ? 'flex' : 'none' }} accessibilityElementsHidden={!includes(id)} importantForAccessibility={!includes(id) ? 'no-hide-descendants' : 'auto'}>
+          {screen}
+        </View>
+      ) : <ScrollView key={id} {...pageProps(id)}>{screen}</ScrollView>;
+    })}
   </View>;
 }

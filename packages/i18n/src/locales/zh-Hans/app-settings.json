@@ -107,7 +107,6 @@
     "dark": "深色",
     "photo": "照片",
     "couldntLoadYourPhotoShowingASample": "无法加载照片，当前显示示例图片。",
-    "displayAndBackground": "显示与背景",
     "appearance": "外观",
     "yourPhotoIsSet": "已设置你的照片。",
     "chooseAPhotoToApplyItImmediately": "选择照片后立即应用。",
@@ -341,13 +340,11 @@
     "checkTheStandingInstructions": "请检查常驻指令。"
   },
   "settingsCategories": {
-    "displayAndBackground": "显示与背景",
     "appearanceAndBackground": "外观与背景",
     "namesAndConnectionKeys": "管理名称和连接密钥",
     "serverConnection": "服务器连接",
     "serverAddressAndConnectionTest": "服务器地址和连接测试",
     "schedulesAndUpcomingRuns": "计划与下次运行",
-    "aiConnectionsAndUsage": "AI 连接与用量",
     "aiBackendsAndSignInStatus": "AI 后端与登录状态",
     "tokensAndListPriceByPeriod": "按时段查看令牌和标价",
     "reviewResultsFromNewSessions": "审核新会话的运行结果",

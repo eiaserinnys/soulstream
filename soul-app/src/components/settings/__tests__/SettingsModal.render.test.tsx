@@ -41,7 +41,7 @@ test('iPad page sheet bounds sibling sidebar/detail beneath its header', () => {
   for (const column of ['settings-header-sidebar-cell', 'settings-header-detail-cell']) {
     expect(screen.getByTestId(column).props.edges).toEqual({ top: 'additive', right: 'off', bottom: 'off', left: 'off' });
   }
-  expect(screen.getByTestId('settings-section-display').findAllByType(Text).some(text => text.props.children === '화면과 배경')).toBe(false);
+  expect(screen.getByTestId('settings-section-display').findAllByType(Text).some(text => text.props.children === '화면과 읽기')).toBe(false);
   for (const surface of screen.UNSAFE_getAllByType(SettingsSurface)) expect(surface.props.flattened).toBe(true);
   expect(screen.UNSAFE_getByType(Modal).props.supportedOrientations).toEqual(['portrait', 'portrait-upside-down', 'landscape-left', 'landscape-right']);
 });
