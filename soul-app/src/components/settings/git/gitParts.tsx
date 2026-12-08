@@ -5,11 +5,18 @@ import { nodeGitErrorKey } from '../../../../../packages/wire-schema/src/node_gi
 import type { NodeGitFailure } from '../../../api/nodeGitEndpoints';
 import { useTokens, type DesignTokens } from '../../../theme';
 import { DisclosureIcon } from '../../DisclosureIcon';
-import { useSettingsFormStyles } from '../SettingsFormParts';
+import { FrameLoading } from '../../FrameLoading';
+import { SettingsFormGroup, useSettingsFormStyles } from '../SettingsFormParts';
 
 export function useGitStyles() {
   const t = useTokens();
   return useMemo(() => makeStyles(t), [t]);
+}
+
+/** 읽는 동안에도 묶음 제목과 자리를 먼저 세운다. */
+export function GitLoadingGroup({ title, testID }: { title: string; testID: string }) {
+  const { t: translate } = useTranslation();
+  return <SettingsFormGroup title={title}><FrameLoading testID={testID} inline text={translate('accounts:common.loading')} /></SettingsFormGroup>;
 }
 
 export function GitAlert({ text }: { text: string }) {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, useWindowDimensions, type TextStyle } from 'react-native';
 
 import { useTextInputContentHeight } from '../chat/useTextInputContentHeight';
@@ -43,9 +43,19 @@ export function SettingsInput({ label, variant, presentation = 'default', ...pro
     placeholderTextColor={t.colors.textPlaceholder} /></View>;
 }
 
-export function SettingsAction({ label, onPress, disabled, busy = false, primary = false, testID, accessibilityLabel }: { label: string; onPress(): void; disabled?: boolean; busy?: boolean; primary?: boolean; testID?: string; accessibilityLabel?: string }) {
+/** `busy`는 단추 안에 진행 표시를, `blocked`는 흐림만 입는다. 둘 다 누름을 무시할 뿐 단추를 끄지 않아 초점이 남는다. */
+export function SettingsAction({ label, onPress, disabled, blocked = false, busy = false, primary = false, testID, accessibilityLabel, actionRef }: { label: string; onPress(): void; disabled?: boolean; blocked?: boolean; busy?: boolean; primary?: boolean; testID?: string; accessibilityLabel?: string; actionRef?: React.Ref<View> }) {
   const t = useTokens(); const styles = useSettingsFormStyles();
-  return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={busy ? { busy: true } : undefined} disabled={disabled} onPress={busy ? undefined : onPress} style={[styles.action, primary && styles.actionPrimary, disabled && styles.disabled]}>
+  const ignored = busy || blocked;
+  const button = useRef<View>(null);
+  useImperativeHandle(actionRef, () => button.current as View, []);
+  // react-native-web은 aria-disabled를 prop으로 주면 단추를 꺼 초점을 잃는다. 웹에는 속성만 직접 단다.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = button.current as unknown as Element | null;
+    if (blocked) node?.setAttribute('aria-disabled', 'true'); else node?.removeAttribute('aria-disabled');
+  }, [blocked]);
+  return <TouchableOpacity ref={button} testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={ignored ? { busy: busy || undefined, disabled: blocked || undefined } : undefined} disabled={disabled} onPress={ignored ? undefined : onPress} style={[styles.action, primary && styles.actionPrimary, (disabled || blocked) && styles.disabled]}>
     <Text style={[styles.actionText, primary && styles.actionTextPrimary, busy && styles.actionTextBusy]}>{label}</Text>
     {busy ? <ActivityIndicator size="small" color={primary ? t.colors.accentText : t.colors.accent} style={StyleSheet.absoluteFill} /> : null}
   </TouchableOpacity>;

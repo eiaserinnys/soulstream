@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -8,6 +8,7 @@ import {
   type NodeGitSshCheckResult,
 } from '../../../../../packages/wire-schema/src/node_git';
 import { createApiClient } from '../../../api/client';
+import { restoreAttachmentFocus as moveFocus } from '../../../lib/attachment-focus';
 import { nodeGitFailureOf, type NodeGitFailure } from '../../../api/nodeGitEndpoints';
 import { useTokens } from '../../../theme';
 import { SettingsAction, SettingsField, SettingsFormGroup, SettingsInput, useSettingsFormStyles } from '../SettingsFormParts';
@@ -20,9 +21,10 @@ const COPIED_MS = 2000;
 export function GitSshSection(props: NodeGitSectionProps) {
   const { t: translate } = useTranslation();
   const { ssh } = props.snapshot;
+  const created = useRef(false);
   return <SettingsFormGroup title={translate('accounts:git.sshKey')}>
-    {ssh.state === 'ready' && ssh.public_key !== null ? <ReadyKey {...props} publicKey={ssh.public_key} keyPath={ssh.key_path} />
-      : ssh.state === 'missing' ? <MissingKey {...props} />
+    {ssh.state === 'ready' && ssh.public_key !== null ? <ReadyKey {...props} publicKey={ssh.public_key} keyPath={ssh.key_path} created={created} />
+      : ssh.state === 'missing' ? <MissingKey {...props} onSnapshot={next => { created.current = true; props.onSnapshot(next); }} />
         : <GitAlert text={translate('accounts:git.noPublicKey')} />}
   </SettingsFormGroup>;
 }
@@ -49,7 +51,7 @@ function MissingKey({ serverUrl, nodeId, onSnapshot }: NodeGitSectionProps) {
   </>;
 }
 
-function ReadyKey({ serverUrl, nodeId, publicKey, keyPath }: NodeGitSectionProps & { publicKey: string; keyPath: string }) {
+function ReadyKey({ serverUrl, nodeId, publicKey, keyPath, created }: NodeGitSectionProps & { publicKey: string; keyPath: string; created: MutableRefObject<boolean> }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const form = useSettingsFormStyles();
@@ -59,6 +61,14 @@ function ReadyKey({ serverUrl, nodeId, publicKey, keyPath }: NodeGitSectionProps
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<NodeGitSshCheckResult | null>(null);
   const [error, setError] = useState<NodeGitFailure | null>(null);
+  const copyButton = useRef<View>(null);
+
+  // 방금 만든 키면 사라진 「만들기」 단추의 초점을 복사 단추로 옮긴다.
+  useEffect(() => {
+    if (!created.current) return;
+    created.current = false;
+    moveFocus(copyButton.current);
+  }, []);
 
   useEffect(() => {
     if (!copied) return;
@@ -85,7 +95,7 @@ function ReadyKey({ serverUrl, nodeId, publicKey, keyPath }: NodeGitSectionProps
       <Text testID="git-public-key" selectable style={styles.mono}>{publicKey}</Text>
     </SettingsField>
     <View style={form.actions}>
-      <SettingsAction testID="git-copy-key" label={translate(copied ? 'accounts:common.copied' : 'accounts:common.copy')}
+      <SettingsAction actionRef={copyButton} testID="git-copy-key" label={translate(copied ? 'accounts:common.copied' : 'accounts:common.copy')}
         onPress={() => { void Clipboard.setStringAsync(publicKey).then(() => setCopied(true)).catch(() => undefined); }} />
     </View>
     <View testID="git-field-host">

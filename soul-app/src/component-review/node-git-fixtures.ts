@@ -31,7 +31,7 @@ let saved: Snapshot['identity'] | null = null;
 let created = false;
 
 function snapshot(): Snapshot {
-  const missing = state() === 'git-key-missing' && !created;
+  const missing = (state() === 'git-key-missing' || state() === 'git-key-create-fail') && !created;
   const root = state() === 'git-root-unset' ? 'root_unset' : state() === 'git-root-missing' ? 'root_missing' : 'ready';
   return {
     identity: saved ?? { name: 'Public Example', email: 'public@example.test' },
@@ -53,6 +53,7 @@ export const nodeGitFixtures = {
   getNodeGit: async () => {
     if (state() === 'git-loading') return new Promise<never>(() => {});
     if (state() === 'git-load-error') throw failure(502, 'node_command_failed');
+    if (state() === 'git-slow') await new Promise(resolve => setTimeout(resolve, 2500));
     return snapshot();
   },
   updateNodeGitIdentity: async (_nodeId: string, input: { name: string; email: string }) => {
@@ -60,11 +61,17 @@ export const nodeGitFixtures = {
     saved = input;
     return snapshot();
   },
-  createNodeGitSshKey: async () => { created = true; return snapshot(); },
+  createNodeGitSshKey: async () => {
+    if (state() === 'git-key-create-fail') throw failure(500, 'ssh_key_create_failed');
+    created = true;
+    return snapshot();
+  },
   checkNodeGitSsh: async (_nodeId: string, host: string) => state() === 'git-check-fail'
     ? { host, ok: false, reason: 'auth_failed' as const, output: 'git@github.com: Permission denied (publickey).' }
     : { host, ok: true, reason: 'connected' as const, output: 'Hi public-example! You have successfully authenticated, but GitHub does not provide shell access.' },
   startNodeGitClone: async (_nodeId: string, input: { url: string }) => {
+    const review = window as Window & { __reviewCloneStarts?: number };
+    review.__reviewCloneStarts = (review.__reviewCloneStarts ?? 0) + 1;
     if (state() === 'git-clone-busy') throw failure(409, 'clone_busy');
     return job('running', input.url);
   },

@@ -354,7 +354,8 @@
     "defaultNodeAndSessionIsolation": "默认执行节点和会话隔离",
     "defaultAndFallbackModels": "默认模型和备用顺序",
     "turnAndSessionSummaryModels": "轮次和会话摘要模型",
-    "concurrentRunsAndAssignment": "并发执行和自动分配"
+    "concurrentRunsAndAssignment": "并发执行和自动分配",
+    "gitUserKeysAndRepositories": "Git 用户、SSH 密钥、仓库"
   },
   "usageStatsSettingsSection": {
     "allProjects": "全部项目",

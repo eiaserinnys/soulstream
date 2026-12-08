@@ -39,7 +39,7 @@ function RepoRow({ repo }: { repo: NodeGitRepoSummary }) {
       {repo.branch ? <Text selectable numberOfLines={1} style={styles.branch}>{repo.branch}</Text> : null}
       {repo.dirty ? <Text style={pool.blockedBadge}>{translate('accounts:git.dirty')}</Text> : null}
     </View>
-    <Text selectable numberOfLines={1} ellipsizeMode="middle" style={styles.meta}>{repo.origin_url ?? ' '}</Text>
+    {repo.origin_url ? <Text selectable numberOfLines={1} ellipsizeMode="middle" style={styles.meta}>{repo.origin_url}</Text> : null}
   </View>;
 }
 
@@ -113,11 +113,11 @@ function ReadyProjects({ serverUrl, nodeId, snapshot, active, onCloned, root, re
       <GitFieldError error={startError} field="url" />
     </View>
     <View testID="git-field-repo_name">
-      <SettingsInput variant="code" label={translate('accounts:git.folderName')} placeholder={translate('accounts:git.folderPlaceholder')} value={repoName} onChangeText={setRepoName} />
+      <SettingsInput label={translate('accounts:git.folderName')} placeholder={translate('accounts:git.folderPlaceholder')} value={repoName} onChangeText={setRepoName} autoCapitalize="none" autoCorrect={false} spellCheck={false} />
       <GitFieldError error={startError} field="repo_name" />
     </View>
     <View style={[form.actions, { alignItems: 'center' }]}>
-      <SettingsAction testID="git-clone" label={translate('accounts:git.clone')} disabled={running} onPress={() => void start()} />
+      <SettingsAction testID="git-clone" label={translate('accounts:git.clone')} blocked={running} onPress={() => void start()} />
       {running ? <FrameLoading testID="git-cloning" inline style={styles.progress} text={translate('accounts:git.cloning')} /> : null}
     </View>
     {startError && startError.field !== 'url' && startError.field !== 'repo_name' ? <GitRequestFailure error={startError} /> : null}

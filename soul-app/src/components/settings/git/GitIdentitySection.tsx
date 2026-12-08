@@ -5,18 +5,20 @@ import { createApiClient } from '../../../api/client';
 import { nodeGitFailureOf, type NodeGitFailure } from '../../../api/nodeGitEndpoints';
 import { SettingsFormGroup, SettingsInput, SettingsNotice } from '../SettingsFormParts';
 import { useSettingsSaveScope } from '../SettingsWorkspaceContext';
-import { GitFieldError, GitRequestFailure } from './gitParts';
+import { GitFieldError, GitLoadingGroup, GitRequestFailure } from './gitParts';
 import type { NodeGitSectionProps } from './useNodeGit';
 
 type Identity = { name: string; email: string };
 
-export function GitIdentitySection({ serverUrl, nodeId, snapshot, onSnapshot }: NodeGitSectionProps) {
+type Props = Omit<NodeGitSectionProps, 'snapshot'> & { snapshot: NodeGitSectionProps['snapshot'] | null };
+
+export function GitIdentitySection({ serverUrl, nodeId, snapshot, onSnapshot }: Props) {
   const { t: translate } = useTranslation();
   const [draft, setDraft] = useState<Identity | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<NodeGitFailure | null>(null);
-  const stored = { name: snapshot.identity.name ?? '', email: snapshot.identity.email ?? '' };
+  const stored = { name: snapshot?.identity.name ?? '', email: snapshot?.identity.email ?? '' };
   const value = draft ?? stored;
   const dirty = value.name !== stored.name || value.email !== stored.email;
 
@@ -43,6 +45,8 @@ export function GitIdentitySection({ serverUrl, nodeId, snapshot, onSnapshot }: 
     save,
     discard: () => { setDraft(null); setError(null); setSaved(false); },
   });
+
+  if (!snapshot) return <GitLoadingGroup title={translate('accounts:git.identity')} testID="git-loading-identity" />;
 
   return <SettingsFormGroup title={translate('accounts:git.identity')}>
     <View testID="git-field-name">

@@ -14,6 +14,7 @@
 - git-cloning, git-cloned, git-clone-failed, git-poll-error: 클론 진행과 결과
 - op14-focus, op15-tab-escape, op16-narrow-overflow, op18-resize: ui-design 0절 14~18번
   (17번은 git-nodes-error, git-load-error, git-clone-busy)
+- 도우미는 card2294_app_git_helpers.py, 화면 검수에서 더한 상태는 card2294_app_git_review.py
 """
 from __future__ import annotations
 
@@ -23,102 +24,14 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from card2294_app_nav_probe import (  # noqa: E402
-    ACTIVE_JS, ALLOW, BACK_INDEX, ROOT, THEMES, WIDE_FROM, assert_toc, modal, no_overflow, open_settings, save, text_of,
+from card2294_app_git_helpers import (  # noqa: E402
+    LANGS, SECTION, WIDTHS, assert_inside, assert_node_row, assert_repo_rows, clone, enter, field, label, pick_node,
+    save_button, scroll_to, shot, show_end,
 )
-
-WIDTHS = [360, 390, 834, 1210]
-LANGS = ('ko', 'en', 'ja', 'zh-Hans')
-SECTION = 'settings-section-git-repos'
-CLIPPED_JS = """(root) => { const box = root.getBoundingClientRect();
-  return [...root.querySelectorAll('div[dir], input')].filter(el => {
-    const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
-    if (el.tagName === 'DIV' && !el.textContent.trim()) return false;
-    const ellipsis = s.textOverflow === 'ellipsis';
-    return r.width < 24 && el.textContent.trim().length > 2 || r.left < box.left - 1 || r.right > box.right + 1
-      || (el.tagName === 'DIV' && !ellipsis && el.scrollWidth > el.clientWidth + 1);
-  }).map(el => el.textContent || el.getAttribute('aria-label')); }"""
-ROWS_JS = """() => [...document.querySelectorAll('[data-testid^="git-repo-"]')].map(row => {
-  const box = row.getBoundingClientRect();
-  const texts = [...row.querySelectorAll('div[dir]')];
-  const lines = texts.map(el => ({ text: el.textContent, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right,
-    height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
-  const head = [...row.firstElementChild.children].map(el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; });
-  const range = document.createRange(); range.selectNodeContents(texts[0]);
-  const cut = ['public-app', 'public-docs'].includes(texts[0].textContent) && range.getBoundingClientRect().width > texts[0].getBoundingClientRect().width + 0.01;
-  return { height: box.height, left: box.left, right: box.right, lines, cut, headSpread: Math.max(...head) - Math.min(...head) };
-})"""
-
-
-def label(lang, key, **values):
-    value = text_of(lang, 'accounts', key)
-    for name, replacement in values.items():
-        value = value.replace('{{%s}}' % name, str(replacement))
-    return value
-
-
-def assert_inside(page, ctx, width=None):
-    no_overflow(page, width or ctx['width'])
-    clipped = page.get_by_test_id(SECTION).evaluate(CLIPPED_JS)
-    assert not clipped, f'글이나 입력이 잘리거나 넘친다 {clipped}'
-
-
-def assert_repo_rows(page, count):
-    rows = page.evaluate(ROWS_JS)
-    assert len(rows) == count, f'저장소 행 수 {len(rows)}'
-    heights = {round(row['height']) for row in rows}
-    assert len(heights) == 1, f'저장소 행 높이가 행마다 다르다 {heights}'
-    for row in rows:
-        assert not row['cut'], f'짧은 저장소 이름이 잘렸다 {row}'
-        assert row['headSpread'] <= 3, f'이름 줄의 이름, 브랜치, 표시가 한 줄이 아니다 {row}'
-        for line in row['lines']:
-            assert line['height'] <= line['line'] * 1.5, f'행 글이 줄바꿈됐다 {line}'
-            assert line['left'] >= row['left'] - 1 and line['right'] <= row['right'] + 1, f'행 글이 행 밖이다 {line}'
-            assert ':' not in line['text'] or line['text'].startswith(('git@', 'https://')), f'행에 되풀이 이름표가 있다 {line}'
-
-
-def assert_node_row(page):
-    row = page.get_by_test_id('git-node-row')
-    box = row.bounding_box()
-    mark = row.get_by_text('›').bounding_box()
-    assert box['height'] >= 44 and abs((mark['y'] + mark['height'] / 2) - (box['y'] + box['height'] / 2)) <= 3, (box, mark)
-    assert box['x'] + box['width'] - (mark['x'] + mark['width']) <= 2, '노드 행의 조작 표시가 행 끝에 없다'
-
-
-def shot(page, ctx, suffix):
-    page.screenshot(path=ctx['out'] / f"{ctx['name']}-{suffix}-{ctx['width']}-{ctx['theme']}.png")
-
-
-def scroll_to(page, locator):
-    locator.evaluate("el => el.scrollIntoView({ block: 'center' })")
-    page.wait_for_timeout(200)
-
-
-def show_end(page):
-    """마지막 감사는 저장 줄 경계에 반쯤 걸린 글 없이 목록 끝에서 한다."""
-    scroll_to(page, page.get_by_test_id('git-clone'))
-
-
-def enter(page, ctx, state=None, lang='ko'):
-    open_settings(page, ctx, state, lang)
-    page.get_by_test_id('settings-category-git-repos').click()
-    expect(page.get_by_test_id(SECTION)).to_be_visible()
-    expect(page.get_by_test_id('settings-modal-header')).to_contain_text(text_of(lang, 'settings', 'tabs.git_repos.label'))
-    page.wait_for_timeout(500)
-
-
-def field(page, key, lang='ko'):
-    return page.get_by_label(label(lang, f'git.{key}'), exact=True)
-
-
-def save_button(page):
-    return page.get_by_test_id('settings-scope-save')
-
-
-def clone(page, url='https://example.test/public/next.git'):
-    field(page, 'remoteUrl').fill(url)
-    page.get_by_test_id('git-clone').click()
-    scroll_to(page, page.get_by_test_id('git-clone'))
+from card2294_app_git_review import add_review_states, assert_blocked, assert_toc_icons, clone_starts  # noqa: E402
+from card2294_app_nav_probe import (  # noqa: E402
+    ACTIVE_JS, ALLOW, BACK_INDEX, ROOT, THEMES, WIDE_FROM, assert_toc, modal, open_settings, save, text_of,
+)
 
 
 def toc(page, ctx):
@@ -126,12 +39,14 @@ def toc(page, ctx):
     expect(page.get_by_test_id('settings-category-git-repos')).to_be_visible()
     scroll_to(page, page.get_by_test_id('settings-category-git-repos'))
     save(ctx, assert_toc(page, ctx, admin=True))
+    assert_toc_icons(page)
     return modal(page)
 
 
 def toc_non_admin(page, ctx):
     open_settings(page, ctx, 'non-admin')
     save(ctx, assert_toc(page, ctx, admin=False))
+    assert_toc_icons(page)
     expect(page.get_by_test_id('settings-category-git-repos')).to_have_count(0)
     return modal(page)
 
@@ -160,12 +75,6 @@ def git(page, ctx):
     show_end(page)
 
 
-def pick_node(page, node_id):
-    page.get_by_test_id('git-node-row').click()
-    options = page.evaluate('() => window.__reviewActionSheet.options')
-    page.evaluate('index => window.__reviewActionSheet.choose(index)', options.index(node_id))
-    expect(page.get_by_test_id('git-node-row')).to_contain_text(node_id)
-    return options
 
 
 def git_back(page, ctx):
@@ -304,7 +213,9 @@ def git_cloning(page, ctx):
     enter(page, ctx, 'git-cloning')
     progress = page.get_by_test_id('git-cloning')
     expect(progress).to_contain_text(label('ko', 'git.cloning'))
-    expect(page.get_by_test_id('git-clone')).to_be_disabled()
+    assert_blocked(page, True)
+    page.get_by_test_id('git-clone').click(force=True)
+    assert clone_starts(page) == 0, '진행 중에 가져오기를 또 보냈다'
     scroll_to(page, progress)
     assert_inside(page, ctx)
     return modal(page)
@@ -328,7 +239,7 @@ def git_clone_failed(page, ctx):
     error = page.get_by_role('alert').filter(has_text=label('ko', 'git.privateHint'))
     expect(error).to_be_visible(timeout=6000)
     expect(error).to_contain_text(label('ko', 'git.authFailed'))
-    expect(page.get_by_test_id('git-clone')).to_be_enabled()
+    assert_blocked(page, False)
     scroll_to(page, error)
     assert_inside(page, ctx)
     return modal(page)
@@ -356,11 +267,6 @@ def git_poll_error(page, ctx):
     return modal(page)
 
 
-def git_loading(page, ctx):
-    enter(page, ctx, 'git-loading')
-    expect(page.get_by_test_id('git-loading')).to_be_visible()
-    expect(page.get_by_test_id('git-node-row')).to_be_visible()
-    return modal(page)
 
 
 def retry_state(state, retry_id, namespace, key):
@@ -371,44 +277,12 @@ def retry_state(state, retry_id, namespace, key):
         expect(page.get_by_test_id(SECTION)).to_contain_text(text_of('ko', namespace, key))
         retry.click()
         expect(retry).to_be_visible()
+        expect(save_button(page)).to_have_count(0)
         assert_inside(page, ctx)
         return modal(page)
     return run
 
 
-def focus_after_press(page, ctx):
-    steps = {}
-
-    def record(name):
-        page.wait_for_timeout(300)
-        steps[name] = page.evaluate(ACTIVE_JS)
-
-    enter(page, ctx)
-    pick_node(page, 'public-node-1')
-    record('노드 고르기 뒤')
-    page.get_by_test_id('git-copy-key').click()
-    record('복사 뒤')
-    page.get_by_test_id('git-check').click()
-    expect(page.get_by_test_id('git-output-toggle')).to_be_visible()
-    record('접속 확인 뒤')
-    page.get_by_test_id('git-output-toggle').click()
-    record('기술 상세 펼친 뒤')
-    field(page, 'name').fill('Public Focus')
-    save_button(page).click()
-    expect(page.get_by_text(label('ko', 'git.saved'))).to_be_visible()
-    record('저장 뒤')
-    clone(page)
-    record('가져오기 뒤')
-    enter(page, ctx, 'git-key-missing')
-    page.get_by_test_id('git-create-key').click()
-    expect(page.get_by_test_id('git-public-key')).to_be_visible()
-    record('키 만들기 뒤')
-    show_end(page)
-    save(ctx, steps)
-    for name, active in steps.items():
-        assert active is None or (active['inModal'] and active['visible']), f'{name} 뒤 초점이 창 밖이나 가려진 곳이다 {active}'
-    assert steps['노드 고르기 뒤'] and steps['노드 고르기 뒤']['id'] == 'git-node-row', steps
-    assert steps['접속 확인 뒤'] and steps['접속 확인 뒤']['id'] == 'git-check', steps
 
 
 def tab_and_escape(page, ctx):
@@ -490,11 +364,11 @@ def scenario(probe):
         ('git-saved', git_saved), ('git-key-public-missing', git_key_public_missing),
         ('git-root-unset', repos_state('git-root-unset', 'git.noRootConfig')),
         ('git-cloned', git_cloned), ('git-clone-busy', git_clone_busy), ('git-poll-error', git_poll_error),
-        ('git-loading', git_loading),
         ('git-load-error', retry_state('git-load-error', 'git-reload', 'accounts', 'git.loadError')),
         ('git-nodes-error', retry_state('nodes-error', 'git-nodes-retry', 'app-settings', 'settingsContent.couldntLoadNodesTryAgain')),
-        ('op14-focus', focus_after_press), ('op15-tab-escape', tab_and_escape),
+        ('op15-tab-escape', tab_and_escape),
     ):
         probe.state(name, run, widths=[390, 1210], themes=THEMES, allow=ALLOW)
     probe.state('op16-narrow-overflow', narrow_overflow, widths=[360, 834], themes=THEMES, allow=ALLOW)
     probe.state('op18-resize', resize, widths=[1210], themes=THEMES, allow=ALLOW)
+    add_review_states(probe)

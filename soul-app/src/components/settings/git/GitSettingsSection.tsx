@@ -9,7 +9,7 @@ import { SettingsAction, SettingsFormGroup, SettingsListRow, SettingsNotice, use
 import { SettingsSection } from '../SettingsSection';
 import { useSettingsWorkspace } from '../SettingsWorkspaceContext';
 import { GitIdentitySection } from './GitIdentitySection';
-import { GitAlert, GitRequestFailure } from './gitParts';
+import { GitAlert, GitLoadingGroup, GitRequestFailure } from './gitParts';
 import { GitRepositoriesSection } from './GitRepositoriesSection';
 import { GitSshSection } from './GitSshSection';
 import { useNodeGit } from './useNodeGit';
@@ -66,7 +66,8 @@ function GitNodes({ flattened, serverUrl, active }: Props) {
 
   const gitNodeId = selected?.capabilities?.node_git_setup_v1 === true ? selected.nodeId : null;
   const git = useNodeGit(serverUrl, gitNodeId, visible);
-  const section = gitNodeId && git.snapshot ? { serverUrl, nodeId: gitNodeId, snapshot: git.snapshot, onSnapshot: git.apply } : null;
+  const frame = gitNodeId && (git.snapshot || !git.failure) ? { serverUrl, nodeId: gitNodeId, onSnapshot: git.apply } : null;
+  const section = frame && git.snapshot ? { ...frame, snapshot: git.snapshot } : null;
 
   const state = () => {
     if (!selected) {
@@ -78,11 +79,10 @@ function GitNodes({ flattened, serverUrl, active }: Props) {
       </>;
     }
     if (!gitNodeId) return <SettingsNotice text={translate('accounts:git.updateNode')} />;
-    if (!git.failure) return <FrameLoading testID="git-loading" inline text={translate('accounts:common.loading')} />;
-    return <>
+    return git.failure ? <>
       <GitRequestFailure error={git.failure} message={translate('accounts:git.loadError')} />
       <View style={form.actions}><SettingsAction testID="git-reload" label={translate('accounts:git.reload')} onPress={() => void git.load()} /></View>
-    </>;
+    </> : null;
   };
 
   return <View testID="settings-section-git-repos">
@@ -91,10 +91,12 @@ function GitNodes({ flattened, serverUrl, active }: Props) {
         <SettingsListRow testID="git-node-row" title={translate('settings:tabs.nodes.label')} detail={selected.nodeId}
           accessibilityLabel={`${translate('settings:tabs.nodes.label')}, ${selected.nodeId}`} divider={false} onPress={pick} />
       </SettingsFormGroup> : null}
-      {section ? null : <SettingsFormGroup key="state">{state()}</SettingsFormGroup>}
-      {section ? <GitIdentitySection key={`identity:${section.nodeId}`} {...section} /> : null}
-      {section ? <GitSshSection key={`ssh:${section.nodeId}`} {...section} /> : null}
-      {section ? <GitRepositoriesSection key={`repos:${section.nodeId}`} {...section} active={visible} onCloned={() => void git.load()} /> : null}
+      {frame ? null : <SettingsFormGroup key="state">{state()}</SettingsFormGroup>}
+      {frame ? <GitIdentitySection key={`identity:${frame.nodeId}`} {...frame} snapshot={git.snapshot} /> : null}
+      {!frame ? null : section ? <GitSshSection key={`ssh:${frame.nodeId}`} {...section} />
+        : <GitLoadingGroup key={`ssh:${frame.nodeId}`} title={translate('accounts:git.sshKey')} testID="git-loading-ssh" />}
+      {!frame ? null : section ? <GitRepositoriesSection key={`repos:${frame.nodeId}`} {...section} active={visible} onCloned={() => void git.load()} />
+        : <GitLoadingGroup key={`repos:${frame.nodeId}`} title={translate('accounts:git.projectRepos')} testID="git-loading-repos" />}
     </SettingsSection>
   </View>;
 }
