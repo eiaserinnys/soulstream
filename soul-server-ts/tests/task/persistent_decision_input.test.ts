@@ -278,7 +278,7 @@ describe("buildPersistentDecisionInput", () => {
     expect(fetchUsage.mock.calls.map((call) => call[2]).sort()).toEqual(["antigravity", "claude"]);
   });
 
-  it("treats an exhausted Claude account pool as zero availability and selects Argon", async () => {
+  it.each([2, 0])("treats a Claude pool with %i enabled accounts and none available as exhausted", async (total_count) => {
     const task = makeTask();
     task.metadata = [{
       type: "persistent_settings",
@@ -298,11 +298,11 @@ describe("buildPersistentDecisionInput", () => {
       shortResetAt: null,
       mode: "pool",
       pool: {
-        total_count: 2,
+        total_count,
         available_count: 0,
         best_weekly_remaining_percent: null,
         best_weekly_resets_at: null,
-        earliest_available_at: "2026-11-01T22:00:00.000Z",
+        earliest_available_at: total_count === 0 ? null : "2026-11-01T22:00:00.000Z",
       },
     }, now.toISOString());
     rememberProviderUsageObservation("antigravity", makeUsage(45, 15), now.toISOString());
@@ -331,7 +331,7 @@ describe("buildPersistentDecisionInput", () => {
     expect(input.accounts.claude).toMatchObject({
       short_remaining_percent: 0,
       weekly_remaining_percent: 0,
-      short_reset_at: "2026-11-01T22:00:00.000Z",
+      short_reset_at: total_count === 0 ? null : "2026-11-01T22:00:00.000Z",
     });
     expect(decision).toMatchObject({
       action: "new_generation",

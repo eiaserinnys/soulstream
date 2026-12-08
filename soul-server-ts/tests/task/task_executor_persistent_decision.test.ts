@@ -404,21 +404,47 @@ describe("TaskExecutor persistent decision wiring", () => {
       idleMs: 3_600_000,
       expectedRule: "arrival.current_exhausted",
     },
-  ])("runs the PAS $scenario arrival on Codex when Sonnet weekly quota is exhausted", async ({
+    {
+      scenario: "system review request with an empty Claude pool",
+      contextTokens: 1_000,
+      idleMs: 60_000,
+      expectedRule: "arrival.current_exhausted",
+      emptyPool: true,
+    },
+    {
+      scenario: "first turn with an empty Claude pool",
+      contextTokens: 1_000,
+      idleMs: 60_000,
+      expectedRule: "arrival.current_exhausted",
+      emptyPool: true,
+      noThread: true,
+    },
+  ])("runs the PAS $scenario arrival on Codex when Claude is unavailable", async ({
     contextTokens,
     idleMs,
     expectedRule,
+    emptyPool,
+    noThread,
   }) => {
     const task = makeTask();
+    if (noThread) {
+      task.codexThreadId = undefined;
+      task.persistentGeneration = undefined;
+    }
     task.claudeContextUsage = { usedTokens: contextTokens, maxTokens: 200_000 };
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
-        fallback_models: [{ model_preset: "claude-tango", reasoning_effort: "high" }],
+        default_model: { model_preset: emptyPool ? "claude-sigma" : "codex-6.1-quebec", reasoning_effort: "high" },
+        fallback_models: [{
+          model_preset: emptyPool ? "codex-6.1-quebec" : "claude-tango",
+          reasoning_effort: "high",
+        }],
       },
     }];
-    task.interventionQueue.push({ text: "continue", user: "Alice" });
+    task.interventionQueue.push(emptyPool
+      ? { text: "Create the review card for the pending review request", user: "Soulstream", callerInfo: { source: "system" } }
+      : { text: "continue", user: "Alice" });
     const now = Date.now();
     const runtime = makeRuntime(task, [
       {
@@ -449,7 +475,19 @@ describe("TaskExecutor persistent decision wiring", () => {
     codexUsage.shortWindowMinutes = null;
     codexUsage.shortResetAt = null;
     codexUsage.weeklyResetAt = now / 1_000 + ((14 + 65.7858) / 100) * 7 * 24 * 60 * 60;
-    rememberProviderUsageObservation("claude", claudeUsage);
+    rememberProviderUsageObservation("claude", emptyPool ? {
+      ...claudeUsage,
+      weeklyUsedPercent: null,
+      shortUsedPercent: null,
+      mode: "pool",
+      pool: {
+        total_count: 0,
+        available_count: 0,
+        best_weekly_remaining_percent: null,
+        best_weekly_resets_at: null,
+        earliest_available_at: null,
+      },
+    } : claudeUsage);
     rememberProviderUsageObservation("codex", codexUsage);
 
     const codexEngine = {
@@ -493,6 +531,13 @@ describe("TaskExecutor persistent decision wiring", () => {
     expect(requestedBackends).toContain("codex");
     expect(requestedBackends).not.toContain("claude");
     expect(codexExecute).toHaveBeenCalledWith(expect.objectContaining({ model: "codex-6.1-quebec-model" }));
+    expect(codexExecute).toHaveBeenCalledOnce();
+    if (emptyPool) {
+      expect(codexExecute).toHaveBeenCalledWith(expect.objectContaining({
+        agentSessionId: task.agentSessionId,
+        prompt: expect.stringContaining("Create the review card for the pending review request"),
+      }));
+    }
     expect(claudeExecute).not.toHaveBeenCalled();
     expect(runtime.scheduleService.scheduleResumeAfterLimit).not.toHaveBeenCalled();
     expect(runtime.persistenceDouble.enqueueEvent.mock.calls

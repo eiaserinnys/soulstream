@@ -432,7 +432,6 @@ function isExhaustedClaudePool(
 ): boolean {
   return result.mode === "pool"
     && result.pool !== undefined
-    && result.pool.total_count > 0
     && result.pool.available_count === 0
     && (result.pool.earliest_available_at === null
       || Date.parse(result.pool.earliest_available_at) > now.getTime());
@@ -444,7 +443,6 @@ function isExpiredPoolBlockObservation(
 ): boolean {
   return result.mode === "pool"
     && result.pool !== undefined
-    && result.pool.total_count > 0
     && result.pool.available_count === 0
     && result.pool.earliest_available_at !== null
     && Date.parse(result.pool.earliest_available_at) <= now.getTime();
