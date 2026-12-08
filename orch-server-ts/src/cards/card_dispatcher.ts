@@ -139,10 +139,13 @@ export class CardDispatcher {
                 const owner = await this.options.repository.ownerSession(sessionId);
                 if (!owner?.node_id || !owner.agent_id || !isRecoverableAssigneeInterruption(owner)
                     || hasPendingSessionModelFallback(owner.metadata)) continue;
+                const deliveryId = this.recoveryDeliveryId(card.id, sessionId);
+                if (await this.options.deliveryExists(deliveryId)) {
+                    await blockAssigneeError(cards, card, owner, this.options.warn);
+                    continue;
+                }
                 const target = this.options.resolveTarget({ ...card, node_id: owner.node_id, assignee_agent_id: owner.agent_id }, owner.model_preset);
                 if (!target.available) continue;
-                const deliveryId = this.recoveryDeliveryId(card.id, sessionId);
-                if (await this.options.deliveryExists(deliveryId)) continue;
                 await this.deliver(card, sessionId,
                     `An infrastructure interruption ended the previous turn. Continue the assigned card from the saved session and card history. Check any partially completed actions before retrying.\n\n${buildCardStatus(detail)}`,
                     { deliveryId, actorKind: "system", actorSessionId: null });
