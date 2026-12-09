@@ -11,6 +11,7 @@
     "saveConnection": "Save connection"
   },
   "settingsScreen": {
+    "backToSkillsAndCatalogs": "Back to skills and catalogs",
     "connectToAServer": "Connect to a server",
     "back": "Back",
     "closeSettings": "Close settings",
@@ -356,7 +357,8 @@
     "turnAndSessionSummaryModels": "Turn and session summary models",
     "concurrentRunsAndAssignment": "Concurrency and assignment",
     "gitUserKeysAndRepositories": "Git user, SSH key, repositories",
-    "presetsPricesAndDefaults": "Presets, prices, defaults"
+    "presetsPricesAndDefaults": "Presets, prices, defaults",
+    "skillTextAndChecks": "Skill text and checks"
   },
   "usageStatsSettingsSection": {
     "allProjects": "All projects",

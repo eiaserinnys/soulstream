@@ -4,7 +4,7 @@ import { dictionaries } from "@soulstream/i18n";
 import { ArrowRight } from "lucide-react";
 import { Badge } from "@seosoyoung/soul-ui";
 
-import { worstFinding, type GuideFinding, type LoadedHow, type SkillGuide, type SkillLink } from "../../lib/skill-guides";
+import { worstFinding, type GuideFinding, type LoadedHow, type SkillGuide, type SkillLink } from "../../../../packages/wire-schema/src/skill_guides";
 
 const LEVEL_VARIANT = { error: "error", warning: "warning", info: "outline" } as const;
 

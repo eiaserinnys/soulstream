@@ -4,11 +4,8 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { createI18n } from "@soulstream/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  buildMatrix, computeSkillUsage, conditionText, formatChars, listText, loadedHow, normalizeFinding, profileCount, profileLabel, reportTime, requestVerify, resetGuideSession,
-  severityRank, skillsByEntryCard, useContextOverview, useSkillGuides, worstFinding,
-  type ContextOverview, type OverviewDocument, type OverviewProfile, type OverviewSource, type SkillGuide, type SkillGuides,
-} from "./skill-guides";
+import { buildMatrix, computeSkillUsage, conditionText, listText, loadedHow, normalizeFinding, profileCount, profileLabel, severityRank, skillsByEntryCard, worstFinding, type ContextOverview, type OverviewDocument, type OverviewProfile, type OverviewSource, type SkillGuide, type SkillGuides } from "../../../packages/wire-schema/src/skill_guides";
+import { formatChars, reportTime, requestVerify, resetGuideSession, useContextOverview, useSkillGuides } from "./skill-guides";
 
 const skill = (name: string, extra: Partial<SkillGuide> = {}): SkillGuide => ({
   name, description: `${name} 설명`, entry_node_id: `n-${name}`, entry_card_id: `c-${name}`, body_node_id: `b-${name}`, lint: null, ...extra,

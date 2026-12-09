@@ -58,6 +58,19 @@ export function useAdminSetting<Payload, Draft>({ serverUrl, active, read, write
     if (active && !dirtyNow.current && !savingNow.current) void load();
   }, [active, load]);
 
+  /** 화면은 그대로 두고 다시 읽는다. 못 읽었거나 그 사이 대상이 바뀌었으면 null. */
+  async function refresh(): Promise<Payload | null> {
+    const request = revision.current;
+    try {
+      const next = await read(createApiClient(serverUrl));
+      if (request !== revision.current) return null;
+      setPayload(next); setDraft(toDraft(next)); setLoadError(null);
+      return next;
+    } catch {
+      return null;
+    }
+  }
+
   const canSave = dirty && !conflict && !loading;
 
   async function save() {
@@ -83,7 +96,7 @@ export function useAdminSetting<Payload, Draft>({ serverUrl, active, read, write
   }
 
   return {
-    payload, draft, loading, saving, loadError, errors, conflict, saved, dirty, canSave, save,
+    payload, draft, loading, saving, loadError, errors, conflict, saved, dirty, canSave, save, refresh,
     reload: () => { dirtyNow.current = false; void load(); },
     change(update: (current: Draft) => Draft) {
       setErrors([]); setSaved(false);

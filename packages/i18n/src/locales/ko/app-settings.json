@@ -11,6 +11,7 @@
     "saveConnection": "연결 저장"
   },
   "settingsScreen": {
+    "backToSkillsAndCatalogs": "스킬과 카탈로그 이전 화면으로 돌아가기",
     "connectToAServer": "서버에 연결",
     "back": "뒤로",
     "closeSettings": "설정 닫기",
@@ -356,7 +357,8 @@
     "turnAndSessionSummaryModels": "턴, 세션 요약 모델",
     "concurrentRunsAndAssignment": "동시 실행과 자동 배정",
     "gitUserKeysAndRepositories": "Git 사용자, SSH 키, 저장소",
-    "presetsPricesAndDefaults": "프리셋, 단가, 기본값"
+    "presetsPricesAndDefaults": "프리셋, 단가, 기본값",
+    "skillTextAndChecks": "스킬 본문과 검증 결과"
   },
   "usageStatsSettingsSection": {
     "allProjects": "모든 프로젝트",

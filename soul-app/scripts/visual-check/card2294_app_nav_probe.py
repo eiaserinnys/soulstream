@@ -26,11 +26,11 @@ BACK_INDEX = '모든 설정으로 돌아가기'
 ITEMS = {
     'personal': ['display', 'owned-agents', 'connection'],
     'sessions': ['persistent', 'persistent-defaults', 'summaries', 'card-dispatch', 'recurring-jobs'],
-    'agents': ['model-catalog'],
+    'agents': ['skill-catalog', 'model-catalog'],
     'nodes': ['nodes', 'node-placement', 'backends', 'git-repos'],
     'records': ['usage-stats', 'review-policy', 'diagnostics'],
 }
-ADMIN_ONLY = {'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'git-repos', 'review-policy', 'model-catalog'}
+ADMIN_ONLY = {'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'git-repos', 'review-policy', 'skill-catalog', 'model-catalog'}
 LABELS = {
     'display': ('settings', 'tabs.appearance.label'),
     'owned-agents': ('settings', 'tabs.owned_agents.label'),
@@ -40,6 +40,7 @@ LABELS = {
     'summaries': ('settings', 'tabs.summaries.label'),
     'card-dispatch': ('settings', 'tabs.card_dispatch.label'),
     'recurring-jobs': ('settings', 'tabs.recurring_jobs.label'),
+    'skill-catalog': ('settings', 'tabs.skills.label'),
     'model-catalog': ('settings', 'tabs.model_catalog.label'),
     'nodes': ('settings', 'tabs.nodes.label'),
     'node-placement': ('settings', 'tabs.node_placement.label'),

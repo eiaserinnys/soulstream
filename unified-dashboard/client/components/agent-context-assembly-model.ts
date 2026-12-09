@@ -1,7 +1,7 @@
 // 구성 보기(AgentContextAssemblyView)의 자료와 순수 계산. 미리보기 응답을 줄로 바꾸고, 줄의 글을 만든다.
 import type { useTranslation } from "react-i18next";
 import { conditionSummary, type AgentAtomContext } from "./AgentAtomContextFields";
-import { loadedHow, skillForCard, type LoadedHow, type SkillGuide } from "../lib/skill-guides";
+import { loadedHow, skillForCard, type LoadedHow, type SkillGuide } from "../../../packages/wire-schema/src/skill_guides";
 
 /** 소스에 실린 문서 하나. depth는 소스 뿌리에서의 깊이다. */
 export interface PreviewDocument { node_id: string; card_id: string | null; title: string; depth: number; chars: number }

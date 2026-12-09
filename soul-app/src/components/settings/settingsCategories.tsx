@@ -14,6 +14,7 @@ import { PersistentDefaultsSettingsSection } from './PersistentDefaultsSettingsS
 import { PersistentSessionsSettingsSection } from './PersistentSessionsSettingsSection';
 import { RecurringJobsSettingsSection } from './RecurringJobsSettingsSection';
 import { SessionReviewPolicySettingsSection } from './SessionReviewPolicySettingsSection';
+import { SkillCatalogSettingsSection } from './skills/SkillCatalogSettingsSection';
 import type { SettingsDestinationKey } from './SettingsWorkspaceContext';
 import { SummarySettingsSection } from './SummarySettingsSection';
 import { UsageStatsSettingsSection } from './usage-stats/UsageStatsSettingsSection';
@@ -27,6 +28,7 @@ export type SettingsCategory =
   | 'backends'
   | 'git-repos'
   | 'usage-stats'
+  | 'skill-catalog'
   | 'model-catalog'
   | 'recurring-jobs'
   | 'persistent'
@@ -92,6 +94,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
   { id: 'recurring-jobs', group: 'sessions', labelKey: 'settings:tabs.recurring_jobs.label', descriptionKey: 'app-settings:settingsCategories.schedulesAndUpcomingRuns', icon: 'repeat-outline',
     screen: ({ flattened, serverUrl }) => <RecurringJobsSettingsSection flattened={flattened} serverUrl={serverUrl}/>,
     nested: { destination: 'jobs', backLabelKey: 'app-settings:settingsScreen.backToScheduledJobs', create: { id: 'job-add', labelKey: 'app-settings:settingsScreen.newScheduledJob' } } },
+  { id: 'skill-catalog', group: 'agents', adminOnly: true, labelKey: 'settings:tabs.skills.label', descriptionKey: 'app-settings:settingsCategories.skillTextAndChecks', icon: 'book-outline',
+    screen: ({ flattened, serverUrl, active }) => <SkillCatalogSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/>,
+    nested: { destination: 'skills', backLabelKey: 'app-settings:settingsScreen.backToSkillsAndCatalogs' } },
   { id: 'model-catalog', group: 'agents', adminOnly: true, labelKey: 'settings:tabs.model_catalog.label', descriptionKey: 'app-settings:settingsCategories.presetsPricesAndDefaults', icon: 'cube-outline',
     screen: ({ flattened, serverUrl, active }) => <ModelCatalogSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'nodes', group: 'nodes', labelKey: 'settings:tabs.nodes.label', descriptionKey: 'app-settings:settingsCategories.nodeConnectionsAndSessions', icon: 'hardware-chip-outline',

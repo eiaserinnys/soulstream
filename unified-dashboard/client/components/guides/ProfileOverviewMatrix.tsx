@@ -4,7 +4,8 @@ import { useMemo, type CSSProperties } from "react";
 import { Circle, TriangleAlert } from "lucide-react";
 import { Button, FrameNotice } from "@seosoyoung/soul-ui";
 
-import { buildMatrix, profileLabel, useContextOverview, useSkillGuides, type MatrixCell, type OverviewProfile } from "../../lib/skill-guides";
+import { buildMatrix, profileLabel, type MatrixCell, type OverviewProfile } from "../../../../packages/wire-schema/src/skill_guides";
+import { useContextOverview, useSkillGuides } from "../../lib/skill-guides";
 import "../../v3/v3-run-history.css";
 import "./guides.css";
 

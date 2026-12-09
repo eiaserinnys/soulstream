@@ -14,12 +14,14 @@ export interface SettingsSaveScope {
 }
 export type SettingsJobDestination = { kind: 'list' } | { kind: 'editor'; jobId?: string } | { kind: 'history'; jobId: string };
 export type SettingsPersistentDestination = { kind: 'list' } | { kind: 'editor'; sessionId?: string };
+export type SettingsSkillDestination = { kind: 'list' } | { kind: 'detail'; target: 'skill' | 'catalog'; name: string };
 export interface SettingsDestinations {
   jobs: SettingsJobDestination;
   persistent: SettingsPersistentDestination;
+  skills: SettingsSkillDestination;
 }
 export type SettingsDestinationKey = keyof SettingsDestinations;
-export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { jobs: { kind: 'list' }, persistent: { kind: 'list' } };
+export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { jobs: { kind: 'list' }, persistent: { kind: 'list' }, skills: { kind: 'list' } };
 export interface SettingsWorkspaceState {
   category: SettingsCategory | null;
   wide: boolean;

@@ -17,7 +17,7 @@ const publicNodes = () => Array.from({ length: 8 }, (_, index) => ({
 
 export function reviewNodes() {
   if (state() === 'nodes-empty') return [];
-  if (state() === 'git-nodes-none') return publicNodes().map(node => ({ ...node, status: 'disconnected' }));
+  if (state() === 'git-nodes-none' || state() === 'skills-no-node') return publicNodes().map(node => ({ ...node, status: 'disconnected' }));
   if (state() === 'nodes-long') return publicNodes().map((node, index) => index === 0
     ? { ...node, nodeId: longName, sessionCount: 12345678 }
     : index === 2 ? { ...node, nodeId: `${longName}-offline` } : node);

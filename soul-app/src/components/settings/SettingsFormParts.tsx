@@ -77,9 +77,10 @@ export function SettingsListHeader({ title, help, children }: { title: string; h
 }
 
 /** The whole row is one touch target: name, detail line and a disclosure mark. */
-export function SettingsListRow({ title, detail, expanded, onPress, disabled = false, testID, accessibilityLabel, divider = true, style }: { title: string; /** 배열은 식별자 값들이다. 고정폭으로 쓴다. */ detail?: string | readonly string[]; /** 주면 이동이 아니라 아래를 펼치는 행이다. */ expanded?: boolean; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean; style?: StyleProp<ViewStyle> }) {
+export function SettingsListRow({ title, detail, expanded, onPress, disabled = false, testID, accessibilityLabel, divider = true, style, identifierTitle = false, badge, trailing, detailLines }: { title: string; /** 배열은 식별자 값들이다. 고정폭으로 쓴다. */ detail?: string | readonly string[]; /** 주면 이동이 아니라 아래를 펼치는 행이다. */ expanded?: boolean; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean; style?: StyleProp<ViewStyle>; /** 이름이 식별자 값이면 고정폭 한 줄로 쓴다. */ identifierTitle?: boolean; /** 이름과 같은 줄에 서는 상태 표시. */ badge?: React.ReactNode; /** 행 끝 표시 앞의 짧은 값. */ trailing?: React.ReactNode; detailLines?: number }) {
   const styles = useSettingsFormStyles();
-  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider, style]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={expanded === undefined ? undefined : { expanded }} aria-expanded={expanded}><View style={styles.grow}><Text style={styles.body}>{title}</Text>{detail === undefined ? null : typeof detail === 'string' ? <Text style={styles.help}>{detail}</Text> : <SettingsValueLine values={detail} identifier selectable />}</View>{expanded === undefined ? <Text style={styles.disclosure}>›</Text> : <DisclosureIcon expanded={expanded} />}</TouchableOpacity>;
+  const name = <Text numberOfLines={identifierTitle || badge ? 1 : undefined} style={[styles.body, identifierTitle && styles.monoName, badge ? styles.shrink : undefined]}>{title}</Text>;
+  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider, style]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={expanded === undefined ? undefined : { expanded }} aria-expanded={expanded}><View style={styles.grow}>{badge ? <View style={styles.titleLine}>{name}<View>{badge}</View></View> : name}{detail === undefined ? null : typeof detail === 'string' ? <Text numberOfLines={detailLines} style={styles.help}>{detail}</Text> : <SettingsValueLine values={detail} identifier selectable />}</View>{trailing}{expanded === undefined ? <Text style={styles.disclosure}>›</Text> : <DisclosureIcon expanded={expanded} />}</TouchableOpacity>;
 }
 
 /** 값 여럿을 가운뎃점으로 잇고, 배열인 값은 쉼표로 잇는다. 좁으면 점이나 쉼표 뒤에서만 줄이 넘어간다. */
@@ -177,6 +178,8 @@ function makeStyles(t: DesignTokens) {
     group: { padding: t.cardLayout.padding, gap: t.spacing.md },
     headerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.spacing.sm },
     grow: { flex: 1, minWidth: 0 },
+    titleLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: t.spacing.sm, rowGap: t.spacing.xxs },
+    shrink: { flexShrink: 1, minWidth: 0 },
     heading: { ...t.foundation.typography.body, fontWeight: '700', color: t.colors.textPrimary },
     label: { ...t.foundation.typography.body, color: t.colors.textSecondary, marginBottom: t.spacing.xs },
     help: { ...t.foundation.typography.body, color: t.colors.textMuted },
@@ -186,6 +189,7 @@ function makeStyles(t: DesignTokens) {
     listRowNoDivider: { borderBottomWidth: 0 },
     body: { ...t.foundation.typography.body, color: t.colors.textPrimary },
     identifier: { ...t.foundation.typography.mono, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
+    monoName: { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
     disclosure: { color: t.colors.textMuted, fontSize: t.iconSize.standard },
     valueLine: { flexDirection: 'row', flexWrap: 'wrap' },
     input: { minHeight: t.hitTarget.min, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border, borderRadius: t.radius.floor, color: t.colors.textPrimary, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.sm, ...t.foundation.typography.body },

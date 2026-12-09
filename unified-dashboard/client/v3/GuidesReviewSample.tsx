@@ -6,7 +6,7 @@ import { FindingBadge, LinkChips, ProfileInitial, SkillLintBadge, howLabel } fro
 import { ProfileOverviewMatrix } from "../components/guides/ProfileOverviewMatrix";
 import { SettingsDetailHeader, SettingsListDetailFrame, SettingsListHeader, SettingsListRow, SettingsListSection } from "../components/config/SettingsListDetail";
 import { buildOverview, guideReport, guideSkills, LONGEST_DESCRIPTION, LONGEST_SKILL_NAME } from "./guides-fixture";
-import type { GuideFinding } from "../lib/skill-guides";
+import type { GuideFinding } from "../../../packages/wire-schema/src/skill_guides";
 
 const finding = (level: GuideFinding["level"]): GuideFinding => ({ code: "W103", level, message: "견본" });
 

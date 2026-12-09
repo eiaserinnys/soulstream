@@ -6,10 +6,8 @@ import { Badge, Button, ContextContentRenderer, DashboardIconCap, FrameLoading, 
 
 import { DetailTabs } from "../../v3/DetailTabs";
 import { SettingsDetailHeader, SettingsGroupBox } from "../config/SettingsListDetail";
-import {
-  conditionText, fetchSkillBody, listText, worstFinding,
-  type CatalogGuide, type GuideFinding, type LinkKind, type OverviewState, type SkillGuide, type SkillGuides, type SkillUsage,
-} from "../../lib/skill-guides";
+import { conditionText, listText, worstFinding, type CatalogGuide, type GuideFinding, type LinkKind, type SkillGuide, type SkillGuides, type SkillUsage } from "../../../../packages/wire-schema/src/skill_guides";
+import { fetchSkillBody, type OverviewState } from "../../lib/skill-guides";
 import { FindingCodeBadge, ProfileInitial, howLabel } from "./GuideParts";
 
 type Pane = "body" | "links" | "usage" | "verify";

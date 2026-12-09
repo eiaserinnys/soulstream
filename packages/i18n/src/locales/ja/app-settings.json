@@ -11,6 +11,7 @@
     "saveConnection": "接続設定を保存"
   },
   "settingsScreen": {
+    "backToSkillsAndCatalogs": "スキルとカタログの前の画面に戻る",
     "connectToAServer": "サーバーに接続",
     "back": "戻る",
     "closeSettings": "設定を閉じる",
@@ -356,7 +357,8 @@
     "turnAndSessionSummaryModels": "ターン・セッション要約モデル",
     "concurrentRunsAndAssignment": "同時実行と自動割り当て",
     "gitUserKeysAndRepositories": "ユーザー、SSH キー、リポジトリ",
-    "presetsPricesAndDefaults": "プリセット、単価、既定値"
+    "presetsPricesAndDefaults": "プリセット、単価、既定値",
+    "skillTextAndChecks": "スキル本文と検証結果"
   },
   "usageStatsSettingsSection": {
     "allProjects": "すべてのプロジェクト",

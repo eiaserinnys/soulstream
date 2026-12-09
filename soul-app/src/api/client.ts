@@ -20,6 +20,7 @@ import { createNodeSettingsEndpoints } from './nodeSettingsEndpoints';
 import { createAdminSettingsEndpoints } from './adminSettingsEndpoints';
 import { createNodeGitEndpoints } from './nodeGitEndpoints';
 import { createModelCatalogEndpoints } from './modelCatalogEndpoints';
+import { createSkillGuidesEndpoints } from './skillGuidesEndpoints';
 import { createUiEventsEndpoints } from './uiEventsEndpoints';
 import { createRecurringJobsEndpoints } from './recurringJobsEndpoints';
 import { createCardEndpoints } from './cardEndpoints';
@@ -99,6 +100,7 @@ export function createApiClient(baseUrl: string, options?: ApiRequestContextOpti
     ...createAdminSettingsEndpoints(context),
     ...createNodeGitEndpoints(context),
     ...createModelCatalogEndpoints(context),
+    ...createSkillGuidesEndpoints(context),
     ...createUiEventsEndpoints(context),
     ...createRecurringJobsEndpoints(context),
     ...createCardEndpoints(context),
