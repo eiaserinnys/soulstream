@@ -593,6 +593,7 @@ describe("TaskManager.createTask", () => {
         supported_efforts: ["low", "high", "xhigh"] as const,
         default_effort: "xhigh" as const,
       }),
+      snapshot: emptyModelCatalogSnapshot,
     };
     // modelCatalog is the 12th positional parameter.
     const tm = new TaskManager(
@@ -2721,6 +2722,7 @@ describe("TaskManager.resolveExecutionSecurity", () => {
         }
         throw new UnknownModelPresetError(id);
       },
+      snapshot: emptyModelCatalogSnapshot,
     };
     const agentRegistry = new AgentRegistry([{
       id: "agent-s",
