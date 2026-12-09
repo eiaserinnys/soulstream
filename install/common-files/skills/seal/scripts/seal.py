@@ -30,11 +30,28 @@ def github_repo(url):
     return match[1]
 
 
-def ci(packet, root, config):
+def git_config(root, key):
+    """git 설정값. 없으면 None."""
+    rc, output, _ = run(['git', 'config', '--get', key], root)
+    return output.strip() or None if rc == 0 else None
+
+
+def push_remote(root, branch):
+    """git push가 이 가지를 올리는 원격. git과 같은 순서로 고르고 끝은 origin이다."""
+    remotes = set(git(root, 'remote').split())
+    for key in (f'branch.{branch}.pushRemote', 'remote.pushDefault', f'branch.{branch}.remote'):
+        name = git_config(root, key)
+        if name in remotes:
+            return name
+    return 'origin' if 'origin' in remotes else None
+
+
+def ci(packet, root, config, remote='origin'):
+    """remote는 PR과 CI가 도는 저장소의 원격이다. 포크 PR이면 대상 저장소(origin)다."""
     if config['mode'] == 'none':
         packet.add('CI', 'CI 없음(기준본)')
         return
-    repo = github_repo(git(root, 'remote', 'get-url', 'origin'))
+    repo = github_repo(git(root, 'remote', 'get-url', remote))
     start = time.monotonic()
     evidence = []
 
@@ -49,7 +66,7 @@ def ci(packet, root, config):
         body = lines[:80]
         if len(lines) > 80:
             body.append('잘림: 전문 logs/ci.log')
-        packet.add('CI', fenced('\n'.join(head + body)))
+        packet.add('CI', f'CI 저장소: {repo} (원격 {remote})\n\n' + fenced('\n'.join(head + body)))
 
     try:
         while True:
@@ -195,18 +212,22 @@ def review(packet, s, root):
     residue = [l for l in dirty.splitlines() if not l.startswith('?? .local/')]
     if residue:
         packet.fail.append('커밋 안 된 잔여물: ' + '\n'.join(residue))
-    remote_rc, _, _ = run(['git', 'remote', 'get-url', 'origin'], root)
+    pushed_to = push_remote(root, packet.branch)
+    remote_rc = 0 if pushed_to else 1
+    # 기준 가지와 CI는 PR이 향하는 origin에서 본다. origin이 없으면 푸시 원격을 쓴다.
+    base_remote = 'origin' if git_config(root, 'remote.origin.url') else pushed_to
     if remote_rc == 0:
-        remote = git(root, 'ls-remote', 'origin', f'refs/heads/{packet.branch}')
+        remote = git(root, 'ls-remote', pushed_to, f'refs/heads/{packet.branch}')
         pattern = r'([0-9a-f]{40})\t' + re.escape(f'refs/heads/{packet.branch}')
         match = next((m for line in remote.splitlines() if (m := re.fullmatch(pattern, line))), None)
         if match or not remote:
-            packet.pushed = '예' if match and match.group(1) == packet.target else '아니오'
+            packet.pushed = ('예' if match and match.group(1) == packet.target else '아니오') + f' (원격 {pushed_to})'
         else:
             packet.incomplete.append(f'원격 가지 조회 결과를 읽을 수 없음: {remote[:200]}')
-        if packet.pushed == '아니오':
-            packet.fail.append('푸시 안 됨')
-        git(root, 'fetch', 'origin', s['base'])
+        if packet.pushed.startswith('아니오'):
+            packet.fail.append(f'푸시 안 됨(원격 {pushed_to}). 다른 원격에 올렸으면 '
+                               f'git config branch.{packet.branch}.pushRemote <원격>')
+        git(root, 'fetch', base_remote, s['base'])
         base_ref = 'FETCH_HEAD'
     else:
         packet.pushed = '원격 없음'
@@ -218,7 +239,7 @@ def review(packet, s, root):
     if remote_rc != 0 and s['ci']['mode'] == 'github':
         packet.incomplete.append('원격 없음: ci.mode는 none이어야 함')
     else:
-        ci(packet, root, s['ci'])
+        ci(packet, root, s['ci'], base_remote)
     packet.add('변경 목차', fenced(listing + '\n' + git(root, 'diff', '--stat', base, 'HEAD')))
     for _, path in files:
         diff = git(root, 'diff', '--no-renames', '--function-context', base, 'HEAD', '--', path)

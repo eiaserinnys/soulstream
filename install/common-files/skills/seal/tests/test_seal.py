@@ -785,3 +785,86 @@ def test_review_reports_other_untracked_residue(repo):
     assert invoke(repo) == 1
     text = (spec.parent / 'review-packet.md').read_text(encoding='utf-8')
     assert '커밋 안 된 잔여물: ?? b.txt' in text
+
+
+@pytest.fixture
+def fork_repo(repo, tmp_path):
+    """origin은 PR 대상 저장소, fork는 개인 포크. 가지는 fork에만 올린다."""
+    root, spec, data = repo
+    fork = tmp_path / 'fork.git'
+    subprocess.run(['git', 'init', '--bare', str(fork)], check=True, capture_output=True)
+    git(root, 'remote', 'add', 'fork', str(fork))
+    git(root, 'push', 'origin', '--delete', 'feature')
+    git(root, 'push', '-u', 'fork', 'feature')
+    return root, spec, data
+
+
+def test_review_fork_branch_checks_tracking_remote(fork_repo):
+    root, spec, _ = fork_repo
+    assert git(root, 'config', 'branch.feature.remote') == 'fork'
+    assert invoke(fork_repo) == 0
+    text = (spec.parent / 'review-packet.md').read_text()
+    assert '푸시 여부: 예 (원격 fork)' in text
+
+
+def test_review_single_origin_reports_origin(repo):
+    assert invoke(repo) == 0
+    assert '푸시 여부: 예 (원격 origin)' in (repo[1].parent / 'review-packet.md').read_text()
+
+
+def test_review_push_remote_overrides_tracking(fork_repo):
+    root, spec, _ = fork_repo
+    git(root, 'config', 'branch.feature.remote', 'origin')
+    git(root, 'config', 'branch.feature.pushRemote', 'fork')
+    assert invoke(fork_repo) == 0
+    assert '푸시 여부: 예 (원격 fork)' in (spec.parent / 'review-packet.md').read_text()
+
+
+def test_review_fork_branch_behind_head_fails(fork_repo):
+    root, spec, _ = fork_repo
+    (root / 'old.py').write_text('def sample(value=3):\n    return value\n')
+    git(root, 'commit', '-am', 'not pushed yet')
+    assert invoke(fork_repo) == 1
+    text = (spec.parent / 'review-packet.md').read_text()
+    assert '푸시 여부: 아니오 (원격 fork)' in text
+    assert '푸시 안 됨(원격 fork)' in text
+
+
+def test_review_untracked_fork_push_names_remote(fork_repo):
+    root, spec, _ = fork_repo
+    git(root, 'config', '--unset', 'branch.feature.remote')
+    git(root, 'config', '--unset', 'branch.feature.merge')
+    assert invoke(fork_repo) == 1
+    text = (spec.parent / 'review-packet.md').read_text()
+    assert '푸시 안 됨(원격 origin)' in text
+    assert 'git config branch.feature.pushRemote <원격>' in text
+
+
+@pytest.mark.parametrize('fixture', ['repo', 'fork_repo'])
+def test_review_ci_queries_pr_target_repo(fixture, request, monkeypatch):
+    target = request.getfixturevalue(fixture)
+    root = target[0]
+    sha = git(root, 'rev-parse', 'HEAD')
+    urls = {'origin': 'https://github.com/up/soulstream.git', 'fork': 'https://github.com/me/soulstream.git'}
+    original_git, original_run = seal.git, seal.run
+    queried = []
+
+    def fake_git(root, *args):
+        if args[:2] == ('remote', 'get-url'):
+            return urls[args[2]]
+        return original_git(root, *args)
+
+    def fake_run(args, *rest, **kwargs):
+        if args[0] != 'gh':
+            return original_run(args, *rest, **kwargs)
+        queried.append(args[2])
+        if 'check-runs' in args[2]:
+            return 0, json.dumps({'check_runs': [dict(name='test', head_sha=sha, status='completed',
+                                                       conclusion='success', details_url='')]}), 0
+        return 0, json.dumps(dict(sha=sha, statuses=[])), 0
+
+    monkeypatch.setattr(seal, 'git', fake_git)
+    monkeypatch.setattr(seal, 'run', fake_run)
+    assert invoke_inner(target, ci=dict(mode='github', timeout_min=1)) == 0
+    assert queried and all(q.startswith(f'repos/up/soulstream/commits/{sha}/') for q in queried)
+    assert 'CI 저장소: up/soulstream (원격 origin)' in (target[1].parent / 'review-packet.md').read_text()

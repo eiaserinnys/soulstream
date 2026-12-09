@@ -13,7 +13,14 @@ not approval; the packet lists what a person still has to look at.
 | `seal.py deploy --spec <path> --spec-sha256 <hex> --merged-commit <sha> [--checkout <path>]` | Deploy seal: merge and pull check (or `deploy.post_check`). Writes `deploy-packet.md`. |
 | `seal.py wait --spec <path> [--mode review\|deploy]` | Keeps waiting for a seal that is still running in the background. |
 
-Without an `origin` remote, `review` skips the push check and compares against the local
+`review` checks that HEAD is pushed to the branch's push remote, picked the way `git push`
+picks it: `branch.<name>.pushRemote`, then `remote.pushDefault`, then the tracking remote
+`branch.<name>.remote` (set by `git push -u`), then `origin`. The base branch and CI come
+from `origin`, the repository the pull request targets; for a fork PR that is the upstream
+repository, where its checks run. If the branch went to a fork without `-u`, set
+`git config branch.<name>.pushRemote <remote>`.
+
+When no push remote is found (no remotes, or no `origin` and none configured), `review` skips the push check and compares against the local
 base branch. Set `ci.mode` to `none` for these repositories.
 
 `review` and `deploy` run the real seal in a detached child process and wait up to
