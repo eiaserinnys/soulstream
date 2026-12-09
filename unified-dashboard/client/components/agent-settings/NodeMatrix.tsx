@@ -1,7 +1,7 @@
-import { useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
-import { Button } from "@seosoyoung/soul-ui";
+import { Button, useIsMobile } from "@seosoyoung/soul-ui";
 
 import "./agent-node-overrides.css";
 
@@ -27,17 +27,8 @@ export interface MatrixRow {
   cell(nodeId: string, render: (cell: MatrixCell) => ReactNode): ReactNode;
 }
 
-const NARROW_QUERY = "(max-width: 639px)";
-
-function subscribeNarrow(onChange: () => void) {
-  const media = window.matchMedia?.(NARROW_QUERY);
-  media?.addEventListener("change", onChange);
-  return () => media?.removeEventListener("change", onChange);
-}
-const narrowNow = () => window.matchMedia?.(NARROW_QUERY).matches ?? false;
-
 export function NodeMatrix({ columns, rows, onPlace }: { columns: MatrixColumn[]; rows: MatrixRow[]; onPlace(nodeId: string): void }) {
-  const narrow = useSyncExternalStore(subscribeNarrow, narrowNow);
+  const narrow = useIsMobile();
   return narrow
     ? <StackedNodes columns={columns} rows={rows} onPlace={onPlace} />
     : <MatrixTable columns={columns} rows={rows} onPlace={onPlace} />;
