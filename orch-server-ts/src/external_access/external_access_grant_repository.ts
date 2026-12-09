@@ -41,6 +41,8 @@ interface ExternalAccessGrantRow extends ExternalAccessGrant {
   target_session_exists: boolean;
 }
 
+export const MAX_WEBHOOK_REACTION_ROWS = 100;
+
 export interface WebhookReactionRow {
   values: unknown[];
   enabled: boolean;
@@ -295,7 +297,7 @@ export class ExternalAccessGrantRepository {
     ownerEmail: string,
     grantId: string,
     change: WebhookReactionChange,
-  ): Promise<WebhookReactionRules | "stale" | null> {
+  ): Promise<WebhookReactionRules | "stale" | "row_limit" | null> {
     return await this.options.sql.begin(async (tx) => {
       const [grant] = await tx<{ reaction_rules: WebhookReactionRules | null }[]>`
         SELECT reaction_rules FROM external_access_grants
@@ -311,7 +313,10 @@ export class ExternalAccessGrantRepository {
         const row = rules.rows.find((item) => isDeepStrictEqual(item.values, change.values));
         if (row) {
           if (!change.create_only) row.enabled = change.enabled;
-        } else rules.rows.push({ values: change.values, enabled: change.enabled, last_seen_at: null });
+        } else {
+          if (rules.rows.length >= MAX_WEBHOOK_REACTION_ROWS) return "row_limit";
+          rules.rows.push({ values: change.values, enabled: change.enabled, last_seen_at: null });
+        }
       } else {
         if (!isDeepStrictEqual(rules.keys, change.previous_keys ?? change.keys)) return "stale";
         if (!sameKeys) rules.rows = [];

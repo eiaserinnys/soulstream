@@ -7,10 +7,10 @@ import { useTokens } from '../../../theme';
 import { GroupedGlassRow, GroupedGlassSheet } from '../../planner/GroupedGlassSheet';
 import { SettingsField, SettingsInput, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsPickerSheet, SettingsPickerTrigger } from '../SettingsOptionRow';
-import { MANUAL_TARGET, SESSION_ID_PATTERN, sessionLabel } from './accessLinksText';
+import { MANUAL_TARGET, SESSION_ID_PATTERN, sessionLabel } from './connectionsText';
 
-/** 대상 세션 고르기: 영구 세션 시트와 「직접 입력」. 직접 입력이면 UUID 칸이 이어진다. */
-export function AccessLinkTarget({ sessions, target, manualId, touched, unavailable, triggerRef, manualRef, onTarget, onManualId, onTouched, onManualChosen }: {
+export function ConnectionTarget({ testIDPrefix: p, sessions, target, manualId, touched, unavailable, triggerRef, manualRef, onTarget, onManualId, onTouched, onManualChosen }: {
+  testIDPrefix: string;
   sessions: PersistentSessionResource[] | null;
   target: string;
   manualId: string;
@@ -21,7 +21,6 @@ export function AccessLinkTarget({ sessions, target, manualId, touched, unavaila
   onTarget(value: string): void;
   onManualId(value: string): void;
   onTouched(): void;
-  /** 「세션 ID 직접 입력」을 골라 시트가 닫혔다. 다른 닫힘의 초점은 공용 시트가 연 칸으로 돌려준다. */
   onManualChosen(): void;
 }) {
   const { t: translate } = useTranslation();
@@ -43,23 +42,23 @@ export function AccessLinkTarget({ sessions, target, manualId, touched, unavaila
 
   return <SettingsField label={label}>
     <View style={{ gap: t.spacing.xs }}>
-      <SettingsPickerTrigger testID="access-link-target" triggerRef={triggerRef} accessibilityLabel={`${label}: ${shown ?? translate('webhooks:common.selectSession')}`}
+      <SettingsPickerTrigger testID={`${p}-target`} triggerRef={triggerRef} accessibilityLabel={`${label}: ${shown ?? translate('webhooks:common.selectSession')}`}
         onPress={() => { setQuery(''); setOpen(true); }} chevronStyle={form.body}>
         <Text numberOfLines={1} style={[shown ? form.body : form.help, { flexShrink: 1 }]}>{shown ?? translate('webhooks:common.selectSession')}</Text>
       </SettingsPickerTrigger>
-      {target === MANUAL_TARGET ? <SettingsInput inputRef={manualRef} testID="access-link-manual-id" variant="code" label={translate('webhooks:common.sessionId')}
+      {target === MANUAL_TARGET ? <SettingsInput inputRef={manualRef} testID={`${p}-manual-id`} variant="code" label={translate('webhooks:common.sessionId')}
         value={manualId} onChangeText={onManualId} onBlur={onTouched} /> : null}
-      {invalidId ? <Text testID="access-link-manual-error" accessibilityRole="alert" style={form.errorHelp}>{translate('webhooks:common.invalidSessionId')}</Text> : null}
-      {failure && (unavailable || target !== MANUAL_TARGET || sessions === null) ? <Text testID={unavailable ? 'access-link-target-error' : 'access-link-sessions-error'} accessibilityRole="alert" style={form.errorHelp}>{failure}</Text> : null}
+      {invalidId ? <Text testID={`${p}-manual-error`} accessibilityRole="alert" style={form.errorHelp}>{translate('webhooks:common.invalidSessionId')}</Text> : null}
+      {failure && (unavailable || target !== MANUAL_TARGET || sessions === null) ? <Text testID={unavailable ? `${p}-target-error` : `${p}-sessions-error`} accessibilityRole="alert" style={form.errorHelp}>{failure}</Text> : null}
     </View>
-    {open ? <SettingsPickerSheet title={label} testID="access-link-target-sheet" closeTestID="access-link-target-close" onClose={() => close()}
+    {open ? <SettingsPickerSheet title={label} testID={`${p}-target-sheet`} closeTestID={`${p}-target-close`} onClose={() => close()}
       search={{ accessibilityLabel: translate('app-settings:settingsOptionRow.searchValue1', { value1: label }), placeholder: translate('app-settings:settingsOptionRow.search'), value: query, onChangeText: setQuery, autoCapitalize: 'none', autoCorrect: false }}>
       <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
         <GroupedGlassSheet>
-          {rows.map(option => <GroupedGlassRow key={option.id} testID={`access-link-target-option-${option.id}`} selected={option.id === target}
+          {rows.map(option => <GroupedGlassRow key={option.id} testID={`${p}-target-option-${option.id}`} selected={option.id === target}
             accessibilityLabel={option.label} onPress={() => choose(option.id)} style={rowStyle}><Text style={form.body}>{option.label}</Text></GroupedGlassRow>)}
-          {needle && !rows.length ? <View style={rowStyle}><Text testID="access-link-target-no-match" style={form.help}>{translate('agents:editor.noMatch')}</Text></View> : null}
-          <GroupedGlassRow testID={`access-link-target-option-${MANUAL_TARGET}`} selected={target === MANUAL_TARGET}
+          {needle && !rows.length ? <View style={rowStyle}><Text testID={`${p}-target-no-match`} style={form.help}>{translate('agents:editor.noMatch')}</Text></View> : null}
+          <GroupedGlassRow testID={`${p}-target-option-${MANUAL_TARGET}`} selected={target === MANUAL_TARGET}
             accessibilityLabel={manualLabel} onPress={() => choose(MANUAL_TARGET)} style={rowStyle}><Text style={form.body}>{manualLabel}</Text></GroupedGlassRow>
         </GroupedGlassSheet>
       </ScrollView>

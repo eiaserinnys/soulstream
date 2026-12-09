@@ -24,11 +24,13 @@ import { SkillCatalogSettingsSection } from './skills/SkillCatalogSettingsSectio
 import type { SettingsDestinationKey } from './SettingsWorkspaceContext';
 import { SummarySettingsSection } from './SummarySettingsSection';
 import { UsageStatsSettingsSection } from './usage-stats/UsageStatsSettingsSection';
+import { WebhooksSettingsSection } from './webhooks/WebhooksSettingsSection';
 
 export type SettingsCategory =
   | 'display'
   | 'owned-agents'
   | 'access-links'
+  | 'webhooks'
   | 'connection'
   | 'agents'
   | 'context-bundles'
@@ -96,6 +98,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
   { id: 'access-links', group: 'personal', labelKey: 'settings:tabs.access_links.label', descriptionKey: 'app-settings:settingsCategories.issueAndRevokeLinks', icon: 'link-outline',
     screen: ({ flattened, serverUrl, active }) => <AccessLinksSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/>,
     nested: { destination: 'accessLinks', backLabelKey: 'app-settings:settingsScreen.backToAccessLinks', create: { id: 'access-link-add', labelKey: 'webhooks:access.create' } } },
+  { id: 'webhooks', group: 'personal', labelKey: 'settings:tabs.webhooks.label', descriptionKey: 'app-settings:settingsCategories.webhookDestinations', icon: 'swap-horizontal-outline',
+    screen: ({ flattened, serverUrl, active }) => <WebhooksSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/>,
+    nested: { destination: 'webhooks', backLabelKey: 'app-settings:settingsScreen.backToWebhooks' } },
   { id: 'connection', group: 'personal', labelKey: 'app-settings:settingsCategories.serverConnection', descriptionKey: 'app-settings:settingsCategories.serverAddressAndConnectionTest', icon: 'server-outline',
     screen: ({ flattened, host }) => <ConnectionSettingsSection flattened={flattened} {...host.connection}/> },
   { id: 'agents', group: 'agents', adminOnly: true, labelKey: 'settings:tabs.agents.label', descriptionKey: 'app-settings:settingsCategories.agentProfiles', icon: 'person-circle-outline',

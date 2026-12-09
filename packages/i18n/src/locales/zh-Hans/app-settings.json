@@ -25,7 +25,8 @@
     "backToAgents": "返回智能体的上一页",
     "backToContextBundles": "返回上下文包的上一页",
     "backToUsers": "返回用户的上一页",
-    "backToAccessLinks": "返回接入链接的上一页"
+    "backToAccessLinks": "返回接入链接的上一页",
+    "backToWebhooks": "返回 Webhook 的上一页"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI 连接与用量",
@@ -367,7 +368,8 @@
     "screenAndActionHistory": "界面与操作记录",
     "signInAndFolderAccess": "登录与文件夹权限",
     "storageConnections": "R2 存储桶连接信息",
-    "issueAndRevokeLinks": "签发和作废链接"
+    "issueAndRevokeLinks": "签发和作废链接",
+    "webhookDestinations": "Webhook 注册和投递记录"
   },
   "usageStatsSettingsSection": {
     "allProjects": "全部项目",

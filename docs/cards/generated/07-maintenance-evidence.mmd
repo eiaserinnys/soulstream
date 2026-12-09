@@ -16,4 +16,5 @@ state "명령 판정" as cardDecision_verdict {
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 실행 설정을 저장한다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 담당과 보관을 고친다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 등록된 새 담당으로 바꾼다
+    cardDecision_verdict_ready --> cardDecision_verdict_ready: 지워지는 세션의 한도 예약을 푼다
 }

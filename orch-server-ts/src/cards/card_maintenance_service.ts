@@ -1,5 +1,5 @@
 import { readRemainingCardDecision } from './card_remaining_evidence_reader.js';
-import { decodeCardDecision } from './state/card_decision_decoder.js';
+import { decodeCardDecision, type DecodedCardWrite } from './state/card_decision_decoder.js';
 import { formatCardDecisionFailure } from './state/card_decision_errors.js';
 import type { CardDecision } from './state/card_decision.js';
 import type { CardCommand } from './state/card_decision_facts.js';
@@ -90,9 +90,9 @@ export type CardMaintenancePorts = {
   sql: SqlClient;
   repo: CardRepository;
   core: CardMutationCore;
-  patchTx: (sql: RepositorySql, card: CardRow, fields: Record<string, unknown>, actor: FolderActorParams, eventId: number | null) => Promise<void>;
+  patchDecisionTx: (sql: RepositorySql, card: CardRow, writes: DecodedCardWrite[], actor: FolderActorParams, eventId: number | null) => Promise<void>;
   statusTx: (sql: RepositorySql, card: CardRow, eventId: number | null,
-    params: FolderActorParams & { cardId: string; status: CardStatus; expectedVersion?: number; reason?: string | null }, payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
+    params: FolderActorParams & { cardId: string; status: CardStatus; expectedVersion?: number; reason?: string | null }, payload: Record<string, unknown>) => Promise<DecodedCardWrite[]>;
   afterCommit: (changes: CardMaintenanceChange[], dependencyCards?: string[]) => Promise<void>;
 };
 
@@ -140,14 +140,14 @@ async function readCardOrFail(sql: RepositorySql, cardId: string): Promise<CardR
 export class CardMaintenanceService {
   private readonly sql: SqlClient;
   private readonly core: CardMutationCore;
-  private readonly patchTx: CardMaintenancePorts["patchTx"];
+  private readonly patchDecisionTx: CardMaintenancePorts["patchDecisionTx"];
   private readonly statusTx: CardMaintenancePorts["statusTx"];
   private readonly afterCommitCards: CardMaintenancePorts["afterCommit"];
 
   constructor(ports: CardMaintenancePorts) {
     this.sql = ports.sql;
     this.core = ports.core;
-    this.patchTx = ports.patchTx;
+    this.patchDecisionTx = ports.patchDecisionTx;
     this.statusTx = ports.statusTx;
     this.afterCommitCards = ports.afterCommit;
   }
@@ -193,7 +193,7 @@ export class CardMaintenanceService {
         apply: async (tx, eventId) => {
           if (params.dependsOn !== undefined) await replaceCardDependencies(tx,locked.id,params.dependsOn,params.allowedFolderIds);
           const fields = await this.updateFieldsTx(tx, locked, params);
-          await this.patchTx(tx, locked, this.fields(decision,locked,command,params,eventId,fields), params, eventId);
+          await this.patchDecisionTx(tx, locked, this.decodeWrites(decision,locked,command,params,eventId,fields), params, eventId);
           committed = await readCardOrFail(tx, locked.id);
           result = { card: compactCard(committed), changed_fields: changedFields, idempotent: false };
           payload.result = { card: result.card, changed_fields: result.changed_fields };
@@ -305,8 +305,8 @@ export class CardMaintenanceService {
           apply: async (tx, eventId) => {
             await tx`INSERT INTO card_comments(id,card_id,author_kind,author_id,session_id,kind,body,attachment_refs)
               VALUES(${randomUUID()},${source.id},'agent',NULL,${actorSessionId},'note',${sourceNote},${tx.json([])})`;
-            await this.patchTx(tx, source, this.fields(sourceDecisions.get(source.id)!,source,{type:'MERGE_SOURCE'},params,eventId,{},
-              {'formatted.merge':()=>tx.json(mergedCloseNow(target,new Date().toISOString(),actorSessionId))}), params, eventId);
+            await this.patchDecisionTx(tx, source, this.decodeWrites(sourceDecisions.get(source.id)!,source,{type:'MERGE_SOURCE'},params,eventId,{},
+              {'formatted.merge':()=>mergedCloseNow(target,new Date().toISOString(),actorSessionId)}), params, eventId);
             sourceCommitted = await readCardOrFail(tx, source.id);
             sourcePayload.result = { card_id: source.id, number: source.number, status: sourceCommitted.status, version: sourceCommitted.version };
           },
@@ -341,10 +341,10 @@ export class CardMaintenanceService {
             request, brief,
             attachments: tx.json(attachmentUnion.attachments),
             attachment_refs: tx.json(refs),
-            items: tx.json(itemMerge.items),
+            items: itemMerge.items,
           };
           if (params.title !== undefined) fields.title = params.title;
-          await this.patchTx(tx, target, this.fields(targetDecision,target,targetCommand,params,eventId,fields), params, eventId);
+          await this.patchDecisionTx(tx, target, this.decodeWrites(targetDecision,target,targetCommand,params,eventId,fields), params, eventId);
           targetCommitted = await readCardOrFail(tx, target.id);
           merged = {
             card: compactCard(targetCommitted),
@@ -379,12 +379,10 @@ export class CardMaintenanceService {
     }
     return decision;
   }
-  private fields(decision:CardDecision,card:CardRow,command:CardCommand,params:FolderActorParams,eventId:number|null,
+  private decodeWrites(decision:CardDecision,card:CardRow,command:CardCommand,params:FolderActorParams,eventId:number|null,
     control:Record<string,unknown>,lazy:Record<string,()=>unknown>={}) {
-    const writes=decodeCardDecision(decision,{card,command,actor:{kind:params.actorKind??'agent',sessionId:params.actorSessionId,userId:params.actorUserId},
+    return decodeCardDecision(decision,{card,command,actor:{kind:params.actorKind??'agent',sessionId:params.actorSessionId,userId:params.actorUserId},
       now:new Date(),eventId,values:{'command.control':control},lazy});
-    const fields=Object.assign({},...writes.filter(write=>write.kind==='card').map(write=>write.fields));
-    return fields;
   }
 
   async bulkSetCardStatus(params: BulkSetCardStatusInput, authorizeFolder: AuthorizeFolder): Promise<{ results: BulkStatusItem[] }> {
@@ -431,11 +429,11 @@ export class CardMaintenanceService {
         folderId: locked.folder_id, targetKind: "card", targetId: locked.id,
         operationType: "set_card_status", actor: params, idempotencyKey: storageKey, payload, reason: params.reason,
         apply: async (tx, eventId) => {
-          const fields = await this.statusTx(tx, locked, eventId, { ...params, status: params.status }, payload);
+          const writes = await this.statusTx(tx, locked, eventId, { ...params, status: params.status }, payload);
           if (params.reason !== undefined)
             await tx`INSERT INTO card_comments(id,card_id,author_kind,author_id,session_id,kind,body,attachment_refs)
               VALUES(${randomUUID()},${locked.id},'agent',NULL,${actorSessionId},'note',${params.reason},${tx.json([])})`;
-          await this.patchTx(tx, locked, fields, params, eventId);
+          await this.patchDecisionTx(tx, locked, writes, params, eventId);
           committed = await readCardOrFail(tx, locked.id);
           result = { card_id: committed.id, number: committed.number, ok: true, status: committed.status, version: committed.version };
           payload.result = result;

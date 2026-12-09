@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { FolderContentSqlResolver } from "../board/folder_content_sql.js";
 import { assignmentChangedCardNow } from "../cards/card_item_rules.js";
-import { patchCardTx } from "../cards/control_plane/card_patch.js";
+import { patchDecidedCardTx } from "../cards/control_plane/card_patch.js";
 import type { CardRow } from "../cards/control_plane/card_types.js";
+import { decideCardTransition } from "../cards/state/card_decision.js";
+import { decodeCardDecision } from "../cards/state/card_decision_decoder.js";
+import { remainingCardEvidence } from "../cards/state/card_remaining_evidence.js";
 import { appendFolderOperation } from "../folders/folder_operation_store.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import type {
@@ -46,12 +49,14 @@ export class SessionDeletionRepository implements SessionDeletionRepositoryPort 
         SELECT * FROM cards WHERE limit_resume_session_id = ${input.sessionId} FOR UPDATE
       `;
       for (const card of cards) {
-        const now = assignmentChangedCardNow(new Date().toISOString(), null);
-        await patchCardTx(transaction, card, {
-          limit_resume_session_id: null,
-          limit_resume_at: null,
-          now: transaction.json(now),
-        }, { actorKind: "system", actorSessionId: null }, null);
+        const at = new Date();
+        const now = assignmentChangedCardNow(at.toISOString(), null);
+        const actor = { kind: "system", sessionId: null, userId: null };
+        const command = {type:'RELEASE_RESERVATION'} as const;
+        const decision = decideCardTransition(card, [], remainingCardEvidence({ loaded: [] }), command, actor, at.getTime());
+        if (decision.kind !== "apply") throw new Error(`Card ${card.id} reservation release was not applied`);
+        const writes = decodeCardDecision(decision, { card, command, actor, now: at, eventId: null, lazy: { "formatted.replacement": () => now } });
+        for (const write of writes) await patchDecidedCardTx(transaction, card, write, { actorKind: "system", actorSessionId: null }, null);
         await appendFolderOperation(transaction, {
           id: randomUUID(), folderId: card.folder_id, targetKind: "card", targetId: card.id,
           operationType: "update_card", actorKind: "system", actorEventId: null,

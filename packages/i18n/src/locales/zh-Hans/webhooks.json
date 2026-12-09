@@ -48,6 +48,7 @@
     "rulesNewRows": "响应新组合",
     "rulesEmpty": "暂无组合",
     "rulesLoadError": "无法加载响应规则。",
+    "rulesLimit": "响应规则列表已满。",
     "rulesSaveError": "无法保存响应规则。",
     "rulesSaveFields": "保存字段",
     "rulesValueHint": "输入文本或 JSON。用双引号包住数字和关键字，即可按文本匹配。",

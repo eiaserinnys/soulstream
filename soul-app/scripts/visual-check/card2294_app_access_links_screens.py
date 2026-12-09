@@ -68,7 +68,7 @@ def toc(page, ctx):
     save(ctx, assert_toc(page, ctx, admin=True))
     assert_toc_icons(page)
     ids = page.evaluate("""() => [...document.querySelectorAll('[data-testid="settings-category-sidebar"] [data-testid^="settings-category-"]')].map(el => el.dataset.testid.replace('settings-category-', ''))""")
-    assert ids.index('owned-agents') + 1 == ids.index('access-links') == ids.index('connection') - 1, f'접속 링크 위치 {ids}'
+    assert ids.index('owned-agents') + 1 == ids.index('access-links') == ids.index('webhooks') - 1, f'접속 링크 위치 {ids}'
     return modal(page)
 
 

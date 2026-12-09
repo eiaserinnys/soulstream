@@ -64,6 +64,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     persistent: initialPersistentDestination ?? savedWorkspace?.persistent ?? SETTINGS_LIST_DESTINATIONS.persistent,
     skills: savedWorkspace?.skills ?? SETTINGS_LIST_DESTINATIONS.skills,
     users: savedWorkspace?.users ?? SETTINGS_LIST_DESTINATIONS.users,
+    webhooks: savedWorkspace?.webhooks ?? SETTINGS_LIST_DESTINATIONS.webhooks,
   }));
   const setDestination = useCallback(<K extends SettingsDestinationKey>(key: K, value: SettingsDestinations[K]) =>
     setDestinations(current => ({ ...current, [key]: value })), []);

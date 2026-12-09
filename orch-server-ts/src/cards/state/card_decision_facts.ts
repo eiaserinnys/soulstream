@@ -27,6 +27,7 @@ export const CARD_FACT_VALUES={
  SAVE_EXECUTION_SETTINGS:{hasOwnerSession:flag,evidenceMissing:['none',...CARD_REMAINING_EVIDENCE_STAGES.SAVE_EXECUTION_SETTINGS] as const,assigneeInput:['none','agent'] as const,pending:flag,assignmentChanged:flag,hasNow:flag,move:flag},
  PATCH_CARD_CONTROL:{hasArchiveInput:flag,assignmentChanged:flag,nextArchived:flag,hasNow:flag,hasAssignment:flag,assigneeInput:['none','agent','human','session'] as const},
  REGISTER_REPLACEMENT:{previousOwnerMatch:flag,hasNow:flag,assignmentChanged:flag},
+ RELEASE_RESERVATION:{},
 } as const;
 export type CardDecisionCommand=keyof typeof CARD_FACT_VALUES;
 type FactKey={ [C in CardDecisionCommand]:keyof typeof CARD_FACT_VALUES[C] }[CardDecisionCommand];

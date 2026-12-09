@@ -2,7 +2,7 @@
 
 이 문서는 규칙을 검증하려고 생성한 상세 문서다. 카드 상태와 expected_version을 처음 익히려면 docs/guide/concepts.md를 먼저 읽는다.
 
-이 문서는 결정 기계와 검증 세계에서 만든 생성물이다. 동작 기준 커밋은 c8b9c745a, 구조 전환 시작 기준은 52fb382d5다. 기준 위의 결정 정의로 그림, 권한, 규칙과 검사를 함께 생성한다. 사람과 질문, 서버, 유지보수와 담당 교체의 모든 명령을 운영 서비스에 연결했다. 독립 CLAIM 사건은 없으며 담당 확보는 각 명령의 claiming 효과다.
+이 문서는 결정 기계와 검증 세계에서 만든 생성물이다. 동작 기준은 tests/fixtures/card-state-observations.json의 기준 관찰이다. 이 기준 위의 결정 정의로 그림, 권한, 규칙과 검사를 함께 생성한다. 사람과 질문, 서버, 유지보수와 담당 교체의 모든 명령을 운영 서비스에 연결했다. 독립 CLAIM 사건은 없으며 담당 확보는 각 명령의 claiming 효과다.
 
 저장 영역은 status, question, reservation, assignee, archive다. verdict는 목표 없는 전이로 허용, 무변경, 거절을 고른다. 담당 세션 생존과 감독 PAS, 다른 장 수와 내린 기록은 검증 세계의 환경이다. 원래 담당과 교체 담당의 생존 상태, 질문 작성자 관계, limitedOwner는 저장 상태 그림에서 제거했다. 작성자와 담당 관계는 사건 사실로, 생존은 환경으로 옮겼으며 예약 담당 불일치는 DB CHECK가 금지한다.
 
@@ -264,10 +264,11 @@ state "명령 판정" as cardDecision_verdict {
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 실행 설정을 저장한다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 담당과 보관을 고친다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 등록된 새 담당으로 바꾼다
+    cardDecision_verdict_ready --> cardDecision_verdict_ready: 지워지는 세션의 한도 예약을 푼다
 }
 ```
 
-전이 화살표 11개. 이 보기의 명령은 BULK_SET_STATUS, MERGE_SOURCE, UPDATE_UNSTARTED, SAVE_EXECUTION_SETTINGS, PATCH_CARD_CONTROL, REGISTER_REPLACEMENT다. 다른 명령은 이 그림에서 모두 숨기고 아래 출처 표에 적었다. 빨강은 약속 6을 어기는 세계가 있는 상태이며, 점선 구멍은 도달하지 않는 구성을 뜻한다.
+전이 화살표 12개. 이 보기의 명령은 BULK_SET_STATUS, MERGE_SOURCE, UPDATE_UNSTARTED, SAVE_EXECUTION_SETTINGS, PATCH_CARD_CONTROL, REGISTER_REPLACEMENT, RELEASE_RESERVATION다. 다른 명령은 이 그림에서 모두 숨기고 아래 출처 표에 적었다. 빨강은 약속 6을 어기는 세계가 있는 상태이며, 점선 구멍은 도달하지 않는 구성을 뜻한다.
 
 ## 상태와 저장 칸
 
@@ -935,6 +936,14 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | REGISTER_REPLACEMENT | anonymousAgent | 해당 없음 | 해당 없음 | 조건부: reject.REGISTER_REPLACEMENT.owner (409, replacementOwner) | 해당 없음 | 해당 없음 | 없음 |
 | REGISTER_REPLACEMENT | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 입구 없음 | 없음 |
 | REGISTER_REPLACEMENT | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 없음 |
+| RELEASE_RESERVATION | human | 입구 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 없음 |
+| RELEASE_RESERVATION | owner | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | 없음 |
+| RELEASE_RESERVATION | author | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | 없음 |
+| RELEASE_RESERVATION | ownerAuthor | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | 없음 |
+| RELEASE_RESERVATION | otherAgent | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | 없음 |
+| RELEASE_RESERVATION | anonymousAgent | 해당 없음 | 해당 없음 | 입구 없음 | 해당 없음 | 해당 없음 | 없음 |
+| RELEASE_RESERVATION | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 모두 허용 | 없음 |
+| RELEASE_RESERVATION | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 없음 |
 
 ## 규칙 요약과 운영 호출지
 
@@ -962,6 +971,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | SAVE_EXECUTION_SETTINGS | 미확인 실행 요청이나 연결된 담당 세션이 있으면 거절한다. 요청한 실행 설정과 선택한 에이전트 담당을 저장하고 에이전트 입력이 없으면 담당을 비우며, 폴더가 달라지면 먼저 이동하고 카드 상태는 보존한다. | cards/card_control_plane_service.ts#saveExecutionSettings |
 | PATCH_CARD_CONTROL | 명시한 담당과 보관만 바꾼다. 담당 교체와 보관 또는 한도 탈출은 한도 예약을 함께 지운다. 명시적 status 쓰기가 없으면 검증 예약은 보존한다. | cards/card_control_plane_service.ts#patchCard |
 | REGISTER_REPLACEMENT | 등록 예약에 기록된 이전 담당과 현재 담당이 일치하지 않으면 거절한다. 새 세션을 담당으로 연결하고 한도 예약을 지우며, 한도 예약이 있었고 별도 now 쓰기가 없으면 담당 교체 안내를 남기되 상태와 검증 예약은 보존한다. | control_plane/repositories/session_card_replacement.ts#applySessionCardReplacement |
+| RELEASE_RESERVATION | 한도 재개 예약을 지우고 지금 한 줄에 담당 교체 안내를 남긴다. 상태, 막힘 종류, 담당, 보관과 검증 예약은 바꾸지 않는다. | session/session_deletion_repository.ts#deleteSession |
 
 ### 연결된 운영 입구
 
@@ -989,8 +999,9 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | SAVE_EXECUTION_SETTINGS | cards/card_control_plane_service.ts#saveExecutionSettings |
 | PATCH_CARD_CONTROL | cards/card_control_plane_service.ts#patchCard |
 | REGISTER_REPLACEMENT | control_plane/repositories/session_card_replacement.ts#applySessionCardReplacement |
+| RELEASE_RESERVATION | session/session_deletion_repository.ts#deleteSession |
 
-주체 종류와 입력만 보는 입구 검사는 단일 입구 표를 읽어 카드 잠금과 version 확인보다 먼저 서비스 입구에서 확인한다. ANSWER_QUESTION은 사람만 들어오며, 커멘트 mode와 spoken의 신뢰 주체 검사도 이 표에 둔다. 상태와 증거를 보는 권한은 잠금 뒤 결정 기계가 정한다. 서버 입구는 기계가 needsEvidence로 지목한 단계만 읽고 다시 묻는다. 이 중간 결과에는 쓰기가 없고, 마지막 apply, noop, reject만 판정이다. 마지막 판정 뒤 decoder의 최종 쓰기를 patchCardTx에 넘긴다. 예약 제거와 담당 교체 문구는 기계가 고른 액션이며 저장기는 단일 담당 SQL fence, 번호 발급과 감사 칸 갱신을 유지한다. SQL 잠금, version fence, 멱등 키, 질문 조건부 UPDATE와 커밋 뒤 판과 알림 처리는 기존 서비스 경계에 남는다.
+주체 종류와 입력만 보는 입구 검사는 단일 입구 표를 읽어 카드 잠금과 version 확인보다 먼저 서비스 입구에서 확인한다. ANSWER_QUESTION은 사람만 들어오며, 커멘트 mode와 spoken의 신뢰 주체 검사도 이 표에 둔다. 상태와 증거를 보는 권한은 잠금 뒤 결정 기계가 정한다. 서버 입구는 기계가 needsEvidence로 지목한 단계만 읽고 다시 묻는다. 이 중간 결과에는 쓰기가 없고, 마지막 apply, noop, reject만 판정이다. 마지막 판정 뒤 decoder의 최종 쓰기를 patchDecidedCardTx에 넘기며, 내용 쓰기를 맡는 patchCardContentTx는 상태 칸을 거절한다. 예약 제거와 담당 교체 문구는 기계가 고른 액션이며 저장기는 단일 담당 SQL fence, 번호 발급과 감사 칸 갱신을 유지한다. SQL 잠금, version fence, 멱등 키, 질문 조건부 UPDATE와 커밋 뒤 판과 알림 처리는 기존 서비스 경계에 남는다.
 
 입력 모양 검사는 기존 위치를 지킨다. 검수 ask는 잠금과 version 확인 뒤, 상태 판정 전에 한 번 검사하고 확인한 값을 서식에 넘긴다. 검증 대기 문구처럼 기존에 판정 뒤 검사하던 서식은 이름별 지연 바인딩으로 둔다. decoder는 선택된 쓰기가 bind한 이름만 계산하며, 같은 이름의 결과는 한 번의 decode 안에서 재사용한다. 선택하지 않은 서식과 시각 변환은 실행하지 않는다.
 
@@ -1012,6 +1023,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | SAVE_EXECUTION_SETTINGS | pending |
 | PATCH_CARD_CONTROL | 없음 |
 | REGISTER_REPLACEMENT | 없음 |
+| RELEASE_RESERVATION | 없음 |
 
 needsEvidence는 허용이나 거절이 아니다. 단계 증거가 없으면 먼저 필요한 읽기를 지목한다. 앞선 거절은 뒤의 읽기와 잠금을 생략한다. admission은 정책이 켜지고 허가 입력이 있을 때만, claim은 수락된 자동 실행이 아닐 때만 요구한다. 권한 표는 필요한 증거가 갖춰진 최종 판정을 열거하며 단계 지목 전이는 위 그림에 보인다.
 

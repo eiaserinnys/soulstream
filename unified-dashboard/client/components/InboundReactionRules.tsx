@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Input, Switch } from '@seosoyoung/soul-ui';
 import { useTranslation } from 'react-i18next';
-import { formatStamp, type ReactionChange, type ReactionRules, type WebhooksApi } from '../lib/webhooks-api';
+import { formatStamp, WebhooksError, type ReactionChange, type ReactionRules, type WebhooksApi } from '../lib/webhooks-api';
 import { SettingsAlert } from './config/SettingsListDetail';
 
 function manualValue(value: string): unknown {
@@ -15,7 +15,7 @@ export function InboundReactionRules({ id, api }: { id: string; api: WebhooksApi
   const [keys, setKeys] = useState(['', '']);
   const [values, setValues] = useState<string[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState<'limit' | 'failed' | null>(null);
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   const load = useCallback(async () => {
@@ -34,7 +34,7 @@ export function InboundReactionRules({ id, api }: { id: string; api: WebhooksApi
     if (pending.current) return;
     pending.current = true;
     setSaving(true);
-    setSaveFailed(false);
+    setSaveError(null);
     try {
       const next = await api.changeReactionRules(id, change);
       setRules(next);
@@ -44,8 +44,9 @@ export function InboundReactionRules({ id, api }: { id: string; api: WebhooksApi
       }
       return true;
     } catch (error) {
-      if (error instanceof Error && 'status' in error && error.status === 409) await load();
-      setSaveFailed(true);
+      const atLimit = error instanceof WebhooksError && error.code === 'reaction_rule_limit';
+      if (!atLimit && error instanceof WebhooksError && error.status === 409) await load();
+      setSaveError(atLimit ? 'limit' : 'failed');
       return false;
     } finally {
       pending.current = false;
@@ -109,7 +110,9 @@ export function InboundReactionRules({ id, api }: { id: string; api: WebhooksApi
           <Button type="submit" disabled={saving}>{t('webhooks.inbound.rulesAdd')}</Button>
           <Button type="button" variant="outline" onClick={() => setValues(null)}>{t('webhooks.common.cancel')}</Button>
         </form>)}
-      {saveFailed && <SettingsAlert>{t('webhooks.inbound.rulesSaveError')}</SettingsAlert>}
+      {saveError && <SettingsAlert>{saveError === 'limit'
+        ? t('webhooks.inbound.rulesLimit')
+        : t('webhooks.inbound.rulesSaveError')}</SettingsAlert>}
     </>}
   </section>;
 }

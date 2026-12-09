@@ -19,6 +19,7 @@ export type SettingsContextBundleDestination = { kind: 'list' } | { kind: 'edito
 export type SettingsSkillDestination = { kind: 'list' } | { kind: 'detail'; target: 'skill' | 'catalog'; name: string };
 export type SettingsUserDestination = { kind: 'list' } | { kind: 'editor'; email?: string };
 export type SettingsAccessLinkDestination = { kind: 'list' } | { kind: 'editor' };
+export type SettingsWebhookDestination = { kind: 'list' } | { kind: 'inboundCreate' } | { kind: 'outboundCreate' } | { kind: 'inbound'; id: string } | { kind: 'outbound'; id: string };
 export interface SettingsDestinations {
   accessLinks: SettingsAccessLinkDestination;
   agents: SettingsAgentsDestination;
@@ -27,9 +28,10 @@ export interface SettingsDestinations {
   persistent: SettingsPersistentDestination;
   skills: SettingsSkillDestination;
   users: SettingsUserDestination;
+  webhooks: SettingsWebhookDestination;
 }
 export type SettingsDestinationKey = keyof SettingsDestinations;
-export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { accessLinks: { kind: 'list' }, agents: { kind: 'list' }, contextBundles: { kind: 'list' }, jobs: { kind: 'list' }, persistent: { kind: 'list' }, skills: { kind: 'list' }, users: { kind: 'list' } };
+export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { accessLinks: { kind: 'list' }, agents: { kind: 'list' }, contextBundles: { kind: 'list' }, jobs: { kind: 'list' }, persistent: { kind: 'list' }, skills: { kind: 'list' }, users: { kind: 'list' }, webhooks: { kind: 'list' } };
 export interface SettingsWorkspaceState {
   category: SettingsCategory | null;
   wide: boolean;

@@ -14,7 +14,6 @@ import type {
   AcknowledgeReviewOutcome,
   RegisterSessionParams,
   RegisterSessionWithWorktreeParams,
-  SessionUpdateFields,
 } from "../db/session_db_types.js";
 import type { ReasoningEffort } from "../engine/protocol.js";
 import {
@@ -65,17 +64,8 @@ export {
   PersistenceHostTransport,
   type HostClientConfig,
 } from "./persistence_host_transport.js";
-export type SessionTransitionFields = Pick<
-  SessionUpdateFields,
-  | "status"
-  | "prompt"
-  | "client_id"
-  | "was_running_at_shutdown"
-  | "last_read_event_id"
-  | "termination_reason"
-  | "termination_detail"
-  | "review_state"
->;
+/** 운영 호출은 오케스트레이션 판정 세션의 running 표시 하나뿐이다. */
+export type SessionTransitionFields = { status: "running" };
 
 export interface SessionMutationHost {
   registerSession(
@@ -153,7 +143,7 @@ export class SessionMutationHostClient implements SessionMutationHost {
     idempotencyKey: string,
     updatedAt = new Date(),
   ): Promise<void> {
-    await this.call("transition_session", { sessionId, fields: snakeTransitionFields(fields), idempotencyKey, updatedAt });
+    await this.call("transition_session", { sessionId, fields: { status: fields.status }, idempotencyKey, updatedAt });
   }
 
   async renameSession(sessionId: string, displayName: string | null, idempotencyKey: string): Promise<void> {
@@ -209,19 +199,6 @@ function parseRegisterSessionReviewResult(
       ? { policyVersion: result.policyVersion }
       : {}),
   };
-}
-
-function snakeTransitionFields(fields: SessionTransitionFields): Record<string, unknown> {
-  return Object.fromEntries(Object.entries({
-    status: fields.status,
-    prompt: fields.prompt,
-    clientId: fields.client_id,
-    wasRunningAtShutdown: fields.was_running_at_shutdown,
-    lastReadEventId: fields.last_read_event_id,
-    terminationReason: fields.termination_reason,
-    terminationDetail: fields.termination_detail,
-    reviewState: fields.review_state,
-  }).filter(([, value]) => value !== undefined));
 }
 
 type SessionDeliveryOperation =

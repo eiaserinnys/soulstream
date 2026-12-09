@@ -48,6 +48,7 @@
     "rulesNewRows": "새 조합에 반응",
     "rulesEmpty": "아직 조합이 없습니다",
     "rulesLoadError": "반응 규칙을 불러오지 못했습니다.",
+    "rulesLimit": "반응 규칙 목록이 가득 찼습니다.",
     "rulesSaveError": "반응 규칙을 저장하지 못했습니다.",
     "rulesSaveFields": "필드 저장",
     "rulesValueHint": "텍스트나 JSON을 입력하세요. 숫자나 예약어를 글자로 맞추려면 큰따옴표로 감싸세요.",
