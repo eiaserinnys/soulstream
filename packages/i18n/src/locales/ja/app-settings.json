@@ -438,6 +438,14 @@
     "deleteUser": "ユーザーを削除",
     "emailRequired": "メールアドレスを入力してください。"
   },
+  "agentInstructions": {
+    "atomNodeLabel": "Atom ノード UUID",
+    "atomNodeId": "Atom ノード UUID {{number}}",
+    "atomDepth": "コンテキスト {{number}} の深さ",
+    "conditions": "条件",
+    "conditionsLabel": "コンテキスト {{number}} の条件",
+    "conditionField": "コンテキスト {{number}} {{label}}"
+  },
   "accessLinksSettings": {
     "qrLabel": "接続リンクのQRコード"
   }

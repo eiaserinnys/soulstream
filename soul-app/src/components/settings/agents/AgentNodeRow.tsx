@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useTokens } from '../../../theme';
 import { DisclosureIcon } from '../../DisclosureIcon';
+import { WrappedText } from '../context/contextText';
 import { useSettingsFormStyles } from '../SettingsFormParts';
 import { AgentNodeDots, useIdentifierStyle } from './agentParts';
 
@@ -29,11 +30,12 @@ export function AgentNodeRow({ testID, nodeId, label, connected, summary, contro
   const styles = useSettingsFormStyles();
   const head = <>
     {nodeId ? <AgentNodeDots nodes={[{ label: translate(connected ? 'agents:node.connected' : 'agents:node.disconnected'), state: connected ? 'on' : 'off' }]}/> : null}
-    {label
-      ? <Text numberOfLines={1} style={[styles.label, { marginBottom: 0, flexShrink: 1 }]}>{label}</Text>
-      : <Text numberOfLines={1} style={[identifier, { color: t.colors.textPrimary, flexShrink: 1 }]}>{nodeId}</Text>}
-    {summary ? <Text numberOfLines={1} style={[t.foundation.typography.meta, { color: t.colors.textMuted, flexShrink: 1 }]}>{summary}</Text> : null}
-    <View style={{ flex: 1 }}/>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      {label
+        ? <Text numberOfLines={1} style={[styles.label, { marginBottom: 0 }]}>{label}</Text>
+        : <Text numberOfLines={1} style={[identifier, { color: t.colors.textPrimary }]}>{nodeId}</Text>}
+      {summary ? <WrappedText style={[t.foundation.typography.meta, { color: t.colors.textMuted }]}>{summary}</WrappedText> : null}
+    </View>
     {onToggle ? <DisclosureIcon expanded={!!expanded}/> : null}
   </>;
   const headLayout = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: t.spacing.sm };

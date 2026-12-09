@@ -438,6 +438,14 @@
     "deleteUser": "Delete user",
     "emailRequired": "Enter an email address."
   },
+  "agentInstructions": {
+    "atomNodeLabel": "Atom node UUID",
+    "atomNodeId": "Atom node UUID {{number}}",
+    "atomDepth": "Context {{number}} depth",
+    "conditions": "Conditions",
+    "conditionsLabel": "Context {{number}} conditions",
+    "conditionField": "Context {{number}} {{label}}"
+  },
   "accessLinksSettings": {
     "qrLabel": "Access link QR code"
   }
