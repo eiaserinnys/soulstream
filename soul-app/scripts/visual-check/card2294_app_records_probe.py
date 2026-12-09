@@ -10,6 +10,7 @@
 - log, log-more, log-empty, log-device, log-open-session, log-long, log-more-error
 - users-list, users-create, users-edit, users-save-error, users-delete, users-delete-error, users-empty, users-long
 - storage, storage-secret, storage-saved, storage-conflict, storage-invalid, storage-check, storage-long
+- log-head, log-head-languages, log-actions, user-delete-width, user-many-folders: 반려 4건 배치 단언(날짜 원형 단추, 기기 줄 높이, 글 폭 단추, 폴더 300개 이메일 문구)
 - loading, loading-shift: 읽는 동안의 틀과 첫 제목 위치
 - op14-focus, op15-tab-escape, op16-narrow-overflow, op17-*-error, op18-resize
 """
@@ -26,6 +27,9 @@ from card2294_app_git_review import DESCRIPTION_JS, assert_toc_icons  # noqa: E4
 from card2294_app_nav_probe import (  # noqa: E402
     ALLOW, BACK_INDEX, ROOT, THEMES, WIDE_FROM, assert_toc, modal, open_settings, save, text_of,
 )
+from card2294_app_records_layout import (  # noqa: E402
+    log_actions, log_head, log_head_languages, user_delete_width, user_many_folders,
+)
 from card2294_app_records_screens import (  # noqa: E402
     NEW_ITEMS, admin, by, enter, assert_screen, active_id, log_day, log_more,
     log_more_error, log_empty, log_device, log_open_session, log_long, user_row, users_list, open_user,
@@ -37,6 +41,10 @@ RECORDS_ALLOW = (*ALLOW, {
     'rule': 'contrast',
     'selector': '[data-testid^="user-folder-sample-"] > div:first-child > div',
     'why': '체크 표시 아이콘 글리프(그래픽 기준 3:1, 실측 3.91:1). accent 바탕과 accentText 표시는 기존 카드 항목 체크 칸과 같은 모양이다',
+}, {
+    'rule': 'contrast',
+    'selector': '[data-testid="usage-log-previous"] > div, [data-testid="usage-log-next"] > div',
+    'why': '날짜 이동 단추 글리프. 세션 통계 날짜 줄(usage-stats-date-row)과 같은 부품과 accent 글리프(3.50:1)이고, 오늘에서 막힌 다음 날 단추는 비활성 흐림(0.55)이다',
 }, {
     'rule': 'overlap',
     'selector': 'input[data-testid$="-secretAccessKey"]',
@@ -272,6 +280,11 @@ def scenario(probe):
         ('op17-storage-error', retry_after_error('file-storage', 'storage-error', 'storage-board-retry', 'storage-board-bucket', admin('ko', 'storage.loadError'))),
     ):
         probe.state(name, run, widths=[390, 1210], themes=THEMES, allow=RECORDS_ALLOW)
+    for name, run, widths in (
+        ('log-head', log_head, WIDTHS), ('log-actions', log_actions, WIDTHS), ('user-delete-width', user_delete_width, WIDTHS),
+        ('user-many-folders', user_many_folders, [390, 1210]), ('log-head-languages', log_head_languages, [360]),
+    ):
+        probe.state(name, run, widths=widths, themes=['light'], allow=RECORDS_ALLOW)
     probe.state('toc-description', toc_description, widths=[360, 390], themes=['light'], allow=RECORDS_ALLOW)
     probe.state('loading-shift', loading_shift, widths=WIDTHS, themes=['light'], allow=RECORDS_ALLOW)
     probe.state('op16-narrow-overflow', narrow_overflow, widths=[360], themes=THEMES, allow=RECORDS_ALLOW)

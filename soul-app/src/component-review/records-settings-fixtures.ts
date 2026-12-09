@@ -38,7 +38,11 @@ function events(from: string, page: 'first' | 'next'): UiEventRow[] {
   ];
 }
 
-const folders = () => [
+const manyFolders = () => Array.from({ length: 300 }, (_, index) => {
+  const number = String(index + 1).padStart(3, '0');
+  return { id: `sample-folder-${number}`, name: `공개 예시 폴더 ${number}` };
+});
+const folders = () => state() === 'users-many-folders' ? manyFolders() : [
   { id: 'sample-folder-design', name: state() === 'users-long' ? longToken : '공개 예시 설계' },
   { id: 'sample-folder-build', name: '공개 예시 구현' },
   { id: 'sample-folder-docs', name: '공개 예시 문서' },

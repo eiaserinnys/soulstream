@@ -85,7 +85,7 @@ function StorageGroup({ title, storage }: { title: string; storage: Storage }) {
 
 function Outcome({ testID, outcome }: { testID: string; outcome: StorageOutcome }) {
   return <SettingsSaveResult testID={testID} savedText={outcome.message ?? undefined}
-    setting={{ payload: null, loadError: null, errors: outcome.errors, conflict: false, saved: outcome.message !== null, reload: () => undefined }} />;
+    setting={{ errors: outcome.errors, conflict: false, saved: outcome.message !== null, reload: () => undefined }} />;
 }
 
 function StorageField({ testID, label, hint, secret, value, editable, locked, onChangeText }: {

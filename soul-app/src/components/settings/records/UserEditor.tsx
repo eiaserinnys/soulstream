@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Text, View } from 'react-native';
 
@@ -7,7 +7,8 @@ import type { AdminUsers, DashboardUser } from '../../../api/recordsSettingsEndp
 import { readAdminFailure } from '../adminSettingsFailure';
 import { SettingsSaveResult } from '../SettingsAdminStates';
 import { SettingsCheckRow } from '../SettingsCheckRow';
-import { SettingsAction, SettingsField, SettingsFormGroup, SettingsInput, SettingsNotice, SettingsToggleRow } from '../SettingsFormParts';
+import { SettingsAction, SettingsField, SettingsFormGroup, SettingsInput, SettingsNotice, SettingsToggleRow, useSettingsFormStyles } from '../SettingsFormParts';
+import { useSettingsReveal } from '../SettingsPageScroll';
 import { SettingsSection } from '../SettingsSection';
 import { useSettingsSaveScope } from '../SettingsWorkspaceContext';
 import { useRecordsStyles } from './recordsStyles';
@@ -18,7 +19,7 @@ const toDraft = (user?: DashboardUser): Draft => ({
   email: user?.email ?? '', displayName: user?.displayName ?? '', isAdmin: user?.isAdmin ?? false, allowedFolderIds: user?.allowedFolderIds ?? [],
 });
 
-const outcome = (errors: string[]) => ({ payload: null, loadError: null, errors, conflict: false, saved: false, reload: () => undefined });
+const outcome = (errors: string[]) => ({ errors, conflict: false, saved: false, reload: () => undefined });
 
 /** 사용자 하나를 만들거나 고친다. 저장은 바닥 저장 줄, 삭제는 확인 뒤 바로 실행한다. */
 export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
@@ -26,19 +27,23 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
 }) {
   const { t: translate } = useTranslation();
   const styles = useRecordsStyles();
+  const form = useSettingsFormStyles();
+  const reveal = useSettingsReveal();
+  const emailField = useRef<View>(null);
   const user = email === undefined ? undefined : data.users.find(item => item.email === email);
   const [edit, setEdit] = useState<Draft | null>(null);
   const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
+  const [emailMissing, setEmailMissing] = useState(false);
   const [deleteErrors, setDeleteErrors] = useState<string[]>([]);
   const saved = toDraft(user);
   const draft = edit ?? saved;
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
-  const change = (patch: Partial<Draft>) => { setErrors([]); setEdit({ ...draft, ...patch }); };
+  const change = (patch: Partial<Draft>) => { setErrors([]); setEmailMissing(false); setEdit({ ...draft, ...patch }); };
 
   async function run(kind: 'save' | 'delete', request: () => Promise<unknown>, report: (errors: string[]) => void) {
     if (busy) return;
-    setBusy(kind); setErrors([]); setDeleteErrors([]);
+    setBusy(kind); setErrors([]); setEmailMissing(false); setDeleteErrors([]);
     try {
       await request();
       onDone();
@@ -48,7 +53,7 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
     }
   }
   function save() {
-    if (!user && !draft.email.trim()) { setErrors([translate('app-settings:recordsSettings.emailRequired')]); return; }
+    if (!user && !draft.email.trim()) { setEmailMissing(true); return; }
     const body = { displayName: draft.displayName.trim() || null, isAdmin: draft.isAdmin, allowedFolderIds: draft.allowedFolderIds };
     const api = createApiClient(serverUrl);
     return run('save', () => user ? api.updateAdminUser(user.email, body) : api.createAdminUser({ email: draft.email.trim(), ...body }), setErrors);
@@ -60,7 +65,7 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
 
   useSettingsSaveScope('users', {
     dirty, busy: busy === 'save', canSave: !busy && (!user || dirty),
-    save, discard: () => { setEdit(null); setErrors([]); },
+    save, discard: () => { setEdit(null); setErrors([]); setEmailMissing(false); },
   });
 
   if (email !== undefined && !user) return <SettingsNotice text={translate('admin:users.empty')} />;
@@ -72,8 +77,12 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
   return <View testID="user-editor">
     <SettingsSection id="user-editor" title={translate('settings:tabs.users.label')} flattened={flattened} fullWidthChildIndexes={[0, 1]}>
       <SettingsFormGroup title={translate(user ? 'admin:users.edit' : 'admin:users.create')}>
-        <SettingsInput testID="user-email" label={translate('admin:users.email')} value={draft.email} locked={Boolean(user)}
-          keyboardType="email-address" autoCapitalize="none" autoCorrect={false} onChangeText={value => change({ email: value })} />
+        <View ref={emailField} style={styles.field}>
+          <SettingsInput testID="user-email" label={translate('admin:users.email')} value={draft.email} locked={Boolean(user)}
+            keyboardType="email-address" autoCapitalize="none" autoCorrect={false} onChangeText={value => change({ email: value })} />
+          {emailMissing ? <Text testID="user-email-error" accessibilityRole="alert" style={form.errorHelp}
+            onLayout={() => { if (emailField.current) reveal(emailField.current); }}>{translate('app-settings:recordsSettings.emailRequired')}</Text> : null}
+        </View>
         <SettingsInput testID="user-name" label={translate('admin:users.name')} value={draft.displayName} onChangeText={displayName => change({ displayName })} />
         <SettingsToggleRow testID="user-admin" label={translate('app-settings:recordsSettings.admin')} value={draft.isAdmin} divider={false}
           onValueChange={isAdmin => change({ isAdmin })} />
@@ -88,8 +97,10 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
         <SettingsSaveResult setting={outcome(errors)} testID="user-editor" />
       </SettingsFormGroup>
       {user ? <SettingsFormGroup>
-        <SettingsAction testID="user-delete" label={translate('app-settings:recordsSettings.deleteUser')} busy={busy === 'delete'}
-          blocked={busy === 'save'} onPress={() => confirmRemove(user.email)} />
+        <View style={styles.line}>
+          <SettingsAction testID="user-delete" label={translate('app-settings:recordsSettings.deleteUser')} busy={busy === 'delete'}
+            blocked={busy === 'save'} onPress={() => confirmRemove(user.email)} />
+        </View>
         <SettingsSaveResult setting={outcome(deleteErrors)} testID="user-delete" />
       </SettingsFormGroup> : null}
     </SettingsSection>

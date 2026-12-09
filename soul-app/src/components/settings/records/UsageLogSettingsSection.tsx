@@ -1,12 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 
 import { clock24Options } from '../../../../../packages/i18n/src/app';
 import { ApiHttpError } from '../../../api/clientCore';
 import type { UiEventRow } from '../../../api/recordsSettingsEndpoints';
 import { useOpenContentLink } from '../../../hooks/useOpenContentLink';
 import { getAppLocale } from '../../../i18n/appI18n';
+import { useTokens } from '../../../theme';
 import { FrameLoading } from '../../FrameLoading';
+import { GlassButton } from '../../GlassSurface';
 import { SettingsAction, SettingsFormGroup, SettingsNotice, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsOptionRow } from '../SettingsOptionRow';
 import { SettingsSection } from '../SettingsSection';
@@ -51,11 +53,11 @@ function UsageLog({ flattened, serverUrl, active }: Props) {
       <SettingsFormGroup>
         <View testID="usage-log-head" style={styles.block}>
           <View style={styles.line}>
-            <SettingsAction testID="usage-log-previous" label="‹" accessibilityLabel={translate('app-settings:recordsSettings.previousDay')} onPress={() => log.move(-1)} />
+            <DayButton testID="usage-log-previous" glyph="‹" label={translate('app-settings:recordsSettings.previousDay')} onPress={() => log.move(-1)} />
             <Text testID="usage-log-date" numberOfLines={1} style={[form.body, styles.date]}>
               {new Intl.DateTimeFormat(getAppLocale(), { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }).format(log.day)}
             </Text>
-            <SettingsAction testID="usage-log-next" label="›" accessibilityLabel={translate('app-settings:recordsSettings.nextDay')} blocked={log.isToday} onPress={() => log.move(1)} />
+            <DayButton testID="usage-log-next" glyph="›" label={translate('app-settings:recordsSettings.nextDay')} blocked={log.isToday} onPress={() => log.move(1)} />
           </View>
           <View style={styles.line}>
             <Text style={styles.meta}>{translate('admin:log.device')}</Text>
@@ -63,7 +65,7 @@ function UsageLog({ flattened, serverUrl, active }: Props) {
               <SettingsOptionRow pickerMode="picker" truncateSelected label={translate('admin:log.device')} selected={chosen?.installId ?? ''} options={options}
                 emptyLabel={translate('admin:log.all')} onSelect={id => log.setDevice(log.installs.find(install => install.installId === id) ?? null)} />
             </View>
-            <SettingsAction testID="usage-log-refresh" label={translate('admin:log.refresh')} busy={log.loading} onPress={log.reload} />
+            <RefreshButton label={translate('admin:log.refresh')} busy={log.loading} onPress={log.reload} />
           </View>
         </View>
         {log.failure ? <View testID="usage-log-error" style={styles.block}>
@@ -76,12 +78,30 @@ function UsageLog({ flattened, serverUrl, active }: Props) {
           : log.failure ? null : <FrameLoading testID="usage-log-loading" inline style={styles.loading} text={translate('admin:log.loading')} />}
         {page?.nextCursor ? <View style={styles.block}>
           {log.moreFailure ? alert(log.moreFailure.cause) : null}
-          <SettingsAction testID="usage-log-more" label={translate('admin:log.loadMore')} busy={log.loadingMore} onPress={() => void log.loadMore()} />
+          <View style={styles.line}><SettingsAction testID="usage-log-more" label={translate('admin:log.loadMore')} busy={log.loadingMore} onPress={() => void log.loadMore()} /></View>
         </View> : null}
         <Text testID="usage-log-retention" style={styles.meta}>{translate('admin:log.retention')}</Text>
       </SettingsFormGroup>
     </SettingsSection>
   </View>;
+}
+
+/** 세션 통계의 날짜 줄과 같은 원형 단추. 막힌 동안에도 단추를 끄지 않아 초점이 남는다. */
+function DayButton({ testID, glyph, label, blocked = false, onPress }: { testID: string; glyph: string; label: string; blocked?: boolean; onPress(): void }) {
+  const t = useTokens();
+  return <GlassButton testID={testID} iconOnly variant="plain" borderRadius={t.foundation.radius.capsule} accessibilityLabel={label} busy={blocked} onPress={onPress}>
+    <Text style={{ ...t.foundation.typography.section, color: t.colors.accent }}>{glyph}</Text>
+  </GlassButton>;
+}
+
+/** 기기 고르기 칸과 같은 높이 계약의 단추. 진행 중에도 글자 폭을 지킨다. */
+function RefreshButton({ label, busy, onPress }: { label: string; busy: boolean; onPress(): void }) {
+  const t = useTokens();
+  const form = useSettingsFormStyles();
+  return <GlassButton testID="usage-log-refresh" variant="paper" borderRadius={t.radius.floor} padding={{ horizontal: t.spacing.md }} accessibilityLabel={label} busy={busy} onPress={onPress}>
+    <Text style={[form.actionText, busy && form.actionTextBusy]}>{label}</Text>
+    {busy ? <ActivityIndicator size="small" color={t.colors.accent} style={{ position: 'absolute' }} /> : null}
+  </GlassButton>;
 }
 
 /** 시각과 사건, 그 아래 기기·진입·대상, 값이 있을 때만 세부. 세션과 폴더 대상만 눌린다. */
