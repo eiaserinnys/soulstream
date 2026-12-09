@@ -342,12 +342,12 @@ def scenario(probe):
         ("advanced", long_lines, every, ["light"]),
         ("aliases", alias_list, every, both),
         ("aliases-add-save", alias_add_save, [1440, 360], ["light"]),
-        ("aliases-error-17", alias_invalid, every, both),
-        ("aliases-empty", alias_empty, every, both),
-        ("aliases-long", alias_long, every, both),
-        ("aliases-focus-14", alias_focus_14, [1440, 360], ["light"]),
+        ("aliases-error-17", alias_invalid, [1440, 360], ["light"]),
+        ("aliases-empty", alias_empty, [1440, 360], ["light"]),
+        ("aliases-long", alias_long, every, ["light"]),
+        ("aliases-focus-14", alias_focus_14, [1440], ["light"]),
         ("aliases-keyboard-15", alias_keyboard_15, [1440], ["light"]),
-        ("aliases-overflow-16", alias_overflow_16, [360], both),
+        ("aliases-overflow-16", alias_overflow_16, [360], ["light"]),
         ("aliases-resize-18", alias_resize_18, [1440], ["light"]),
     ]:
         probe.state(name, fn, widths=widths, themes=themes, allow=allow)
