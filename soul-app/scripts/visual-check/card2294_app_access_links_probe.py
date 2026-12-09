@@ -14,6 +14,8 @@
 - create-404, create-422, create-fail: 만들기 오류와 칸 값 유지
 - result, result-copy, result-leave: 1회 값과 QR(읽은 값이 견본 URL), 복사, 떠난 뒤 값 지움
 - users-checkrow: 공용 체크 행에 help를 더한 뒤 사용자 편집 화면이 그대로인지
+- row-lines: 권한 줄과 기한 줄의 어절 줄바꿈(잘림, 낱말 가운데 끊김, 폐기 단추 가운데, 위아래 여백, 넓은 폭 한 줄)
+- target-search: 대상 세션 시트 찾기 칸 글, 직접 입력 줄 유지, 맞는 것 없음, 초점
 - op14-focus, op15-tab-escape, op16-narrow-overflow, op17-list-error, op18-resize
 """
 from __future__ import annotations
@@ -25,6 +27,7 @@ from playwright.sync_api import expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import card2294_app_access_links_create as create  # noqa: E402
+import card2294_app_access_links_review as review  # noqa: E402
 import card2294_app_access_links_screens as screens  # noqa: E402
 from card2294_app_access_links_screens import PANEL, active_id, assert_screen, by, enter, hook  # noqa: E402
 from card2294_app_agents_helpers import png  # noqa: E402
@@ -170,6 +173,8 @@ def scenario(probe):
         ('op17-list-error', screens.list_error),
     ):
         probe.state(name, run, widths=[390, 1210], themes=THEMES, allow=ALLOW)
+    probe.state('row-lines', review.permission_and_expiry_lines, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    probe.state('target-search', review.search_field, widths=[390, 1210], themes=THEMES, allow=ALLOW)
     probe.state('result', create.result, widths=[360, 390, 834, 1210], themes=THEMES, allow=ALLOW)
     probe.state('toc-description', screens.toc_description, widths=[360, 390], themes=['light'], allow=ALLOW)
     probe.state('loading-shift', screens.loading_shift, widths=WIDTHS, themes=['light'], allow=ALLOW)

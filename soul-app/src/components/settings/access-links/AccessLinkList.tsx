@@ -9,6 +9,7 @@ import type { AccessLinkDto } from '../../../api/accessLinksEndpoints';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { useTokens } from '../../../theme';
 import { useDuoSideBand } from '../../../navigation/duoSideBand';
+import { DisplayText } from '../../chat-ui/DisplayText';
 import { FrameLoading } from '../../FrameLoading';
 import { GlassButton } from '../../GlassSurface';
 import { SettingsLoadState } from '../SettingsAdminStates';
@@ -88,8 +89,8 @@ export function AccessLinkList({ flattened, setting, data, addRef, onAdd }: {
         <View style={form.grow}>
           <Text selectable numberOfLines={1} style={form.body}>{link.label}</Text>
           <Text selectable numberOfLines={1} style={form.meta}>{names.get(link.target_session_id) ?? sessionShortLabel(link.target_session_id)}</Text>
-          <Text selectable numberOfLines={1} style={form.meta}>{permissionsText(link.permissions)}</Text>
-          <Text selectable numberOfLines={1} style={form.meta}>{until} · {lastUsedText(link.last_used_at, now)}</Text>
+          <DisplayText selectable style={form.meta}>{permissionsText(link.permissions)}</DisplayText>
+          <DisplayText selectable style={form.meta}>{until} · {lastUsedText(link.last_used_at, now)}</DisplayText>
         </View>
         {isPast ? null : <RevokeButton link={link} busy={revoking === link.id} registry={buttons.current} onPress={() => revoking ? undefined : confirm(link)} />}
       </View>

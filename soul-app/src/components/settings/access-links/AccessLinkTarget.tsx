@@ -35,7 +35,6 @@ export function AccessLinkTarget({ sessions, target, manualId, touched, unavaila
   const shown = target === MANUAL_TARGET ? manualLabel : options.find(option => option.id === target)?.label;
   const needle = query.trim().toLocaleLowerCase();
   const rows = options.filter(option => !needle || option.label.toLocaleLowerCase().includes(needle));
-  const showManual = !needle || manualLabel.toLocaleLowerCase().includes(needle);
   const close = (chosen?: string) => { setOpen(false); setQuery(''); onClosed(chosen); };
   const choose = (id: string) => { onTarget(id); close(id); };
   const invalidId = target === MANUAL_TARGET && touched && !SESSION_ID_PATTERN.test(manualId.trim());
@@ -54,13 +53,14 @@ export function AccessLinkTarget({ sessions, target, manualId, touched, unavaila
       {failure && (unavailable || target !== MANUAL_TARGET || sessions === null) ? <Text testID={unavailable ? 'access-link-target-error' : 'access-link-sessions-error'} accessibilityRole="alert" style={form.errorHelp}>{failure}</Text> : null}
     </View>
     {open ? <SettingsPickerSheet title={label} testID="access-link-target-sheet" closeTestID="access-link-target-close" onClose={() => close()}
-      search={{ accessibilityLabel: label, placeholder: label, value: query, onChangeText: setQuery, autoCapitalize: 'none', autoCorrect: false }}>
+      search={{ accessibilityLabel: translate('app-settings:settingsOptionRow.searchValue1', { value1: label }), placeholder: translate('app-settings:settingsOptionRow.search'), value: query, onChangeText: setQuery, autoCapitalize: 'none', autoCorrect: false }}>
       <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
         <GroupedGlassSheet>
           {rows.map(option => <GroupedGlassRow key={option.id} testID={`access-link-target-option-${option.id}`} selected={option.id === target}
             accessibilityLabel={option.label} onPress={() => choose(option.id)} style={rowStyle}><Text style={form.body}>{option.label}</Text></GroupedGlassRow>)}
-          {showManual ? <GroupedGlassRow testID={`access-link-target-option-${MANUAL_TARGET}`} selected={target === MANUAL_TARGET}
-            accessibilityLabel={manualLabel} onPress={() => choose(MANUAL_TARGET)} style={rowStyle}><Text style={form.body}>{manualLabel}</Text></GroupedGlassRow> : null}
+          {needle && !rows.length ? <View style={rowStyle}><Text testID="access-link-target-no-match" style={form.help}>{translate('agents:editor.noMatch')}</Text></View> : null}
+          <GroupedGlassRow testID={`access-link-target-option-${MANUAL_TARGET}`} selected={target === MANUAL_TARGET}
+            accessibilityLabel={manualLabel} onPress={() => choose(MANUAL_TARGET)} style={rowStyle}><Text style={form.body}>{manualLabel}</Text></GroupedGlassRow>
         </GroupedGlassSheet>
       </ScrollView>
     </SettingsPickerSheet> : null}
