@@ -22,7 +22,8 @@
     "myWorkspace": "我的工作区",
     "chooseASettingToChange": "请选择要修改的设置。",
     "working": "正在处理…",
-    "backToAgents": "返回智能体的上一页"
+    "backToAgents": "返回智能体的上一页",
+    "backToUsers": "返回用户的上一页"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI 连接与用量",
@@ -360,7 +361,10 @@
     "gitUserKeysAndRepositories": "Git 用户、SSH 密钥、仓库",
     "presetsPricesAndDefaults": "预设、单价、默认值",
     "skillTextAndChecks": "技能正文和验证结果",
-    "agentProfiles": "配置与模型"
+    "agentProfiles": "配置与模型",
+    "screenAndActionHistory": "界面与操作记录",
+    "signInAndFolderAccess": "登录与文件夹权限",
+    "storageConnections": "R2 存储桶连接信息"
   },
   "usageStatsSettingsSection": {
     "allProjects": "全部项目",
@@ -422,5 +426,12 @@
     "removePortrait": "删除头像",
     "keepPortrait": "保留头像",
     "portraitTooLarge": "头像图片不能超过 5MiB。"
+  },
+  "recordsSettings": {
+    "previousDay": "前一天",
+    "nextDay": "后一天",
+    "admin": "管理员",
+    "deleteUser": "删除用户",
+    "emailRequired": "请输入邮箱地址。"
   }
 }

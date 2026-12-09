@@ -61,6 +61,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     jobs: savedWorkspace?.jobs ?? SETTINGS_LIST_DESTINATIONS.jobs,
     persistent: initialPersistentDestination ?? savedWorkspace?.persistent ?? SETTINGS_LIST_DESTINATIONS.persistent,
     skills: savedWorkspace?.skills ?? SETTINGS_LIST_DESTINATIONS.skills,
+    users: savedWorkspace?.users ?? SETTINGS_LIST_DESTINATIONS.users,
   }));
   const setDestination = useCallback(<K extends SettingsDestinationKey>(key: K, value: SettingsDestinations[K]) =>
     setDestinations(current => ({ ...current, [key]: value })), []);
@@ -78,11 +79,13 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     if (scope?.dirty) confirmSettingsDiscard(() => { scope.discard(); action(); }, () => setCategory(id));
     else action();
   }, [scopes]);
-  const close = useCallback(() => {
+  const leave = useCallback((after?: () => void) => {
+    const done = () => { onClose?.(); after?.(); };
     const dirty = SETTINGS_CATEGORIES.find(item => scopes[item.id]?.dirty);
-    if (dirty) confirmSettingsDiscard(() => { Object.values(scopes).forEach(scope => scope?.discard()); onClose?.(); }, () => setCategory(dirty.id));
-    else onClose?.();
+    if (dirty) confirmSettingsDiscard(() => { Object.values(scopes).forEach(scope => scope?.discard()); done(); }, () => setCategory(dirty.id));
+    else done();
   }, [scopes, onClose]);
+  const close = useCallback(() => leave(), [leave]);
   useEffect(() => { registerCloseRequest?.(close); }, [close, registerCloseRequest]);
   const entry = findSettingsCategory(active);
   const nested = entry?.nested;
@@ -112,7 +115,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     if (dirty) confirmSettingsDiscard(() => { Object.entries(scopes).forEach(([id, scope]) => { if (id !== 'connection') scope?.discard(); }); action(); }, () => setCategory(dirty.id));
     else action();
   }, [scopes]);
-  const context = useMemo(() => ({ category: active, wide, columns, screenActive, destinations, setDestination, register, select: setCategory, guard, changeConnection }), [active, wide, columns, screenActive, destinations, setDestination, register, guard, changeConnection]);
+  const context = useMemo(() => ({ category: active, wide, columns, screenActive, destinations, setDestination, register, select: setCategory, guard, changeConnection, leave }), [active, wide, columns, screenActive, destinations, setDestination, register, guard, changeConnection, leave]);
   const railBack = nestedSettings || (!!active && !wide);
   const railActions: PhoneRailAction[] = [
     { id: 'back', label: railBack ? translate('app-settings:settingsScreen.back') : translate('app-settings:settingsScreen.closeSettings'), icon: railBack ? 'chevron-back' : 'close', onPress: railBack ? back : close },

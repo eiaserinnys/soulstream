@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import React, { createContext, useContext, useMemo, useRef, useState } from 'react';
+import React, { useContext, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useStore, type StoreApi } from 'zustand';
 import { createApiClient } from '../api/client';
@@ -29,8 +29,9 @@ import { useCardUnread } from '../hooks/useCardUnread';
 import { fetchPersistentSessions, readCachedPersistentSessions } from '../lib/optimistic/bootstrap';
 import { groupCardDesk } from '../components/cardDesk/cardDeskGroups';
 import { DuoRailOverride } from '../components/navigation/DuoRailOverride';
+import { PersistentSessionHostContext as Context, useOptionalPersistentSessionHost } from './PersistentSessionHostContext';
 
-interface PersistentSessionHost {
+export interface PersistentSessionHost {
   store: StoreApi<PersistentSessionScene>;
   cardDesk: ReturnType<typeof useCardList> & ReturnType<typeof useCardUnread>;
   setCardDeskVisibility(token: symbol, visible: boolean): void;
@@ -39,7 +40,6 @@ interface PersistentSessionHost {
   requestEntry(onOpen: () => void, startup?: boolean, choose?: boolean): Promise<void>;
   initialize(onOpen: () => void, openOnStart: boolean): Promise<void>;
 }
-const Context = createContext<PersistentSessionHost | null>(null);
 
 export function PersistentSessionProvider({ children, sessionIntent = false, onLeaveReady, onReportOpenReady }: {
   children: React.ReactNode; sessionIntent?: boolean; onLeaveReady?: (leave: (() => void) | null) => void;
@@ -205,9 +205,7 @@ export function usePersistentSessionHost() {
   if (!host) throw new Error('PersistentSessionProvider가 필요합니다.'); // i18n-ignore: Internal provider invariant.
   return host;
 }
-export function useOptionalPersistentSessionHost() {
-  return useContext(Context);
-}
+export { useOptionalPersistentSessionHost };
 export function usePersistentSessionScene<T>(selector: (state: PersistentSessionScene) => T) {
   return useStore(usePersistentSessionHost().store, selector);
 }

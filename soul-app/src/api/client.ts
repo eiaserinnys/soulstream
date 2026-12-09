@@ -28,6 +28,7 @@ import { createOwnedAgentsEndpoints } from './ownedAgentsEndpoints';
 import { createPersistentSessionEndpoints } from './persistentSessionEndpoints';
 import { createUsageEndpoints } from './usageEndpoints';
 import { createAgentProfileEndpoints } from './agentProfileEndpoints';
+import { createRecordsSettingsEndpoints } from './recordsSettingsEndpoints';
 export type {
   RecurringJobDto,
   RecurringJobRunDto,
@@ -109,6 +110,7 @@ export function createApiClient(baseUrl: string, options?: ApiRequestContextOpti
     ...createPersistentSessionEndpoints(context),
     ...createUsageEndpoints(context),
     ...createAgentProfileEndpoints(context),
+    ...createRecordsSettingsEndpoints(context),
   };
   return {
     ...endpoints,

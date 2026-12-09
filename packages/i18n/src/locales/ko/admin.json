@@ -102,7 +102,8 @@
     "action_end": "조작 종료",
     "browser": "웹",
     "soul-app": "앱",
-    "requestError": "조회 실패: {{status}}"
+    "requestError": "조회 실패: {{status}}",
+    "loadMore": "더 보기"
   },
   "users": {
     "loadDetail": "사용자 목록을 불러오지 못했습니다",

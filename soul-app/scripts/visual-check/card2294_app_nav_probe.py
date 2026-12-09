@@ -28,9 +28,9 @@ ITEMS = {
     'sessions': ['persistent', 'persistent-defaults', 'summaries', 'card-dispatch', 'recurring-jobs'],
     'agents': ['agents', 'skill-catalog', 'model-catalog'],
     'nodes': ['nodes', 'node-placement', 'backends', 'git-repos'],
-    'records': ['usage-stats', 'review-policy', 'diagnostics'],
+    'records': ['usage-stats', 'usage-log', 'review-policy', 'users', 'file-storage', 'diagnostics'],
 }
-ADMIN_ONLY = {'agents', 'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'git-repos', 'review-policy', 'skill-catalog', 'model-catalog'}
+ADMIN_ONLY = {'agents', 'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'git-repos', 'review-policy', 'skill-catalog', 'model-catalog', 'users', 'file-storage'}
 LABELS = {
     'display': ('settings', 'tabs.appearance.label'),
     'owned-agents': ('settings', 'tabs.owned_agents.label'),
@@ -48,7 +48,10 @@ LABELS = {
     'backends': ('settings', 'tabs.coding_agents.label'),
     'git-repos': ('settings', 'tabs.git_repos.label'),
     'usage-stats': ('settings', 'tabs.usage_stats.label'),
+    'usage-log': ('settings', 'tabs.usage_log.label'),
     'review-policy': ('settings', 'tabs.session_review.label'),
+    'users': ('settings', 'tabs.users.label'),
+    'file-storage': ('settings', 'tabs.file_storage.label'),
     'diagnostics': ('app-settings', 'settingsCategories.diagnosticsAndLogs'),
 }
 ROWS_JS = """() => [...document.querySelectorAll('[data-testid="settings-category-sidebar"] [data-testid^="settings-category-"]')].map(row => {

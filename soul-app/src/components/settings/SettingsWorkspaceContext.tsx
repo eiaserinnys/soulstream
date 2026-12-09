@@ -16,14 +16,16 @@ export type SettingsJobDestination = { kind: 'list' } | { kind: 'editor'; jobId?
 export type SettingsPersistentDestination = { kind: 'list' } | { kind: 'editor'; sessionId?: string };
 export type SettingsAgentsDestination = { kind: 'list' } | { kind: 'editor'; agentId?: string; nodeAgentId?: string };
 export type SettingsSkillDestination = { kind: 'list' } | { kind: 'detail'; target: 'skill' | 'catalog'; name: string };
+export type SettingsUserDestination = { kind: 'list' } | { kind: 'editor'; email?: string };
 export interface SettingsDestinations {
   agents: SettingsAgentsDestination;
   jobs: SettingsJobDestination;
   persistent: SettingsPersistentDestination;
   skills: SettingsSkillDestination;
+  users: SettingsUserDestination;
 }
 export type SettingsDestinationKey = keyof SettingsDestinations;
-export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { agents: { kind: 'list' }, jobs: { kind: 'list' }, persistent: { kind: 'list' }, skills: { kind: 'list' } };
+export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { agents: { kind: 'list' }, jobs: { kind: 'list' }, persistent: { kind: 'list' }, skills: { kind: 'list' }, users: { kind: 'list' } };
 export interface SettingsWorkspaceState {
   category: SettingsCategory | null;
   wide: boolean;
@@ -36,6 +38,8 @@ export interface SettingsWorkspaceState {
   changeConnection(action: () => void): void;
   select(id: SettingsCategory): void;
   guard(id: SettingsCategory, action: () => void): void;
+  /** 설정을 닫고 이어서 `after`를 한다. 저장하지 않은 변경이 있으면 먼저 묻는다. */
+  leave?(after: () => void): void;
 }
 export const SettingsWorkspaceContext = createContext<SettingsWorkspaceState | null>(null);
 export const useSettingsWorkspace = () => useContext(SettingsWorkspaceContext);
