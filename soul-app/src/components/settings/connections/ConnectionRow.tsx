@@ -13,7 +13,7 @@ export function ConnectionRow({ testID, title, dim = false, last = false, rowRef
 }) {
   const t = useTokens();
   const form = useSettingsFormStyles();
-  return <TouchableOpacity ref={rowRef} testID={testID} accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={[form.listRow, last && { borderBottomWidth: 0 }]}>
+  return <TouchableOpacity ref={rowRef} testID={testID} accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={[form.listRow, { minHeight: t.hitTarget.min, alignSelf: 'stretch' }, last && { borderBottomWidth: 0 }]}>
     <View style={form.grow}>
       <Text selectable numberOfLines={1} style={[form.body, dim && { color: t.colors.textMuted }]}>{title}</Text>
       {children}
