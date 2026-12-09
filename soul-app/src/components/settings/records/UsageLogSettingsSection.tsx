@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Platform, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { clock24Options } from '../../../../../packages/i18n/src/app';
 import { ApiHttpError } from '../../../api/clientCore';
@@ -102,11 +102,12 @@ function DayButton({ testID, glyph, label, blocked = false, onPress }: { testID:
   </GlassButton>;
 }
 
-/** 기기 고르기 칸과 같은 높이 계약의 단추. 진행 중에도 글자 폭을 지킨다. */
+/** 「더 보기」와 같은 글자 단추 꼴에 기기 고르기 칸과 같은 높이 계약을 입힌다. 진행 중에도 글자 폭을 지킨다. */
 function RefreshButton({ label, busy, onPress }: { label: string; busy: boolean; onPress(): void }) {
   const t = useTokens();
   const form = useSettingsFormStyles();
-  return <GlassButton testID="usage-log-refresh" variant="paper" borderRadius={t.radius.floor} padding={{ horizontal: t.spacing.md }} accessibilityLabel={label} busy={busy} onPress={onPress}>
+  return <GlassButton testID="usage-log-refresh" variant="plain" borderRadius={t.radius.capsule} padding={{ horizontal: t.spacing.md }}
+    contentStyle={{ borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border }} accessibilityLabel={label} busy={busy} onPress={onPress}>
     <Text style={[form.actionText, busy && form.actionTextBusy]}>{label}</Text>
     {busy ? <ActivityIndicator size="small" color={t.colors.accent} style={{ position: 'absolute' }} /> : null}
   </GlassButton>;

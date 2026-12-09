@@ -16,6 +16,7 @@ from card2294_app_records_screens import assert_screen, by, enter, open_user, re
 
 BOX = '(el) => { const r = el.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom, radius: parseFloat(getComputedStyle(el).borderTopLeftRadius)}; }'
 LINE_JS = '(el) => { const s = getComputedStyle(el); return el.getBoundingClientRect().height <= parseFloat(s.lineHeight) * 1.5 && el.scrollWidth <= el.clientWidth + 1; }'
+STYLE_JS = '(el) => { const s = getComputedStyle(el); return {border: s.borderTopColor, width: s.borderTopWidth, style: s.borderTopStyle, bg: s.backgroundColor}; }'
 VIEW_HEIGHT = 1000
 
 
@@ -54,6 +55,10 @@ def log_head(page, ctx):
     device, refresh = box(by(page, 'usage-log-device').get_by_role('button')), box(by(page, 'usage-log-refresh'))
     assert abs(device['h'] - refresh['h']) <= 0.5, f'기기 칸 {device["h"]}과 새로고침 {refresh["h"]} 높이가 다르다'
     assert abs((device['y'] + device['h'] / 2) - (refresh['y'] + refresh['h'] / 2)) <= 1, '기기 칸과 새로고침의 세로 가운데가 다르다'
+    assert refresh['radius'] >= refresh['h'] / 2 - 1, f'새로고침 모서리가 알약이 아니다 {refresh["radius"]}/{refresh["h"]}'
+    assert abs(refresh['r'] - nxt['r']) <= 0.5, f'새로고침 오른쪽 끝선 {refresh["r"]}이 다음 날 단추 {nxt["r"]}과 다르다'
+    more_style, refresh_style = (by(page, name).evaluate(STYLE_JS) for name in ('usage-log-more', 'usage-log-refresh'))
+    assert more_style == refresh_style, f'새로고침의 테두리와 바탕이 더 보기와 다르다 {refresh_style} {more_style}'
     shot(page, ctx, 'log-head')
     stats_previous, stats_next = stats_buttons(page, ctx)
     for mine, other in ((previous, stats_previous), (nxt, stats_next)):
@@ -69,6 +74,7 @@ def log_head_languages(page, ctx):
         enter(page, ctx, 'usage-log', None, lang)
         expect(by(page, 'usage-log-rows')).to_be_visible()
         assert_day_buttons(page, lang)
+        assert by(page, 'usage-log-refresh').locator('div[dir]').first.evaluate(LINE_JS), f'{lang} 새로고침 글이 한 줄이 아니다'
         measured[lang] = box(by(page, 'usage-log-date'))
         shot(page, ctx, f'log-head-{lang}')
     save(ctx, measured)

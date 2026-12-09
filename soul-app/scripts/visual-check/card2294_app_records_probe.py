@@ -11,6 +11,7 @@
 - users-list, users-create, users-edit, users-save-error, users-delete, users-delete-error, users-empty, users-long
 - storage, storage-secret, storage-saved, storage-conflict, storage-invalid, storage-check, storage-long
 - log-head, log-head-languages, log-actions, user-delete-width, user-many-folders: 반려 4건 배치 단언(날짜 원형 단추, 기기 줄 높이, 글 폭 단추, 폴더 300개 이메일 문구)
+- nest-mix: 사용자와 에이전트 중첩 목적지를 오가도 추가 단추와 뒤로 가기가 섞이지 않음
 - loading, loading-shift: 읽는 동안의 틀과 첫 제목 위치
 - op14-focus, op15-tab-escape, op16-narrow-overflow, op17-*-error, op18-resize
 """
@@ -30,6 +31,8 @@ from card2294_app_nav_probe import (  # noqa: E402
 from card2294_app_records_layout import (  # noqa: E402
     log_actions, log_head, log_head_languages, user_delete_width, user_many_folders,
 )
+from card2294_app_agents_helpers import png  # noqa: E402
+from card2294_app_records_nest import nest_mix  # noqa: E402
 from card2294_app_records_screens import (  # noqa: E402
     NEW_ITEMS, admin, by, enter, assert_screen, active_id, log_day, log_more,
     log_more_error, log_empty, log_device, log_open_session, log_long, user_row, users_list, open_user,
@@ -260,8 +263,10 @@ def back(page, ctx):
 def scenario(probe):
     probe.serve(ROOT / 'unified-dashboard/dist')
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
-    probe.before_page(lambda context, ctx: context.route(
-        '**/api/auth/status', lambda route: route.fulfill(json={'authenticated': True})))
+    probe.before_page(lambda context, ctx: (
+        context.route('**/api/auth/status', lambda route: route.fulfill(json={'authenticated': True})),
+        context.route('**/api/agents/*/portrait*', lambda route: route.fulfill(body=png(), content_type='image/png')),
+    ))
     for name, run in (
         ('toc', toc), ('toc-non-admin', toc_non_admin), ('log', log_day), ('users-list', users_list),
         ('users-edit', users_edit), ('users-save-error', users_save_error), ('storage', storage),
@@ -285,6 +290,7 @@ def scenario(probe):
         ('user-many-folders', user_many_folders, [390, 1210]), ('log-head-languages', log_head_languages, [360]),
     ):
         probe.state(name, run, widths=widths, themes=['light'], allow=RECORDS_ALLOW)
+    probe.state('nest-mix', nest_mix, widths=[390, 1210], themes=['light'], allow=RECORDS_ALLOW)
     probe.state('toc-description', toc_description, widths=[360, 390], themes=['light'], allow=RECORDS_ALLOW)
     probe.state('loading-shift', loading_shift, widths=WIDTHS, themes=['light'], allow=RECORDS_ALLOW)
     probe.state('op16-narrow-overflow', narrow_overflow, widths=[360], themes=THEMES, allow=RECORDS_ALLOW)
