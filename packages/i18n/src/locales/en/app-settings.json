@@ -355,7 +355,8 @@
     "defaultAndFallbackModels": "Default and fallback models",
     "turnAndSessionSummaryModels": "Turn and session summary models",
     "concurrentRunsAndAssignment": "Concurrency and assignment",
-    "gitUserKeysAndRepositories": "Git user, SSH key, repositories"
+    "gitUserKeysAndRepositories": "Git user, SSH key, repositories",
+    "presetsPricesAndDefaults": "Presets, prices, defaults"
   },
   "usageStatsSettingsSection": {
     "allProjects": "All projects",
@@ -407,5 +408,10 @@
   },
   "cardDispatchSettings": {
     "checkThePolicy": "Check the assignment policy. Fill every candidate field, keep minimum remaining usage between 0 and 100, and use UUIDs for folder IDs."
+  },
+  "modelCatalog": {
+    "viewOnly": "View only. Edit in web settings.",
+    "on": "On",
+    "off": "Off"
   }
 }

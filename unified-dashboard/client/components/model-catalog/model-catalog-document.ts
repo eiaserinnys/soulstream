@@ -1,9 +1,10 @@
 import { asRecord, isRecord } from "../../../../packages/wire-schema/src/json_record";
+import {
+  list, RATE_KEYS, rowsOf, SNAPSHOT_KEYS, TASK_KEYS, unique, type CatalogDocument, type CatalogList,
+} from "../../../../packages/wire-schema/src/model_catalog_document";
 import { issueLines } from "../config/json-document-draft";
 import type { AddedRows } from "./model-catalog-draft";
 
-export type CatalogDocument = Record<string, unknown>;
-export type CatalogList = "presets" | "models";
 export type CatalogView = { preset: number; model: number; query: string };
 export type FieldErrors = ReadonlyMap<string, readonly string[]>;
 
@@ -18,10 +19,6 @@ export type CatalogForm = {
   addRow(list: CatalogList, row: Record<string, unknown>): void;
   removeRow(list: CatalogList, index: number): void;
 };
-
-export const RATE_KEYS = ["input", "cache_read", "cache_write_5m", "cache_write_1h", "output"] as const;
-export const TASK_KEYS = ["turn_summary", "turn_story", "instruction_extraction"] as const;
-export const SNAPSHOT_KEYS = ["currency", "unit", "as_of", "checked_at", "model_mapping_version"] as const;
 
 const ROW_FIELDS: Record<CatalogList, readonly string[]> = {
   presets: ["id", "label", "backend", "model", "provider", "group", "supported_efforts", "default_effort", "trusted_execution", "context_window"],
@@ -47,12 +44,6 @@ export function writeDocument(document: CatalogDocument, previousText: string): 
   const text = JSON.stringify(document, null, indent);
   return previousText.endsWith("\n") ? `${text}\n` : text;
 }
-
-export const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
-export const text = (value: unknown): string => value === undefined || value === null ? "" : String(value);
-export const strings = (value: unknown): string[] => list(value).filter((item): item is string => typeof item === "string" && item !== "");
-export const rowsOf = (document: CatalogDocument, name: CatalogList) => list(document[name]).map(row => asRecord(row) ?? {});
-export const unique = (values: readonly string[]) => [...new Set(values)];
 
 export function childRecord(parent: Record<string, unknown>, key: string): Record<string, unknown> {
   const child = asRecord(parent[key]) ?? {};

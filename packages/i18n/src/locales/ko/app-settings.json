@@ -355,7 +355,8 @@
     "defaultAndFallbackModels": "기본 모델과 대체 순서",
     "turnAndSessionSummaryModels": "턴, 세션 요약 모델",
     "concurrentRunsAndAssignment": "동시 실행과 자동 배정",
-    "gitUserKeysAndRepositories": "Git 사용자, SSH 키, 저장소"
+    "gitUserKeysAndRepositories": "Git 사용자, SSH 키, 저장소",
+    "presetsPricesAndDefaults": "프리셋, 단가, 기본값"
   },
   "usageStatsSettingsSection": {
     "allProjects": "모든 프로젝트",
@@ -407,5 +408,10 @@
   },
   "cardDispatchSettings": {
     "checkThePolicy": "자동 배정 설정을 확인해 주세요. 후보의 칸을 모두 채우고, 최소 잔여 사용량은 0~100, 폴더 ID는 UUID여야 합니다."
+  },
+  "modelCatalog": {
+    "viewOnly": "보기 전용. 수정은 웹 설정의 모델 카탈로그에서",
+    "on": "켜짐",
+    "off": "꺼짐"
   }
 }

@@ -1,6 +1,6 @@
 import { BACKEND_DEFAULT_PROVIDER_IDS } from "../../../../packages/model-catalog/src/provider";
 import { asRecord } from "../../../../packages/wire-schema/src/json_record";
-import { list, rowsOf, strings, unique, type CatalogDocument } from "./model-catalog-document";
+import { list, rowsOf, strings, unique, type CatalogDocument } from "../../../../packages/wire-schema/src/model_catalog_document";
 
 export function providerOptions(catalog: CatalogDocument): string[] {
   const named = [

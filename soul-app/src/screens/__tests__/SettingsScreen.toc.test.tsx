@@ -22,10 +22,11 @@ const api = {
   listNodeAgents: jest.fn(), listModelPresets: jest.fn(), getProjectTasks: jest.fn(), previewRecurringSchedule: jest.fn(),
   listRecurringJobs: jest.fn(), listRecurringJobRuns: jest.fn(),
 };
-const ADMIN_ONLY = ['영구 세션 기본 모델', '요약', '카드 실행', '노드 배치와 격리', 'Git과 저장소', '요청 검수'];
+const ADMIN_ONLY = ['영구 세션 기본 모델', '요약', '카드 실행', '에이전트', '모델 카탈로그', '노드 배치와 격리', 'Git과 저장소', '요청 검수'];
 const ADMIN_TOC = [
   '개인 환경', '화면과 읽기', '외부 에이전트', '서버 연결',
   '세션과 작업', '영구 에이전트 세션', '영구 세션 기본 모델', '요약', '카드 실행', '반복 작업',
+  '에이전트', '모델 카탈로그',
   '노드와 연결', '노드', '노드 배치와 격리', 'AI 연결과 사용량', 'Git과 저장소',
   '기록과 관리', '세션 통계', '요청 검수', '진단과 로그',
 ];
@@ -50,7 +51,7 @@ beforeEach(() => {
 });
 
 function visibleToc(screen: ReturnType<typeof render>) {
-  const words = new Set([...ADMIN_TOC, '에이전트']);
+  const words = new Set(ADMIN_TOC);
   return screen.getByTestId('settings-category-sidebar').findAllByType(Text)
     .map(node => node.props.children).filter(value => words.has(value));
 }
@@ -58,7 +59,7 @@ function visibleToc(screen: ReturnType<typeof render>) {
 test.each([
   ['phone', 390, 844],
   ['tabletLandscape', 1210, 834],
-])('%s 목차는 다섯 묶음 순서를 보이고 항목 없는 에이전트 묶음은 그리지 않는다', async (device, width, height) => {
+])('%s 목차는 다섯 묶음 순서를 보인다', async (device, width, height) => {
   mockDeviceType = device;
   mockDimensions = { width, height, scale: 1, fontScale: 1 };
   const screen = render(<SettingsScreen />);
@@ -66,7 +67,7 @@ test.each([
   expect(visibleToc(screen)).toEqual(ADMIN_TOC);
 });
 
-test('관리자가 아니면 관리자 항목이 목차에 없다', async () => {
+test('관리자가 아니면 관리자 항목과 빈 에이전트 묶음이 목차에 없다', async () => {
   api.getAuthStatus.mockResolvedValue({ authenticated: true, user: { isAdmin: false } });
   const screen = render(<SettingsScreen />);
   await act(async () => {});

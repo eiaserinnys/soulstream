@@ -4,7 +4,8 @@ import { DashboardIconCap } from "../../../../packages/soul-ui/src/components/Da
 import { asRecord } from "../../../../packages/wire-schema/src/json_record";
 import { SectionHeading } from "../AgentAtomContextFields";
 import { SettingsDetailHeader, SettingsListDetailFrame } from "../config/SettingsListDetail";
-import { childRecord, errorRows, isNewRow, RATE_KEYS, rowAt, rowsOf, setKey, SNAPSHOT_KEYS, strings, text, type CatalogForm } from "./model-catalog-document";
+import { RATE_KEYS, rowsOf, SNAPSHOT_KEYS, strings, text } from "../../../../packages/wire-schema/src/model_catalog_document";
+import { childRecord, errorRows, isNewRow, rowAt, setKey, type CatalogForm } from "./model-catalog-document";
 import { holdRates, readHeldRates } from "./model-catalog-draft";
 import { parseNumber, ParsedField, SelectField, TextField, ToggleField } from "./model-catalog-fields";
 import { providerOptions } from "./model-catalog-providers";

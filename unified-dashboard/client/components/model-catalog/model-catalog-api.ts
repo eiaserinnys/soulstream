@@ -1,14 +1,5 @@
 import { readServerError, ServerHttpError } from "../../../../packages/soul-ui/src/lib/server-http-error";
-
-export type ModelCatalogPayload = {
-  value: Record<string, unknown> | null;
-  version: number;
-};
-
-export type DiscoveredModel = {
-  id: string; label: string; backend: string; model: string;
-  supported_efforts?: string[]; default_effort?: string; nodes: string[];
-};
+import type { DiscoveredModel, ModelCatalogPayload } from "../../../../packages/wire-schema/src/model_catalog_document";
 
 const endpoint = "/api/admin/settings/model-catalog";
 

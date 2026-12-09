@@ -6,7 +6,7 @@
         soul-app/scripts/visual-check/card2294_app_nav_probe.py --out <캡처 폴더>
 
 상태
-- toc / toc-non-admin: 묶음과 항목 순서, 빈 에이전트 묶음 없음, 관리자 전용 항목
+- toc / toc-non-admin: 묶음과 항목 순서, 항목 없는 묶음 없음, 관리자 전용 항목
 - persistent-edit / persistent-back: 영구 세션 목록에서 편집으로 들어갔다 뒤로 돌아온다
 - op14-focus, op15-tab-escape, op16-narrow-overflow, op17-error, op18-resize: ui-design 0절 14~18번 조작 항목
 """
@@ -26,11 +26,11 @@ BACK_INDEX = '모든 설정으로 돌아가기'
 ITEMS = {
     'personal': ['display', 'owned-agents', 'connection'],
     'sessions': ['persistent', 'persistent-defaults', 'summaries', 'card-dispatch', 'recurring-jobs'],
-    'agents': [],
+    'agents': ['model-catalog'],
     'nodes': ['nodes', 'node-placement', 'backends', 'git-repos'],
     'records': ['usage-stats', 'review-policy', 'diagnostics'],
 }
-ADMIN_ONLY = {'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'git-repos', 'review-policy'}
+ADMIN_ONLY = {'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'git-repos', 'review-policy', 'model-catalog'}
 LABELS = {
     'display': ('settings', 'tabs.appearance.label'),
     'owned-agents': ('settings', 'tabs.owned_agents.label'),
@@ -40,6 +40,7 @@ LABELS = {
     'summaries': ('settings', 'tabs.summaries.label'),
     'card-dispatch': ('settings', 'tabs.card_dispatch.label'),
     'recurring-jobs': ('settings', 'tabs.recurring_jobs.label'),
+    'model-catalog': ('settings', 'tabs.model_catalog.label'),
     'nodes': ('settings', 'tabs.nodes.label'),
     'node-placement': ('settings', 'tabs.node_placement.label'),
     'backends': ('settings', 'tabs.coding_agents.label'),

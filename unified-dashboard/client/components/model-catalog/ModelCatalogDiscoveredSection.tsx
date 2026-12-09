@@ -3,15 +3,14 @@ import { FrameLoading } from "../../../../packages/soul-ui/src/components/FrameL
 import { Button } from "../../../../packages/soul-ui/src/components/ui/button";
 import { SettingsAlert, SettingsGroupBox } from "../config/SettingsListDetail";
 import { SectionHeading } from "../AgentAtomContextFields";
-import type { DiscoveredModel } from "./model-catalog-api";
-import { rowsOf, type CatalogForm } from "./model-catalog-document";
+import { modelsWithoutPreset, type DiscoveredModel } from "../../../../packages/wire-schema/src/model_catalog_document";
+import type { CatalogForm } from "./model-catalog-document";
 
 export function ModelCatalogDiscoveredSection({ form, models, failed, disabled, retry }: {
   form: CatalogForm; models: DiscoveredModel[] | null; failed: boolean; disabled: boolean; retry(): void;
 }) {
   const { t } = useTranslation();
-  const presets = rowsOf(form.document, "presets");
-  const visible = models?.filter(model => !presets.some(preset => preset.id === model.id || (preset.backend === model.backend && preset.model === model.model))) ?? [];
+  const visible = modelsWithoutPreset(models ?? [], form.document);
   return <section data-catalog-section="discovered" aria-label={t("admin.modelCatalog.discovered")} className="min-w-0">
     <SectionHeading title={t("admin.modelCatalog.discovered")} />
     {failed ? <div className="space-y-2"><SettingsAlert><span data-v3-selectable-content="true">{t("admin.modelCatalog.discoveredError")}</span></SettingsAlert>
