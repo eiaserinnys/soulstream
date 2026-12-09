@@ -8,7 +8,7 @@ import {
  SESSION_STATUS_LITERAL_LIST_PATTERN,
  SESSION_STATUS_LITERAL_SQL_PATTERN,
 } from '../src/session/state/session_state_writes.js';
-import { findSessionWriterProblems } from '../src/session/state/session_schema_writers.js';
+import { findSessionWriterProblems } from './session-schema-writers.js';
 
 const machineDirectory='src/session/state/';
 const FIX='Update orch-server-ts/src/session/state/session_state_writes.ts, then run `corepack pnpm -C orch-server-ts run gen:session-docs`.';
