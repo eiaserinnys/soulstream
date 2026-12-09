@@ -8,7 +8,7 @@ import { useAuthStore } from '../store/authStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useUIStore } from '../store/uiStore';
 import { useDeviceType } from '../theme/useDeviceType';
-import { useOptionalPersistentSessionHost } from '../navigation/PersistentSessionContext';
+import { useOptionalPersistentSessionHost } from '../navigation/PersistentSessionHostContext';
 import { useAttachmentBlockLinks, useAttachmentReadContext, useContentLinkImageHost, useLinkSessionId } from '../navigation/ContentLinkContexts';
 import type { AttachmentLink } from '../lib/attachment-link-view';
 import type { AttachmentReadContext } from '../../../packages/wire-schema/src/attachments';
