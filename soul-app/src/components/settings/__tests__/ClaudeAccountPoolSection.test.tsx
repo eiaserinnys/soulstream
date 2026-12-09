@@ -103,15 +103,24 @@ test('rank arrows PATCH priority and optimistically move the row', async () => {
 
 test('repeated adjacent moves preserve one-row movement without priority collisions', async () => {
   const { api } = createMutableApi(initial);
+  const save = api.patchClaudeAuthAccount.getMockImplementation()!;
+  api.patchClaudeAuthAccount.mockImplementation(async (...args) => {
+    await new Promise(resolve => setTimeout(resolve, 25));
+    return save(...args);
+  });
   const { view } = renderPool(api);
   const rowIds = () => view.getAllByTestId(/^claude-account-row-/).map(row => row.props.testID);
+  const saveSettled = () => waitFor(() => expect(view.getByTestId('claude-priority-down-one').props.accessibilityState.busy).toBeFalsy());
 
   fireEvent.press(view.getByTestId('claude-priority-up-three'));
   await waitFor(() => expect(rowIds()).toEqual(['claude-account-row-one', 'claude-account-row-three', 'claude-account-row-two']));
+  await saveSettled();
   fireEvent.press(view.getByTestId('claude-priority-down-one'));
   await waitFor(() => expect(rowIds()).toEqual(['claude-account-row-three', 'claude-account-row-one', 'claude-account-row-two']));
+  await saveSettled();
   fireEvent.press(view.getByTestId('claude-priority-down-three'));
   await waitFor(() => expect(rowIds()).toEqual(['claude-account-row-one', 'claude-account-row-three', 'claude-account-row-two']));
+  await saveSettled();
 
   expect(api.patchClaudeAuthAccount).toHaveBeenCalledTimes(3);
   expect(api.patchClaudeAuthAccount.mock.calls.map(([, id, patch]) => [id, patch.priority])).toEqual([

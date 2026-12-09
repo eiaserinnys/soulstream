@@ -139,14 +139,22 @@ function renderNode(
 describe('ClaudeAccountPoolSection central target', () => {
   test('sends enabled and priority changes to the central API without a null priority', async () => {
     const harness = createApi(list([account('a', null), account('b', null), account('c', null)]));
+    const save = harness.api.patchCentralClaudeAuthAccount.getMockImplementation()!;
+    harness.api.patchCentralClaudeAuthAccount.mockImplementation(async (...args) => {
+      await new Promise(resolve => setTimeout(resolve, 25));
+      return save(...args);
+    });
     const view = renderCentral(harness);
+    const saveSettled = () => waitFor(() => expect(view.getByTestId('claude-priority-down-a').props.accessibilityState.busy).toBeFalsy());
 
     fireEvent(view.getByTestId('claude-account-toggle-a'), 'valueChange', false);
     await waitFor(() => expect(harness.api.patchCentralClaudeAuthAccount).toHaveBeenCalledTimes(1));
     expect(harness.api.patchCentralClaudeAuthAccount).toHaveBeenNthCalledWith(1, 'a', { enabled: false });
+    await saveSettled();
 
     fireEvent.press(view.getByTestId('claude-priority-up-c'));
     await waitFor(() => expect(harness.api.patchCentralClaudeAuthAccount.mock.calls.length).toBeGreaterThan(1));
+    await saveSettled();
     for (const [, patch] of harness.api.patchCentralClaudeAuthAccount.mock.calls) {
       expect(patch.priority === undefined || typeof patch.priority === 'number').toBe(true);
       expect(patch.priority).not.toBeNull();
