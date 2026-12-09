@@ -25,6 +25,8 @@ import {
   registerRuntimeFollowupDelivery,
 } from "./session_delivery_runtime_followup_repository.js";
 import { isTerminalSessionStatus } from "../../session/session_status.js";
+import { isRecord } from "@soulstream/wire-schema/json-record";
+import { assertMessageRecipient } from "../../settings/messaging_policy.js";
 import {
   insertSessionDeliveryRow,
   markDeliveryIdentityConflict,
@@ -45,6 +47,12 @@ export async function registerSessionDelivery(
         params,
         runtimeFollowup,
       );
+    }
+    const caller = params.payload.caller_info;
+    if (params.intent === "human_live_steer" && params.source === "user_message"
+      && isRecord(caller) && caller.source === "agent") {
+      await assertMessageRecipient(transaction, caller.caller_session_id,
+        params.targetSessionId, caller.restricted_messaging === true);
     }
     let consumption: SessionDeliveryRelationConsumptionRow | undefined;
     if (isChildCompletionRelation(params)) {

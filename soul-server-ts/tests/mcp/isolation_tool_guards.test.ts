@@ -46,9 +46,11 @@ const chains: Record<string, SessionExecutionChain> = {
 function context(overrides: {
   chains?: Record<string, SessionExecutionChain | Error>;
   canRemoveWorktree?: (sessionId: string, worktreeId: string) => Promise<boolean>;
+  ledgerEnabled?: boolean;
 } = {}): IsolationGuardContext {
   const lookup = overrides.chains ?? chains;
   const runtime = {
+    taskManager: { getDeliveryConsumptionRecorder: () => overrides.ledgerEnabled ? {} : undefined },
     db: {
       getSessionCallerChain: vi.fn(async (sessionId: string) => {
         const value = lookup[sessionId];
@@ -65,6 +67,13 @@ function context(overrides: {
 }
 
 describe("message-recipient guard", () => {
+  it("leaves ledger-enabled recipient checks to the orchestrator", async () => {
+    const ctx = context({ ledgerEnabled: true });
+    const args = { target_session_id: OTHER, message: "hi" };
+    await expect(runIsolationToolGuard("message-recipient", args, ctx)).resolves.toEqual({ ok: true, args });
+    expect(ctx.runtime.db.getSessionCallerChain).not.toHaveBeenCalled();
+  });
+
   it("allows self without touching the caller chain", async () => {
     const ctx = context();
     const decision = await runIsolationToolGuard(

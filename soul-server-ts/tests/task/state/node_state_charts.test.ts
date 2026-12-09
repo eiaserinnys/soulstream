@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 
 import { describe, expect, it } from "vitest";
 
@@ -25,6 +25,12 @@ describe("node state charts", () => {
       "corepack pnpm@10.32.1 --dir soul-server-ts exec tsx scripts/node-state-charts.ts",
     );
   }, 300_000);
+
+  it("keeps only generator outputs in the generated folder", async () => {
+    const expected = generateNodeStateDocument().charts.map((chart) => `${chart.id}.mmd`).sort();
+    const files = (await readdir(new URL("../../../../docs/nodes/generated/", import.meta.url))).sort();
+    expect(files).toEqual(expected);
+  });
 
   it("shows where each of the twenty guessed cells was closed and by which test", () => {
     const cells = nodeGuessCells();

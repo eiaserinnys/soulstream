@@ -215,12 +215,12 @@ async function receiveInboundHook(
         text: `${preamble}\n\n${messageText}`,
         ...(requestId === undefined ? {} : { request_id: requestId }),
       },
-      { request_hash: sha256Hex(rawBody), material_body: true },
+      { request_hash: sha256Hex(rawBody), material_body: true, webhook_body: parsed },
     );
     if (admitted.ok) {
       return reply.code(202).send({
         request_id: admitted.request_id,
-        status: "accepted",
+        status: admitted.status,
       });
     }
     switch (admitted.reason) {

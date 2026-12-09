@@ -75,7 +75,7 @@ function chartPlans(): ChartPlan[] {
     {
       id: "03-barrier",
       title: "장벽 직렬화",
-      note: "넘기기 장벽을 기다린 멈춤은 장벽이 풀리면 멈춤 장벽으로 올라 보통 멈춤 길을 탄다. 장벽을 지우고 돌아가는 화살표는 없다.",
+      note: "넘기기 장벽을 기다린 멈춤은 장벽이 풀리면 멈춤 장벽으로 올라 보통 멈춤 길을 탄다. 상태를 바꾸지 않는 사건은 화살표를 그리지 않고 아래 전이 표에만 싣는다.",
       root: nodeBarrierMachine.root,
       spec: { include: ["nodeBarrier"] },
     },
@@ -141,7 +141,7 @@ export function generateNodeStateDocument() {
   const lines: string[] = [
     "# 노드 상태",
     "",
-    "이 문서는 `soul-server-ts/src/task/state/`의 XState 정의에서 만든 생성물이다. 정의를 고치면 아래 명령으로 다시 만든다. 리포의 파일과 생성 결과가 다르면 시험이 실패한다.",
+    "이 문서는 `soul-server-ts/src/task/state/`의 정의에서 만든 생성물이다. 실행 상태(`node_execution_machine.ts`), 응답을 받은 칸(`node_response_machine.ts`), 장벽 직렬화(`node_barrier_machine.ts`)는 XState 기계이고, 요청 칸(`node_request_machine.ts`)은 표다. 운영은 요청 표를 부르지 않고 경계 시험이 운영 동작과 맞춘다. 장벽은 `node_barrier_assignment.ts`만 Task에 쓴다. 정의를 고치면 아래 명령으로 다시 만든다. 리포의 파일과 생성 결과가 다르면 시험이 실패한다.",
     "",
     "멈춤 단위(카드 #1266 U4)가 장벽 직렬화 판정과 실행 상태 투영을 멈춤과 삭제 길에 이었고, 종료 경로 단위(카드 #1266 U2a)가 응답을 받은 칸의 함수를 서버 응답을 받는 일곱 호출에 이었다. 지시 경로는 지시 경로 단위가 운영 코드에 잇는다. 턴 고리 전체를 접지 않는다.",
     "",

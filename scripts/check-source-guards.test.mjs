@@ -244,3 +244,32 @@ test('removed-client-name은 추적된 비 TS 파일의 옛 이름을 잡고 없
   assert.equal(spawnSync('git', ['add', '-A'], { cwd: roots.at(-1) }).status, 0);
   clean(pass.run());
 });
+
+test('contract-scan-name은 contract 이름이 아닌 시험의 소스 훑기를 잡는다', () => {
+  const failure = fixture();
+  failure.write('soul-app/src/x/__tests__/scan.test.ts', 'const names = fs.readdirSync(root);\n');
+  const result = failure.run();
+  violates(result, 'contract-scan-name');
+  assert.match(result.stdout, /^contract-scan-name: soul-app\/src\/x\/__tests__\/scan\.test\.ts:1  → /);
+  assert.equal(result.stdout.trimEnd().split('\n').length, 1);
+});
+
+test('contract-scan-name은 contract 이름의 훑기 시험은 통과한다', () => {
+  const pass = fixture();
+  pass.write('soul-app/src/x/__tests__/scan.contract.test.ts', 'const names = fs.readdirSync(root);\n');
+  clean(pass.run());
+});
+
+test('contract-scan-name은 훑지 않는 시험은 통과한다', () => {
+  const pass = fixture();
+  pass.write('soul-app/src/x/__tests__/plain.test.ts', 'const value = 1;\n');
+  clean(pass.run());
+});
+
+test('contract-scan-name은 도우미 모듈로 뺀 훑기도 잡는다', () => {
+  const failure = fixture();
+  failure.write('soul-app/src/test-support/walk.ts', 'const names = readdirSync(root);\n');
+  const result = failure.run();
+  violates(result, 'contract-scan-name');
+  assert.equal(result.stdout.trimEnd().split('\n').length, 1);
+});

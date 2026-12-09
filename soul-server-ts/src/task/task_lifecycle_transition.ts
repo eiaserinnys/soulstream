@@ -33,6 +33,7 @@ import type {
 } from "./completion_settlement_store.js";
 import { TerminalSettlementTrack, closeSettledTerminal } from "./terminal_settlement_track.js";
 import type { CompletionNotifyOptions, CompletionSettleResult } from "./completion_notifier.js";
+import { applyNodeBarrier } from "./state/node_barrier_assignment.js";
 import { decideNodeStopRequest } from "./state/node_barrier_decision.js";
 import { nodeExecutionPhaseOfTask } from "./state/node_execution_decision.js";
 import {
@@ -302,8 +303,7 @@ export class TaskLifecycleTransition {
     const forDelete = options.forDelete === true;
     if (!task) return false;
     if (isUserStopConverged(task)) {
-      task.interruptRequest = undefined;
-      task.interruptBarrierKind = undefined;
+      applyNodeBarrier(task, "STOP_DONE");
       return true;
     }
     if (task.interruptRequest) {
@@ -321,16 +321,14 @@ export class TaskLifecycleTransition {
       }
       await previousRequest.catch(() => false);
       if (isUserStopConverged(task)) {
-        task.interruptRequest = undefined;
-        task.interruptBarrierKind = undefined;
+        applyNodeBarrier(task, "STOP_DONE");
         return true;
       }
       if (task.interruptRequest !== previousRequest) {
         return await task.interruptRequest;
       }
       const retry = this.retryUserStopFinalization(task, forDelete);
-      task.interruptRequest = retry;
-      task.interruptBarrierKind = "stop";
+      applyNodeBarrier(task, "STOP_REQUESTED", retry);
       return await retry;
     }
     if (!isActiveTaskStatus(task.status)) return false;
@@ -345,8 +343,7 @@ export class TaskLifecycleTransition {
         true,
         forDelete,
       );
-      task.interruptRequest = stopWithoutRunner;
-      task.interruptBarrierKind = "stop";
+      applyNodeBarrier(task, "STOP_REQUESTED", stopWithoutRunner);
       return await stopWithoutRunner;
     }
 
@@ -370,8 +367,7 @@ export class TaskLifecycleTransition {
         forDelete,
       );
     })();
-    task.interruptRequest = request;
-    task.interruptBarrierKind = "stop";
+    applyNodeBarrier(task, "STOP_REQUESTED", request);
     return await request;
   }
 
@@ -472,8 +468,7 @@ export class TaskLifecycleTransition {
     if (task.executionPromise === executionPromise) {
       task.executionPromise = undefined;
     }
-    task.interruptRequest = undefined;
-    task.interruptBarrierKind = undefined;
+    applyNodeBarrier(task, "STOP_DONE");
     return interrupted;
   }
 

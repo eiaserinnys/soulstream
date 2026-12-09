@@ -688,8 +688,11 @@ export interface Task {
    */
   queuedTerminalResumeBlocked?: boolean;
 
-  /** Runtime-only explicit cancel request serialized against turn finalization. */
-  interruptRequest?: Promise<boolean>;
+  /**
+   * Runtime-only explicit cancel request serialized against turn finalization.
+   * Only `state/node_barrier_assignment` writes this and `interruptBarrierKind`.
+   */
+  readonly interruptRequest?: Promise<boolean>;
 
   /**
    * Runtime-only: which barrier `interruptRequest` currently is. A stop that
@@ -697,7 +700,7 @@ export interface Task {
    * stop path; a stop that meets a stop joins it (`state/node_barrier_*`).
    * Absent while `interruptRequest` is set means a stop barrier.
    */
-  interruptBarrierKind?: NodeBarrierKind;
+  readonly interruptBarrierKind?: NodeBarrierKind;
 
   /**
    * Runtime-only: a delete is in flight. An instruction queued while stopping

@@ -1,6 +1,6 @@
 # 러너 수명 기록 상태
 
-이 문서는 `soul-server-ts/src/runner/state/`의 XState 정의에서 만든 생성물이다. 정의를 고치면 아래 명령으로 다시 만든다. 리포의 파일과 생성 결과가 다르면 시험이 실패한다.
+이 문서는 `soul-server-ts/src/runner/state/`의 정의에서 만든 생성물이다. 수명 기록(`runner_lifecycle_machine.ts`)만 XState 기계이고, 복구 가름(`runner_recovery_decision.ts`), 중앙 확인(`runner_central_check_decision.ts`), 복구 처리 조치(`runner_handle_decision.ts`)는 판정 함수다. 정의를 고치면 아래 명령으로 다시 만든다. 리포의 파일과 생성 결과가 다르면 시험이 실패한다.
 
 ## 저장 상태
 

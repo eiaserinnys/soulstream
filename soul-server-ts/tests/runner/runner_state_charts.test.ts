@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 
 import { describe, expect, it } from "vitest";
 
@@ -223,6 +223,12 @@ describe("runner state charts", () => {
     for (const step of RUNNER_LIFECYCLE_STEPS) {
       expect(RUNNER_STEP_LABELS[step]).toBeTruthy();
     }
+  });
+
+  it("keeps only generator outputs in the generated folder", async () => {
+    const expected = generateRunnerStateDocument().charts.map((chart) => `${chart.id}.mmd`).sort();
+    const files = (await readdir(new URL("../../../docs/runners/generated/", import.meta.url))).sort();
+    expect(files).toEqual(expected);
   });
 
   it("regenerates the committed document and charts without a diff", async () => {

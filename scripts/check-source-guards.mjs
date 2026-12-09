@@ -851,10 +851,25 @@ function removedClientName() {
   });
 }
 
+// 봉인은 앱에서 이름에 contract가 든 시험만 돌린다. 도우미 모듈로 뺀 훑기도 잡도록 시험이 아닌 파일까지 본다.
+function contractScanName() {
+  const items = [];
+  for (const sourceRoot of config.contractScanRoots) {
+    for (const file of walk(sourceRoot, ['.ts', '.tsx', '.js', '.jsx'], false)) {
+      if (/contract[^/]*\.test\.[jt]sx?$/i.test(file)) continue;
+      const text = read(file);
+      const match = /\b(?:readdirSync|opendirSync|readdir|globSync)[^\S\n]*\(/.exec(text);
+      if (match) items.push(`${file}:${line(text, match.index)}  → 소스를 훑는 시험은 이름에 contract를 넣는다(봉인은 앱 contract 시험만 돌린다)`);
+    }
+  }
+  return items;
+}
+
 function main() {
   config = JSON.parse(readFileSync(join(root, 'scripts', 'source-guards.config.json'), 'utf8'));
   const rules = [
     ['canonical-redecl', canonicalRedecl],
+    ['contract-scan-name', contractScanName],
     ['cross-identical', crossIdentical],
     ['cross-package-reexport', crossPackageReexport],
     ['dead-module', deadModule],
