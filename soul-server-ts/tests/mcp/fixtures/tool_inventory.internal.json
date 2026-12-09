@@ -6340,7 +6340,7 @@
           "type": "array"
         },
         "notify_node_connected": {
-          "description": "노드가 연결되면 이 PAS에 시스템 메시지로 알린다. 기본 켜짐",
+          "description": "노드가 연결되면 이 PAS에 시스템 메시지로 알린다. 설정하지 않으면 기본 PAS는 켜짐, 다른 PAS는 꺼짐",
           "type": "boolean"
         },
         "session_id": {

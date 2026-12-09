@@ -4,7 +4,7 @@ import {
   buildPersistentSettingsMetadataEntry,
   readStoredPersistentSettings,
   type PersistentModelSelection,
-  type PersistentSessionSettings,
+  type PersistentSettingsToStore,
   type PersistentSettingsPatch,
   type StoredPersistentSettings,
 } from "@soulstream/wire-schema/persistent-session-settings";
@@ -211,7 +211,7 @@ export class PersistentSessionControl {
     return this.deps.modelCatalog?.snapshot().persistent_defaults.fallback_models ?? [];
   }
 
-  private mergeSettings(task: Task, input: ApplyPersistentSettingsInput): PersistentSessionSettings {
+  private mergeSettings(task: Task, input: ApplyPersistentSettingsInput): PersistentSettingsToStore {
     const patch = input.settings ?? {};
     const fallbackDefaults = this.catalogFallbackDefaults();
     const stored = readStoredPersistentSettings(task.metadata, fallbackDefaults);
@@ -227,7 +227,6 @@ export class PersistentSessionControl {
       show_turn_usage: PERSISTENT_SETTINGS_DEFAULTS.show_turn_usage,
       animate_character: PERSISTENT_SETTINGS_DEFAULTS.animate_character,
       show_work_details: PERSISTENT_SETTINGS_DEFAULTS.show_work_details,
-      notify_node_connected: PERSISTENT_SETTINGS_DEFAULTS.notify_node_connected,
     };
     const defaultModel = patch.default_model !== undefined
       ? this.normalizeDefaultModel(patch.default_model)
@@ -239,6 +238,7 @@ export class PersistentSessionControl {
       ?? (patch.show_turn_usage === undefined
         ? base.turn_usage_mode
         : patch.show_turn_usage ? "collapsed" : "hidden");
+    const notifyNodeConnected = patch.notify_node_connected ?? base.notify_node_connected;
     return {
       default_model: defaultModel,
       fallback_models: patch.fallback_models !== undefined
@@ -251,7 +251,7 @@ export class PersistentSessionControl {
       show_turn_usage: turnUsageMode !== "hidden",
       animate_character: patch.animate_character ?? base.animate_character,
       show_work_details: patch.show_work_details ?? base.show_work_details,
-      notify_node_connected: patch.notify_node_connected ?? base.notify_node_connected,
+      ...(notifyNodeConnected === undefined ? {} : { notify_node_connected: notifyNodeConnected }),
     };
   }
 

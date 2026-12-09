@@ -1418,6 +1418,7 @@ export async function createLiveProductionApplication(
   persistentNodeConnectNotifier = new PersistentNodeConnectNotifier({
     listPersistentSessions: async () =>
       (await persistenceRepositoryProvider()).sessionReads.listPersistentSessions(),
+    defaultPasAgentId: () => config.default_pas_agent_id ?? persistentDefaults.snapshot().persistent_defaults.agent_id,
     getConnectedNode: (nodeId) => registry.getConnectedNode(nodeId),
     deliver: (delivery) => deliverToCaller(delivery, PERSISTENT_NODE_CONNECT_SOURCE),
     warn: (message) => context.warn(message),

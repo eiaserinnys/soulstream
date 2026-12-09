@@ -149,7 +149,7 @@ export class PersistentSessionSettingsService {
     const fallbackModels = this.deps.modelCatalog.snapshot().persistent_defaults.fallback_models;
     return {
       sessions: visible.map((row) =>
-        buildPersistentSessionResource(row, names.get(agentKey(row)) ?? null, fallbackModels)),
+        buildPersistentSessionResource(row, names.get(agentKey(row)) ?? null, fallbackModels, this.defaultPasAgentId())),
       total: visible.length,
     };
   }
@@ -437,7 +437,7 @@ export class PersistentSessionSettingsService {
   private async resource(row: Record<string, unknown>): Promise<PersistentSessionResource> {
     const names = await this.agentNames([row]);
     return buildPersistentSessionResource(row, names.get(agentKey(row)) ?? null,
-      this.deps.modelCatalog.snapshot().persistent_defaults.fallback_models);
+      this.deps.modelCatalog.snapshot().persistent_defaults.fallback_models, this.defaultPasAgentId());
   }
 
   private async sendSettings(
@@ -683,10 +683,14 @@ export class PersistentSessionSettingsService {
     return connected.includes(configured) ? configured : connected[0] ?? "";
   }
 
+  /** The agent whose PAS counts as the default one: installer choice, else the catalog persistent default. */
+  defaultPasAgentId(): string | undefined {
+    return this.deps.defaultPasAgentId ?? this.deps.modelCatalog.snapshot().persistent_defaults.agent_id;
+  }
+
   async createDefaults(nodeId: string = this.createDefaultsNodeId()): Promise<PersistentCreateDefaults> {
     const reasons: PersistentCreateIssue[] = [];
-    const persistedDefaults = this.deps.modelCatalog.snapshot().persistent_defaults;
-    const agentId = this.deps.defaultPasAgentId ?? persistedDefaults.agent_id;
+    const agentId = this.defaultPasAgentId();
     let preferredAgentId: string | null = null;
     if (nodeId === "" && this.deps.defaultExecutionNodeId() === null) {
       reasons.push({ code: "default_node_unset", values: {}, message: DEFAULT_EXECUTION_NODE_UNSET_MESSAGE });

@@ -383,16 +383,19 @@ describe("update_persistent_session_settings MCP tool", () => {
     });
   });
 
-  it("saves notify_node_connected=false through the MCP contract and reads a PAS that never set it as on", async () => {
+  it("reads an unset notify_node_connected as off for a non-default PAS and on for the default PAS", async () => {
     const h = setup();
     h.rows.set("mcp-session", h.makeRow("mcp-session"));
     const { notify_node_connected: _unset, ...beforeTheKey } = currentSettings;
-    h.rows.set("untouched-session", {
-      ...h.makeRow("untouched-session"),
-      metadata: [
-        { type: "persistent_session", value: { enabled: true } },
-        { type: "persistent_settings", value: beforeTheKey },
-      ],
+    const unsetMetadata = [
+      { type: "persistent_session", value: { enabled: true } },
+      { type: "persistent_settings", value: beforeTheKey },
+    ];
+    h.rows.set("untouched-session", { ...h.makeRow("untouched-session"), metadata: unsetMetadata });
+    h.rows.set("default-pas-session", {
+      ...h.makeRow("default-pas-session"),
+      agent_id: CATALOG.persistent_defaults.agent_id,
+      metadata: unsetMetadata,
     });
 
     const off = await h.call({ session_id: "mcp-session", notify_node_connected: false });
@@ -401,7 +404,14 @@ describe("update_persistent_session_settings MCP tool", () => {
     expect(off.structuredContent).toMatchObject({ settings: { notify_node_connected: false } });
 
     const untouched = await h.service.get({} as never, "untouched-session");
-    expect(untouched.session.settings).toMatchObject({ notify_node_connected: true });
+    expect(untouched.session.settings).toMatchObject({ notify_node_connected: false });
+    const defaultPas = await h.service.get({} as never, "default-pas-session");
+    expect(defaultPas.session.settings).toMatchObject({ notify_node_connected: true });
+
+    const on = await h.call({ session_id: "untouched-session", notify_node_connected: true });
+    expect(on.structuredContent).toMatchObject({ settings: { notify_node_connected: true } });
+    const saved = await h.service.get({} as never, "untouched-session");
+    expect(saved.session.settings).toMatchObject({ notify_node_connected: true });
   });
 
   it("accepts the canonical usage mode through the MCP settings contract", async () => {

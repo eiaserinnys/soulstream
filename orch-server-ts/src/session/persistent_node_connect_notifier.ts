@@ -1,4 +1,7 @@
-import { readStoredPersistentSettings } from "@soulstream/wire-schema/persistent-session-settings";
+import {
+  readStoredPersistentSettings,
+  resolveNotifyNodeConnected,
+} from "@soulstream/wire-schema/persistent-session-settings";
 
 import type { NodeRegistryEvent } from "../node/registry_types.js";
 
@@ -14,8 +17,13 @@ export type PersistentNodeConnectDelivery = {
 
 export type PersistentNodeConnectNotifierOptions = {
   readonly listPersistentSessions: () => Promise<
-    ReadonlyArray<{ readonly session_id: string; readonly metadata: unknown }>
+    ReadonlyArray<{
+      readonly session_id: string;
+      readonly agent_id: string | null;
+      readonly metadata: unknown;
+    }>
   >;
+  readonly defaultPasAgentId: () => string | null | undefined;
   readonly getConnectedNode: (nodeId: string) => { readonly connectionId: string } | undefined;
   readonly deliver: (input: PersistentNodeConnectDelivery) => Promise<void>;
   readonly nowMs?: () => number;
@@ -30,7 +38,7 @@ type Registration = {
 };
 
 /**
- * Tells every persistent session that a node connected, once the same connection has held for the
+ * Tells each persistent session whose node connect notice is on that a node connected, once the same connection has held for the
  * settle time. Registrations during the boot grace are skipped because every node reconnects at once
  * when the orchestrator restarts.
  */
@@ -65,8 +73,10 @@ export class PersistentNodeConnectNotifier {
       `[노드 연결] 노드 ${nodeId}가 연결됐습니다.`,
       "영구 세션 설정의 「노드 연결 알림」이 켜져 있어 보냅니다. 할 일이 없으면 [SILENT]만 답하세요.",
     ].join("\n");
+    const defaultPasAgentId = this.options.defaultPasAgentId();
     for (const session of await this.options.listPersistentSessions()) {
-      if (readStoredPersistentSettings(session.metadata, [])?.notify_node_connected === false) continue;
+      const stored = readStoredPersistentSettings(session.metadata, [])?.notify_node_connected;
+      if (!resolveNotifyNodeConnected(stored, session.agent_id, defaultPasAgentId)) continue;
       try {
         await this.options.deliver({
           callerSessionId: session.session_id,

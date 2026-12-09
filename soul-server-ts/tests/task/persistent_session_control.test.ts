@@ -610,7 +610,6 @@ describe("PersistentSessionControl.applySettings", () => {
           show_turn_usage: false,
           animate_character: false,
           show_work_details: false,
-          notify_node_connected: true,
         },
       },
       { replaceExistingType: "persistent_settings", waitForAck: true },
@@ -763,6 +762,24 @@ describe("PersistentSessionControl.applySettings", () => {
 
     const saved = persistedEntries.filter((entry) => entry.type === "persistent_settings").at(-1)?.value;
     expect(saved).toMatchObject({ notify_node_connected: false, show_character: false });
+  });
+
+  it("does not store notify_node_connected unless a patch carries it", async () => {
+    const task = makeRolloverTask();
+    const { control, persistedEntries } = makeRolloverControl(task);
+    const savedSettings = () =>
+      persistedEntries.filter((entry) => entry.type === "persistent_settings").at(-1)?.value as Record<string, unknown>;
+
+    await control.applySettings(task.agentSessionId, {
+      settings: { default_model: { model_preset: "claude-preset", reasoning_effort: "medium" } },
+    });
+    expect(savedSettings()).not.toHaveProperty("notify_node_connected");
+
+    await control.applySettings(task.agentSessionId, { settings: { show_character: false } });
+    expect(savedSettings()).not.toHaveProperty("notify_node_connected");
+
+    await control.applySettings(task.agentSessionId, { settings: { notify_node_connected: false } });
+    expect(savedSettings()).toMatchObject({ notify_node_connected: false });
   });
 
   it("stores the three usage modes, prioritizes mode over the legacy boolean, and preserves instructions", async () => {

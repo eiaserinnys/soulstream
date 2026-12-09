@@ -9,9 +9,13 @@ import {
 
 const BOOT = Date.parse("2026-11-10T20:00:00+09:00");
 
-function pas(sessionId: string, settings?: Record<string, unknown>) {
+const DEFAULT_PAS_AGENT = "agent-default-pas";
+const OTHER_PAS_AGENT = "agent-other-pas";
+
+function pas(sessionId: string, agentId: string, settings?: Record<string, unknown>) {
   return {
     session_id: sessionId,
+    agent_id: agentId,
     metadata: [
       { type: "persistent_session", value: { enabled: true } },
       ...(settings === undefined ? [] : [{ type: "persistent_settings", value: settings }]),
@@ -27,10 +31,12 @@ function harness(options: { failFor?: string } = {}) {
   const warnings: string[] = [];
   const service = new PersistentNodeConnectNotifier({
     listPersistentSessions: async () => [
-      pas("pas-unset"),
-      pas("pas-off", { notify_node_connected: false }),
-      pas("pas-on", { notify_node_connected: true }),
+      pas("default-unset", DEFAULT_PAS_AGENT),
+      pas("default-off", DEFAULT_PAS_AGENT, { notify_node_connected: false }),
+      pas("other-unset", OTHER_PAS_AGENT),
+      pas("other-on", OTHER_PAS_AGENT, { notify_node_connected: true }),
     ],
+    defaultPasAgentId: () => DEFAULT_PAS_AGENT,
     getConnectedNode: (nodeId) => {
       const connectionId = connections.get(nodeId);
       return connectionId === undefined ? undefined : { connectionId };
@@ -62,7 +68,7 @@ function harness(options: { failFor?: string } = {}) {
 }
 
 describe("PersistentNodeConnectNotifier", () => {
-  it("notifies every PAS that has not turned the setting off once the connection settles", async () => {
+  it("notifies the PAS whose effective setting is on once the connection settles: unset default PAS and explicit on", async () => {
     const h = harness();
     await h.advance(PERSISTENT_NODE_CONNECT_BOOT_GRACE_MS);
     h.register("node-a", "node-a:1");
@@ -70,14 +76,14 @@ describe("PersistentNodeConnectNotifier", () => {
     expect(h.delivered).toEqual([]);
     await h.advance(1);
 
-    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["pas-unset", "pas-on"]);
+    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["default-unset", "other-on"]);
     for (const delivery of h.delivered) {
       const firstLine = delivery.text.split("\n")[0]!;
       expect(firstLine.startsWith("[노드 연결]")).toBe(true);
       expect(firstLine).toContain("node-a");
     }
     const registeredAtMs = BOOT + PERSISTENT_NODE_CONNECT_BOOT_GRACE_MS;
-    expect(h.delivered[0]!.deliveryId).toBe(`node-connected:node-a:node-a:1:${registeredAtMs}:pas-unset`);
+    expect(h.delivered[0]!.deliveryId).toBe(`node-connected:node-a:node-a:1:${registeredAtMs}:default-unset`);
     await h.advance(PERSISTENT_NODE_CONNECT_SETTLE_MS);
     expect(h.delivered).toHaveLength(2);
   });
@@ -108,13 +114,13 @@ describe("PersistentNodeConnectNotifier", () => {
   });
 
   it("keeps sending to the others when one delivery fails and warns", async () => {
-    const h = harness({ failFor: "pas-unset" });
+    const h = harness({ failFor: "default-unset" });
     await h.advance(PERSISTENT_NODE_CONNECT_BOOT_GRACE_MS);
     h.register("node-a", "node-a:1");
     await h.advance(PERSISTENT_NODE_CONNECT_SETTLE_MS);
 
-    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["pas-on"]);
+    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["other-on"]);
     expect(h.warnings).toHaveLength(1);
-    expect(h.warnings[0]).toContain("pas-unset");
+    expect(h.warnings[0]).toContain("default-unset");
   });
 });
