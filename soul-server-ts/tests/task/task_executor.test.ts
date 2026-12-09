@@ -70,6 +70,7 @@ import {
   cellAgent, fakeRunner, flush, hydrate, makeWorld, sessionRow,
 } from "./card1266_request_cells_harness.js";
 import { stopTask } from "./card1266_request_cells_steps.js";
+import { applyNodeBarrier } from "../../src/task/state/node_barrier_assignment.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 import {
   emptyModelCatalogSnapshot,
@@ -1931,10 +1932,10 @@ describe("TaskExecutor.startNewExecution", () => {
     executor.startNewExecution(task, agent);
     await turnStarted.promise;
     const interrupt = deferred<boolean>();
-    task.interruptRequest = interrupt.promise.then((accepted) => {
+    applyNodeBarrier(task, "STOP_REQUESTED", interrupt.promise.then((accepted) => {
       if (accepted) task.status = "interrupted";
       return accepted;
-    });
+    }));
     finishTurn.resolve();
 
     await new Promise((resolve) => setTimeout(resolve, 20));
