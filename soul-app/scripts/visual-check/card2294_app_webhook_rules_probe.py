@@ -8,7 +8,7 @@
 상태(`?state=hooks-rules*` 견본)
 - rules, lines: 필드 둘과 행 셋, 네 언어와 긴 값의 줄바꿈, 스위치와 첫 줄 정렬, 필드 칸 선
 - empty, loading, shift, error, revoked: 필드와 행 없음, 읽는 중, 제목 위치, 읽기 실패, 폐기 상세
-- keys, add, save-error, write-slow: 필드 저장, 조합 추가, 쓰기 실패, 쓰는 중 막힘
+- keys, add, save-error, limit, write-slow: 필드 저장, 조합 추가, 쓰기 실패, 행 상한, 쓰는 중 막힘
 - op15-tab-escape, op18-resize
 """
 from __future__ import annotations
@@ -274,6 +274,20 @@ def save_error(page, ctx):
     return modal(page)
 
 
+def row_limit(page, ctx):
+    open_rules(page, ctx, 'rules-limit')
+    scroll_to(page, by(page, 'inbound-rules-add'))
+    by(page, 'inbound-rules-add').click()
+    by(page, 'inbound-rules-value-0').fill('sample.new')
+    by(page, 'inbound-rules-submit').click()
+    expect(by(page, 'inbound-rules-save-error')).to_have_text(hook('inbound.rulesLimit'))
+    expect(by(page, 'inbound-rules-value-0')).to_have_value('sample.new')
+    check(page, ctx)
+    scroll_to(page, by(page, 'inbound-rules-save-error'))
+    shot(page, ctx, 'full')
+    return at_end(page)
+
+
 def write_slow(page, ctx):
     open_rules(page, ctx, 'rules-write-slow')
     show(page)
@@ -340,7 +354,7 @@ def scenario(probe):
     for name, run in (('rules', rules), ('lines', lines), ('add', add)):
         probe.state(name, run, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('shift', shift, widths=WIDTHS, themes=['light'], allow=ALLOW)
-    for name, run in (('empty', empty), ('loading', loading), ('error', error), ('keys', keys_change), ('save-error', save_error)):
+    for name, run in (('empty', empty), ('loading', loading), ('error', error), ('keys', keys_change), ('save-error', save_error), ('limit', row_limit)):
         probe.state(name, run, widths=[390, 1210], themes=THEMES, allow=ALLOW)
     probe.state('revoked', revoked, widths=[390, 1210], themes=['light'], allow=ALLOW)
     probe.state('write-slow', write_slow, widths=[390, 1210], themes=['light'], allow=ALLOW)

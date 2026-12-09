@@ -26,6 +26,11 @@ const draftKeys = (keys: string[]) => [keys[0] ?? '', keys[1] ?? ''];
 const rowKey = (row: ReactionRowDto) => JSON.stringify(row.values);
 const rowLabel = (row: ReactionRowDto) => row.values.map(value => typeof value === 'string' && value ? value : JSON.stringify(value)).join('\u00a0· ');
 const isGone = (cause: unknown) => cause instanceof ApiHttpError && cause.status === 404;
+function isRowLimit(cause: unknown) {
+  if (!(cause instanceof ApiHttpError) || cause.status !== 409) return false;
+  try { return (JSON.parse(cause.body) as { error?: unknown } | null)?.error === 'reaction_rule_limit'; }
+  catch { return false; }
+}
 
 export function InboundReactionRules({ serverUrl, id, onGone }: { serverUrl: string; id: string; onGone(): void }) {
   const { t: translate } = useTranslation();
@@ -36,7 +41,7 @@ export function InboundReactionRules({ serverUrl, id, onGone }: { serverUrl: str
   const [keys, setKeys] = useState(['', '']);
   const [values, setValues] = useState<string[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState<'rulesLimit' | 'rulesSaveError' | null>(null);
   const [writing, setWriting] = useState<{ target: string; enabled?: boolean } | null>(null);
   const pending = useRef(false);
   const alive = useRef(true);
@@ -63,7 +68,7 @@ export function InboundReactionRules({ serverUrl, id, onGone }: { serverUrl: str
     if (pending.current) return false;
     pending.current = true;
     setWriting({ target, enabled: 'values' in change ? change.enabled : change.new_rows_enabled });
-    setSaveFailed(false);
+    setSaveError(null);
     try {
       const next = await createApiClient(serverUrl).changeReactionRules(id, change);
       if (!alive.current) return false;
@@ -77,8 +82,9 @@ export function InboundReactionRules({ serverUrl, id, onGone }: { serverUrl: str
     } catch (cause) {
       if (!alive.current) return false;
       if (isGone(cause)) { onGone(); return false; }
-      if (cause instanceof ApiHttpError && cause.status === 409) await load();
-      if (alive.current) setSaveFailed(true);
+      const atLimit = isRowLimit(cause);
+      if (!atLimit && cause instanceof ApiHttpError && cause.status === 409) await load();
+      if (alive.current) setSaveError(atLimit ? 'rulesLimit' : 'rulesSaveError');
       return false;
     } finally {
       pending.current = false;
@@ -141,7 +147,7 @@ export function InboundReactionRules({ serverUrl, id, onGone }: { serverUrl: str
             <SettingsAction testID="inbound-rules-cancel" label={translate('webhooks:common.cancel')} blocked={busy} onPress={closeAdd} />
           </View>
         </View>}
-      {saveFailed ? <Text testID="inbound-rules-save-error" accessibilityRole="alert" lineBreakStrategyIOS="hangul-word" style={[form.errorHelp, words]}>{translate('webhooks:inbound.rulesSaveError')}</Text> : null}
+      {saveError ? <Text testID="inbound-rules-save-error" accessibilityRole="alert" lineBreakStrategyIOS="hangul-word" style={[form.errorHelp, words]}>{translate(`webhooks:inbound.${saveError}`)}</Text> : null}
     </>}
   </View>;
 }

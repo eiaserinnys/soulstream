@@ -101,7 +101,7 @@ const initialRules = (): ReactionRulesDto => {
       { values: [longValue, 3], enabled: false, last_seen_at: null },
     ],
   };
-  if (is('rules') || is('rules-error') || is('rules-slow') || is('rules-save-error') || is('rules-write-slow')) return {
+  if (['rules', 'rules-error', 'rules-slow', 'rules-save-error', 'rules-limit', 'rules-write-slow'].some(is)) return {
     keys: ['event', 'action'], new_rows_enabled: true,
     rows: [
       { values: ['sample.created', 'opened'], enabled: true, last_seen_at: ago(5 * minute) },
@@ -136,6 +136,7 @@ export const webhooksFixtures = {
     probe.__reactionWrites = [...(probe.__reactionWrites ?? []), change];
     if (is('rules-write-slow')) await later();
     if (is('rules-save-error')) throw failure(500, { detail: 'unavailable' });
+    if (is('rules-limit')) throw failure(409, { error: 'reaction_rule_limit' });
     rulesStore = applyReaction(currentRules(), change);
     return rulesStore;
   },
