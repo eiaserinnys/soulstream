@@ -902,3 +902,53 @@ def test_review_ci_queries_pr_target_repo(fixture, pulls, expected, why, request
     assert invoke_inner(target, ci=dict(mode='github', timeout_min=1)) == 0
     assert queried and all(q.startswith(f'repos/{expected}/commits/{sha}/') for q in queried)
     assert f'CI 저장소: {expected} ({why})' in (target[1].parent / 'review-packet.md').read_text()
+
+
+# PR 조회를 끝내지 못하면 포크의 검사가 초록이어도 CI를 읽지 않고 확인 미완료로 둔다.
+UNRESOLVED_CASES = {
+    'pulls-403': ((1, 'gh: Resource not accessible (HTTP 403)'), 'CI: me/soulstream의 PR 조회 실패'),
+    'malformed-json': ((0, 'not json'), 'CI: me/soulstream의 PR 조회 응답을 읽을 수 없음'),
+    'malformed-entry': ((0, '[null]'), 'CI: me/soulstream의 PR 조회 응답을 읽을 수 없음'),
+    'pr-without-base': ((0, None), 'CI: PR #7의 대상 저장소를 읽을 수 없음'),
+    'non-github-push': ((0, '[]'), 'CI: 푸시 원격 fork이 GitHub 저장소가 아님'),
+}
+
+
+@pytest.mark.parametrize('case', list(UNRESOLVED_CASES))
+def test_review_ci_unresolved_pr_lookup_is_incomplete(case, fork_repo, monkeypatch):
+    root, spec, _ = fork_repo
+    sha = git(root, 'rev-parse', 'HEAD')
+    (rc, body), reason = UNRESOLVED_CASES[case]
+    if body is None:
+        body = json.dumps([dict(number=7, state='open', head=dict(sha=sha), base=dict())])
+    fork_url = 'git@example.com:me/soulstream.git' if case == 'non-github-push' else 'https://github.com/me/soulstream.git'
+    urls = {'origin': 'https://github.com/up/soulstream.git', 'fork': fork_url}
+    original_git, original_run = seal.git, seal.run
+    ci_calls = []
+
+    def fake_git(root, *args):
+        if args[:2] == ('remote', 'get-url'):
+            return urls[args[-1]]
+        if args[0] == 'ls-remote':
+            return f'{sha}\trefs/heads/feature'
+        return original_git(root, *args)
+
+    def fake_run(args, *rest, **kwargs):
+        if args[0] != 'gh':
+            return original_run(args, *rest, **kwargs)
+        path = args[2]
+        if path.endswith('/pulls'):
+            return (rc, body, 0) if path.startswith('repos/me/') else (0, '[]', 0)
+        ci_calls.append(path)  # 포크의 검사는 성공으로 답한다.
+        if 'check-runs' in path:
+            return 0, json.dumps({'check_runs': [dict(name='test', head_sha=sha, status='completed',
+                                                       conclusion='success', details_url='')]}), 0
+        return 0, json.dumps(dict(sha=sha, statuses=[])), 0
+
+    monkeypatch.setattr(seal, 'git', fake_git)
+    monkeypatch.setattr(seal, 'run', fake_run)
+    assert invoke_inner(fork_repo, ci=dict(mode='github', timeout_min=1)) == 2
+    assert ci_calls == []
+    text = (spec.parent / 'review-packet.md').read_text()
+    assert text.splitlines()[0] == '확인 미완료'
+    assert reason in text

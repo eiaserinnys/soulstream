@@ -51,38 +51,51 @@ def remote_url(root, name, push=False):
     return git(root, 'remote', 'get-url', *(['--push'] if push else []), name)
 
 
-def ci_repo(root, sha, pushed_to, base_remote):
-    """CI를 읽을 GitHub 저장소와 그 까닭. 이 커밋의 열린 PR이 있으면 그 PR의 대상 저장소다.
+def field(value, *keys):
+    """중첩 dict에서 값을 꺼낸다. 중간이 dict가 아니면 None."""
+    for key in keys:
+        if not isinstance(value, dict):
+            return None
+        value = value.get(key)
+    return value
 
-    GitHub는 커밋에 딸린 PR을 커밋이 있는 head 저장소에서 찾아 주므로 푸시 원격부터 묻는다.
-    PR이 없으면 가지가 올라간 푸시 원격의 저장소를 쓴다.
+
+def ci_repo(root, sha, pushed_to):
+    """CI를 읽을 GitHub 저장소를 (저장소, 까닭, 문제)로 돌려준다. 문제가 있으면 저장소는 None이다.
+
+    GitHub는 커밋에 딸린 PR을 커밋이 있는 head 저장소에서 찾아 주므로, 가지가 올라간 푸시 원격의
+    저장소에 묻는다(포크에서 상위 저장소로 연 PR도 여기서 나온다). 이 커밋의 열린 PR이 있으면 그 PR의
+    대상 저장소, 조회가 성공했는데 PR이 없으면 푸시 원격의 저장소다. 조회를 끝내지 못하면 다른 저장소로
+    넘어가지 않고 문제로 돌려준다.
     """
-    candidates = []
-    for name, push in ((pushed_to, True), (base_remote, False)):
+    repo = None
+    for push in (True, False):  # 푸시 주소가 GitHub 주소가 아니면(ssh 별칭 등) 같은 원격의 읽기 주소
         try:
-            repo = github_repo(remote_url(root, name, push))
+            repo = github_repo(remote_url(root, pushed_to, push))
+            break
         except ValueError:
             continue
-        if repo not in candidates:
-            candidates.append(repo)
-    if not candidates:
-        raise ValueError('GitHub 원격 없음')
+    if repo is None:
+        return None, '', f'CI: 푸시 원격 {pushed_to}이 GitHub 저장소가 아님'
     try:
-        for repo in candidates:
-            rc, output, _ = run(['gh', 'api', f'repos/{repo}/commits/{sha}/pulls'])
-            if rc:
-                continue
-            try:
-                pulls = json.loads(output)
-            except ValueError:
-                continue
-            for pr in pulls if isinstance(pulls, list) else []:
-                target = ((pr.get('base') or {}).get('repo') or {}).get('full_name')
-                if pr.get('state') == 'open' and (pr.get('head') or {}).get('sha') == sha and target:
-                    return target, f"PR #{pr.get('number')}의 대상 저장소"
+        rc, output, _ = run(['gh', 'api', f'repos/{repo}/commits/{sha}/pulls'])
     except FileNotFoundError:
-        pass  # gh가 없으면 ci()가 확인 미완료로 남긴다.
-    return candidates[0], 'PR 없음: 푸시 원격의 저장소'
+        return None, '', 'CI: gh 실행 파일 없음'
+    if rc:
+        return None, '', f'CI: {repo}의 PR 조회 실패: {output.strip()[:200]}'
+    try:
+        pulls = json.loads(output)
+    except ValueError:
+        pulls = None
+    if not isinstance(pulls, list) or not all(isinstance(pr, dict) for pr in pulls):
+        return None, '', f'CI: {repo}의 PR 조회 응답을 읽을 수 없음'
+    for pr in pulls:
+        if pr.get('state') == 'open' and field(pr, 'head', 'sha') == sha:
+            target = field(pr, 'base', 'repo', 'full_name')
+            if not isinstance(target, str) or not target:
+                return None, '', f"CI: PR #{pr.get('number')}의 대상 저장소를 읽을 수 없음"
+            return target, f"PR #{pr.get('number')}의 대상 저장소", None
+    return repo, 'PR 없음: 푸시 원격의 저장소', None
 
 
 def ci(packet, root, config, repo=None, why='원격 origin'):
@@ -279,7 +292,13 @@ def review(packet, s, root):
     if remote_rc != 0 and s['ci']['mode'] == 'github':
         packet.incomplete.append('원격 없음: ci.mode는 none이어야 함')
     elif s['ci']['mode'] == 'github':
-        ci(packet, root, s['ci'], *ci_repo(root, packet.target, pushed_to, base_remote))
+        repo, why, problem = ci_repo(root, packet.target, pushed_to)
+        if problem:
+            # 어느 저장소의 CI를 볼지 정하지 못했으면 아무 저장소의 검사도 읽지 않는다.
+            packet.incomplete.append(problem)
+            packet.add('CI', f'CI 저장소를 정하지 못해 조회하지 않음: {problem}')
+        else:
+            ci(packet, root, s['ci'], repo, why)
     else:
         ci(packet, root, s['ci'])
     packet.add('변경 목차', fenced(listing + '\n' + git(root, 'diff', '--stat', base, 'HEAD')))
