@@ -929,6 +929,9 @@ export class CardControlPlaneService {
   private async patch(sql:RepositorySql,card:CardRow,fields:CardContentWrite,actor:FolderActorParams,eventId:number | null) {
     await patchCardContentTx(sql,card,fields,actor,eventId);
   }
+  private async patchDecided(sql:RepositorySql,card:CardRow,write:DecodedCardWrite,actor:FolderActorParams,eventId:number | null,outcome?:string) {
+    await patchDecidedCardTx(sql,card,write,actor,eventId,outcome);
+  }
   private async serverDecision(sql:RepositorySql,card:CardRow,command:ServerCardCommand,params:FolderActorParams,eventId:number|null,payload?:Record<string,unknown>) {
     const reader=cardServerEvidenceReader(sql,card,command,params,this.control?.defaultExecutionNodeId,this.control?.systemTimezone);
     const actor={kind:params.actorKind,sessionId:params.actorSessionId,userId:params.actorUserId};
@@ -962,7 +965,7 @@ export class CardControlPlaneService {
     return {decision,writes};
   }
   private async patchDecisionWrites(sql:RepositorySql,card:CardRow,writes:DecodedCardWrite[],params:FolderActorParams,eventId:number|null,outcome?:string) {
-    for(const write of writes.filter(write=>write.kind==='card'))await patchDecidedCardTx(sql,card,write,params,eventId,outcome);
+    for(const write of writes.filter(write=>write.kind==='card'))await this.patchDecided(sql,card,write,params,eventId,outcome);
   }
   private async lockFolder(sql:RepositorySql,folderId:string) {
     const rows=await sql`SELECT id FROM folders WHERE id=${folderId} FOR UPDATE`;

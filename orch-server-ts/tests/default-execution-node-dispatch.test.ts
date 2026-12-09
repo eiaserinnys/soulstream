@@ -88,6 +88,7 @@ function admissionService(defaultExecutionNodeId: () => string | null) {
       return { idempotent: false, operation: { payload_json: params.payload } };
     } },
     patch: async () => {},
+    patchDecided: async () => {},
     control: { defaultExecutionNodeId },
   });
   return service;

@@ -43,7 +43,7 @@ function harness(status='queued',options:{pending?:boolean;enabled?:boolean;lock
   const service=Object.create(CardControlPlaneService.prototype) as Service;
   Object.assign(service,{repo:{getCard:async()=>structuredClone(card)},repoSql:sql,
     core:{mutate:async(p:FolderMutateParams)=>{await p.apply(sql,1);return {idempotent:false,operation:{payload_json:p.payload}};}},
-    patch:async(_sql:unknown,_row:unknown,fields:Record<string,unknown>)=>{Object.assign(card,fields);},
+    patchDecided:async(_sql:unknown,_row:unknown,write:{fields:Record<string,unknown>})=>{Object.assign(card,write.fields);},
     control:{defaultExecutionNodeId:()=>"node"},
   });
   return {service,queries,params,card};
