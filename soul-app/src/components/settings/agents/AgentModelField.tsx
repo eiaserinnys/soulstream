@@ -5,11 +5,11 @@ import { describePresetNodes, type UnionPreset } from '../../../../../packages/w
 import type { ModelPresetAvailability } from '../../../../../packages/soul-ui/src/lib/model-preset-availability';
 import { useTokens } from '../../../theme';
 import { FrameLoading } from '../../FrameLoading';
-import { GlassButton } from '../../GlassSurface';
 import { GroupedGlassRow, GroupedGlassSheet } from '../../planner/GroupedGlassSheet';
 import { formatModelPresetMeta } from '../../sheets/newSessionSelection';
-import { SettingsAction, SettingsInput, useSettingsFormStyles } from '../SettingsFormParts';
-import { SettingsPickerSheet } from '../SettingsOptionRow';
+import { resolveSessionModelLabel } from '../../sessionCardDisplay';
+import { SettingsAction, useSettingsFormStyles } from '../SettingsFormParts';
+import { SettingsPickerSheet, SettingsPickerTrigger } from '../SettingsOptionRow';
 import { AgentNodeDots, useIdentifierStyle } from './agentParts';
 import type { AgentModelPresets } from './useAgentModelPresets';
 
@@ -44,6 +44,7 @@ export function AgentModelField({ testID, label, value, emptyLabel, presets, onC
     .filter(group => group.presets.length > 0);
   const search = translate('agents:editor.search', { count: all.length });
   const rowStyle = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: t.spacing.sm, padding: t.cardLayout.padding };
+  const meta = { fontSize: t.fontSize.meta, lineHeight: t.fontSize.meta * t.lineHeightRatio };
   const choose = (presetId: string) => { onChange(presetId); setOpen(false); };
   const option = (preset: UnionPreset<ModelPresetAvailability>) => {
     const reason = describe.reason(preset);
@@ -52,8 +53,8 @@ export function AgentModelField({ testID, label, value, emptyLabel, presets, onC
       onPress={() => choose(preset.id)} style={rowStyle}>
       <View style={styles.grow}>
         <Text style={[identifier, { color: t.colors.textPrimary }]}>{preset.id}</Text>
-        {preset.label !== preset.id ? <Text style={styles.help}>{preset.label}</Text> : null}
-        {reason ? <Text style={styles.help}>{reason}</Text> : null}
+        {preset.label !== preset.id ? <Text style={[styles.help, meta]}>{preset.label}</Text> : null}
+        {reason ? <Text style={[meta, { color: t.colors.warningText }]}>{reason}</Text> : null}
       </View>
       <AgentNodeDots nodes={preset.nodes.map(node => ({ label: `${node.nodeId}: ${describe.text(node)}`, state: describe.state(node) }))}/>
     </GroupedGlassRow>;
@@ -61,14 +62,12 @@ export function AgentModelField({ testID, label, value, emptyLabel, presets, onC
 
   return <View style={{ gap: t.spacing.xs }}>
     <Text style={[styles.label, { marginBottom: 0 }]}>{label}</Text>
-    <GlassButton testID={testID} variant="paper" borderRadius={t.radius.floor} padding={{ horizontal: t.spacing.xs }} contentStyle={{ justifyContent: 'space-between' }}
-      accessibilityLabel={`${label}: ${value || emptyLabel}`} onPress={() => { setQuery(''); setOpen(true); }}>
+    <SettingsPickerTrigger testID={testID} accessibilityLabel={`${label}: ${value || emptyLabel}`} onPress={() => { setQuery(''); setOpen(true); }} chevronStyle={styles.body}>
       <Text numberOfLines={1} style={[value ? [identifier, { color: t.colors.textPrimary }] : styles.body, { flexShrink: 1 }]}>{value || emptyLabel}</Text>
-      <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no" style={styles.body}>⌄</Text>
-    </GlassButton>
+    </SettingsPickerTrigger>
     {status ? <Text style={styles.help}>{status}</Text> : null}
-    {open ? <SettingsPickerSheet title={label} testID="agent-model-sheet" closeTestID="agent-model-close" onClose={() => setOpen(false)}>
-      <SettingsInput label="" accessibilityLabel={search} placeholder={search} value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false}/>
+    {open ? <SettingsPickerSheet title={label} testID="agent-model-sheet" closeTestID="agent-model-close" onClose={() => setOpen(false)}
+      search={{ accessibilityLabel: search, placeholder: search, value: query, onChangeText: setQuery, autoCapitalize: 'none', autoCorrect: false }}>
       <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: t.spacing.md }}>
         {!needle ? <GroupedGlassSheet>
           <GroupedGlassRow testID="agent-model-option-empty" selected={!value} accessibilityLabel={emptyLabel} onPress={() => choose('')} style={rowStyle}>
@@ -76,7 +75,7 @@ export function AgentModelField({ testID, label, value, emptyLabel, presets, onC
           </GroupedGlassRow>
         </GroupedGlassSheet> : null}
         {groups.map(group => <View key={group.backend} style={{ gap: t.spacing.xs }}>
-          <Text style={styles.label}>{group.backend}</Text>
+          <Text style={[meta, { color: t.colors.textSecondary }]}>{resolveSessionModelLabel({ backend: group.backend, modelLabel: null })}</Text>
           <GroupedGlassSheet>{group.presets.map(option)}</GroupedGlassSheet>
         </View>)}
         {presets.loading ? <FrameLoading inline text={translate('accounts:common.loading')}/> : null}

@@ -21,7 +21,7 @@ export function SettingsLoadState({ setting, testID, retryLabel, loadingStyle }:
 }
 
 /** Outcome of the last save: success, the server's reasons, or a version conflict with a reload. */
-export function SettingsSaveResult({ setting, testID, savedText, conflictText, reloadLabel }: { setting: Pick<AdminSetting, 'errors' | 'conflict' | 'saved' | 'reload'>; testID: string; savedText?: string; conflictText?: string; reloadLabel?: string }) {
+export function SettingsSaveResult({ setting, testID, savedText, conflictText, reloadLabel, style }: { setting: Pick<AdminSetting, 'errors' | 'conflict' | 'saved' | 'reload'>; testID: string; savedText?: string; conflictText?: string; reloadLabel?: string; style?: StyleProp<ViewStyle> }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
@@ -32,7 +32,7 @@ export function SettingsSaveResult({ setting, testID, savedText, conflictText, r
   if (!errors.length && !conflict && !saved) { shown.current = ''; return null; }
   const key = JSON.stringify([errors, conflict]);
   const reloadText = reloadLabel ?? translate('jobs:common.reload');
-  return <View ref={box} testID={`${testID}-result`} style={{ gap: t.spacing.sm }} onLayout={() => {
+  return <View ref={box} testID={`${testID}-result`} style={[{ gap: t.spacing.sm }, style]} onLayout={() => {
     if (shown.current === key || (!errors.length && !conflict) || !box.current) return;
     shown.current = key;
     reveal(box.current);

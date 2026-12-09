@@ -2,8 +2,6 @@ import {
   TOOL_OVERRIDE_FIELDS, type AgentProfileNodeBinding, type AgentProfileNodeOverrides, type OverrideField,
 } from "../../../../packages/wire-schema/src/agent_profile";
 
-export { EXECUTION_OVERRIDE_FIELDS, OVERRIDE_FIELDS, TOOL_OVERRIDE_FIELDS, type OverrideField } from "../../../../packages/wire-schema/src/agent_profile";
-
 export const OVERRIDE_LABEL_KEYS: Record<OverrideField, string> = {
   default_preset: "agents.profile.execution.model",
   backend: "agents.profile.execution.backend",

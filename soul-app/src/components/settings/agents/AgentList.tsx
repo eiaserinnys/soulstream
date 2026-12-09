@@ -49,9 +49,11 @@ export function AgentList({ serverUrl, directory, hidden, selected, onSelect }: 
       <View style={styles.grow}>
         <SettingsInput label="" accessibilityLabel={search} placeholder={search} value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false}/>
       </View>
-      {!duo ? <GlassButton testID="agent-create" iconOnly size="compact" borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate('agents:editor.newAgent')} onPress={() => onSelect({ kind: 'editor' })}>
-        {({ contentColor }) => <Ionicons name="add" size={t.iconSize.standard} color={contentColor}/>}
-      </GlassButton> : null}
+      {!duo ? <View style={{ marginRight: -(t.hitTarget.min - t.foundation.iconFrame.compact) / 2 }}>
+        <GlassButton testID="agent-create" iconOnly size="compact" borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate('agents:editor.newAgent')} onPress={() => onSelect({ kind: 'editor' })}>
+          {({ contentColor }) => <Ionicons name="add" size={t.iconSize.standard} color={contentColor}/>}
+        </GlassButton>
+      </View> : null}
     </View>
     {directory.error ? <View style={{ gap: t.spacing.sm }}>
       <Text accessibilityRole="alert" selectable style={styles.errorHelp}>{directory.error}</Text>

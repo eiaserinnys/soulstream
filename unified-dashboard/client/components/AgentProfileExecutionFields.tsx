@@ -4,9 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Input } from "@seosoyoung/soul-ui";
 
 import { AgentFormRow, type FieldScope } from "./agent-settings/AgentFormRow";
-import type { OverrideField } from "./agent-settings/node-overrides";
+import type { OverrideField, AgentProfileExecution } from "../../../packages/wire-schema/src/agent_profile";
 import { CatalogSelectionField } from "./CatalogSelectionField";
-import type { AgentProfileExecution } from "../../../packages/wire-schema/src/agent_profile";
 
 export function AgentProfileExecutionFields({ value, scope, onChange }: {
   value: AgentProfileExecution;

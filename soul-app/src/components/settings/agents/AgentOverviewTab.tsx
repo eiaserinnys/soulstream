@@ -81,19 +81,14 @@ export function AgentOverviewTab({ serverUrl, editor, presets, savedUrl }: { ser
   const { draft } = editor;
   if (!draft) return null;
   const idLabel = translate('agents:profile.agentId');
-  return <>
-    <SettingsSection id="agent-overview" title="" flattened fullWidthChildIndexes={[0, 1]}>
-      <SettingsFormGroup>
-        {editor.isNew
-          ? <SettingsInput variant="code" label={idLabel} value={draft.agent_id} onChangeText={agent_id => editor.change({ agent_id })}/>
-          : <SettingsField label={idLabel}><Text selectable style={[styles.body, identifier]}>{draft.agent_id}</Text></SettingsField>}
-        <SettingsInput label={translate('agents:profile.name')} value={draft.name} onChangeText={name => editor.change({ name })}/>
-        <AgentPortraitField serverUrl={serverUrl} editor={editor} name={draft.name || draft.agent_id} savedUrl={savedUrl}/>
-      </SettingsFormGroup>
-      <AliasRows aliases={draft.aliases} presets={presets} onChange={aliases => editor.change({ aliases })}/>
-    </SettingsSection>
-    <View style={styles.actions}>
-      <SettingsAction testID="agent-delete" label={translate('agents:editor.delete')} blocked={editor.saving || editor.conflict} onPress={editor.confirmDelete}/>
-    </View>
-  </>;
+  return <SettingsSection id="agent-overview" title="" flattened fullWidthChildIndexes={[0, 1]}>
+    <SettingsFormGroup>
+      {editor.isNew
+        ? <SettingsInput variant="code" label={idLabel} value={draft.agent_id} onChangeText={agent_id => editor.change({ agent_id })}/>
+        : <SettingsField label={idLabel}><Text selectable style={[styles.body, identifier]}>{draft.agent_id}</Text></SettingsField>}
+      <SettingsInput label={translate('agents:profile.name')} value={draft.name} onChangeText={name => editor.change({ name })}/>
+      <AgentPortraitField serverUrl={serverUrl} editor={editor} name={draft.name || draft.agent_id} savedUrl={savedUrl}/>
+    </SettingsFormGroup>
+    <AliasRows aliases={draft.aliases} presets={presets} onChange={aliases => editor.change({ aliases })}/>
+  </SettingsSection>;
 }

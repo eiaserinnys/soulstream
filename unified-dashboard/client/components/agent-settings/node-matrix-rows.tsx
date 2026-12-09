@@ -5,8 +5,8 @@ import { AgentContextAssemblyView, type AssemblySummary } from "../AgentContextA
 import { mcpProfileName } from "../mcp/AgentMcpConnectionPane";
 import { assemblyProps } from "./AssemblyNodes";
 import type { MatrixCell, MatrixRow } from "./NodeMatrix";
-import { profileBody } from "../../../../packages/wire-schema/src/agent_profile";
-import { OVERRIDE_FIELDS, OVERRIDE_LABEL_KEYS, type OverrideField } from "./node-overrides";
+import { profileBody, OVERRIDE_FIELDS, type OverrideField } from "../../../../packages/wire-schema/src/agent_profile";
+import { OVERRIDE_LABEL_KEYS } from "./node-overrides";
 import type { AgentProfileEditor } from "./useAgentProfileEditor";
 
 type Translate = ReturnType<typeof useTranslation>["t"];

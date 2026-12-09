@@ -11,6 +11,7 @@ export interface SettingsSegmentOption<T extends string> {
   count?: number;
   countBadge?: boolean;
   dot?: boolean;
+  disabled?: boolean;
 }
 
 /**
@@ -65,6 +66,7 @@ export function SettingsSegmentedControl<T extends string>({
       style={[variant === 'detail' ? styles.detailTrack : styles.track, intrinsicOptions && variant === 'settings' && styles.intrinsicTrack, (wrap || evenRows) && styles.wrapTrack]}>
       {options.map((option) => {
         const selected = option.value === value;
+        const locked = disabled || !!option.disabled;
         const label = (
           <Text testID={`settings-segment-${id}-${option.value}-label`} numberOfLines={wrap || evenRows || intrinsicOptions ? 1 : undefined}
             style={[styles.label, selected && styles.selectedLabel]}>
@@ -77,10 +79,10 @@ export function SettingsSegmentedControl<T extends string>({
             testID={`settings-segment-${id}-${option.value}`}
             accessibilityRole="button"
             accessibilityLabel={option.accessibilityLabel ?? option.label}
-            accessibilityState={{ selected, disabled }}
-            disabled={disabled}
+            accessibilityState={{ selected, disabled: locked }}
+            disabled={locked}
             {...(Platform.OS === 'web' ? { 'aria-pressed': selected } : {})}
-            style={[variant === 'detail' ? styles.detailHitTarget : styles.hitTarget, flowWrap && styles.wrapHitTarget, intrinsicOptions && styles.intrinsicHitTarget, evenHitTarget, disabled && styles.disabled]}
+            style={[variant === 'detail' ? styles.detailHitTarget : styles.hitTarget, flowWrap && styles.wrapHitTarget, intrinsicOptions && styles.intrinsicHitTarget, evenHitTarget, locked && styles.disabled]}
             onFocus={() => setFocusedValue(option.value)}
             onBlur={() => setFocusedValue(null)}
             onPress={() => onChange(option.value)}

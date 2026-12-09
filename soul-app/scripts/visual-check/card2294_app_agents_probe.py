@@ -9,6 +9,7 @@
 - list, search, detail, node-profile, new, saved: 목록과 상세의 기본 경로
 - alias, portrait, model-sheet, model-fail, delete: 조작
 - conflict, rejected, portrait-fail, list-error, empty, loading: 실패와 읽는 중
+- review-*: 화면 검수 반려 여섯 군데의 잰 값(card2294_app_agents_review.py)
 - op14-focus, op15-tab-escape, op16-narrow-overflow, op18-resize: ui-design 0절 14~18번
   (17번은 conflict, rejected, portrait-fail, model-fail, list-error)
 - shared-unchanged: 공용 부품을 쓰는 다른 설정 화면이 main과 같음(card2294_app_agents_shared.py의 기준 번들 필요)
@@ -25,6 +26,7 @@ from card2294_app_agents_helpers import (  # noqa: E402
     CLIPPED_JS, DESCRIPTION_JS, WRITER, alert_choice, assert_layout, detail, enter, field, open_agent,
     panel, png, row, save_button, split, tab, words,
 )
+from card2294_app_agents_review import STATES as REVIEW_STATES  # noqa: E402
 from card2294_app_agents_shared import compare_shared_screens  # noqa: E402
 from card2294_app_git_helpers import LANGS, WIDTHS, scroll_to, shot  # noqa: E402
 from card2294_app_git_review import assert_toc_icons  # noqa: E402
@@ -124,8 +126,15 @@ def node_profile(page, ctx):
     scroll_to(page, row(page, 'public-file-agent'))
     row(page, 'public-file-agent').click()
     expect(page.get_by_test_id('agent-portrait-choose')).to_be_visible()
-    expect(tab(page, 'overview')).to_be_visible()
-    expect(tab(page, 'execution')).to_have_count(0)
+    expect(tab(page, 'overview')).to_have_attribute('aria-pressed', 'true')
+    locked = tab(page, 'execution')
+    expect(locked).to_be_disabled()
+    assert float(locked.evaluate('(el) => getComputedStyle(el).opacity')) < 1, '잠긴 탭이 흐리지 않다'
+    locked.click(force=True)
+    expect(page.get_by_test_id('agent-model-default')).to_have_count(0)
+    for name in ('overview', 'execution'):
+        label = page.get_by_test_id(f'settings-segment-agent-tab-{name}-label')
+        assert label.bounding_box()['height'] <= float(label.evaluate('(el) => parseFloat(getComputedStyle(el).lineHeight)')) * 1.5, name
     expect(field(page, 'name')).to_have_count(0)
     expect(page.get_by_test_id('agent-delete')).to_have_count(0)
     assert_layout(page, ctx)
@@ -470,11 +479,11 @@ def scenario(probe):
     ))
     for name, run in (
         ('toc', toc), ('list', agent_list), ('detail', agent_detail), ('model-sheet', model_sheet),
-        ('conflict', conflict), ('portrait', portrait),
+        ('conflict', conflict), ('portrait', portrait), ('node-profile', node_profile), *REVIEW_STATES,
     ):
         probe.state(name, run, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     for name, run in (
-        ('toc-non-admin', toc_non_admin), ('search', search), ('dirty-leave', dirty_leave), ('node-profile', node_profile),
+        ('toc-non-admin', toc_non_admin), ('search', search), ('dirty-leave', dirty_leave),
         ('new', new_agent), ('saved', saved), ('alias', alias), ('model-fail', model_fail), ('delete', delete),
         ('rejected', rejected), ('portrait-fail', portrait_fail), ('list-error', list_error), ('empty', empty),
         ('loading', loading), ('op14-focus', focus_after_press), ('op15-tab-escape', tab_and_escape),

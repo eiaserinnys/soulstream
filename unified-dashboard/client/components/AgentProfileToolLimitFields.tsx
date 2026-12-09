@@ -5,9 +5,8 @@ import { Popover, PopoverPopup, PopoverTrigger } from "@seosoyoung/soul-ui";
 
 import { AgentFormRow, type FieldScope } from "./agent-settings/AgentFormRow";
 import { ToolList } from "./agent-settings/ToolList";
-import type { OverrideField } from "./agent-settings/node-overrides";
+import type { OverrideField, AgentProfileToolLimits } from "../../../packages/wire-schema/src/agent_profile";
 import { CatalogSelectionField } from "./CatalogSelectionField";
-import type { AgentProfileToolLimits } from "../../../packages/wire-schema/src/agent_profile";
 
 export function AgentProfileToolLimitFields({ value, scope, onChange }: {
   value: AgentProfileToolLimits;

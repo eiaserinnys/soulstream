@@ -41,9 +41,10 @@ export function AgentDetail({ serverUrl, destination, directory, editor, presets
     : profile ? profile.name || translate('agents:editor.newAgent') : agentId ?? '';
   const places = nodeAgentId ? nodeAgent?.nodeIds.length : profile?.node_bindings.length;
   const savedUrl = editor.savedPortraitUrl(id, nodeAgentId ? !!nodeAgent?.hasPortrait : !!profile?.has_portrait);
-  const tabs: AgentEditorTab[] = nodeAgentId ? ['overview'] : ['overview', 'execution'];
+  const tabs: AgentEditorTab[] = ['overview', 'execution'];
   const tab = nodeAgentId ? 'overview' : editor.tab;
   const pending = destination.kind !== 'editor' || editor.loading;
+  const deletable = !pending && !nodeAgentId && tab === 'overview' && !!editor.draft;
 
   const body = () => {
     if (pending) return <SettingsSection id="agent-pending" title="" flattened>
@@ -74,9 +75,13 @@ export function AgentDetail({ serverUrl, destination, directory, editor, presets
       </View>
     </View>
     <SettingsSegmentedControl<AgentEditorTab> id="agent-tab" value={tab} onChange={editor.setTab}
-      options={tabs.map(value => ({ value, label: translate(`agents:editor.tab.${value}`), dot: !!editor.changes[value] }))}/>
+      options={tabs.map(value => ({ value, label: translate(`agents:editor.tab.${value}`), dot: !!editor.changes[value], disabled: !!nodeAgentId && value !== 'overview' }))}/>
     {body()}
     <SettingsSaveResult testID="agent" savedText={editor.notice ?? undefined} conflictText={translate('agents:profile.conflict')} reloadLabel={translate('agents:reloadLatest')}
+      style={deletable ? { marginTop: -t.spacing.xxl, marginBottom: t.spacing.xxl } : undefined}
       setting={{ errors: editor.errors, conflict: editor.conflict, saved: !!editor.notice, reload: editor.reload }}/>
+    {deletable ? <View style={styles.actions}>
+      <SettingsAction testID="agent-delete" label={translate('agents:editor.delete')} blocked={editor.saving || editor.conflict} onPress={editor.confirmDelete}/>
+    </View> : null}
   </SettingsPageScroll>;
 }
