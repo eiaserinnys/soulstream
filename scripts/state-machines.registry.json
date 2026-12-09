@@ -210,7 +210,8 @@
       "store": "pg:card_orchestration_dispatches.state",
       "writers": [
         "orch-server-ts/src/cards/**"
-      ]
+      ],
+      "note": "dispatch의 running은 사실상 끝 값이다. finish()가 dispatch를 건드리지 않고, 용량 계산(card_capacity.ts)이 running을 끝난 것으로 읽는다"
     },
     {
       "id": "card-execution-requests-state",
