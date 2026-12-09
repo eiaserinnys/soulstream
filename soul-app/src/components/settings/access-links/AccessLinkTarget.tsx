@@ -10,7 +10,7 @@ import { SettingsPickerSheet, SettingsPickerTrigger } from '../SettingsOptionRow
 import { MANUAL_TARGET, SESSION_ID_PATTERN, sessionLabel } from './accessLinksText';
 
 /** 대상 세션 고르기: 영구 세션 시트와 「직접 입력」. 직접 입력이면 UUID 칸이 이어진다. */
-export function AccessLinkTarget({ sessions, target, manualId, touched, unavailable, triggerRef, manualRef, onTarget, onManualId, onTouched, onClosed }: {
+export function AccessLinkTarget({ sessions, target, manualId, touched, unavailable, triggerRef, manualRef, onTarget, onManualId, onTouched, onManualChosen }: {
   sessions: PersistentSessionResource[] | null;
   target: string;
   manualId: string;
@@ -21,8 +21,8 @@ export function AccessLinkTarget({ sessions, target, manualId, touched, unavaila
   onTarget(value: string): void;
   onManualId(value: string): void;
   onTouched(): void;
-  /** 시트를 닫았다. 고른 값이 있으면 함께 알린다. */
-  onClosed(chosen?: string): void;
+  /** 「세션 ID 직접 입력」을 골라 시트가 닫혔다. 다른 닫힘의 초점은 공용 시트가 연 칸으로 돌려준다. */
+  onManualChosen(): void;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -35,8 +35,8 @@ export function AccessLinkTarget({ sessions, target, manualId, touched, unavaila
   const shown = target === MANUAL_TARGET ? manualLabel : options.find(option => option.id === target)?.label;
   const needle = query.trim().toLocaleLowerCase();
   const rows = options.filter(option => !needle || option.label.toLocaleLowerCase().includes(needle));
-  const close = (chosen?: string) => { setOpen(false); setQuery(''); onClosed(chosen); };
-  const choose = (id: string) => { onTarget(id); close(id); };
+  const close = () => { setOpen(false); setQuery(''); };
+  const choose = (id: string) => { onTarget(id); close(); if (id === MANUAL_TARGET) onManualChosen(); };
   const invalidId = target === MANUAL_TARGET && touched && !SESSION_ID_PATTERN.test(manualId.trim());
   const rowStyle = { padding: t.cardLayout.padding, gap: t.spacing.xs };
   const failure = unavailable ? translate('webhooks:common.sessionUnavailable') : sessions === null ? translate('webhooks:common.sessionsLoadError') : null;

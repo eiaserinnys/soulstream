@@ -18,7 +18,7 @@ import { useSettingsStore } from '../../../store/settingsStore';
 import { AccessLinkQr } from './AccessLinkQr';
 import { AccessLinkTarget } from './AccessLinkTarget';
 import { DEFAULT_DURATION, DEFAULT_PERMISSIONS, DURATIONS, LABEL_MAX, MANUAL_TARGET, PERMISSIONS, SESSION_ID_PATTERN } from './accessLinksText';
-import { focusNode, focusSoon } from './focus';
+import { focusAfterSheet, focusNode, focusSoon } from './focus';
 
 const outcome = (errors: string[]) => ({ errors, conflict: false, saved: false, reload: () => undefined });
 
@@ -100,7 +100,7 @@ export function AccessLinkEditor({ flattened, sessions, onDone }: {
       <SettingsFormGroup title={translate('webhooks:access.createTitle')}>
         <AccessLinkTarget sessions={sessions} target={target} manualId={manualId} touched={touched} unavailable={unavailable} triggerRef={trigger} manualRef={manual}
           onTarget={value => { setTarget(value); setUnavailable(false); setTouched(false); }} onManualId={value => { setManualId(value); setUnavailable(false); }} onTouched={() => setTouched(true)}
-          onClosed={chosen => focusSoon(() => chosen === MANUAL_TARGET ? manual.current : trigger.current)} />
+          onManualChosen={() => focusAfterSheet(() => manual.current)} />
         <SettingsInput inputRef={label} testID="access-link-label" label={translate('webhooks:common.sender')} maxLength={LABEL_MAX} value={sender} onChangeText={setSender} />
         <SettingsField label={translate('webhooks:common.duration')}>
           <SettingsOptionRow label={translate('webhooks:common.duration')} selected={duration} emptyLabel="" options={DURATIONS.map(item => ({ id: item.id, label: translate(item.label) }))} onSelect={setDuration} />
