@@ -50,7 +50,7 @@ export async function registerCardCreatedNoticeTx(sql: RepositorySql,
   await registerSessionDelivery(deliverySql, {
     deliveryId, targetSessionId, intent: "durable_next_turn", source, producerKind: "card", producerId: card.id,
     relationKey: deliveryId, completionId: deliveryId,
-    ...buildCanonicalDeliveryPayload({ text, user: "system", source, completionId: deliveryId, relationKey: deliveryId }),
+    ...buildCanonicalDeliveryPayload({ text, user: "system", callerInfo: { source: "system" }, source, completionId: deliveryId, relationKey: deliveryId }),
   });
 }
 

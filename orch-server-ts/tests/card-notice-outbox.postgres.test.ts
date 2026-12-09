@@ -22,7 +22,7 @@ describe("card notices are written to the delivery ledger in the card transactio
     await sql`UPDATE session_deliveries SET state='queued' WHERE delivery_id=${payload.delivery_id!} AND attempt_token=${payload.delivery_attempt_token!}`;
     return { status: "ok", outcome: "queued" };
   });
-  const ledger = (cardId: string) => sql<LedgerRow[]>`SELECT delivery_id,target_session_id,state,source,intent,producer_id,payload
+  const ledger = (cardId: string) => sql<LedgerRow[]>`SELECT delivery_id,target_session_id,state,source,intent,producer_id,payload,payload->'caller_info' AS caller_info
     FROM session_deliveries WHERE delivery_id LIKE ${`card:${cardId}:%`} ORDER BY delivery_id`;
 
   beforeAll(async () => {
@@ -74,7 +74,7 @@ describe("card notices are written to the delivery ledger in the card transactio
     await cards.createCard(input);
     const notices = await ledger(created.operation.target_id);
     expect(notices).toHaveLength(1);
-    expect(notices[0]).toMatchObject({ source: "card_created", target_session_id: "coordinator", state: "pending",
+    expect(notices[0]).toMatchObject({ source: "card_created", target_session_id: "coordinator", state: "pending", caller_info: { source: "system" },
       producer_id: created.operation.target_id, payload: { text: expect.stringContaining(input.title) } });
 
     const cardId = "rolled-back-card";
@@ -202,11 +202,11 @@ describe("card notices are written to the delivery ledger in the card transactio
     await cards.setCardStatus(complete);
     await cards.setCardStatus(complete);
 
-    const rows = () => sql<LedgerRow[]>`SELECT delivery_id,target_session_id,state,source,intent,producer_id,payload
+    const rows = () => sql<LedgerRow[]>`SELECT delivery_id,target_session_id,state,source,intent,producer_id,payload,payload->'caller_info' AS caller_info
       FROM session_deliveries WHERE source IN ('card_link','card_link_unbound') ORDER BY created_at,delivery_id`;
     const [delivery] = await rows();
     expect(await rows()).toHaveLength(1);
-    expect(delivery).toMatchObject({ source: "card_link", state: "pending", target_session_id: "target-session" });
+    expect(delivery).toMatchObject({ source: "card_link", state: "pending", caller_info: { source: "system" }, target_session_id: "target-session" });
     expect(delivery!.payload.text).toContain("출발 · done · pass");
     expect((await cards.getCard(target))!.card.links.incoming).toMatchObject([{ from_status: "done", from_outcome: "pass" }]);
     const changed = await cards.mcpRead.getCard(target, { since: String(before.changeToken) }, null);
@@ -236,7 +236,7 @@ describe("card notices are written to the delivery ledger in the card transactio
     const after = await rows();
     expect(after).toHaveLength(3);
     const request = after.find(row => row.source === "card_link_unbound")!;
-    expect(request).toMatchObject({ target_session_id: "coordinator", state: "pending" });
+    expect(request).toMatchObject({ target_session_id: "coordinator", state: "pending", caller_info: { source: "system" } });
     expect(request.payload.text).toContain("종료 · done · 보관 아니오");
     await replay("node-restart");
     expect(nodeSend.mock.calls.filter(([sent]) => sent.delivery_id === request.delivery_id)).toEqual([[

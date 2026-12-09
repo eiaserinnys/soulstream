@@ -81,6 +81,7 @@ export async function fireCardLinksTx(sql: RepositorySql, card: CardRow, operati
       relationKey: deliveryId, completionId: deliveryId,
       ...buildCanonicalDeliveryPayload({
         text: deliveryText, user: "system", source, completionId: deliveryId, relationKey: deliveryId,
+        callerInfo: { source: "system" },
         ...(ended && { context: [{
           key: "coordinator_request",
           content: { delivery_id: deliveryId, card_id: card.id, sender: "system", ...targetInfo },
