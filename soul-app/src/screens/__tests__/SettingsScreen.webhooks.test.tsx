@@ -127,7 +127,8 @@ test('들어오는 만들기는 공백뿐인 앞글과 제한 없는 기간을 n
   routes['POST /api/webhooks/inbound'] = () => ({ status: 201, body: { ...issued, auth_mode: 'signature', key_url: undefined } });
   await pickSession(screen, 'inbound');
   await type(screen, 'inbound-label', '서명 수신');
-  await press(screen, 'settings-segment-inbound-auth-signature');
+  await act(async () => { fireEvent.press(screen.getByLabelText('인증 방식: 키 (Authorization: Bearer)')); });
+  await act(async () => { fireEvent.press(screen.getByLabelText('서명 (Standard Webhooks)')); });
   await press(screen, 'inbound-create');
   expect(sent('POST /api/webhooks/inbound')[1].body).toMatchObject({ auth_mode: 'signature' });
   expect(screen.getByTestId('inbound-url')).toBeTruthy();

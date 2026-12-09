@@ -58,7 +58,7 @@ def scenario(probe):
         ('list-empty', lists.list_empty), ('list-no-active', lists.list_no_active), ('list-long', lists.list_long),
         ('sessions-error', lists.sessions_error), ('loading', lists.loading),
         ('inbound-error', lists.section_error('inbound', 'outbound')), ('outbound-error', lists.section_error('outbound', 'inbound')),
-        ('inbound-align', create.inbound_alignment), ('outbound-align', create.outbound_alignment),
+        ('outbound-align', create.outbound_alignment),
         ('inbound-404', create.inbound_error('inbound-create-404', 'inbound-target-error', hook('common.sessionUnavailable'))),
         ('inbound-422', create.inbound_error('inbound-create-422', 'inbound-create-result', hook('common.checkInput'))),
         ('inbound-fail', create.inbound_error('inbound-create-error', 'inbound-create-result', hook('inbound.createError'))),
@@ -89,6 +89,7 @@ def scenario(probe):
         probe.state(name, run, widths=[390, 1210], themes=THEMES, allow=ALLOW)
     for name, run in (('inbound-result', create.inbound_result), ('outbound-result', create.outbound_result)):
         probe.state(name, run, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    probe.state('inbound-align', create.inbound_alignment, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('row-lines', lists.row_lines, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('toggle-immediate', detail.toggle_immediate, widths=[390, 1210], themes=['light'], allow=ALLOW)
     probe.state('toc-description', lists.toc_description, widths=[360, 390], themes=['light'], allow=ALLOW)

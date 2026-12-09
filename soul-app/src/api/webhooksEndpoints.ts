@@ -26,7 +26,7 @@ export interface InboundWebhookIssue {
   preamble: string | null;
   expires_in_seconds: number | null;
 }
-export type InboundRequestStatusDto = 'accepted' | 'processing' | 'completed' | 'failed';
+export type InboundRequestStatusDto = 'filtered' | 'accepted' | 'processing' | 'completed' | 'failed';
 export interface InboundRequestDto {
   request_id: string;
   status: InboundRequestStatusDto;

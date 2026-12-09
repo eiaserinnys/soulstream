@@ -13,18 +13,18 @@ from card2294_app_webhooks_helpers import (  # noqa: E402
 )
 
 LONG_REQUEST = 'req_01HZSAMPLE' + '0' * 80 + '6'
-STATUS_TEXT = {1: 'inbound.accepted', 2: 'inbound.processing', 3: 'inbound.completed', 4: 'inbound.failed', 5: 'inbound.stalled'}
+STATUS_TEXT = {1: 'inbound.accepted', 2: 'inbound.processing', 3: 'inbound.completed', 4: 'inbound.failed', 5: 'inbound.stalled', 7: 'inbound.filtered'}
 
 
-def open_inbound(page, ctx, state=None, row='review-in-1'):
-    enter(page, ctx, state)
+def open_inbound(page, ctx, state=None, row='review-in-1', lang='ko'):
+    enter(page, ctx, state, lang)
     by(page, f'inbound-row-{row}').click()
     expect(by(page, 'inbound-detail')).to_be_visible()
     page.wait_for_timeout(500)
 
 
-def open_outbound(page, ctx, state=None, row='review-out-1'):
-    enter(page, ctx, state)
+def open_outbound(page, ctx, state=None, row='review-out-1', lang='ko'):
+    enter(page, ctx, state, lang)
     by(page, f'outbound-row-{row}').click()
     expect(by(page, 'outbound-detail')).to_be_visible()
     page.wait_for_timeout(500)

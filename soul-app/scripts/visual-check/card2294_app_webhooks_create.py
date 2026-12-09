@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from card2294_app_webhooks_helpers import (  # noqa: E402
     FIELD_JS, SAMPLE_INBOUND_KEY, SAMPLE_INBOUND_URL, SAMPLE_SIGNING_SECRET, TRIGGER_TEXT_JS, WIDE_FROM, active_id, assert_blocked,
-    assert_focus, assert_screen, back_label, by, enter, fill_inbound, fill_outbound, first_copy_visible, hook, modal, open_create, pick, save, scroll_to, shot,
+    assert_focus, assert_screen, back_label, by, choose, enter, field_button, fill_inbound, fill_outbound, first_copy_visible, hook, modal, open_create, pick, save, scroll_to, shot, text_of,
 )
 
 
@@ -32,8 +32,19 @@ def inbound_form(page, ctx):
     assert_focus(page, 'inbound-label', '이름이 비어 막힌 뒤')
     by(page, 'inbound-label').fill('공개 예시 새 웹훅')
     assert_blocked(page, 'inbound-create', False)
+    duration = field_button(page, 'common.duration', 'inbound.unlimited')
+    duration.click()
+    page.wait_for_timeout(600)
+    shot(page, ctx, 'duration-sheet')
+    page.get_by_role('button', name=text_of('ko', 'ui', 'common.close'), exact=True).click()
+    page.wait_for_timeout(500)
+    expect(duration).to_be_focused()
+    expect(duration).to_be_in_viewport()
+    choose(page, 'common.duration', 'inbound.unlimited', 'common.sevenDays')
+    expect(field_button(page, 'common.duration', 'common.sevenDays')).to_be_focused()
     expect(page.get_by_text(hook('inbound.bearerHelp'), exact=True)).to_be_visible()
-    by(page, 'settings-segment-inbound-auth-signature').click()
+    choose(page, 'inbound.authMode', 'inbound.bearerKey', 'inbound.signature')
+    expect(field_button(page, 'inbound.authMode', 'inbound.signature')).to_be_focused()
     expect(page.get_by_text(hook('inbound.signatureHelp'), exact=True)).to_be_visible()
     by(page, 'inbound-preamble').click()
     expect(by(page, 'inbound-preamble-input')).to_be_visible()
@@ -53,6 +64,13 @@ def inbound_alignment(page, ctx):
     assert abs(trigger['left'] - label['text']) <= 1, f'고르기 칸 글자 시작선이 입력 칸과 다르다 {trigger} {label}'
     assert abs(box['x'] - label['left']) <= 1 and abs(box['x'] + box['width'] - label['right']) <= 1, f'고르기 칸 폭이 입력 칸과 다르다 {box} {label}'
     assert 'monospace' not in trigger['family'] and 'monospace' not in label['family'], '이름 칸이 고정폭이다'
+    for key, value in (('common.duration', 'inbound.unlimited'), ('inbound.authMode', 'inbound.bearerKey')):
+        field = field_button(page, key, value)
+        text = field.evaluate(TRIGGER_TEXT_JS)
+        box = field.bounding_box()
+        assert abs(text['left'] - label['text']) <= 1, f"{hook(key)} 칸 글자 시작선이 입력 칸과 다르다 {text['left']} != {label['text']}"
+        assert abs(box['x'] - label['left']) <= 1 and abs(box['x'] + box['width'] - label['right']) <= 1, f'{hook(key)} 칸 좌우 끝이 입력 칸과 다르다 {box} {label}'
+        expect(field).to_contain_text('⌄')
     pick(page, 'inbound', 'manual')
     by(page, 'inbound-manual-id').fill('not-a-uuid')
     by(page, 'inbound-label').focus()
@@ -90,7 +108,7 @@ def inbound_result(page, ctx):
         open_create(page, ctx, 'inbound')
         fill_inbound(page, f'공개 예시 {mode}')
         if mode == 'signature':
-            by(page, 'settings-segment-inbound-auth-signature').click()
+            choose(page, 'inbound.authMode', 'inbound.bearerKey', 'inbound.signature')
         by(page, 'inbound-create').click()
         expect(by(page, 'inbound-url')).to_be_visible()
         page.wait_for_timeout(500)

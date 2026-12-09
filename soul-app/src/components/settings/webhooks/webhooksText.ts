@@ -61,6 +61,7 @@ export function lastReceivedLabel(value: string | null, now = Date.now()) {
 
 export function requestStatusLabel(request: Pick<InboundRequestDto, 'status' | 'session'>) {
   switch (request.status) {
+    case 'filtered': return translate('webhooks:inbound.filtered');
     case 'accepted': return translate('webhooks:inbound.accepted');
     case 'completed': return translate('webhooks:inbound.completed');
     case 'failed': return translate('webhooks:inbound.failed');

@@ -12,7 +12,6 @@ import { SettingsAction, SettingsField, SettingsFormGroup, SettingsInput, Settin
 import { SettingsOptionRow } from '../SettingsOptionRow';
 import { useSettingsReveal } from '../SettingsPageScroll';
 import { SettingsSection } from '../SettingsSection';
-import { SettingsSegmentedControl } from '../SettingsSegmentedControl';
 import { ConnectionTarget } from '../connections/ConnectionTarget';
 import { ConnectionValue, connectionValueIds } from '../connections/ConnectionValue';
 import { MANUAL_TARGET, SESSION_ID_PATTERN } from '../connections/connectionsText';
@@ -100,13 +99,13 @@ export function InboundCreate({ flattened, serverUrl, sessions, onDone }: {
           onManualChosen={() => focusAfterSheet(() => manual.current)} />
         <SettingsInput inputRef={label} testID="inbound-label" label={translate('webhooks:common.sender')} maxLength={INBOUND_LABEL_MAX} value={sender} onChangeText={setSender} />
         <SettingsField label={translate('webhooks:inbound.authMode')}>
-          <SettingsSegmentedControl<WebhookAuthModeDto> id="inbound-auth" value={authMode} wrap onChange={setAuthMode} options={[
-            { value: 'key', label: translate('webhooks:inbound.bearerKey') }, { value: 'signature', label: translate('webhooks:inbound.signature') },
+          <SettingsOptionRow label={translate('webhooks:inbound.authMode')} pickerMode="picker" truncateSelected selected={authMode} emptyLabel="" onSelect={value => setAuthMode(value as WebhookAuthModeDto)} options={[
+            { id: 'key', label: translate('webhooks:inbound.bearerKey') }, { id: 'signature', label: translate('webhooks:inbound.signature') },
           ]} />
           <Text style={[form.help, { marginTop: t.spacing.xs }]}>{translate(authMode === 'key' ? 'webhooks:inbound.bearerHelp' : 'webhooks:inbound.signatureHelp')}</Text>
         </SettingsField>
         <SettingsField label={translate('webhooks:common.duration')}>
-          <SettingsOptionRow label={translate('webhooks:common.duration')} selected={duration} emptyLabel="" options={DURATIONS.map(item => ({ id: item.id, label: translate(item.label) }))} onSelect={value => setDuration(value as DurationId)} />
+          <SettingsOptionRow label={translate('webhooks:common.duration')} pickerMode="picker" truncateSelected selected={duration} emptyLabel="" options={DURATIONS.map(item => ({ id: item.id, label: translate(item.label) }))} onSelect={value => setDuration(value as DurationId)} />
         </SettingsField>
         <View>
           <SettingsListRow testID="inbound-preamble" title={translate('webhooks:inbound.preamble')} expanded={preambleOpen} divider={preambleOpen}

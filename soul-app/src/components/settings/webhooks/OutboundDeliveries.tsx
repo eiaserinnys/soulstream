@@ -72,7 +72,7 @@ export function OutboundDeliveries({ serverUrl, item, onSubscription, onDelivere
   return <View style={{ gap: t.spacing.sm }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm }}>
       <View style={form.grow}>
-        <SettingsSegmentedControl<DeliveryFilter> id="outbound-filter" value={filter} wrap onChange={onFilter}
+        <SettingsSegmentedControl<DeliveryFilter> id="outbound-filter" value={filter} onChange={onFilter}
           options={DELIVERY_FILTERS.map(option => ({ value: option.value, label: translate(option.label) }))} />
       </View>
       <View ref={refreshButton}><RefreshButton testID="outbound-deliveries-refresh" busy={list.refreshing} onPress={() => void list.refresh()} /></View>

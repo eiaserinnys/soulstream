@@ -61,6 +61,17 @@ def enter(page, ctx, state=None, lang='ko', wait_rows=True):
     page.wait_for_timeout(600)
 
 
+def field_button(page, label_key, value_key, lang='ko'):
+    return page.get_by_role('button', name=f'{hook(label_key, lang)}: {hook(value_key, lang)}', exact=True)
+
+
+def choose(page, label_key, current_key, option_key):
+    field_button(page, label_key, current_key).click()
+    page.wait_for_timeout(600)
+    page.get_by_role('button', name=hook(option_key), exact=True).click()
+    page.wait_for_timeout(500)
+
+
 def assert_screen(page, ctx, width=None):
     """가로 넘침, 잘린 글, 빈 글 줄이 없고 고정폭은 식별자에만 쓴다."""
     no_overflow(page, width or ctx['width'])

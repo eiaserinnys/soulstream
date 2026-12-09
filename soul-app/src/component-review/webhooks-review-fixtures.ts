@@ -89,6 +89,7 @@ const requestStore = (): InboundRequestDto[] => [
   { request_id: 'req_01HZSAMPLE000000000000004', status: 'failed', session: { state: 'error' }, received_at: ago(26 * hour) },
   { request_id: 'req_01HZSAMPLE000000000000005', status: 'processing', session: { state: 'idle' }, received_at: ago(3 * day) },
   { request_id: `req_01HZSAMPLE${'0'.repeat(80)}6`, status: 'completed', session: { state: 'idle' }, received_at: ago(400 * day) },
+  { request_id: 'req_01HZSAMPLE000000000000007', status: 'filtered', session: { state: 'idle' }, received_at: ago(401 * day) },
 ];
 
 export const webhooksFixtures = {

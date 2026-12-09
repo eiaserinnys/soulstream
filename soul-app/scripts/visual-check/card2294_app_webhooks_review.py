@@ -90,9 +90,12 @@ def narrow_overflow(page, ctx):
         fill_outbound(page, '공개 예시 아주 긴 이름 ' * 4, 'https://a-very-long-sample-subdomain-name.another-long-sample-label.example-company-sample.test/receive/with/a/long/path')
         assert_screen(page, ctx)
         shot(page, ctx, f'{lang}-outbound')
-        open_outbound(page, ctx, None)
+        open_outbound(page, ctx, lang=lang)
         assert_screen(page, ctx)
         shot(page, ctx, f'{lang}-outbound-detail')
+        open_inbound(page, ctx, lang=lang)
+        assert_screen(page, ctx)
+        shot(page, ctx, f'{lang}-inbound-detail')
 
 
 def list_error(page, ctx):
