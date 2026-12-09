@@ -2,6 +2,8 @@ import { readFile, readdir } from 'node:fs/promises';
 import { expect,it } from 'vitest';
 import { cardDecisionMachine } from '../src/cards/state/card_decision_machine.js';
 import { CARD_FACT_VALUES } from '../src/cards/state/card_decision_facts.js';
+import { CARD_STATE_COLUMNS } from '../src/cards/state/card_columns.js';
+import { stateColumnsAssignedByDirectSql, setsCardsDynamically } from './card-sql-write-scan.js';
 import { CARD_DECISION_SOURCES, CARD_RUNTIME_SQL_WRITERS, CARD_COMMAND_ENTRANCES, CARD_COMMAND_CALLERS, CARD_RUNTIME_DECISION_CALLS, CARD_RUNTIME_DECISION_IMPORTERS } from '../src/cards/state/card_decision_inventory.js';
 it('pins every command to an existing operational function',async()=>{
  expect(Object.keys(CARD_DECISION_SOURCES).sort()).toEqual(Object.keys(CARD_FACT_VALUES).sort());
@@ -32,7 +34,7 @@ it('pins every runtime decision call to its final operational file',async()=>{
  expect(writers.sort()).toEqual([...CARD_RUNTIME_SQL_WRITERS].sort());
  expect(importers.sort()).toEqual([...CARD_RUNTIME_DECISION_IMPORTERS].sort());
  expect(Object.keys(CARD_RUNTIME_DECISION_CALLS).sort()).toEqual(Object.keys(CARD_FACT_VALUES).sort());
- expect(Object.values(CARD_RUNTIME_DECISION_CALLS).flat()).toHaveLength(25);
+ expect(Object.values(CARD_RUNTIME_DECISION_CALLS).flat()).toHaveLength(26);
  for(const [command,locators] of Object.entries(CARD_RUNTIME_DECISION_CALLS))for(const locator of locators){
  const [file,name]=locator.split('#');
  const source=await readFile(new URL(`../src/${file}`,import.meta.url),'utf8');
@@ -74,4 +76,32 @@ it('pins the actual forwarded actors for execution confirmation and replacement'
 it('detects static, side-effect and dynamic forbidden runtime imports',()=>{
  for(const source of ["import { decide } from './state/card_decision.js'", "import './state/card_decision.js'", "import('../cards/state/card_decision.js')", "import './state/card_command_entrance.js'", "import('./state/card_human_evidence.js')", "import './state/card_server_evidence.js'"])
  expect(source).toMatch(decisionImport);
+});
+
+const DYNAMIC_CARD_SET_FILE='src/cards/control_plane/card_patch.ts';
+it('keeps state columns out of direct card SQL and dynamic card SET inside the patch module',async()=>{
+ const files:string[]=[];
+ async function walk(directory:string){
+ for(const entry of await readdir(new URL(`../${directory}`,import.meta.url),{withFileTypes:true})){
+ const path=`${directory}/${entry.name}`;
+ if(entry.isDirectory())await walk(path);else if(entry.isFile()&&entry.name.endsWith('.ts'))files.push(path);
+ }
+ }
+ await walk('src');
+ const dynamic:string[]=[],direct:string[]=[];
+ for(const file of files){
+ const source=await readFile(new URL(`../${file}`,import.meta.url),'utf8');
+ if(setsCardsDynamically(source))dynamic.push(file);
+ const columns=stateColumnsAssignedByDirectSql(source,CARD_STATE_COLUMNS);
+ if(columns.length)direct.push(`${file}: ${columns.join(', ')}`);
+ }
+ expect(dynamic).toEqual([DYNAMIC_CARD_SET_FILE]);
+ expect(direct).toEqual([]);
+});
+it('detects injected state column writes and dynamic card SET outside the patch module',()=>{
+ expect(stateColumnsAssignedByDirectSql("await sql`UPDATE cards SET status='done', version=version+1 WHERE id=${id}`",CARD_STATE_COLUMNS)).toEqual(['status']);
+ expect(stateColumnsAssignedByDirectSql("await sql`UPDATE cards\n SET brief=${b},\n limit_resume_at=NULL WHERE id=${id}`",CARD_STATE_COLUMNS)).toEqual(['limit_resume_at']);
+ expect(stateColumnsAssignedByDirectSql("await sql`UPDATE cards SET folder_id=${f}, position_key=${p} WHERE id=${id}`",CARD_STATE_COLUMNS)).toEqual([]);
+ expect(setsCardsDynamically("await sql`UPDATE cards SET ${sql(fields)} WHERE id=${id}`")).toBe(true);
+ expect(setsCardsDynamically("await sql`UPDATE cards SET brief=${b} WHERE id=${id}`")).toBe(false);
 });

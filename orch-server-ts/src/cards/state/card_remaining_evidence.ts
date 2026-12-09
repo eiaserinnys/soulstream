@@ -3,7 +3,7 @@ import type { ServerEvidenceStage } from './card_server_command.js';
 
 export const CARD_REMAINING_EVIDENCE_STAGES={
  BULK_SET_STATUS:['ownerState','claim'],MERGE_SOURCE:['pending'],UPDATE_UNSTARTED:['pending'],SAVE_EXECUTION_SETTINGS:['pending'],
- PATCH_CARD_CONTROL:[],REGISTER_REPLACEMENT:[],
+ PATCH_CARD_CONTROL:[],REGISTER_REPLACEMENT:[],RELEASE_RESERVATION:[],
 } as const;
 /** The service and frozen-row predictor share presence and relationship derivation. */
 export function remainingCardEvidence(input:{loaded:readonly ServerEvidenceStage[];pendingRows?:readonly unknown[];
