@@ -14,7 +14,7 @@ import { useSettingsWorkspace, type SettingsAccessLinkDestination } from '../Set
 import { useAdminSetting } from '../useAdminSetting';
 import { AccessLinkEditor } from './AccessLinkEditor';
 import { AccessLinkList } from './AccessLinkList';
-import { focusSoon } from './focus';
+import { focusSoon } from '../connections/focus';
 
 interface Props { flattened: boolean; serverUrl: string; active: boolean }
 /** 링크 목록과 영구 세션 목록. 세션 목록을 못 읽어도 목록은 그리고 대상은 ID로 보인다. */
