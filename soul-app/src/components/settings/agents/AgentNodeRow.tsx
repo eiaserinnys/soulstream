@@ -3,14 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useTokens } from '../../../theme';
 import { DisclosureIcon } from '../../DisclosureIcon';
+import { useSettingsFormStyles } from '../SettingsFormParts';
 import { AgentNodeDots, useIdentifierStyle } from './agentParts';
 
 /** 노드 한 줄: 연결 점, 노드 이름, 요약, 컨트롤, 펼침. MCP 탭과 노드 탭이 같이 쓴다. */
-export function AgentNodeRow({ testID, nodeId, emptyLabel, connected, summary, control, note, action, expanded, onToggle, children }: {
+export function AgentNodeRow({ testID, nodeId, label, connected, summary, control, note, action, expanded, onToggle, children }: {
   testID?: string;
   nodeId: string;
-  /** 노드를 아직 고르지 않았을 때 이름 자리에 서는 보통 글꼴 글. */
-  emptyLabel?: string;
+  /** 주면 노드 이름 자리에 이 이름표를 쓴다(노드 ID 는 아래 고르기 칸에 한 번만 나온다). 점은 노드를 골랐을 때만 그린다. */
+  label?: string;
   connected: boolean;
   summary?: string;
   control?: ReactNode;
@@ -25,11 +26,12 @@ export function AgentNodeRow({ testID, nodeId, emptyLabel, connected, summary, c
   const { t: translate } = useTranslation();
   const t = useTokens();
   const identifier = useIdentifierStyle();
+  const styles = useSettingsFormStyles();
   const head = <>
-    <AgentNodeDots nodes={[{ label: translate(connected ? 'agents:node.connected' : 'agents:node.disconnected'), state: connected ? 'on' : 'off' }]}/>
-    {nodeId || !emptyLabel
-      ? <Text numberOfLines={1} style={[identifier, { color: t.colors.textPrimary, flexShrink: 1 }]}>{nodeId}</Text>
-      : <Text numberOfLines={1} style={[t.foundation.typography.body, { color: t.colors.textMuted, flexShrink: 1 }]}>{emptyLabel}</Text>}
+    {nodeId ? <AgentNodeDots nodes={[{ label: translate(connected ? 'agents:node.connected' : 'agents:node.disconnected'), state: connected ? 'on' : 'off' }]}/> : null}
+    {label
+      ? <Text numberOfLines={1} style={[styles.label, { marginBottom: 0, flexShrink: 1 }]}>{label}</Text>
+      : <Text numberOfLines={1} style={[identifier, { color: t.colors.textPrimary, flexShrink: 1 }]}>{nodeId}</Text>}
     {summary ? <Text numberOfLines={1} style={[t.foundation.typography.meta, { color: t.colors.textMuted, flexShrink: 1 }]}>{summary}</Text> : null}
     <View style={{ flex: 1 }}/>
     {onToggle ? <DisclosureIcon expanded={!!expanded}/> : null}

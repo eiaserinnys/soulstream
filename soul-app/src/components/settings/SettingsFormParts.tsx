@@ -15,7 +15,7 @@ export function useSettingsFormStyles() {
   return useMemo(() => makeStyles(t), [t]);
 }
 
-export function SettingsInput({ label, variant, presentation = 'default', locked = false, trailing, ...props }: { label: string; variant?: 'chat' | 'code'; presentation?: 'default' | 'manuscript';
+export function SettingsInput({ label, variant, presentation = 'default', locked = false, trailing, inputRef, ...props }: { label: string; variant?: 'chat' | 'code'; presentation?: 'default' | 'manuscript'; inputRef?: React.Ref<TextInput>;
   /** 지금은 고칠 수 없는 칸. 모양은 그대로 두고 바탕과 글만 흐리게 한다. */ locked?: boolean;
   /** 칸 안 오른쪽 끝의 행 조작. 칸의 폭은 다른 칸과 같다. */ trailing?: React.ReactNode } & React.ComponentProps<typeof TextInput>) {
   const t = useTokens(); const styles = useSettingsFormStyles();
@@ -24,7 +24,7 @@ export function SettingsInput({ label, variant, presentation = 'default', locked
   const chatTypography = variant === 'chat'
     ? { fontSize: t.chatFontSize.body, lineHeight: t.chatFontSize.body * t.lineHeightRatio }
     : undefined;
-  const codeTypography = variant === 'code'
+  const codeTypography = variant === 'code' && (props.value ?? props.defaultValue ?? '') !== ''
     ? { ...t.foundation.typography.mono, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }
     : undefined;
   const baseLineHeight = variant === 'chat'
@@ -40,7 +40,7 @@ export function SettingsInput({ label, variant, presentation = 'default', locked
     ? { autoCapitalize: 'none' as const, autoCorrect: false, spellCheck: false, keyboardType: 'ascii-capable' as const }
     : undefined;
   const input = <TextInput {...codeInputProps} {...props} editable={locked ? false : props.editable} accessibilityLabel={props.accessibilityLabel ?? label}
-    ref={props.multiline ? measurement.ref : undefined} onContentSizeChange={props.multiline ? measurement.onContentSizeChange : undefined}
+    ref={props.multiline ? measurement.ref : inputRef} onContentSizeChange={props.multiline ? measurement.onContentSizeChange : undefined}
     scrollEnabled={props.multiline ? false : undefined} onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }}
     style={[styles.input, chatTypography, codeTypography, variant === 'chat' && presentation === 'manuscript' && { borderColor: t.persistentSession.line }, variant === 'chat' && Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : undefined, props.multiline && { height, paddingVertical: expanded ? t.spacing.sm : (singleLine - lineHeight - styles.input.borderWidth * 2) / 2, textAlignVertical: expanded ? 'top' : 'center' }, focused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }, locked && styles.inputLocked, trailing ? { paddingRight: t.hitTarget.min } : undefined]}
     placeholderTextColor={t.colors.textPlaceholder} />;

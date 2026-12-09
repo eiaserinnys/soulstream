@@ -27,6 +27,7 @@ from card2294_app_agents_helpers import (  # noqa: E402
 )
 from card2294_app_git_helpers import LANGS, WIDTHS, scroll_to, shot  # noqa: E402
 from card2294_app_nav_probe import ALLOW, THEMES, WIDE_FROM, ROOT, modal, no_overflow, save  # noqa: E402
+from card2294_app_tools_mcp_review import STATES as REVIEW_STATES  # noqa: E402
 from card2294_app_tools_mcp_helpers import (  # noqa: E402
     FILE_AGENT, TABS, active, check_tab_row, go_tab, mcp_words, open_tab, start_aligned,
 )
@@ -318,6 +319,10 @@ def focus_after_press(page, ctx):
     scroll_to(page, add)
     add.click()
     steps['바인딩 더하기'] = active(page)
+    save_button(page).click()
+    page.wait_for_timeout(500)
+    steps['빈 칸 저장 막힘'] = active(page)
+    assert steps['빈 칸 저장 막힘']['id'] == 'agent-binding-node-4', steps
     pick(page, 'agent-binding-remove-4').click()
     page.wait_for_timeout(300)
     steps['바인딩 빼기'] = active(page)
@@ -345,7 +350,9 @@ def tab_and_escape(page, ctx):
     page.keyboard.press('Escape')
     expect(pick(page, 'agent-mcp-profile-public-node-1-sheet')).to_have_count(0)
     page.wait_for_timeout(600)
-    save(ctx, {'tab': visited, 'after_sheet_escape': active(page)})
+    after_sheet = active(page)
+    save(ctx, {'tab': visited, 'after_sheet_escape': after_sheet})
+    assert after_sheet and after_sheet['id'] == 'agent-mcp-profile-public-node-1', f'시트를 Esc로 닫은 뒤 초점이 연 칸으로 돌아오지 않았다 {after_sheet}'
     page.keyboard.press('Escape')
     expect(modal(page)).to_have_count(0)
 
@@ -389,5 +396,7 @@ def scenario(probe):
         ('op15-tab-escape', tab_and_escape),
     ):
         probe.state(name, run, widths=[390, 834, 1210], themes=THEMES, allow=ALLOW)
+    for name, run, widths in REVIEW_STATES:
+        probe.state(name, run, widths=widths, themes=THEMES, allow=ALLOW)
     probe.state('op16-narrow-overflow', narrow_overflow, widths=[360, 834], themes=THEMES, allow=ALLOW)
     probe.state('op18-resize', resize, widths=[1210], themes=THEMES, allow=ALLOW)

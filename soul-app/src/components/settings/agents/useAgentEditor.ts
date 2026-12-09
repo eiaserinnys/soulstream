@@ -47,6 +47,7 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
   const [portrait, setPortrait] = useState<PortraitEdit>(NO_PORTRAIT_EDIT);
   const [tab, setTab] = useState<AgentEditorTab>('overview');
   const [validateBindings, setValidateBindings] = useState(false);
+  const [bindingFocus, setBindingFocus] = useState(0);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [conflict, setConflict] = useState(false);
@@ -72,7 +73,7 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
   const dirty = Object.keys(changes).length > 0;
   const saveBlocked = mcp.conflict && Object.keys(profileChanges).length === 0;
 
-  const clearEdits = () => { setPortrait(NO_PORTRAIT_EDIT); setErrors([]); setConflict(false); setNotice(null); setValidateBindings(false); mcp.discard(); };
+  const clearEdits = () => { setPortrait(NO_PORTRAIT_EDIT); setErrors([]); setConflict(false); setNotice(null); setValidateBindings(false); setBindingFocus(0); mcp.discard(); };
   const refreshPortraits = () => useAgentPortraitStore.getState().refresh(serverUrl, useAuthStore.getState().jwt ?? '');
 
   const read = async (id: string) => {
@@ -155,6 +156,7 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
     if (draft.node_bindings.some(({ node_id, workspace_dir }) => !node_id.trim() || !workspace_dir.trim())) {
       setTab('nodes');
       setValidateBindings(true);
+      setBindingFocus(count => count + 1);
       return;
     }
     setValidateBindings(false);
@@ -241,7 +243,7 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
 
   return {
     targetKey, nodeAgentId, isNew, draft, saved: current?.saved ?? null, loading, changes, tab: visibleTab, setTab,
-    mcp, validateBindings, tabEnabled: (candidate: AgentEditorTab) => isAgentTabEnabled(candidate, { nodeAgent: !!nodeAgentId, isNew }),
+    mcp, validateBindings, bindingFocus, consumeBindingFocus: () => setBindingFocus(0), tabEnabled: (candidate: AgentEditorTab) => isAgentTabEnabled(candidate, { nodeAgent: !!nodeAgentId, isNew }),
     saving, errors, conflict, notice, portrait, savedPortraitUrl,
     change(next: Partial<ProfileDraft>) {
       setEditing(value => value && { ...value, draft: { ...value.draft, ...next } });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Text, View } from 'react-native';
 import { mcpProfileName } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
@@ -11,7 +11,7 @@ import { AgentMcpPreview } from './AgentMcpPreview';
 import { isMcpForbidden, mcpRequestFailureText } from './agentMcpFailure';
 import { AgentNodeRow } from './AgentNodeRow';
 import { AgentPickField } from './AgentPickField';
-import { useIdentifierStyle } from './agentParts';
+import { focusElement, useIdentifierStyle } from './agentParts';
 import type { AgentMcp } from './useAgentMcp';
 
 export function AgentMcpTab({ mcp, placedNodeIds }: { mcp: AgentMcp; placedNodeIds: string[] }) {
@@ -23,6 +23,9 @@ export function AgentMcpTab({ mcp, placedNodeIds }: { mcp: AgentMcp; placedNodeI
   const [busy, setBusy] = useState(false);
   const [forked, setForked] = useState(false);
   const { config } = mcp;
+  const profileFields = useRef<Record<string, View | null>>({});
+  const forkButtons = useRef<Record<string, View | null>>({});
+  const focusLater = (field: Record<string, View | null>, nodeId: string) => setTimeout(() => focusElement({ current: field[nodeId] ?? null }), 100);
 
   const toggle = (nodeId: string) => setExpanded(current => {
     const next = new Set(current);
@@ -31,13 +34,15 @@ export function AgentMcpTab({ mcp, placedNodeIds }: { mcp: AgentMcp; placedNodeI
   });
   const fork = async (nodeId: string) => {
     setBusy(true);
-    setForked(await mcp.fork(nodeId));
+    const done = await mcp.fork(nodeId);
+    setForked(done);
     setBusy(false);
+    focusLater(done ? profileFields.current : forkButtons.current, nodeId);
   };
   const askFork = (nodeId: string, profileId: string) => {
     setForked(false);
     Alert.alert(translate('mcp:forkProfile'), translate('mcp:confirmFork', { node: nodeId, profile: mcpProfileName(config!, profileId) }), [
-      { text: translate('mcp:cancel'), style: 'cancel' },
+      { text: translate('mcp:cancel'), style: 'cancel', onPress: () => focusLater(forkButtons.current, nodeId) },
       { text: translate('mcp:fork'), onPress: () => void fork(nodeId) },
     ]);
   };
@@ -63,7 +68,7 @@ export function AgentMcpTab({ mcp, placedNodeIds }: { mcp: AgentMcp; placedNodeI
             return <View key={nodeId} style={{ gap: t.spacing.md }}>
               {index > 0 ? <SettingsDivider/> : null}
               <AgentNodeRow testID={`agent-mcp-node-${nodeId}`} nodeId={nodeId} connected={connected} expanded={expanded.has(nodeId)} onToggle={() => toggle(nodeId)}
-                control={<AgentPickField testID={`agent-mcp-profile-${nodeId}`} label={text('agents:mcpTab.nodeProfile', { node: nodeId })} selected={profileId}
+                control={<AgentPickField testID={`agent-mcp-profile-${nodeId}`} triggerRef={field => { profileFields.current[nodeId] = field; }} label={text('agents:mcpTab.nodeProfile', { node: nodeId })} selected={profileId}
                   selectedLabel={profileId ? mcpProfileName(config, profileId) : text('mcp:noConnection')}
                   options={[{ id: '', label: text('mcp:noConnection') }, ...config.profiles.map(item => ({ id: item.id, label: mcpProfileName(config, item.id) }))]}
                   onSelect={next => { setForked(false); mcp.choose(nodeId, next); }}/>}
@@ -73,7 +78,7 @@ export function AgentMcpTab({ mcp, placedNodeIds }: { mcp: AgentMcp; placedNodeI
                     {others.map((item, at) => <Text key={`${item.agent_id}:${item.node_id}`} selectable style={[styles.help, identifier]}>{`${item.agent_id} (${item.node_id})${at < others.length - 1 ? ',' : ''}`}</Text>)}
                   </View>
                   <View style={styles.actions}>
-                    <SettingsAction testID={`agent-mcp-fork-${nodeId}`} label={text('mcp:forkForAgent')} blocked={mcp.changeCount > 0 || busy} onPress={() => askFork(nodeId, profileId)}/>
+                    <SettingsAction testID={`agent-mcp-fork-${nodeId}`} actionRef={button => { forkButtons.current[nodeId] = button; }} label={text('mcp:forkForAgent')} blocked={mcp.changeCount > 0 || busy} onPress={() => askFork(nodeId, profileId)}/>
                   </View>
                   {mcp.changeCount > 0 ? <Text style={styles.help}>{text('agents:mcpTab.forkAfterSave')}</Text> : null}
                 </View> : null}>
@@ -82,7 +87,10 @@ export function AgentMcpTab({ mcp, placedNodeIds }: { mcp: AgentMcp; placedNodeI
             </View>;
           })}
         </View>}
-      {unmanaged.length ? <Text selectable style={styles.help}>{`${text('agents:mcpTab.unmanaged')}: ${unmanaged.join(', ')}`}</Text> : null}
+      {unmanaged.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: t.spacing.sm }}>
+        <Text style={styles.help}>{`${text('agents:mcpTab.unmanaged')}:`}</Text>
+        {unmanaged.map((nodeId, at) => <Text key={nodeId} selectable style={[styles.help, identifier]}>{`${nodeId}${at < unmanaged.length - 1 ? ',' : ''}`}</Text>)}
+      </View> : null}
     </>;
   };
 

@@ -31,10 +31,12 @@ export function AgentPickField({ testID, label, selected, selectedLabel, options
   const rows = options.filter(option => !needle || `${option.label}\n${option.id}`.toLocaleLowerCase().includes(needle));
   const search = translate('agents:editor.search', { count: options.length });
   const textStyle = [identifiers ? identifier : styles.body, { color: t.colors.textPrimary }];
+  const empty = identifiers && !selected;
+  const triggerStyle = empty ? [styles.body, { color: t.colors.textMuted }] : textStyle;
   return <View>
     <SettingsPickerTrigger testID={testID} triggerRef={triggerRef} accessibilityLabel={`${label}: ${selectedLabel}`} chevronStyle={styles.body}
       onPress={() => { setQuery(''); setOpen(true); }}>
-      <Text numberOfLines={1} style={[textStyle, { flexShrink: 1 }, invalid && { color: t.colors.errorText }]}>{selectedLabel}</Text>
+      <Text numberOfLines={1} style={[triggerStyle, { flexShrink: 1 }, invalid && { color: t.colors.errorText }]}>{selectedLabel}</Text>
     </SettingsPickerTrigger>
     {open ? <SettingsPickerSheet title={label} testID={`${testID}-sheet`} closeTestID={`${testID}-close`} onClose={() => setOpen(false)}
       search={{ accessibilityLabel: search, placeholder: search, value: query, onChangeText: setQuery, autoCapitalize: 'none', autoCorrect: false }}>
