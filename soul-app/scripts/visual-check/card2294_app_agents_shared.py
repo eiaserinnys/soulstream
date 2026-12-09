@@ -14,6 +14,8 @@ from playwright.sync_api import expect
 from card2294_app_nav_probe import modal, open_settings
 
 FROZEN = datetime(2026, 10, 6, 3, 0, tzinfo=timezone.utc)
+SEGMENTS_JS = """() => [...document.querySelectorAll('[data-testid^="settings-segment-"][data-testid$="-track"]')]
+  .map(track => track.outerHTML)"""
 
 
 def category(name):
@@ -60,7 +62,7 @@ def capture(context, ctx, base_url, state, reach, path):
         page.wait_for_timeout(2000)
         page.mouse.move(0, 0)
         target.screenshot(path=str(path), animations='disabled')
-        return has_agents
+        return has_agents, page.evaluate(SEGMENTS_JS)
     finally:
         page.close()
 
@@ -70,12 +72,18 @@ def compare_shared_screens(probe, page, ctx):
     assert (bundle / 'assets/ios-components/index.html').is_file(), f'기준 번들이 없다. 이 파일 머리말대로 main을 {bundle}에 export한다'
     before_url = probe.serve(bundle)
     changed = {}
+    segments = 0
     for name, state, reach in SCREENS:
         paths = {side: ctx['out'] / f"shared-{name}-{side}-{ctx['width']}-{ctx['theme']}.png" for side in ('before', 'after')}
-        assert capture(page.context, ctx, before_url, state, reach, paths['before']) == 0, '기준 번들에 이 단위의 항목이 있다'
-        assert capture(page.context, ctx, ctx['base_url'], state, reach, paths['after']) == 1
+        old_agents, old_segments = capture(page.context, ctx, before_url, state, reach, paths['before'])
+        new_agents, new_segments = capture(page.context, ctx, ctx['base_url'], state, reach, paths['after'])
+        assert (old_agents, new_agents) == (0, 1), '기준 번들이 이 단위 전의 것이 아니다'
+        segments += len(new_segments)
+        if old_segments != new_segments:
+            changed[f'{name} 분절 구조'] = (len(old_segments), len(new_segments))
         before, after = (Image.open(paths[side]).convert('RGB') for side in ('before', 'after'))
         box = ImageChops.difference(before, after).getbbox() if before.size == after.size else (before.size, after.size)
         if box:
-            changed[name] = box
+            changed[f'{name} 화소'] = box
+    assert segments, '분절 부품을 하나도 보지 못했다'
     assert not changed, f'다른 설정 화면이 이 단위 전과 다르다 {changed}'
