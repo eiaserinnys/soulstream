@@ -19,7 +19,7 @@ const settingFields = {
   show_turn_usage: z.boolean().optional(),
   animate_character: z.boolean().optional(),
   show_work_details: z.boolean().optional(),
-  notify_node_connected: z.boolean().optional().describe("노드가 연결되면 이 PAS에 시스템 메시지로 알린다. 기본 켜짐"),
+  notify_node_connected: z.boolean().optional().describe("노드가 연결되면 이 PAS에 시스템 메시지로 알린다. 설정하지 않으면 기본 PAS는 켜짐, 다른 PAS는 꺼짐"),
 };
 
 export const persistentSessionSettingsTools = {

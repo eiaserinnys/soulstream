@@ -3,6 +3,7 @@ import {
   readPersistentEnabled,
   readPersistentPendingTarget,
   readStoredPersistentSettings,
+  resolveNotifyNodeConnected,
   type PersistentModelSelection,
   type PersistentPendingTarget,
   type StoredPersistentSettings,
@@ -16,8 +17,8 @@ export type PersistentModelSelectionView = {
   node_id?: string;
 };
 
-export type PersistentSettingsView = Omit<StoredPersistentSettings, "default_model" | "fallback_models"> &
-  { default_model: PersistentModelSelectionView; fallback_models: PersistentModelSelectionView[] };
+export type PersistentSettingsView = Omit<StoredPersistentSettings, "default_model" | "fallback_models" | "notify_node_connected"> &
+  { default_model: PersistentModelSelectionView; fallback_models: PersistentModelSelectionView[]; notify_node_connected: boolean };
 
 export type PersistentSessionResource = {
   persistent_report: PersistentReportEntry[];
@@ -51,9 +52,12 @@ export function buildPersistentSessionResource(
   row: PersistentSessionRowSource,
   agentName: string | null,
   fallbackModelsDefault: readonly PersistentModelSelection[],
+  defaultPasAgentId: string | null | undefined,
 ): PersistentSessionResource {
   const current = currentModelOfRow(row);
   const stored = readStoredPersistentSettings(row.metadata, fallbackModelsDefault);
+  const agentId = stringOrNull(row.agent_id);
+  const notifyNodeConnected = resolveNotifyNodeConnected(stored?.notify_node_connected, agentId, defaultPasAgentId);
   // A PAS that predates persistent_settings reads as its current model with server display defaults;
   // nothing is written until the first save.
   const settings: PersistentSettingsView = stored === undefined
@@ -67,7 +71,7 @@ export function buildPersistentSessionResource(
         show_turn_usage: PERSISTENT_SETTINGS_DEFAULTS.show_turn_usage,
         animate_character: PERSISTENT_SETTINGS_DEFAULTS.animate_character,
         show_work_details: PERSISTENT_SETTINGS_DEFAULTS.show_work_details,
-        notify_node_connected: PERSISTENT_SETTINGS_DEFAULTS.notify_node_connected,
+        notify_node_connected: notifyNodeConnected,
       }
     : {
         default_model: stored.default_model ?? { model_preset: null, reasoning_effort: null },
@@ -83,9 +87,8 @@ export function buildPersistentSessionResource(
         show_turn_usage: stored.show_turn_usage,
         animate_character: stored.animate_character,
         show_work_details: stored.show_work_details,
-        notify_node_connected: stored.notify_node_connected,
+        notify_node_connected: notifyNodeConnected,
       };
-  const agentId = stringOrNull(row.agent_id);
   return {
     session_id: String(row.session_id),
     display_name: typeof row.display_name === "string" ? row.display_name : null,
