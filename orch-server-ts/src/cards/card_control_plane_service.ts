@@ -8,7 +8,7 @@ import { CARD_FAILURES, formatCardDecisionFailure } from './state/card_decision_
 import { humanCardEvidence } from './state/card_human_evidence.js';
 import { assertCardCommandEntrance } from './state/card_command_entrance.js';
 import type { CardBindingValues } from './state/card_write_intent.js';
-import { patchCardTx } from "./control_plane/card_patch.js";
+import { patchCardContentTx, patchDecidedCardTx, type CardContentWrite } from "./control_plane/card_patch.js";
 import { isConnectedMessaging } from "../settings/messaging_policy.js";
 import type { SqlClient as DeliverySqlClient } from "../control_plane/control_plane_types.js";
 import { SessionDeliveryLookupRepository } from "../control_plane/repositories/session_delivery_lookup_repository.js";
@@ -138,7 +138,7 @@ export class CardControlPlaneService {
     this.mcpRead=new CardMcpReadService(repoSql, corsAllowedOrigins);
     this.maintenance=new CardMaintenanceService({
       sql:repoSql,repo:this.repo,core:this.core,
-      patchTx:(sql,card,fields,actor,eventId)=>this.patch(sql,card,fields,actor,eventId),
+      patchDecisionTx:(sql,card,writes,actor,eventId)=>this.patchDecisionWrites(sql,card,writes,actor,eventId),
       statusTx:(sql,card,eventId,params,payload)=>this.applyStatusTx(sql,card,eventId,params,payload),
       afterCommit:(changes,dependencyCards)=>this.afterCommitMaintenance(changes,dependencyCards),
     });
@@ -810,7 +810,7 @@ export class CardControlPlaneService {
     });
   }
   private async applyStatusTx(sql:RepositorySql,card:CardRow,eventId:number|null,
-    params:CardMutationParams & {status:CardStatus},payload:Record<string,unknown>):Promise<Record<string,unknown>> {
+    params:CardMutationParams & {status:CardStatus},payload:Record<string,unknown>):Promise<DecodedCardWrite[]> {
     const command={...params,type:'BULK_SET_STATUS'} as const;
     const decision=await readRemainingCardDecision(sql,card,command,params);
     const {writes}=await this.humanDecision(sql,card,command,params,eventId,[],{}, {},decision);
@@ -819,7 +819,7 @@ export class CardControlPlaneService {
       Object.assign(card,{assignee_kind:fields.assignee_kind,assignee_session_id:fields.assignee_session_id,assignee_agent_id:null});
       payload.claimed_assignee=true;
     }
-    return fields;
+    return writes;
   }
   private async mutateCard(params:CardMutationParams,operationType:string,payload:Record<string,unknown>,apply:(sql:RepositorySql,card:CardRow,eventId:number | null,payload:Record<string,unknown>)=>Promise<void | boolean>,notifyMutation=true,beforeApply?:(card:CardRow,payload:Record<string,unknown>)=>void) {
     const card=await this.repo.getCard(params.cardId);
@@ -926,8 +926,8 @@ export class CardControlPlaneService {
       WHERE card_id=${cardId} AND answer IS NULL AND withdrawn_at IS NULL RETURNING id`;
     return closed.length>0;
   }
-  private async patch(sql:RepositorySql,card:CardRow,fields:Record<string,unknown>,actor:FolderActorParams,eventId:number | null) {
-    await patchCardTx(sql,card,fields,actor,eventId);
+  private async patch(sql:RepositorySql,card:CardRow,fields:CardContentWrite,actor:FolderActorParams,eventId:number | null) {
+    await patchCardContentTx(sql,card,fields,actor,eventId);
   }
   private async serverDecision(sql:RepositorySql,card:CardRow,command:ServerCardCommand,params:FolderActorParams,eventId:number|null,payload?:Record<string,unknown>) {
     const reader=cardServerEvidenceReader(sql,card,command,params,this.control?.defaultExecutionNodeId,this.control?.systemTimezone);
@@ -962,12 +962,7 @@ export class CardControlPlaneService {
     return {decision,writes};
   }
   private async patchDecisionWrites(sql:RepositorySql,card:CardRow,writes:DecodedCardWrite[],params:FolderActorParams,eventId:number|null,outcome?:string) {
-    for(const write of writes.filter(write=>write.kind==='card')) {
-      const fields={...write.fields};
-      if (outcome !== undefined && fields.status !== undefined && fields.status !== card.status) fields.outcome=outcome;
-      for(const key of ['now','items','verification_condition'])if(fields[key]!==undefined&&fields[key]!==null)fields[key]=sql.json(fields[key] as never);
-      await this.patch(sql,card,fields,params,eventId);
-    }
+    for(const write of writes.filter(write=>write.kind==='card'))await patchDecidedCardTx(sql,card,write,params,eventId,outcome);
   }
   private async lockFolder(sql:RepositorySql,folderId:string) {
     const rows=await sql`SELECT id FROM folders WHERE id=${folderId} FOR UPDATE`;
