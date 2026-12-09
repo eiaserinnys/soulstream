@@ -73,10 +73,10 @@ export function SettingsNotice({ text }: { text: string }) {
 }
 
 /** List head: title and help on the left, its actions on the right. */
-export function SettingsListHeader({ title, help, children }: { title: string; help: string; children: React.ReactNode }) {
+export function SettingsListHeader({ title, help, children }: { title: string; /** 없으면 제목만 선다. */ help?: string; children: React.ReactNode }) {
   const styles = useSettingsFormStyles();
   return <View style={styles.headerRow}>
-    <View style={styles.grow}><Text style={styles.heading}>{title}</Text><Text style={styles.help}>{help}</Text></View>
+    <View style={styles.grow}><Text style={styles.heading}>{title}</Text>{help ? <Text style={styles.help}>{help}</Text> : null}</View>
     <View style={styles.actions}>{children}</View>
   </View>;
 }

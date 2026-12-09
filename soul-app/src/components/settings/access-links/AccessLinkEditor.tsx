@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, Text, TextInput, View, type TextStyle } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
+import { Text, TextInput, View } from 'react-native';
 
 import { createApiClient } from '../../../api/client';
 import { ApiHttpError } from '../../../api/clientCore';
@@ -16,9 +15,11 @@ import { useSettingsReveal } from '../SettingsPageScroll';
 import { SettingsSection } from '../SettingsSection';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { AccessLinkQr } from './AccessLinkQr';
-import { AccessLinkTarget } from './AccessLinkTarget';
-import { DEFAULT_DURATION, DEFAULT_PERMISSIONS, DURATIONS, LABEL_MAX, MANUAL_TARGET, PERMISSIONS, SESSION_ID_PATTERN } from './accessLinksText';
-import { focusAfterSheet, focusNode, focusSoon } from './focus';
+import { ConnectionTarget } from '../connections/ConnectionTarget';
+import { ConnectionValue, connectionValueIds } from '../connections/ConnectionValue';
+import { MANUAL_TARGET, SESSION_ID_PATTERN } from '../connections/connectionsText';
+import { focusAfterSheet, focusNode, focusSoon } from '../connections/focus';
+import { DEFAULT_DURATION, DEFAULT_PERMISSIONS, DURATIONS, LABEL_MAX, PERMISSIONS } from './accessLinksText';
 
 const outcome = (errors: string[]) => ({ errors, conflict: false, saved: false, reload: () => undefined });
 
@@ -46,8 +47,6 @@ export function AccessLinkEditor({ flattened, sessions, onDone }: {
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState(false);
 
   const id = target === MANUAL_TARGET ? manualId.trim() : target;
   const idValid = target !== MANUAL_TARGET || SESSION_ID_PATTERN.test(id);
@@ -67,27 +66,21 @@ export function AccessLinkEditor({ flattened, sessions, onDone }: {
     setBusy(true); setErrors([]); setUnavailable(false);
     try {
       const result = await createApiClient(serverUrl).createAccessLink({ target_session_id: id, label: sender.trim(), permissions: selected, expires_in_seconds: Number(duration) });
-      setIssued(result.url); setCopied(false); setCopyError(false);
+      setIssued(result.url);
     } catch (cause) {
       const status = cause instanceof ApiHttpError ? cause.status : 0;
       if (status === 404) { setUnavailable(true); toProblem(target === MANUAL_TARGET ? manual.current : trigger.current); }
       else setErrors([translate(status === 422 ? 'webhooks:common.checkInput' : 'webhooks:access.createError')]);
     } finally { setBusy(false); }
   }
-  const copy = () => { if (issued) void Clipboard.setStringAsync(issued).then(ok => { setCopied(ok); setCopyError(!ok); }).catch(() => { setCopied(false); setCopyError(true); }); };
   const toggle = (value: AccessLinkGrant) => setSelected(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value]);
-  const wrap = Platform.OS === 'web' ? ({ overflowWrap: 'anywhere' } as TextStyle) : undefined;
 
   const title = translate('settings:tabs.access_links.label');
   if (issued) return <View testID="access-link-result">
     <SettingsSection id="access-link-editor" title={title} flattened={flattened} fullWidthChildIndexes={[0]}>
       <SettingsFormGroup title={translate('webhooks:access.created')}>
         <SettingsNotice text={translate('webhooks:access.urlOnce')} />
-        <Text selectable testID="access-link-url" style={[form.body, form.identifier, wrap]}>{issued}</Text>
-        <View style={form.actions}>
-          <SettingsAction actionRef={copyButton} testID="access-link-copy" primary label={translate(copied ? 'webhooks:common.copied' : 'webhooks:common.copy')} onPress={copy} />
-        </View>
-        {copyError ? <Text testID="access-link-copy-error" accessibilityRole="alert" style={form.errorHelp}>{translate('webhooks:access.copyError')}</Text> : null}
+        <ConnectionValue ids={{ ...connectionValueIds('access-link-url'), copy: 'access-link-copy', error: 'access-link-copy-error' }} value={issued} primary copyRef={copyButton} copyErrorText={translate('webhooks:access.copyError')} />
         <SettingsNotice text={translate('webhooks:access.shareHelp')} />
         <AccessLinkQr testID="access-link-qr" value={issued} label={translate('app-settings:accessLinksSettings.qrLabel')} />
         <View style={form.actions}><SettingsAction testID="access-link-close" label={translate('webhooks:common.close')} onPress={onDone} /></View>
@@ -98,7 +91,7 @@ export function AccessLinkEditor({ flattened, sessions, onDone }: {
   return <View testID="access-link-editor">
     <SettingsSection id="access-link-editor" title={title} flattened={flattened} fullWidthChildIndexes={[0]}>
       <SettingsFormGroup title={translate('webhooks:access.createTitle')}>
-        <AccessLinkTarget sessions={sessions} target={target} manualId={manualId} touched={touched} unavailable={unavailable} triggerRef={trigger} manualRef={manual}
+        <ConnectionTarget testIDPrefix="access-link" sessions={sessions} target={target} manualId={manualId} touched={touched} unavailable={unavailable} triggerRef={trigger} manualRef={manual}
           onTarget={value => { setTarget(value); setUnavailable(false); setTouched(false); }} onManualId={value => { setManualId(value); setUnavailable(false); }} onTouched={() => setTouched(true)}
           onManualChosen={() => focusAfterSheet(() => manual.current)} />
         <SettingsInput inputRef={label} testID="access-link-label" label={translate('webhooks:common.sender')} maxLength={LABEL_MAX} value={sender} onChangeText={setSender} />
