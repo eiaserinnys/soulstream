@@ -1,0 +1,81 @@
+"""공용 설정 부품(분절, 고르기 줄과 시트)을 쓰는 다른 설정 화면이 이 단위 전과 같은지 본다.
+
+기준 번들은 프로브 출력 폴더 옆 `main-bundle`에 둔다. main을 체크아웃한 상태에서 만든다.
+    node soul-app/scripts/export-components.mjs
+    mkdir -p <출력 폴더>/../main-bundle && cp -r unified-dashboard/dist/assets <출력 폴더>/../main-bundle/
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from PIL import Image, ImageChops
+from playwright.sync_api import expect
+
+from card2294_app_nav_probe import modal, open_settings
+
+FROZEN = datetime(2026, 10, 6, 3, 0, tzinfo=timezone.utc)
+
+
+def category(name):
+    def reach(page):
+        page.get_by_test_id(f'settings-category-{name}').click()
+        return modal(page)
+    return reach
+
+
+def persistent_editor(page):
+    page.get_by_test_id('settings-category-persistent').click()
+    page.get_by_test_id('persistent-session-review-pas-1').click()
+    expect(page.get_by_test_id('settings-persistent-editor-scroll')).to_be_visible()
+    return modal(page)
+
+
+def picker_sheet(page):
+    page.get_by_test_id('settings-category-usage-stats').click()
+    filters = page.get_by_test_id('usage-stats-filters')
+    filters.get_by_role('button').first.click()
+    expect(page.get_by_role('button', name='닫기', exact=True)).to_be_visible()
+    return page
+
+
+SCREENS = (
+    ('display', None, category('display')),
+    ('connection', None, category('connection')),
+    ('persistent-editor', None, persistent_editor),
+    ('persistent-defaults', None, category('persistent-defaults')),
+    ('backends', None, category('backends')),
+    ('usage-stats', 'shared&usageStats=fixture', category('usage-stats')),
+    ('picker-sheet', 'shared&usageStats=fixture', picker_sheet),
+)
+
+
+def capture(context, ctx, base_url, state, reach, path):
+    page = context.new_page()
+    try:
+        page.clock.set_fixed_time(FROZEN)
+        page.set_viewport_size({'width': ctx['width'], 'height': 2600})
+        open_settings(page, dict(ctx, base_url=base_url), state)
+        has_agents = page.get_by_test_id('settings-category-agents').count()
+        target = reach(page)
+        page.wait_for_timeout(2000)
+        page.mouse.move(0, 0)
+        target.screenshot(path=str(path), animations='disabled')
+        return has_agents
+    finally:
+        page.close()
+
+
+def compare_shared_screens(probe, page, ctx):
+    bundle = ctx['out'].parent / 'main-bundle'
+    assert (bundle / 'assets/ios-components/index.html').is_file(), f'기준 번들이 없다. 이 파일 머리말대로 main을 {bundle}에 export한다'
+    before_url = probe.serve(bundle)
+    changed = {}
+    for name, state, reach in SCREENS:
+        paths = {side: ctx['out'] / f"shared-{name}-{side}-{ctx['width']}-{ctx['theme']}.png" for side in ('before', 'after')}
+        assert capture(page.context, ctx, before_url, state, reach, paths['before']) == 0, '기준 번들에 이 단위의 항목이 있다'
+        assert capture(page.context, ctx, ctx['base_url'], state, reach, paths['after']) == 1
+        before, after = (Image.open(paths[side]).convert('RGB') for side in ('before', 'after'))
+        box = ImageChops.difference(before, after).getbbox() if before.size == after.size else (before.size, after.size)
+        if box:
+            changed[name] = box
+    assert not changed, f'다른 설정 화면이 이 단위 전과 다르다 {changed}'

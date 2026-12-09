@@ -65,6 +65,12 @@ export function SettingsSegmentedControl<T extends string>({
       style={[variant === 'detail' ? styles.detailTrack : styles.track, intrinsicOptions && variant === 'settings' && styles.intrinsicTrack, (wrap || evenRows) && styles.wrapTrack]}>
       {options.map((option) => {
         const selected = option.value === value;
+        const label = (
+          <Text testID={`settings-segment-${id}-${option.value}-label`} numberOfLines={wrap || evenRows || intrinsicOptions ? 1 : undefined}
+            style={[styles.label, selected && styles.selectedLabel]}>
+            {option.label}
+          </Text>
+        );
         return (
           <TouchableOpacity
             key={option.value}
@@ -93,15 +99,12 @@ export function SettingsSegmentedControl<T extends string>({
                   {option.count !== undefined ? <Text testID={`settings-segment-${id}-${option.value}-count`} style={[styles.detailCount, option.countBadge && styles.detailCountBadge]}>{option.count}</Text> : null}
                   {option.dot ? <View testID={`settings-segment-${id}-${option.value}-dot`} style={styles.detailDot} /> : null}
                 </View>
-              ) : (
-                <View style={option.dot ? styles.labelContent : undefined}>
-                  <Text testID={`settings-segment-${id}-${option.value}-label`} numberOfLines={wrap || evenRows || intrinsicOptions ? 1 : undefined}
-                    style={[styles.label, selected && styles.selectedLabel]}>
-                    {option.label}
-                  </Text>
-                  {option.dot ? <View testID={`settings-segment-${id}-${option.value}-dot`} style={styles.detailDot} /> : null}
+              ) : option.dot ? (
+                <View style={styles.labelContent}>
+                  {label}
+                  <View testID={`settings-segment-${id}-${option.value}-dot`} style={styles.detailDot} />
                 </View>
-              )}
+              ) : label}
               <View
                 testID={`settings-segment-${id}-${option.value}-focus`}
                 pointerEvents="none"

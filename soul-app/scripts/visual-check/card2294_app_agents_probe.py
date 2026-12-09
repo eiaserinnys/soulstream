@@ -11,6 +11,7 @@
 - conflict, rejected, portrait-fail, list-error, empty, loading: 실패와 읽는 중
 - op14-focus, op15-tab-escape, op16-narrow-overflow, op18-resize: ui-design 0절 14~18번
   (17번은 conflict, rejected, portrait-fail, model-fail, list-error)
+- shared-unchanged: 공용 부품을 쓰는 다른 설정 화면이 main과 같음(card2294_app_agents_shared.py의 기준 번들 필요)
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ from card2294_app_agents_helpers import (  # noqa: E402
     CLIPPED_JS, DESCRIPTION_JS, WRITER, alert_choice, assert_layout, detail, enter, field, open_agent,
     panel, png, row, save_button, split, tab, words,
 )
+from card2294_app_agents_shared import compare_shared_screens  # noqa: E402
 from card2294_app_git_helpers import LANGS, WIDTHS, scroll_to, shot  # noqa: E402
 from card2294_app_git_review import assert_toc_icons  # noqa: E402
 from card2294_app_nav_probe import (  # noqa: E402
@@ -480,3 +482,10 @@ def scenario(probe):
         probe.state(name, run, widths=[390, 834, 1210], themes=THEMES, allow=ALLOW)
     probe.state('op16-narrow-overflow', narrow_overflow, widths=[360, 834], themes=THEMES, allow=ALLOW)
     probe.state('op18-resize', resize, widths=[1210], themes=THEMES, allow=ALLOW)
+
+    def shared_unchanged(page, ctx):
+        compare_shared_screens(probe, page, ctx)
+        enter(page, ctx)
+        return modal(page)
+
+    probe.state('shared-unchanged', shared_unchanged, widths=[390], themes=THEMES, allow=ALLOW)
