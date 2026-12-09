@@ -23,6 +23,7 @@
     "chooseASettingToChange": "Choose a setting to change.",
     "working": "Working…",
     "backToAgents": "Back to the previous agent screen",
+    "backToContextBundles": "Back to context bundles",
     "backToUsers": "Back to users",
     "backToAccessLinks": "Back to access links"
   },
@@ -446,5 +447,10 @@
   },
   "accessLinksSettings": {
     "qrLabel": "Access link QR code"
+  },
+  "contextBundles": {
+    "duplicateId": "A bundle with this ID already exists.",
+    "deleteTitle": "Delete bundle {{bundleId}}?",
+    "deleteDetail": "A deleted bundle cannot be restored."
   }
 }

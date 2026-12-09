@@ -23,6 +23,7 @@
     "chooseASettingToChange": "请选择要修改的设置。",
     "working": "正在处理…",
     "backToAgents": "返回智能体的上一页",
+    "backToContextBundles": "返回上下文包的上一页",
     "backToUsers": "返回用户的上一页",
     "backToAccessLinks": "返回接入链接的上一页"
   },
@@ -446,5 +447,10 @@
   },
   "accessLinksSettings": {
     "qrLabel": "接入链接二维码"
+  },
+  "contextBundles": {
+    "duplicateId": "该上下文包 ID 已存在。",
+    "deleteTitle": "要删除上下文包 {{bundleId}} 吗？",
+    "deleteDetail": "删除的上下文包无法恢复。"
   }
 }

@@ -5,6 +5,7 @@ import { AccessLinksSettingsSection } from './access-links/AccessLinksSettingsSe
 import { AIBackendSettingsSection } from './AIBackendSettingsSection';
 import { CardDispatchSettingsSection } from './CardDispatchSettingsSection';
 import { ConnectionSettingsSection } from './ConnectionSettingsSection';
+import { ContextBundlesSettingsSection } from './context-bundles/ContextBundlesSettingsSection';
 import { DiagnosticsSettingsSection } from './DiagnosticsSettingsSection';
 import { DisplaySettingsSection } from './DisplaySettingsSection';
 import { GitSettingsSection } from './git/GitSettingsSection';
@@ -30,6 +31,7 @@ export type SettingsCategory =
   | 'access-links'
   | 'connection'
   | 'agents'
+  | 'context-bundles'
   | 'nodes'
   | 'node-placement'
   | 'backends'
@@ -99,6 +101,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
   { id: 'agents', group: 'agents', adminOnly: true, labelKey: 'settings:tabs.agents.label', descriptionKey: 'app-settings:settingsCategories.agentProfiles', icon: 'person-circle-outline',
     screen: ({ serverUrl, active }) => <AgentsSettingsSection serverUrl={serverUrl} active={active}/>,
     nested: { destination: 'agents', backLabelKey: 'app-settings:settingsScreen.backToAgents', create: { id: 'agent-add', labelKey: 'agents:editor.newAgent' }, sideBySide: true } },
+  { id: 'context-bundles', group: 'agents', adminOnly: true, labelKey: 'settings:tabs.context_bundles.label', descriptionKey: 'settings:tabs.context_bundles.description', icon: 'albums-outline',
+    screen: ({ serverUrl, active }) => <ContextBundlesSettingsSection serverUrl={serverUrl} active={active}/>,
+    nested: { destination: 'contextBundles', backLabelKey: 'app-settings:settingsScreen.backToContextBundles', create: { id: 'bundle-add', labelKey: 'agents:bundle.new' }, sideBySide: true } },
   { id: 'persistent', group: 'sessions', labelKey: 'settings:tabs.persistent.label', descriptionKey: 'app-settings:persistentSessionViews.manageOngoingSessions', icon: 'infinite-outline',
     screen: ({ serverUrl }) => <PersistentSessionsSettingsSection serverUrl={serverUrl}/>,
     nested: { destination: 'persistent', backLabelKey: 'app-settings:settingsScreen.backToPersistentAgentSessions' } },

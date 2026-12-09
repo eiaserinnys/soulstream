@@ -176,6 +176,12 @@
       "source": "settings/agents/useAgentEditor.ts"
     },
     {
+      "title": "번들 삭제",
+      "message": "삭제한 번들은 되돌릴 수 없습니다.",
+      "confirmText": "번들 삭제",
+      "source": "settings/context-bundles/useContextBundleSettings.ts"
+    },
+    {
       "title": "프로필 분리",
       "message": "공개 예시 프로필 A 프로필을 복사해 public-node의 이 에이전트에 연결할까요?",
       "confirmText": "분리",
@@ -216,6 +222,7 @@
     "components/settings/access-links/AccessLinkList.tsx",
     "components/settings/agents/agentPortraitDraft.ts",
     "components/settings/agents/useAgentEditor.ts",
+    "components/settings/context-bundles/useContextBundleSettings.ts",
     "components/settings/records/UserEditor.tsx",
     "hooks/useCardActions.ts",
     "hooks/useCardComments.ts",

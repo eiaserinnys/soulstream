@@ -15,19 +15,21 @@ export interface SettingsSaveScope {
 export type SettingsJobDestination = { kind: 'list' } | { kind: 'editor'; jobId?: string } | { kind: 'history'; jobId: string };
 export type SettingsPersistentDestination = { kind: 'list' } | { kind: 'editor'; sessionId?: string };
 export type SettingsAgentsDestination = { kind: 'list' } | { kind: 'editor'; agentId?: string; nodeAgentId?: string };
+export type SettingsContextBundleDestination = { kind: 'list' } | { kind: 'editor'; bundleId?: string } | { kind: 'overview' };
 export type SettingsSkillDestination = { kind: 'list' } | { kind: 'detail'; target: 'skill' | 'catalog'; name: string };
 export type SettingsUserDestination = { kind: 'list' } | { kind: 'editor'; email?: string };
 export type SettingsAccessLinkDestination = { kind: 'list' } | { kind: 'editor' };
 export interface SettingsDestinations {
   accessLinks: SettingsAccessLinkDestination;
   agents: SettingsAgentsDestination;
+  contextBundles: SettingsContextBundleDestination;
   jobs: SettingsJobDestination;
   persistent: SettingsPersistentDestination;
   skills: SettingsSkillDestination;
   users: SettingsUserDestination;
 }
 export type SettingsDestinationKey = keyof SettingsDestinations;
-export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { accessLinks: { kind: 'list' }, agents: { kind: 'list' }, jobs: { kind: 'list' }, persistent: { kind: 'list' }, skills: { kind: 'list' }, users: { kind: 'list' } };
+export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { accessLinks: { kind: 'list' }, agents: { kind: 'list' }, contextBundles: { kind: 'list' }, jobs: { kind: 'list' }, persistent: { kind: 'list' }, skills: { kind: 'list' }, users: { kind: 'list' } };
 export interface SettingsWorkspaceState {
   category: SettingsCategory | null;
   wide: boolean;
