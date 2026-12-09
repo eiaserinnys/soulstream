@@ -28,11 +28,7 @@ describe("SessionMutationHostClient", () => {
 
     await client.transitionSession(
       "session-a",
-      {
-        status: "running",
-        termination_reason: null,
-        review_state: "not_required",
-      },
+      { status: "running" },
       "transition-session-a-1",
       updatedAt,
     );
@@ -45,11 +41,7 @@ describe("SessionMutationHostClient", () => {
     expect(JSON.parse(String(init.body))).toEqual({
       args: [{
         session_id: "session-a",
-        fields: {
-          status: "running",
-          termination_reason: null,
-          review_state: "not_required",
-        },
+        fields: { status: "running" },
         idempotency_key: "transition-session-a-1",
         updated_at: updatedAt.toISOString(),
       }],

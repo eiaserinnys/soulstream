@@ -763,7 +763,7 @@ describe("control-plane host routes", () => {
     expect(storedPayload).toEqual(payload);
   });
 
-  it("preserves session transition fields, idempotency, and timestamps across the host boundary", async () => {
+  it("preserves the running transition, idempotency, and timestamps across the host boundary", async () => {
     const transitionSession = vi.fn(async (input: unknown) => ({ input }));
     const app = Fastify();
     apps.push(app);
@@ -782,11 +782,7 @@ describe("control-plane host routes", () => {
       payload: {
         args: [{
           session_id: "session-1",
-          fields: {
-            status: "interrupted",
-            last_read_event_id: 12,
-            termination_reason: "killed",
-          },
+          fields: { status: "running" },
           idempotency_key: "transition-session-1",
           updated_at: "2026-08-06T10:00:00.000Z",
         }],
@@ -796,14 +792,46 @@ describe("control-plane host routes", () => {
     expect(response.statusCode).toBe(200);
     expect(transitionSession).toHaveBeenCalledWith({
       sessionId: "session-1",
-      fields: {
-        status: "interrupted",
-        lastReadEventId: 12,
-        terminationReason: "killed",
-      },
+      fields: { status: "running" },
       idempotencyKey: "transition-session-1",
       updatedAt: new Date("2026-08-06T10:00:00.000Z"),
     });
+  });
+
+  it.each([
+    ["a status other than running", { status: "completed" }],
+    ["a missing status", {}],
+    ["an unknown field next to running", { status: "running", was_running_at_shutdown: true }],
+    ["a termination field", { status: "running", termination_reason: "killed" }],
+    ["fields that are not an object", "running"],
+  ])("rejects transition_session with %s before the repository is called", async (_label, fields) => {
+    const transitionSession = vi.fn(async (input: unknown) => ({ input }));
+    const app = Fastify();
+    apps.push(app);
+    registerPersistenceHostRoutes(app, {
+      nodeCredentials: null,
+      authBearerToken: token,
+      repositoryProvider: async () => ({
+        sessionMutations: { transitionSession },
+      }) as unknown as PersistenceHostRepositories,
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/session-data/host/transition_session",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        args: [{
+          session_id: "session-1",
+          fields,
+          idempotency_key: "transition-session-2",
+          updated_at: "2026-08-06T10:00:00.000Z",
+        }],
+      },
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(transitionSession).not.toHaveBeenCalled();
   });
 
   it("dispatches every session-data operation in the exported whitelist", async () => {
@@ -859,7 +887,11 @@ describe("control-plane host routes", () => {
         method: "POST",
         url: `/api/session-data/host/${operation}`,
         headers: { authorization: `Bearer ${token}` },
-        payload: { args: operation === "existing_session_ids" ? [["s1"]] : [] },
+        payload: {
+          args: operation === "existing_session_ids"
+            ? [["s1"]]
+            : operation === "transition_session" ? [{ fields: { status: "running" } }] : [],
+        },
       });
       expect(response.statusCode, operation).toBe(200);
       expect(repositories[repositoryKey]![method], operation).toHaveBeenCalledTimes(1);
