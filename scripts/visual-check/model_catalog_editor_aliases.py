@@ -18,6 +18,7 @@ def target_of(aliases):
 def alias_list(page, ctx):
     tab = open_tab(page, ctx)
     aliases = section(tab, "aliases")
+    expect(aliases).to_be_visible()
     order = tab.locator("[data-catalog-section]").evaluate_all("els => els.map(el => el.dataset.catalogSection)")
     assert order[:2] == ["presets", "aliases"], order
     expect(rows(tab, "aliases")).to_have_count(4)
