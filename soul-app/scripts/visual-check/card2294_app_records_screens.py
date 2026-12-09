@@ -32,7 +32,7 @@ SCREEN_JS = """(root) => { const box = root.getBoundingClientRect();
   }; }"""
 FIELD_JS = """(el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
   return { left: r.left, right: r.right, height: r.height, text: r.left + parseFloat(s.paddingLeft), radius: s.borderTopLeftRadius,
-    family: s.fontFamily, size: s.fontSize, type: el.type }; }"""
+    family: s.fontFamily, size: s.fontSize, type: el.type, filled: el.value !== '' }; }"""
 
 
 def admin(lang, key, **values):
@@ -313,8 +313,11 @@ def storage(page, ctx):
     expect(by(page, 'storage-board-delete-secret')).to_have_count(1)
     expect(by(page, 'storage-attachment-delete-secret')).to_have_count(0)
     boxes = [field(page, purpose, name).evaluate(FIELD_JS) for purpose in ('board', 'attachment') for name in BOARD_FIELDS]
-    for key in ('left', 'right', 'height', 'text', 'radius', 'size'):
+    for key in ('left', 'right', 'height', 'text', 'radius'):
         assert len({box[key] for box in boxes}) == 1, f'칸의 {key}가 서로 다르다 {boxes}'
+    for box in boxes:
+        expected = '13px' if box['filled'] and box['type'] == 'text' else '15px'
+        assert box['size'] == expected, f'칸 글꼴 크기가 입력 상태와 다르다 {expected} {box}'
     expect(save_button(page)).to_be_disabled()
     padding = field(page, 'board', 'secretAccessKey').evaluate('el => parseFloat(getComputedStyle(el).paddingRight)')
     reveal = by(page, 'storage-board-secretAccessKey-reveal').bounding_box()
