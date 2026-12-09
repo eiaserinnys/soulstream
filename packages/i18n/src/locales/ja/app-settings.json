@@ -23,7 +23,8 @@
     "chooseASettingToChange": "変更する項目を選択してください。",
     "working": "処理中…",
     "backToAgents": "エージェントの前の画面に戻る",
-    "backToUsers": "ユーザーの前の画面に戻る"
+    "backToUsers": "ユーザーの前の画面に戻る",
+    "backToAccessLinks": "接続リンクの前の画面に戻る"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI 接続と使用量",
@@ -364,7 +365,8 @@
     "agentProfiles": "プロフィールとモデル",
     "screenAndActionHistory": "画面と操作の記録",
     "signInAndFolderAccess": "ログインとフォルダ権限",
-    "storageConnections": "R2バケットの接続情報"
+    "storageConnections": "R2バケットの接続情報",
+    "issueAndRevokeLinks": "リンクの発行と失効"
   },
   "usageStatsSettingsSection": {
     "allProjects": "すべてのプロジェクト",
@@ -441,5 +443,8 @@
     "conditions": "条件",
     "conditionsLabel": "コンテキスト {{number}} の条件",
     "conditionField": "コンテキスト {{number}} {{label}}"
+  },
+  "accessLinksSettings": {
+    "qrLabel": "接続リンクのQRコード"
   }
 }

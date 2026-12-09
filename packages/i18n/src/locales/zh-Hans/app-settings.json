@@ -23,7 +23,8 @@
     "chooseASettingToChange": "请选择要修改的设置。",
     "working": "正在处理…",
     "backToAgents": "返回智能体的上一页",
-    "backToUsers": "返回用户的上一页"
+    "backToUsers": "返回用户的上一页",
+    "backToAccessLinks": "返回接入链接的上一页"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI 连接与用量",
@@ -364,7 +365,8 @@
     "agentProfiles": "配置与模型",
     "screenAndActionHistory": "界面与操作记录",
     "signInAndFolderAccess": "登录与文件夹权限",
-    "storageConnections": "R2 存储桶连接信息"
+    "storageConnections": "R2 存储桶连接信息",
+    "issueAndRevokeLinks": "签发和作废链接"
   },
   "usageStatsSettingsSection": {
     "allProjects": "全部项目",
@@ -441,5 +443,8 @@
     "conditions": "条件",
     "conditionsLabel": "上下文 {{number}} 条件",
     "conditionField": "上下文 {{number}} {{label}}"
+  },
+  "accessLinksSettings": {
+    "qrLabel": "接入链接二维码"
   }
 }

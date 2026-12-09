@@ -24,7 +24,7 @@ WIDE_FROM = 600
 BACK_PERSISTENT = '영구 에이전트 세션 이전 화면으로 돌아가기'
 BACK_INDEX = '모든 설정으로 돌아가기'
 ITEMS = {
-    'personal': ['display', 'owned-agents', 'connection'],
+    'personal': ['display', 'owned-agents', 'access-links', 'connection'],
     'sessions': ['persistent', 'persistent-defaults', 'summaries', 'card-dispatch', 'recurring-jobs'],
     'agents': ['agents', 'skill-catalog', 'model-catalog'],
     'nodes': ['nodes', 'node-placement', 'backends', 'git-repos'],
@@ -34,6 +34,7 @@ ADMIN_ONLY = {'agents', 'persistent-defaults', 'summaries', 'card-dispatch', 'no
 LABELS = {
     'display': ('settings', 'tabs.appearance.label'),
     'owned-agents': ('settings', 'tabs.owned_agents.label'),
+    'access-links': ('settings', 'tabs.access_links.label'),
     'connection': ('app-settings', 'settingsCategories.serverConnection'),
     'agents': ('settings', 'tabs.agents.label'),
     'persistent': ('settings', 'tabs.persistent.label'),

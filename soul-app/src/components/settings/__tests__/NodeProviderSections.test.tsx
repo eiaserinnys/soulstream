@@ -319,7 +319,9 @@ test('the Claude row expands to the account panel without toggling on inner cont
   expect(screen.getByTestId('claude-account-pool-section')).toBeTruthy();
 
   fireEvent.press(screen.getByTestId('claude-provider-header'));
-  await waitFor(() => expect(screen.queryByTestId('claude-account-pool-section')).toBeNull());
+  await waitFor(() => {
+    if (screen.queryByTestId('claude-account-pool-section') !== null) throw new Error('claude account pool panel is still open');
+  });
   expect(screen.getByTestId('provider-quota-claude-0')).toBeTruthy();
 });
 

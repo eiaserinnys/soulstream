@@ -156,6 +156,7 @@
 !/packages/i18n/src/locales/en/sessions.json
 !/packages/i18n/src/locales/en/settings.json
 !/packages/i18n/src/locales/en/ui.json
+!/packages/i18n/src/locales/en/webhooks.json
 !/packages/i18n/src/locales/en/shared.json
 !/packages/i18n/src/locales/ja
 /packages/i18n/src/locales/ja/*
@@ -177,6 +178,7 @@
 !/packages/i18n/src/locales/ja/sessions.json
 !/packages/i18n/src/locales/ja/settings.json
 !/packages/i18n/src/locales/ja/ui.json
+!/packages/i18n/src/locales/ja/webhooks.json
 !/packages/i18n/src/locales/ja/shared.json
 !/packages/i18n/src/locales/ko
 /packages/i18n/src/locales/ko/*
@@ -198,6 +200,7 @@
 !/packages/i18n/src/locales/ko/sessions.json
 !/packages/i18n/src/locales/ko/settings.json
 !/packages/i18n/src/locales/ko/ui.json
+!/packages/i18n/src/locales/ko/webhooks.json
 !/packages/i18n/src/locales/ko/shared.json
 !/packages/i18n/src/locales/zh-Hans
 /packages/i18n/src/locales/zh-Hans/*
@@ -219,6 +222,7 @@
 !/packages/i18n/src/locales/zh-Hans/sessions.json
 !/packages/i18n/src/locales/zh-Hans/settings.json
 !/packages/i18n/src/locales/zh-Hans/ui.json
+!/packages/i18n/src/locales/zh-Hans/webhooks.json
 !/packages/i18n/src/locales/zh-Hans/shared.json
 
 # .easignore replaces all .gitignore files, including soul-app/.gitignore.

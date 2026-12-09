@@ -50,7 +50,7 @@ export function SettingsInput({ label, variant, presentation = 'default', locked
 }
 
 /** `busy`는 단추 안에 진행 표시를, `blocked`는 흐림만 입는다. 둘 다 누름을 무시할 뿐 단추를 끄지 않아 초점이 남는다. */
-export function SettingsAction({ label, onPress, disabled, blocked = false, busy = false, primary = false, testID, accessibilityLabel, actionRef }: { label: string; onPress(): void; disabled?: boolean; blocked?: boolean; busy?: boolean; primary?: boolean; testID?: string; accessibilityLabel?: string; actionRef?: React.Ref<View> }) {
+export function SettingsAction({ label, onPress, onBlockedPress, disabled, blocked = false, busy = false, primary = false, testID, accessibilityLabel, actionRef }: { label: string; onPress(): void; /** 막힌 동안 누르면 불린다. 요청은 보내지 않고 문제 칸으로 초점을 보내는 데 쓴다. */ onBlockedPress?(): void; disabled?: boolean; blocked?: boolean; busy?: boolean; primary?: boolean; testID?: string; accessibilityLabel?: string; actionRef?: React.Ref<View> }) {
   const t = useTokens(); const styles = useSettingsFormStyles();
   const ignored = busy || blocked;
   const button = useRef<View>(null);
@@ -61,7 +61,7 @@ export function SettingsAction({ label, onPress, disabled, blocked = false, busy
     const node = button.current as unknown as Element | null;
     if (blocked) node?.setAttribute('aria-disabled', 'true'); else node?.removeAttribute('aria-disabled');
   }, [blocked]);
-  return <TouchableOpacity ref={button} testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={ignored ? { busy: busy || undefined, disabled: blocked || undefined } : undefined} disabled={disabled} onPress={ignored ? undefined : onPress} style={[styles.action, primary && styles.actionPrimary, (disabled || blocked) && styles.disabled]}>
+  return <TouchableOpacity ref={button} testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={ignored ? { busy: busy || undefined, disabled: blocked || undefined } : undefined} disabled={disabled ?? (onBlockedPress ? false : undefined)} onPress={busy ? undefined : blocked ? onBlockedPress : onPress} style={[styles.action, primary && styles.actionPrimary, (disabled || blocked) && styles.disabled]}>
     <Text style={[styles.actionText, primary && styles.actionTextPrimary, busy && styles.actionTextBusy]}>{label}</Text>
     {busy ? <ActivityIndicator size="small" color={primary ? t.colors.accentText : t.colors.accent} style={StyleSheet.absoluteFill} /> : null}
   </TouchableOpacity>;
