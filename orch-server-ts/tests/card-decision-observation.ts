@@ -86,7 +86,9 @@ export function normalizeDecisionObservation(r: DecisionObservation) {
   add(r.before?.assignee_session_id, 'previous.session');
   for (const row of [r.before, r.after]) add(row?.id, `card${[...ids.values()].filter(v => v.startsWith('card')).length + 1}`);
   for (const [i, q] of [...r.beforeQuestions, ...r.afterQuestions].entries()) add(q.id, `question${i + 1}`);
-  const command = r.command;
+  const command = r.method === 'resumeVerificationCard'
+    ? { expectedVersion: r.before?.version, generation: null, ...r.command }
+    : r.command;
   const stamp = (value: unknown) => value == null ? null : String(value);
   // Relations are taken only against the same row before the call (card row, or the same question row).
   // Timestamps of other rows are generated independently, so equality with them is timing, not behavior.
@@ -102,7 +104,7 @@ export function normalizeDecisionObservation(r: DecisionObservation) {
     if (Array.isArray(v)) return v.map(x => walk(x, key === 'cards' ? 'card' : key, base));
     if (typeof v === 'object') {
       // The baseline predates cards.outcome. Migration gives these rows a null outcome.
-      const fields = key === 'card' ? { outcome: null, ...v } : v;
+      const fields = key === 'card' ? { outcome: null, verification_condition: null, verification_generation: null, ...v } : v;
       return Object.fromEntries(Object.entries(fields)
         .filter(([k, value]) => k !== 'termination_detail' || value !== null)
         .map(([k, value]) => [k, walk(value, k, base)]));

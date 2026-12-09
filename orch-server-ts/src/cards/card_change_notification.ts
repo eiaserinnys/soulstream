@@ -5,7 +5,7 @@ import type { CardStatus } from "@soulstream/wire-schema";
 import type { CardItemState } from "./card_item_rules.js";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
 
-export type CardChangeDelivery = { deliveryId:string; actorKind:string; actorSessionId:string | null; registeredRow?:SessionDeliveryRow };
+export type CardChangeDelivery = { deliveryId:string; actorKind:string; actorSessionId:string | null; registeredRow?:SessionDeliveryRow; verification?:{cardId:string;version:number;generation:string|null;wakeAt:string} };
 export type CardCommentNotificationDetails = { itemTarget?:{id:number;title:string;state:CardItemState;confirmed:boolean}; confirmedItemIds?:number[] };
 export const cardItemStateLabels:Record<CardItemState,string>={todo:"아직",doing:"하는 중",done:"결과 있음",dropped:"뺌"};
 const cardCommentInstruction="수정 지시면 항목을 하는 중으로 알리고 카드를 진행 중으로 옮긴 뒤 진행한다. 질문이면 답 커멘트만 남긴다.";

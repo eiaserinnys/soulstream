@@ -1,3 +1,4 @@
+import { VerificationWakeChanged } from "./card_verification_wait.js";
 import { CardExecutionService, confirmedCommandFailure, type ExecutionInput } from "./card_execution_service.js";
 import { cardExecutionSettingsRequired, cardSettingsRefusal } from "./card_execution_refusal.js";
 import { PendingNodeCommandRejectedError } from "../node/pending_commands.js";
@@ -17,7 +18,8 @@ import {
 import { AttachmentReadError, normalizeAttachmentLegacyPath } from "../attachments/attachment_read_service.js";
 import { createLiveAttachmentReadRepository } from "../runtime/live_attachment_read_repository.js";
 import { resolveCardSessionTarget } from "./card_session_target.js";
-import { cardChangeIntervenePayload, sendCardChangeOnce } from "./card_change_delivery.js";
+import { cardChangeDeliveryRegistration, cardChangeIntervenePayload, sendCardChangeOnce } from "./card_change_delivery.js";
+import { registerSessionDelivery } from "../control_plane/repositories/session_delivery_relation_repository.js";
 import { SessionDeliveryRepository } from "../control_plane/repositories/session_delivery_repository.js";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
 import type { SqlClient as DeliverySqlClient } from "../control_plane/control_plane_types.js";
@@ -300,8 +302,24 @@ export async function createCardDispatchRuntime(options: {
         return options.bridge.sendPendingCommand(routed);
       };
       if (changeDelivery) {
-        const repository = new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient);
-        return sendCardChangeOnce(repository, payload, send, changeDelivery.registeredRow);
+        const sql = await resolveSql();
+        const repository = new SessionDeliveryRepository(sql as unknown as DeliverySqlClient);
+        let registered = changeDelivery.registeredRow;
+        const verification = changeDelivery.verification;
+        if (verification) {
+          registered = await sql.begin(async tx => {
+            const [current] = await tx`SELECT id FROM cards WHERE id=${verification.cardId}
+              AND status='awaiting_verification' AND NOT archived AND assignee_session_id=${sessionId}
+              AND version=${verification.version} AND wake_at=${verification.wakeAt}
+              AND verification_generation IS NOT DISTINCT FROM ${verification.generation}::text FOR UPDATE`;
+            if (!current) return;
+            const { row, conflict } = await registerSessionDelivery(tx as unknown as DeliverySqlClient, cardChangeDeliveryRegistration(payload));
+            if (conflict) throw new Error("Verification delivery identity conflict");
+            return row;
+          });
+          if (!registered) throw new VerificationWakeChanged();
+        }
+        return sendCardChangeOnce(repository, payload, send, registered);
       }
       const response = await send(payload);
       if (response.status === "error" || response.type === "error")

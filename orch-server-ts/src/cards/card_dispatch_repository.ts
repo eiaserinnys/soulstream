@@ -8,6 +8,7 @@ import { dependentCards, readCardDependencies } from "./card_dependencies.js";
 import type { DependencyWaiter } from "./card_dependency_release.js";
 export type DispatchCard = CardRow & {
     folder_name: string;
+    verificationReason?: string;
 };
 export type CardSession = {
     session_id: string;
@@ -29,7 +30,8 @@ export async function readStartedDependents(sql: RepositorySql, cardId: string):
     const rows = await sql<Omit<DependencyWaiter, "dependencies">[]> `SELECT c.id,c.number,c.assignee_session_id FROM card_dependencies d
       JOIN cards c ON c.id=d.card_id JOIN folders f ON f.id=c.folder_id
       WHERE d.depends_on_card_id=${cardId} AND c.assignee_kind='session' AND c.assignee_session_id IS NOT NULL
-        AND NOT c.archived AND NOT f.archived AND c.status IN ('running','blocked','awaiting_verification')`;
+        AND NOT c.archived AND NOT f.archived AND c.status IN ('running','blocked','awaiting_verification')
+        AND NOT (c.status='awaiting_verification' AND COALESCE(c.verification_condition->>'kind'='dependencies',false))`;
     const dependencies = await readCardDependencies(sql,rows.map(row => row.id));
     return rows.map(row => ({ ...row, dependencies: dependencies.get(row.id) ?? [] }));
 }
@@ -93,9 +95,20 @@ export class CardDispatchRepository {
     /** 검증 대기 시각이 지난 카드. 보관 폴더 제외는 계약에 없으므로 상태와 카드 보관만 본다. */
     async awaitingVerification(now: Date): Promise<DispatchCard[]> {
         const sql = await this.resolveSql();
-        return sql<DispatchCard[]> `SELECT c.*,f.name AS folder_name FROM cards c JOIN folders f ON f.id=c.folder_id
-      WHERE c.status='awaiting_verification' AND NOT c.archived AND c.wake_at<=${now}
-      ORDER BY c.wake_at,c.id`;
+        const candidates = await sql<DispatchCard[]> `SELECT c.*,f.name AS folder_name FROM cards c JOIN folders f ON f.id=c.folder_id
+          WHERE c.status='awaiting_verification' AND NOT c.archived AND
+            (c.wake_at<=${now} OR c.verification_condition->>'kind'='dependencies')
+          ORDER BY c.wake_at,c.id`;
+        const dependencies = await readCardDependencies(sql, candidates
+          .filter(card => card.verification_condition?.kind === "dependencies").map(card => card.id));
+        return candidates.flatMap<DispatchCard>(card => {
+            const predecessors = dependencies.get(card.id);
+            if (predecessors?.length && predecessors.every(predecessor => predecessor.met)) {
+                const names = predecessors.map(predecessor => predecessor.number === null ? predecessor.id : "#" + predecessor.number);
+                return [{ ...card, verificationReason: "선행 카드 완료: " + names.join(", ") }];
+            }
+            return new Date(card.wake_at!).getTime() <= now.getTime() ? [card] : [];
+        });
     }
     async running(): Promise<DispatchCard[]> {
         const sql = await this.resolveSql();

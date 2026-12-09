@@ -1,4 +1,4 @@
-import type { CardAssigneeKind, FolderStatus, FolderOperationActorKind, FolderCompletionKind } from "@soulstream/mcp-contract";
+import type { CardVerificationCondition, CardAssigneeKind, FolderStatus, FolderOperationActorKind, FolderCompletionKind } from "@soulstream/mcp-contract";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import type {
   FolderContentQuerySql,
@@ -62,6 +62,8 @@ export interface CardRow extends CardAssigneeFields {
   blocked_kind: "limit" | "question" | "no_report" | null;
   blocked_detail: string | null;
   wake_at: Date | null;
+  verification_condition?: CardVerificationCondition | null;
+  verification_generation?: string | null;
   waiting_for: string | null;
   limit_resume_session_id: string | null;
   limit_resume_at: Date | null;

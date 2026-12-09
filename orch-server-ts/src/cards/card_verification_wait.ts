@@ -9,6 +9,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** 형식 규칙의 정본은 MCP 도구 스키마와 같은 상수다. 오프셋이 없으면 서버 시간대에 따라 시각이 달라진다. */
 const ISO_WAKE_AT = CARD_VERIFICATION_WAKE_AT_PATTERN;
 
+export class VerificationWakeChanged extends Error {}
+
 export type VerificationWaitCheck =
   | { ok: true; wakeAt: Date; waitingFor: string }
   | { ok: false; message: string };
