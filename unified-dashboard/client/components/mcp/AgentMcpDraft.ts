@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { createMcpApi, McpApiError, type McpConfig } from "../../lib/mcp-api";
-
-type Binding = McpConfig["bindings"][number];
-
-const bindingOf = (config: McpConfig | null, agentId: string, nodeId: string): Binding | undefined =>
-  config?.bindings.find((binding) => binding.agent_id === agentId && binding.node_id === nodeId);
+import {
+  applyMcpBindingWrite, changedMcpNodeIds, groupMcpNodesByProfile, mcpBindingBody, mcpBindingOf as bindingOf,
+  type McpConfig,
+} from "../../../../packages/wire-schema/src/agent_profile_mcp";
+import { createMcpApi, McpApiError } from "../../lib/mcp-api";
 
 const isConflict = (error: unknown) => error instanceof McpApiError && error.status === 409;
 
@@ -23,9 +22,7 @@ export function useAgentMcpDraft({ agentId, active, request }: {
 
   const choices = owned.agentId === agentId ? owned.choices : {};
   const savedProfile = (nodeId: string) => bindingOf(config, agentId, nodeId)?.mcp_profile_id ?? "";
-  const changedNodeIds = config
-    ? config.managed_nodes.map((node) => node.node_id).filter((nodeId) => nodeId in choices && choices[nodeId] !== savedProfile(nodeId))
-    : [];
+  const changedNodeIds = changedMcpNodeIds(config, agentId, choices);
 
   const load = useCallback(async () => {
     const ticket = ++latestLoad.current;
@@ -47,18 +44,8 @@ export function useAgentMcpDraft({ agentId, active, request }: {
   }, [active, agentId, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const write = async (nodeIds: string[], profileId: string, base: McpConfig, fork = false) => {
-    const version = nodeIds.map((nodeId) => bindingOf(base, agentId, nodeId)?.version).find((value) => value !== undefined);
-    const response = await api.setAgentMcpBinding(agentId, {
-      node_ids: nodeIds,
-      mcp_profile_id: profileId || null,
-      ...(version === undefined ? {} : { expected_version: version }),
-      expected_revision: base.current_revision,
-      ...(fork ? { fork: true } : {}),
-    });
-    const kept = base.bindings.filter((binding) => binding.agent_id !== agentId || !nodeIds.includes(binding.node_id));
-    const written = profileId ? nodeIds.map((nodeId) => response.bindings.find((binding) => binding.node_id === nodeId)
-      ?? { agent_id: agentId, node_id: nodeId, mcp_profile_id: profileId, version: (bindingOf(base, agentId, nodeId)?.version ?? 0) + 1 }) : [];
-    const next = { ...base, current_revision: response.current_revision, bindings: [...kept, ...written] };
+    const response = await api.setAgentMcpBinding(agentId, mcpBindingBody(base, agentId, nodeIds, profileId, fork));
+    const next = applyMcpBindingWrite(base, agentId, nodeIds, profileId, response);
     setConfig(next);
     return next;
   };
@@ -94,11 +81,9 @@ export function useAgentMcpDraft({ agentId, active, request }: {
       if (!config || !changedNodeIds.length) return true;
       if (isConflict(failure?.cause)) return false;
       setFailure(null);
-      const groups = new Map<string, string[]>();
-      for (const nodeId of changedNodeIds) groups.set(choices[nodeId]!, [...groups.get(choices[nodeId]!) ?? [], nodeId]);
       try {
         let current = config;
-        for (const [profileId, nodeIds] of groups) current = await write(nodeIds, profileId, current);
+        for (const [profileId, nodeIds] of groupMcpNodesByProfile(changedNodeIds, choices)) current = await write(nodeIds, profileId, current);
       } catch (cause) {
         setFailure({ cause });
         return false;

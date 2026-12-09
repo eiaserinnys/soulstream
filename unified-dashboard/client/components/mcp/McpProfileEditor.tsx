@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Input } from "@seosoyoung/soul-ui";
-import type { McpConfig, McpProfile } from "../../lib/mcp-api";
+import type { McpConfig, McpProfile } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 import {
   SettingsAlert,
   SettingsDetailHeader,

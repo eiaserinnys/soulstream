@@ -3,12 +3,17 @@ import { Text, View } from 'react-native';
 import { useTokens } from '../../../theme';
 import { FrameLoading } from '../../FrameLoading';
 import { SettingsSaveResult } from '../SettingsAdminStates';
+import { useDeviceType } from '../../../theme/useDeviceType';
 import { SettingsAction, SettingsFormGroup, SettingsNotice, settingsPanelPage, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsPageScroll } from '../SettingsPageScroll';
 import { SettingsSection } from '../SettingsSection';
 import { SettingsSegmentedControl } from '../SettingsSegmentedControl';
 import type { SettingsAgentsDestination } from '../SettingsWorkspaceContext';
 import { AgentExecutionTab } from './AgentExecutionTab';
+import { AgentMcpTab } from './AgentMcpTab';
+import { AgentNodesTab } from './AgentNodesTab';
+import { AgentToolsTab } from './AgentToolsTab';
+import { mcpSaveFailure } from './agentMcpFailure';
 import { AgentOverviewTab, AgentPortraitField } from './AgentOverviewTab';
 import { AgentFace, useIdentifierStyle } from './agentParts';
 import type { AgentDirectory } from './useAgentDirectory';
@@ -26,6 +31,7 @@ export function AgentDetail({ serverUrl, destination, directory, editor, presets
   const t = useTokens();
   const styles = useSettingsFormStyles();
   const identifier = useIdentifierStyle();
+  const phone = useDeviceType() === 'phone';
   const page = { ...settingsPanelPage(t, false), testID: 'settings-agent-detail-scroll' };
 
   if (destination.kind !== 'editor' && directory.profiles) return <SettingsPageScroll {...page}>
@@ -41,26 +47,34 @@ export function AgentDetail({ serverUrl, destination, directory, editor, presets
     : profile ? profile.name || translate('agents:editor.newAgent') : agentId ?? '';
   const places = nodeAgentId ? nodeAgent?.nodeIds.length : profile?.node_bindings.length;
   const savedUrl = editor.savedPortraitUrl(id, nodeAgentId ? !!nodeAgent?.hasPortrait : !!profile?.has_portrait);
-  const tabs: AgentEditorTab[] = ['overview', 'execution'];
-  const tab = nodeAgentId ? 'overview' : editor.tab;
+  const tabs: AgentEditorTab[] = ['overview', 'execution', 'tools', 'mcp', 'nodes'];
+  const tab = editor.tab;
+  const mcpFailure = editor.mcp.failure ? mcpSaveFailure(editor.mcp.failure.cause) : null;
+  const placedNodeIds = nodeAgentId ? nodeAgent?.nodeIds ?? [] : Array.from(new Set(editor.draft?.node_bindings.map(binding => binding.node_id).filter(Boolean)));
+  const pendingHeading: Record<AgentEditorTab, string> = {
+    overview: 'agents:profile.agentId', execution: 'agents:profile.execution.model', tools: 'agents:profile.toolLimit.permissionMode',
+    mcp: 'mcp:mcpProfile', nodes: 'agents:profile.binding.title',
+  };
   const pending = destination.kind !== 'editor' || editor.loading;
   const deletable = !pending && !nodeAgentId && tab === 'overview' && !!editor.draft;
 
   const body = () => {
     if (pending) return <SettingsSection id="agent-pending" title="" flattened>
       <SettingsFormGroup>
-        <Text style={[styles.label, { marginBottom: 0 }]}>{translate(tab === 'overview' ? 'agents:profile.agentId' : 'agents:profile.execution.model')}</Text>
+        <Text style={[styles.label, { marginBottom: 0 }]}>{translate(pendingHeading[tab])}</Text>
         {editor.errors.length
           ? <View style={styles.actions}><SettingsAction testID="agent-reread" label={translate('agents:editor.retry')} onPress={editor.reload}/></View>
           : <FrameLoading testID="agent-loading" inline text={translate('accounts:common.loading')}/>}
       </SettingsFormGroup>
     </SettingsSection>;
+    if (tab === 'mcp') return <AgentMcpTab mcp={editor.mcp} placedNodeIds={placedNodeIds}/>;
     if (nodeAgentId) return <SettingsSection id="agent-node-overview" title="" flattened>
       <SettingsFormGroup><AgentPortraitField serverUrl={serverUrl} editor={editor} name={title} savedUrl={savedUrl}/></SettingsFormGroup>
     </SettingsSection>;
-    return tab === 'overview'
-      ? <AgentOverviewTab serverUrl={serverUrl} editor={editor} presets={presets} savedUrl={savedUrl}/>
-      : <AgentExecutionTab editor={editor} presets={presets}/>;
+    if (tab === 'execution') return <AgentExecutionTab editor={editor} presets={presets}/>;
+    if (tab === 'tools') return <AgentToolsTab editor={editor}/>;
+    if (tab === 'nodes') return <AgentNodesTab editor={editor} connectedNodeIds={directory.nodeIds ?? []}/>;
+    return <AgentOverviewTab serverUrl={serverUrl} editor={editor} presets={presets} savedUrl={savedUrl}/>;
   };
 
   return <SettingsPageScroll {...page}>
@@ -74,12 +88,16 @@ export function AgentDetail({ serverUrl, destination, directory, editor, presets
         </View>
       </View>
     </View>
-    <SettingsSegmentedControl<AgentEditorTab> id="agent-tab" value={tab} onChange={editor.setTab}
-      options={tabs.map(value => ({ value, label: translate(`agents:editor.tab.${value}`), dot: !!editor.changes[value], disabled: !!nodeAgentId && value !== 'overview' }))}/>
+    <SettingsSegmentedControl<AgentEditorTab> id="agent-tab" evenRows value={tab} onChange={editor.setTab}
+      options={tabs.map(value => ({
+        value, label: translate(`agents:editor.tab.${value === 'tools' && phone ? 'toolsShort' : value}`), accessibilityLabel: translate(`agents:editor.tab.${value}`),
+        dot: !!editor.changes[value], disabled: !editor.tabEnabled(value),
+      }))}/>
     {body()}
     <SettingsSaveResult testID="agent" savedText={editor.notice ?? undefined} conflictText={translate('agents:profile.conflict')} reloadLabel={translate('agents:reloadLatest')}
       style={deletable ? { marginTop: -t.spacing.xxl, marginBottom: t.spacing.xxl } : undefined}
-      setting={{ errors: editor.errors, conflict: editor.conflict, saved: !!editor.notice, reload: editor.reload }}/>
+      secondConflict={mcpFailure?.conflict ? { text: mcpFailure.text, reloadLabel: translate('agents:mcpTab.reload'), reload: () => void editor.mcp.reload() } : null}
+      setting={{ errors: mcpFailure && !mcpFailure.conflict ? [...editor.errors, mcpFailure.text] : editor.errors, conflict: editor.conflict, saved: !!editor.notice, reload: editor.reload }}/>
     {deletable ? <View style={styles.actions}>
       <SettingsAction testID="agent-delete" label={translate('agents:editor.delete')} blocked={editor.saving || editor.conflict} onPress={editor.confirmDelete}/>
     </View> : null}

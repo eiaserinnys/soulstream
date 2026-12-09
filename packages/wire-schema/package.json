@@ -47,7 +47,8 @@
     "./node-git": "./src/node_git.ts",
     "./model-catalog-document": "./src/model_catalog_document.ts",
     "./skill-guides": "./src/skill_guides.ts",
-    "./agent-profile": "./src/agent_profile.ts"
+    "./agent-profile": "./src/agent_profile.ts",
+    "./agent-profile-mcp": "./src/agent_profile_mcp.ts"
   },
   "scripts": {
     "generate": "bash scripts/generate.sh",

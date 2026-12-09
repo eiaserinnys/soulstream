@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronRight, X } from "lucide-react";
 import { Button, DashboardIconCap, Input } from "@seosoyoung/soul-ui";
 
-import { BUILTIN_GROUP, groupTools, toolGroupKey } from "./tool-groups";
+import { BUILTIN_GROUP, groupTools, toolGroupKey } from "../../../../packages/wire-schema/src/agent_profile";
 import "./agent-settings.css";
 
 export function ToolList({ name, label, items, onChange }: {

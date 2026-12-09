@@ -21,7 +21,7 @@ export function SettingsLoadState({ setting, testID, retryLabel, loadingStyle }:
 }
 
 /** Outcome of the last save: success, the server's reasons, or a version conflict with a reload. */
-export function SettingsSaveResult({ setting, testID, savedText, conflictText, reloadLabel, style }: { setting: Pick<AdminSetting, 'errors' | 'conflict' | 'saved' | 'reload'>; testID: string; savedText?: string; conflictText?: string; reloadLabel?: string; style?: StyleProp<ViewStyle> }) {
+export function SettingsSaveResult({ setting, testID, savedText, conflictText, reloadLabel, secondConflict, style }: { setting: Pick<AdminSetting, 'errors' | 'conflict' | 'saved' | 'reload'>; testID: string; savedText?: string; conflictText?: string; reloadLabel?: string; /** 본문 저장 뒤에 따로 저장하는 두 번째 갈래의 충돌. */ secondConflict?: { text: string; reloadLabel: string; reload(): void } | null; style?: StyleProp<ViewStyle> }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
@@ -29,17 +29,21 @@ export function SettingsSaveResult({ setting, testID, savedText, conflictText, r
   const box = useRef<View>(null);
   const shown = useRef('');
   const { errors, conflict, saved } = setting;
-  if (!errors.length && !conflict && !saved) { shown.current = ''; return null; }
-  const key = JSON.stringify([errors, conflict]);
+  if (!errors.length && !conflict && !saved && !secondConflict) { shown.current = ''; return null; }
+  const key = JSON.stringify([errors, conflict, secondConflict?.text]);
   const reloadText = reloadLabel ?? translate('jobs:common.reload');
   return <View ref={box} testID={`${testID}-result`} style={[{ gap: t.spacing.sm }, style]} onLayout={() => {
-    if (shown.current === key || (!errors.length && !conflict) || !box.current) return;
+    if (shown.current === key || (!errors.length && !conflict && !secondConflict) || !box.current) return;
     shown.current = key;
     reveal(box.current);
   }}>
     {conflict ? <>
       <Text accessibilityRole="alert" selectable style={styles.errorHelp}>{conflictText ?? translate('jobs:common.conflict')}</Text>
       <View style={styles.actions}><SettingsAction testID={`${testID}-reload`} label={reloadText} accessibilityLabel={reloadText} onPress={setting.reload}/></View>
+    </> : null}
+    {secondConflict ? <>
+      <Text accessibilityRole="alert" selectable style={styles.errorHelp}>{secondConflict.text}</Text>
+      <View style={styles.actions}><SettingsAction testID={`${testID}-second-reload`} label={secondConflict.reloadLabel} accessibilityLabel={secondConflict.reloadLabel} onPress={secondConflict.reload}/></View>
     </> : null}
     {errors.map(error => <Text key={error} accessibilityRole="alert" selectable style={styles.errorHelp}>{error}</Text>)}
     {saved ? <SettingsNotice text={savedText ?? translate('jobs:common.saved')}/> : null}

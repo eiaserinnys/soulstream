@@ -4,10 +4,10 @@ import { ApiHttpError } from '../api/clientCore';
 import { dialogueApi } from './dialogue-fixtures';
 
 // 공개 예시 값만 쓴다.
-const state = () => new URLSearchParams(window.location.search).get('state');
+export const state = () => new URLSearchParams(window.location.search).get('state');
 export const reviewingAgents = () => state()?.startsWith('agents') === true;
 const never = () => new Promise<never>(() => {});
-const failure = (status: number, body: object) => new ApiHttpError(`공개 예시 ${status}`, status, JSON.stringify(body));
+export const failure = (status: number, body: object) => new ApiHttpError(`공개 예시 ${status}`, status, JSON.stringify(body));
 
 const profile = (agent_id: string, name: string, overrides: Partial<AgentProfile> = {}): AgentProfile => ({
   agent_id, name, context_bundles: [], atom_contexts: [], effective_atom_contexts: [], default_preset: 'public-model', aliases: [],
@@ -24,11 +24,13 @@ let profiles: AgentProfile[] = [
   }),
   profile('public-writer', '공개 예시 작성자', {
     aliases: [{ id: 'writer', default_preset: 'claude-sigma' }, 'scribe'], backend: 'claude', context_scope: 'focused', has_portrait: true,
+    claude_permission_mode: 'plan', disallowed_tools: null,
+    allowed_tools: ['Read', 'Edit', 'Bash(git status)', 'Bash(git diff)', 'mcp__public-search__query', 'mcp__public-search__fetch', ...Array.from({ length: 24 }, (_, index) => `mcp__public-docs__tool_${index + 1}`)],
     node_bindings: ['public-node', 'public-node-1', 'public-node-2'].map(node_id => ({ node_id, workspace_dir: '/home/public/workspace' })),
   }),
 ];
 
-function held<T>(gate: string, value: () => T): Promise<T> {
+export function held<T>(gate: string, value: () => T): Promise<T> {
   if (state() !== gate) return Promise.resolve(value());
   const hold = window as Window & { __reviewReleaseAgents?: () => void; __reviewAgentsGate?: Promise<void> };
   hold.__reviewAgentsGate ??= new Promise<void>(resolve => { hold.__reviewReleaseAgents = resolve; });

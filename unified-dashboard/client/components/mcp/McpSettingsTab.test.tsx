@@ -6,7 +6,8 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { McpSettingsTab } from "./McpSettingsTab";
 import { McpServerEditor } from "./McpServerEditor";
-import type { McpConfig, McpTestInput } from "../../lib/mcp-api";
+import type { McpTestInput } from "../../lib/mcp-api";
+import type { McpConfig } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 import { createDomView } from "../../tests/dom_test_helpers";
 
 const sample = (): McpConfig => ({

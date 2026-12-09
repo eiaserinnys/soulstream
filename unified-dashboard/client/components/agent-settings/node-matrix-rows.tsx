@@ -2,7 +2,7 @@ import type { useTranslation } from "react-i18next";
 
 import { McpApiError } from "../../lib/mcp-api";
 import { AgentContextAssemblyView, type AssemblySummary } from "../AgentContextAssemblyView";
-import { mcpProfileName } from "../mcp/AgentMcpConnectionPane";
+import { mcpProfileName } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 import { assemblyProps } from "./AssemblyNodes";
 import type { MatrixCell, MatrixRow } from "./NodeMatrix";
 import { profileBody, OVERRIDE_FIELDS, type OverrideField } from "../../../../packages/wire-schema/src/agent_profile";

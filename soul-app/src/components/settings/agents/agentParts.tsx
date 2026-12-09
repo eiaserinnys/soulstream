@@ -1,4 +1,5 @@
-import { Platform, Text, View } from 'react-native';
+import type { RefObject } from 'react';
+import { AccessibilityInfo, Platform, Text, View, type TextInput } from 'react-native';
 import type { PresetNodeState } from '../../../../../packages/wire-schema/src/agent_profile';
 import { resolveRemoteImageSource } from '../../../lib/remote-image';
 import { useAuthStore } from '../../../store/authStore';
@@ -29,4 +30,18 @@ export function AgentNodeDots({ nodes }: { nodes: { label: string; state: Preset
     {nodes.map(node => <View key={node.label} accessible accessibilityRole="image" accessibilityLabel={node.label}
       style={{ width: t.spacing.sm, height: t.spacing.sm, borderRadius: t.foundation.radius.capsule, backgroundColor: colors[node.state] }}/>)}
   </View>;
+}
+
+/** 누른 뒤 초점을 사용자가 다음에 쓸 요소로 옮긴다. */
+export function focusElement(target: RefObject<View | TextInput | null>) {
+  const node = target.current;
+  if (!node) return;
+  if (Platform.OS === 'web' || 'isFocused' in node) (node as unknown as { focus(): void }).focus();
+  else AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
+}
+
+/** 웹에서 요소를 스크롤 영역 가운데로 보인다. 앱은 접근성 초점이 스크롤을 맡는다. */
+export function revealElement(target: RefObject<View | null>) {
+  const node = target.current as unknown as HTMLElement | null;
+  if (Platform.OS === 'web') node?.scrollIntoView({ block: 'center' });
 }

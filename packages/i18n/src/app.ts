@@ -15,6 +15,7 @@ import koAuth from "./locales/ko/auth.json";
 import koCards from "./locales/ko/cards.json";
 import koFolders from "./locales/ko/folders.json";
 import koJobs from "./locales/ko/jobs.json";
+import koMcp from "./locales/ko/mcp.json";
 import koPersistent from "./locales/ko/persistent.json";
 import koSessions from "./locales/ko/sessions.json";
 import koSettings from "./locales/ko/settings.json";
@@ -32,6 +33,7 @@ import enAuth from "./locales/en/auth.json";
 import enCards from "./locales/en/cards.json";
 import enFolders from "./locales/en/folders.json";
 import enJobs from "./locales/en/jobs.json";
+import enMcp from "./locales/en/mcp.json";
 import enPersistent from "./locales/en/persistent.json";
 import enSessions from "./locales/en/sessions.json";
 import enSettings from "./locales/en/settings.json";
@@ -49,6 +51,7 @@ import jaAuth from "./locales/ja/auth.json";
 import jaCards from "./locales/ja/cards.json";
 import jaFolders from "./locales/ja/folders.json";
 import jaJobs from "./locales/ja/jobs.json";
+import jaMcp from "./locales/ja/mcp.json";
 import jaPersistent from "./locales/ja/persistent.json";
 import jaSessions from "./locales/ja/sessions.json";
 import jaSettings from "./locales/ja/settings.json";
@@ -66,6 +69,7 @@ import zhHansAuth from "./locales/zh-Hans/auth.json";
 import zhHansCards from "./locales/zh-Hans/cards.json";
 import zhHansFolders from "./locales/zh-Hans/folders.json";
 import zhHansJobs from "./locales/zh-Hans/jobs.json";
+import zhHansMcp from "./locales/zh-Hans/mcp.json";
 import zhHansPersistent from "./locales/zh-Hans/persistent.json";
 import zhHansSessions from "./locales/zh-Hans/sessions.json";
 import zhHansSettings from "./locales/zh-Hans/settings.json";
@@ -89,6 +93,7 @@ export const appDictionaries = {
     "cards": koCards,
     "folders": koFolders,
     "jobs": koJobs,
+    "mcp": koMcp,
     "persistent": koPersistent,
     "sessions": koSessions,
     "settings": koSettings,
@@ -109,6 +114,7 @@ export const appDictionaries = {
     "cards": enCards,
     "folders": enFolders,
     "jobs": enJobs,
+    "mcp": enMcp,
     "persistent": enPersistent,
     "sessions": enSessions,
     "settings": enSettings,
@@ -129,6 +135,7 @@ export const appDictionaries = {
     "cards": jaCards,
     "folders": jaFolders,
     "jobs": jaJobs,
+    "mcp": jaMcp,
     "persistent": jaPersistent,
     "sessions": jaSessions,
     "settings": jaSettings,
@@ -149,6 +156,7 @@ export const appDictionaries = {
     "cards": zhHansCards,
     "folders": zhHansFolders,
     "jobs": zhHansJobs,
+    "mcp": zhHansMcp,
     "persistent": zhHansPersistent,
     "sessions": zhHansSessions,
     "settings": zhHansSettings,
