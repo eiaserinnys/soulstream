@@ -106,6 +106,12 @@ function failureCauses(error: unknown): FailureCause[] {
   return causes;
 }
 
+export function isConnectionRefused(error: unknown): boolean {
+  const causes = [error as FailureCause | undefined, ...failureCauses(error)];
+  return causes.some(cause => cause?.code === "ECONNREFUSED")
+    && !causes.some(cause => cause && isTimeoutCause(cause));
+}
+
 function isTimeoutCause(cause: FailureCause): boolean {
   if (cause.name === "TimeoutError") return true;
   if (typeof cause.code === "string" && TIMEOUT_CODES.has(cause.code)) return true;
