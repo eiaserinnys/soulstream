@@ -8,10 +8,11 @@ import { useAgentProfileEditor } from "./agent-settings/useAgentProfileEditor";
 import { SettingsAlert, SettingsListDetailFrame } from "./config/SettingsListDetail";
 import "./agent-settings/agent-settings.css";
 
-export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEditMcpProfile = () => {} }: {
+export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEditMcpProfile = () => {}, onOpenBundles = () => {} }: {
   request?: typeof fetch;
   initialMcpTarget?: { agentId: string; nodeId: string };
-  onEditMcpProfile?: (profileId: string) => void;
+  onEditMcpProfile?: (profileId?: string) => void;
+  onOpenBundles?: () => void;
 }) {
   const { t } = useTranslation();
   const editor = useAgentProfileEditor({ request, initialMcpTarget });
@@ -31,7 +32,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
     <div data-testid="agent-profile-settings" className="agent-settings">
       <SettingsListDetailFrame testId="agent-profile-list-detail" fill detailOpen={editor.detailOpen} list={<AgentList editor={editor} />}>
         {editor.loadError && <SettingsAlert>{editor.loadError}</SettingsAlert>}
-        <AgentDetail editor={editor} union={union} request={request} onEditMcpProfile={onEditMcpProfile} />
+        <AgentDetail editor={editor} union={union} request={request} onEditMcpProfile={onEditMcpProfile} onOpenBundles={onOpenBundles} />
       </SettingsListDetailFrame>
     </div>
   );

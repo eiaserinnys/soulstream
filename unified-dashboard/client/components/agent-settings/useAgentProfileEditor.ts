@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAgentPortraitDictionary, useAgentPortraitStore, useAgentPortraitUrlResolver } from "@seosoyoung/soul-ui";
 
-import { useExecNode } from "../../lib/skill-guides";
 import { fetchBundles, type ContextBundle } from "../ContextBundleEditor";
 import { useConnectedNodeIds } from "../config/ExecNodeSelect";
 import { useLeaveGuard, usePublishSettingsDraft, type SettingsDraftNotice } from "../config/settings-draft";
+import { useAgentMcpDraft } from "../mcp/AgentMcpDraft";
+import { McpApiError, isMcpVersionConflict } from "../../lib/mcp-api";
 import {
   VersionConflictError, deletePortrait, deleteProfile, putPortrait, putProfile,
   responseJson, responseMessage, withPortrait,
@@ -47,20 +48,12 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
   const [tab, setTab] = useState<AgentTab>(initialMcpTarget ? "mcp" : "overview");
   const [focusMcpTarget, setFocusMcpTarget] = useState(Boolean(initialMcpTarget));
   const [detailOpen, setDetailOpen] = useState(Boolean(initialMcpTarget));
-  const [execNodeId, setExecNodeId] = useExecNode();
   const connectedNodeIds = useConnectedNodeIds();
 
   const portraitDictionary = useAgentPortraitDictionary();
   const resolvePortrait = useAgentPortraitUrlResolver();
   const savedPortraitUrl = (agentId: string, hinted: boolean) =>
     portraitDictionary === null && !hinted ? "" : resolvePortrait(agentId);
-
-  useLayoutEffect(() => { if (initialMcpTarget?.nodeId) setExecNodeId(initialMcpTarget.nodeId); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!execNodeId || (!connectedNodeIds.includes(execNodeId) && execNodeId !== initialMcpTarget?.nodeId)) {
-      setExecNodeId(connectedNodeIds[0] ?? "");
-    }
-  }, [connectedNodeIds, execNodeId, initialMcpTarget?.nodeId, setExecNodeId]);
 
   const listedNodeIds = useMemo(
     () => initialMcpTarget && !connectedNodeIds.includes(initialMcpTarget.nodeId)
@@ -78,11 +71,13 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
   const draft = nodeProfileId === null ? editing?.draft ?? null : null;
   const isNew = draft?.version === 0;
 
-  const tabNodeIds = nodeAgent ? nodeAgent.nodeIds : connectedNodeIds;
-  const tabNodeId = nodeAgent && !nodeAgent.nodeIds.includes(execNodeId) ? nodeAgent.nodeIds[0] ?? "" : execNodeId;
-
   const tabEnabled = (candidate: AgentTab) => nodeAgent ? NODE_AGENT_TABS.includes(candidate) : !(isNew && candidate === "mcp");
   const visibleTab = tabEnabled(tab) ? tab : "overview";
+  const mcp = useAgentMcpDraft({
+    agentId: nodeAgent?.id ?? (draft?.version ? draft.agent_id : ""),
+    active: visibleTab === "mcp" && !loading,
+    request,
+  });
 
   const effectiveContexts = useMemo(() => {
     if (!draft) return [];
@@ -111,6 +106,7 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
     setError(null);
     setPortraitFile(null);
     setRemovePortrait(false);
+    mcp.discard();
   };
 
   const showProfile = (profile: AgentProfile | null) => {
@@ -160,23 +156,27 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
   const errorText = (caught: unknown) => caught instanceof Error ? caught.message : t("agents.requestError");
 
   const portraitChanged = Boolean(portraitFile) || removePortrait;
-  const changes: TabChanges = nodeAgent
+  const profileChanges: TabChanges = nodeAgent
     ? portraitChanged ? { overview: 1 } : {}
     : editing && draft ? changesByTab(draft, editing.saved, portraitChanged) : {};
+  const changes: TabChanges = mcp.changeCount ? { ...profileChanges, mcp: mcp.changeCount } : profileChanges;
   const changeCount = Object.values(changes).reduce((total, count) => total + count, 0);
   const summary = AGENT_TABS.filter((candidate) => changes[candidate])
     .map((candidate) => t("agents.editor.tabChanges", { tab: t(agentTabLabelKey(candidate)), count: changes[candidate] }))
     .join(", ");
 
-  const saveNodePortrait = async (agentId: string): Promise<boolean> => {
+  const saveNodeAgent = async (agentId: string): Promise<boolean> => {
     setSaving(true);
     try {
-      if (portraitFile) await putPortrait(agentId, portraitFile, request, t);
-      else if (removePortrait) await deletePortrait(agentId, request, t);
-      await useAgentPortraitStore.getState().refresh();
-      setPortraitFile(null);
-      setRemovePortrait(false);
-      setMessage(t("agents.portrait.saved"));
+      if (portraitChanged) {
+        if (portraitFile) await putPortrait(agentId, portraitFile, request, t);
+        else await deletePortrait(agentId, request, t);
+        await useAgentPortraitStore.getState().refresh();
+        setPortraitFile(null);
+        setRemovePortrait(false);
+      }
+      if (!await mcp.save()) return false;
+      setMessage(t(portraitChanged ? "agents.portrait.saved" : "mcp.connectionSaved"));
       return true;
     } catch (caught) {
       setError(errorText(caught));
@@ -189,7 +189,7 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
   const save = async (): Promise<boolean> => {
     setError(null);
     setMessage(null);
-    if (nodeAgent) return saveNodePortrait(nodeAgent.id);
+    if (nodeAgent) return saveNodeAgent(nodeAgent.id);
     if (!draft) return false;
     if (!draft.agent_id.trim() || !draft.name.trim()) {
       setTab("overview");
@@ -223,6 +223,7 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
       setEditing({ draft: profileDraft(current), saved: profileDraft(current) });
       setPortraitFile(null);
       setRemovePortrait(false);
+      if (!await mcp.save()) return false;
       setMessage(JSON.stringify(current.effective_atom_contexts.map(({ node_id }) => node_id))
         === JSON.stringify(effectiveContexts.map(({ context }) => context.node_id))
         ? t("agents.profile.saved")
@@ -236,6 +237,14 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
     }
   };
 
+  const mcpNotice = (cause: unknown): SettingsDraftNotice => cause instanceof McpApiError && cause.status === 409
+    ? {
+      tone: "error",
+      text: t(isMcpVersionConflict(cause) ? "mcp.saveConflict" : "mcp.bindingConflict"),
+      action: { label: t("agents.mcpTab.reload"), run: () => void mcp.reload() },
+    }
+    : { tone: "error", text: cause instanceof McpApiError && cause.message ? cause.message : t("mcp.requestFailed") };
+
   const discard = () => {
     setEditing((current) => current && { draft: structuredClone(current.saved), saved: current.saved });
     resetEdits();
@@ -248,17 +257,20 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
       action: { label: t("agents.reloadLatest"), run: () => void loadProfiles(draft?.agent_id) },
     }
     : error ? { tone: "error", text: error }
-      : message ? { tone: "status", text: message } : null;
+      : mcp.failure ? mcpNotice(mcp.failure.cause)
+        : message ? { tone: "status", text: message } : null;
 
-  usePublishSettingsDraft({ changeCount, summary, busy: saving, notice, save, discard });
+  const saveBlocked = mcp.conflict && Object.keys(profileChanges).length === 0;
+
+  usePublishSettingsDraft({ changeCount, summary, busy: saving, saveBlocked, notice, save, discard });
 
   const selectedId = nodeProfileId ?? (editing?.draft.version ? editing.draft.agent_id : null);
 
   return {
     profiles, bundles, loading, loadError, draft, saved: editing?.saved ?? null, isNew, nodeAgent, nodeOnlyAgents,
-    selectedId, lists, connectedNodeIds, tabNodeIds, tabNodeId, setExecNodeId,
+    selectedId, lists, connectedNodeIds, mcp,
     tab: visibleTab, setTab, tabEnabled, changes, effectiveContexts, validateBindings,
-    focusMcpTarget, setFocusMcpTarget, detailOpen, setDetailOpen,
+    mcpOpenNodeId: focusMcpTarget ? initialMcpTarget?.nodeId : undefined, setFocusMcpTarget, detailOpen, setDetailOpen,
     portraitFile, portraitPreviewUrl, removePortrait, savedPortraitUrl,
     choosePortrait(file: File | null) {
       setPortraitFile(file);

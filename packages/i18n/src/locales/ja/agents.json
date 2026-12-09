@@ -12,7 +12,6 @@
     "views": "プロフィール表示",
     "edit": "編集",
     "empty": "編集するプロフィールを選ぶか、新しく作成してください。",
-    "loadingNodeAgents": "ノードのエージェントを読み込み中…",
     "agentId": "エージェントID",
     "name": "名前",
     "aliases": "エイリアス",
@@ -23,7 +22,6 @@
     "inheritPreset": "既定値を引き継ぐ",
     "saveError": "プロフィールを保存できませんでした。",
     "toolLimit": {
-      "title": "ツール制限",
       "scope": "Claudeには4つの項目すべてが適用され、最初から読み込むツールはClaudeセッションのSoulstream MCPツールにのみ対象です。Geminiは権限モードがdontAskのときだけ適用し、CodexはMCPツールの禁止とBashの項目のみ、OpenCodeはSoulstream MCPツールの禁止のみを適用します。未設定の項目にはプロファイル固有の制限を指定しません。変更した値は新しいセッションから適用されます。",
       "allowed": "許可ツール",
       "disallowed": "禁止ツール",
@@ -31,10 +29,15 @@
       "permissionMode": "権限モード",
       "followNode": "未設定",
       "custom": "直接指定",
-      "add": "ツールを追加",
+      "add": "追加",
       "addTo": "{{list}}: ツールを追加",
-      "item": "{{list}} {{number}}",
-      "deleteItem": "{{item}}を削除"
+      "searchIn": "{{list}} {{count}}件から検索",
+      "addInput": "{{list}}に追加するツール",
+      "addPlaceholder": "ツール名またはルール",
+      "builtin": "組み込みツール",
+      "remove": "{{item}}を外す",
+      "summary": "空欄は既定値。Claudeは全項目、CodexはMCP禁止とBashのみ適用",
+      "details": "詳細"
     },
     "execution": {
       "followNode": "未設定",
@@ -85,7 +88,6 @@
   "bundle": {
     "title": "コンテキストバンドル",
     "backToEdit": "← バンドル編集に戻る",
-    "editHelp": "バンドルの内容は設定の「コンテキストバンドル」で編集します。",
     "moveUpLabel": "{{bundleId}}を上へ",
     "moveDownLabel": "{{bundleId}}を下へ",
     "removeLabel": "{{bundleId}}を解除",
@@ -109,7 +111,8 @@
     "id": "バンドルID",
     "description": "説明",
     "delete": "バンドル削除",
-    "save": "バンドル保存"
+    "save": "バンドル保存",
+    "manage": "バンドル管理"
   },
   "saving": "保存中…",
   "unassigned": "未指定",
@@ -174,7 +177,14 @@
     "includedDocuments": "{{source}}に含まれる文書",
     "profileMissing": "{{nodeId}}にこのプロフィールはありません。",
     "estimatedTokens": "推定{{tokens}}トークン",
-    "chooseSkill": "{{count}}件のスキルから選択"
+    "chooseSkill": "{{count}}件のスキルから選択",
+    "show": "組み立て結果を見る",
+    "title": "組み立て結果",
+    "rebuildNodes": "全ノードを再組み立て",
+    "includedCount": "含む {{count}}",
+    "excludedCount": "除外 {{count}}",
+    "noPlacedNodes": "配置したノードがありません。",
+    "failedCount": "失敗 {{count}}"
   },
   "retry": "再試行",
   "skill": {
@@ -287,5 +297,21 @@
       "loadFailed": "{{nodes}}の一覧を読み込めませんでした。",
       "legend": "点: {{nodes}}の順"
     }
+  },
+  "node": {
+    "connected": "接続中",
+    "disconnected": "接続切れ"
+  },
+  "mcpTab": {
+    "noDefault": "既定値なし、ノードごとに指定",
+    "editInSettings": "内容は設定 > MCPで編集",
+    "unmanaged": "MCPを中央管理していないノード",
+    "noManagedNodes": "MCPを中央管理しているノードがありません。",
+    "forkAfterSave": "保存すると複製できます",
+    "reload": "再読み込み",
+    "nodeProfile": "{{node}}のMCPプロフィール",
+    "editNodeProfile": "{{node}}のプロフィール内容を編集",
+    "normal": "通常",
+    "restricted": "隔離"
   }
 }

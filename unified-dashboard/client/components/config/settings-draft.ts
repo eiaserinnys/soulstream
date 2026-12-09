@@ -4,6 +4,7 @@ export interface SettingsDraft {
   changeCount: number;
   summary: string;
   busy: boolean;
+  saveBlocked: boolean;
   notice: SettingsDraftNotice | null;
   save(): Promise<boolean>;
   discard(): void;
@@ -76,7 +77,7 @@ export function usePublishSettingsDraft(draft: SettingsDraft | null) {
   const channel = useContext(SettingsDraftContext);
   const latest = useRef(draft);
   latest.current = draft;
-  const { changeCount, summary, busy, notice } = draft ?? {};
+  const { changeCount, summary, busy, saveBlocked, notice } = draft ?? {};
   useLayoutEffect(() => {
     const current = latest.current;
     channel?.publish(current && {
@@ -84,7 +85,7 @@ export function usePublishSettingsDraft(draft: SettingsDraft | null) {
       save: () => latest.current!.save(),
       discard: () => latest.current!.discard(),
     });
-  }, [channel, changeCount, summary, busy, notice?.tone, notice?.text, notice?.action?.label]);
+  }, [channel, changeCount, summary, busy, saveBlocked, notice?.tone, notice?.text, notice?.action?.label]);
   useLayoutEffect(() => () => channel?.publish(null), [channel]);
 }
 

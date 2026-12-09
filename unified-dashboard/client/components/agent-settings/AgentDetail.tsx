@@ -1,13 +1,11 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft } from "lucide-react";
-import { Button, FrameLoading, FrameNotice } from "@seosoyoung/soul-ui";
+import { Button, FrameNotice } from "@seosoyoung/soul-ui";
 
 import { AgentProfileExecutionFields } from "../AgentProfileExecutionFields";
 import { AgentProfileNodeBindingsFields } from "../AgentProfileNodeBindingsFields";
 import { AgentProfileToolLimitFields } from "../AgentProfileToolLimitFields";
-import { SectionHeading } from "../AgentAtomContextFields";
-import { ExecNodeSelect } from "../config/ExecNodeSelect";
 import { SettingsDetailHeader } from "../config/SettingsListDetail";
 import { AgentMcpConnectionPane } from "../mcp/AgentMcpConnectionPane";
 import { AgentFormRow } from "./AgentFormRow";
@@ -19,11 +17,12 @@ import { OverviewTab } from "./OverviewTab";
 import type { ModelPresetUnion } from "./model-preset-union";
 import type { AgentProfileEditor } from "./useAgentProfileEditor";
 
-export function AgentDetail({ editor, union, request, onEditMcpProfile }: {
+export function AgentDetail({ editor, union, request, onEditMcpProfile, onOpenBundles }: {
   editor: AgentProfileEditor;
   union: ModelPresetUnion;
   request: typeof fetch;
-  onEditMcpProfile(profileId: string): void;
+  onEditMcpProfile(profileId?: string): void;
+  onOpenBundles(): void;
 }) {
   const { t } = useTranslation();
   const root = useRef<HTMLDivElement>(null);
@@ -47,6 +46,7 @@ export function AgentDetail({ editor, union, request, onEditMcpProfile }: {
   const id = nodeAgent?.id ?? draft!.agent_id;
   const title = (nodeAgent?.name ?? saved?.name) || t("agents.editor.newAgent");
   const places = nodeAgent ? nodeAgent.nodeIds.length : saved?.node_bindings.length ?? 0;
+  const placedNodeIds = nodeAgent ? nodeAgent.nodeIds : draft!.node_bindings.map(({ node_id }) => node_id).filter(Boolean);
   const portraitUrl = editor.savedPortraitUrl(id, nodeAgent ? Boolean(nodeAgent.portraitUrl) : draft!.has_portrait);
 
   return (
@@ -62,7 +62,6 @@ export function AgentDetail({ editor, union, request, onEditMcpProfile }: {
       />
       <AgentTabs value={tab} changes={editor.changes} enabled={editor.tabEnabled} onChange={editor.setTab} />
       <div key={tab} id="agent-profile-pane-panel" role="tabpanel" aria-labelledby={`agent-profile-pane-${tab}`} className="agent-panel">
-        {nodeAgent && editor.tabNodeId && !editor.lists[editor.tabNodeId] ? <FrameLoading label={t("agents.profile.loadingNodeAgents")} /> : <>
         {tab === "overview" && <OverviewTab editor={editor} union={union} />}
         {tab === "execution" && draft && (
           <>
@@ -73,28 +72,21 @@ export function AgentDetail({ editor, union, request, onEditMcpProfile }: {
             <AgentProfileExecutionFields value={draft} onChange={editor.change} />
           </>
         )}
-        {tab === "instructions" && <InstructionsTab key={id} editor={editor} request={request} />}
+        {tab === "instructions" && <InstructionsTab key={id} editor={editor} request={request} onOpenBundles={onOpenBundles} />}
         {tab === "tools" && draft && (
           <section data-testid="agent-profile-tool-limits">
-            <SectionHeading title={t("agents.profile.toolLimit.title")} />
-            <AgentProfileToolLimitFields value={draft} onChange={editor.change} />
+            <AgentProfileToolLimitFields key={id} value={draft} onChange={editor.change} />
           </section>
         )}
         {tab === "mcp" && (
-          <>
-            <ExecNodeSelect value={editor.tabNodeId} nodeIds={editor.tabNodeIds} onChange={editor.setExecNodeId} />
-            {editor.tabNodeId
-              ? <AgentMcpConnectionPane key={`${id}:${editor.tabNodeId}`} agentId={id} nodeId={editor.tabNodeId} request={request}
-                  onEditProfile={onEditMcpProfile} focusOnMount={editor.focusMcpTarget} onFocusHandled={() => editor.setFocusMcpTarget(false)} />
-              : <FrameNotice>{t("agents.assignment.noNodes")}</FrameNotice>}
-          </>
+          <AgentMcpConnectionPane key={id} mcp={editor.mcp} placedNodeIds={placedNodeIds} onEditProfile={onEditMcpProfile}
+            openNodeId={editor.mcpOpenNodeId} onFocusHandled={() => editor.setFocusMcpTarget(false)} />
         )}
         {tab === "nodes" && draft && (
           <AgentProfileNodeBindingsFields value={draft.node_bindings} nodeIds={editor.connectedNodeIds}
             savedNodeIds={saved?.node_bindings.map(({ node_id }) => node_id) ?? []} validate={editor.validateBindings}
             onChange={(node_bindings) => editor.change({ node_bindings })} />
         )}
-        </>}
       </div>
     </div>
   );

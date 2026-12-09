@@ -1,4 +1,5 @@
 import { assemblyBundles, assemblyContexts, assemblyToolLimits } from "./agent-profile-assembly-fixture";
+import { createAgentMcpSample } from "./dialogues-api-agent-mcp";
 
 const query = () => new URLSearchParams(window.location.search);
 
@@ -17,13 +18,27 @@ export function agentSampleModelPresets(nodeId: string, shared: readonly unknown
   ] });
 }
 
+const longConditionBundle = {
+  bundle_id: "긴 조건", description: "견본", version: 1, created_at: "", updated_at: "",
+  atom_contexts: [{ node_id: "10000000-0000-4000-8000-000000000006", depth: 1, applies_when: { source: ["browser", "slack", "soul-app"] } }],
+};
+
+export const agentSampleBundles = (): Record<string, any>[] =>
+  structuredClone<Record<string, any>[]>([...assemblyBundles, ...(query().has("longChips") ? [longConditionBundle] : [])]);
+
+const groupedToolLimits = () => ({
+  ...structuredClone(assemblyToolLimits),
+  allowed_tools: ["Read", "Grep", "Glob"],
+  disallowed_tools: ["Write", "Edit", "NotebookEdit", "Bash(git push:*)", "Bash(rm -rf:*)", ...assemblyToolLimits.disallowed_tools],
+});
+
 export function createAgentProfilesSample(now: string, bundles: () => Record<string, unknown>[]) {
   const first: Record<string, any> = {
     agent_id: "agent-q",
     name: "검수 프로필",
-    context_bundles: assemblyBundles.map((bundle) => bundle.bundle_id),
+    context_bundles: agentSampleBundles().map((bundle) => bundle.bundle_id),
     atom_contexts: assemblyContexts,
-    effective_atom_contexts: [...assemblyBundles.flatMap((bundle) => bundle.atom_contexts), ...assemblyContexts],
+    effective_atom_contexts: [...agentSampleBundles().flatMap((bundle) => bundle.atom_contexts), ...assemblyContexts],
     default_preset: "sample-sol",
     aliases: [],
     has_portrait: false,
@@ -40,6 +55,7 @@ export function createAgentProfilesSample(now: string, bundles: () => Record<str
     created_at: now,
     updated_at: now,
     ...(query().get("toolLimits") === "worst" ? structuredClone(assemblyToolLimits) : {}),
+    ...(query().get("toolLimits") === "groups" ? groupedToolLimits() : {}),
   };
   let profiles: Record<string, any>[] = [
     first,
@@ -65,7 +81,10 @@ export function createAgentProfilesSample(now: string, bundles: () => Record<str
     return next;
   };
 
-  return async function handle(path: string, method: string, body: Record<string, any>): Promise<Response> {
+  const mcp = createAgentMcpSample();
+
+  return async function handle(path: string, method: string, body: Record<string, any>, search: URLSearchParams): Promise<Response> {
+    if (path.startsWith("/api/mcp/")) return mcp(path, method, body, search);
     if (path === "/api/agent-profiles") {
       if (query().get("profileList") === "loading") await new Promise((resolve) => setTimeout(resolve, 5000));
       if (query().get("profileList") === "failure") return Response.json({ detail: "에이전트 목록을 불러오지 못했습니다." }, { status: 503 });

@@ -12,7 +12,6 @@
     "views": "프로필 보기",
     "edit": "편집",
     "empty": "편집할 프로필을 선택하거나 새로 만드세요.",
-    "loadingNodeAgents": "노드 에이전트를 불러오는 중...",
     "agentId": "에이전트 ID",
     "name": "이름",
     "aliases": "별칭",
@@ -23,7 +22,6 @@
     "inheritPreset": "기본값 상속",
     "saveError": "프로필 저장에 실패했습니다.",
     "toolLimit": {
-      "title": "도구 제한",
       "scope": "Claude는 네 칸이 모두 걸리며, 처음부터 싣는 도구는 Claude 세션의 소울스트림 MCP 도구에만 해당합니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 비워 두면 해당 제한을 지정하지 않습니다. 바꾼 값은 새 세션부터 걸립니다.",
       "allowed": "허용 도구",
       "disallowed": "금지 도구",
@@ -31,10 +29,15 @@
       "permissionMode": "권한 모드",
       "followNode": "미설정",
       "custom": "직접 정함",
-      "add": "도구 추가",
+      "add": "추가",
       "addTo": "{{list}}: 도구 추가",
-      "item": "{{list}} {{number}}",
-      "deleteItem": "{{item}} 삭제"
+      "searchIn": "{{list}} {{count}}개 중 찾기",
+      "addInput": "{{list}}에 추가할 도구",
+      "addPlaceholder": "도구 이름이나 규칙",
+      "builtin": "내장 도구",
+      "remove": "{{item}} 빼기",
+      "summary": "비우면 백엔드 기본값. Claude는 모든 칸, Codex는 MCP 금지와 Bash만 적용",
+      "details": "자세히"
     },
     "execution": {
       "followNode": "미설정",
@@ -85,7 +88,6 @@
   "bundle": {
     "title": "컨텍스트 번들",
     "backToEdit": "← 번들 편집으로",
-    "editHelp": "번들 내용은 설정의 「컨텍스트 번들」에서 고칩니다.",
     "moveUpLabel": "{{bundleId}} 위로",
     "moveDownLabel": "{{bundleId}} 아래로",
     "removeLabel": "{{bundleId}} 제거",
@@ -109,7 +111,8 @@
     "id": "번들 ID",
     "description": "설명",
     "delete": "번들 삭제",
-    "save": "번들 저장"
+    "save": "번들 저장",
+    "manage": "번들 관리"
   },
   "saving": "저장 중...",
   "unassigned": "미지정",
@@ -174,7 +177,14 @@
     "includedDocuments": "{{source}}에 실린 문서",
     "profileMissing": "{{nodeId}}에는 이 프로필이 없습니다.",
     "estimatedTokens": "예상 {{tokens}} 토큰",
-    "chooseSkill": "스킬 {{count}}개 가운데 고르기"
+    "chooseSkill": "스킬 {{count}}개 가운데 고르기",
+    "show": "조립 결과 보기",
+    "title": "조립 결과",
+    "rebuildNodes": "모든 노드 다시 조립",
+    "includedCount": "들어감 {{count}}",
+    "excludedCount": "빠짐 {{count}}",
+    "noPlacedNodes": "배치한 노드가 없습니다.",
+    "failedCount": "실패 {{count}}"
   },
   "retry": "다시 시도",
   "skill": {
@@ -287,5 +297,21 @@
       "loadFailed": "{{nodes}} 목록을 읽지 못했습니다.",
       "legend": "점: {{nodes}} 순서"
     }
+  },
+  "node": {
+    "connected": "연결됨",
+    "disconnected": "연결 끊김"
+  },
+  "mcpTab": {
+    "noDefault": "기본값 없음, 노드마다 정함",
+    "editInSettings": "설정 > MCP에서 편집",
+    "unmanaged": "MCP를 중앙에서 관리하지 않는 노드",
+    "noManagedNodes": "MCP를 중앙에서 관리하는 노드가 없습니다.",
+    "forkAfterSave": "저장한 뒤 복제할 수 있습니다",
+    "reload": "새로 읽기",
+    "nodeProfile": "{{node}} MCP 프로필",
+    "editNodeProfile": "{{node}} 프로필 내용 편집",
+    "normal": "일반",
+    "restricted": "격리"
   }
 }

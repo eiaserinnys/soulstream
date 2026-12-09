@@ -4,6 +4,8 @@ import { Button } from "@seosoyoung/soul-ui";
 import { ModelPresetPicker } from "../components/agent-settings/ModelPresetPicker";
 import { SettingsLeaveConfirm, SettingsSaveBar } from "../components/agent-settings/SettingsSaveBar";
 import { AgentTabs } from "../components/agent-settings/AgentTabs";
+import { AgentNodeRow } from "../components/agent-settings/AgentNodeRow";
+import { ToolList } from "../components/agent-settings/ToolList";
 import type { AgentTab } from "../components/agent-settings/agent-profile-model";
 import { unionPresets, type ModelPresetUnion } from "../components/agent-settings/model-preset-union";
 
@@ -25,7 +27,24 @@ export function AgentSettingsReviewSample() {
   const [model, setModel] = useState("sample-sol");
   const [tab, setTab] = useState<AgentTab>("execution");
   const [leaving, setLeaving] = useState(false);
+  const [tools, setTools] = useState(["Read", "Grep", "Bash(git log:*)", "mcp__sample__list_items", "mcp__sample__get_item"]);
+  const [nodeOpen, setNodeOpen] = useState(false);
   return <>
+    <div className="v3-components-sample" data-component="ToolList">
+      <p className="v3-components-label">ToolList · 접두사 묶음 · 개수 · 찾기 · 추가 · 빼기</p>
+      <ToolList name="sample" label="금지 도구" items={tools} onChange={setTools}/>
+    </div>
+    <div className="v3-components-sample" data-component="AgentNodeRow">
+      <p className="v3-components-label">AgentNodeRow · 연결 · 끊김 · 펼침 · 노드별 안내</p>
+      <div className="agent-node-rows">
+        <AgentNodeRow nodeId="node-a" connected expanded={nodeOpen} onToggle={() => setNodeOpen(!nodeOpen)}
+          summary={<><span>들어감 4</span><span>빠짐 1</span></>}>
+          <p className="agent-node-text">펼친 노드의 내용</p>
+        </AgentNodeRow>
+        <AgentNodeRow nodeId="node-b" connected={false} expanded={false} summary={<span>연결 끊김</span>}
+          note={<span className="agent-node-note-text">같은 프로필 사용: sample-agent (node-a)</span>}>{null}</AgentNodeRow>
+      </div>
+    </div>
     <div className="v3-components-sample" data-component="ModelPresetPicker">
       <p className="v3-components-label">ModelPresetPicker · 두 노드 합집합 · 백엔드 묶음 · 한도 소진 · 찾기</p>
       <ModelPresetPicker label="모델" value={model} emptyLabel="미지정" union={union} onChange={setModel}/>
