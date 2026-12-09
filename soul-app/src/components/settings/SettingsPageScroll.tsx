@@ -15,7 +15,7 @@ export function SettingsPageScroll({ children, ...props }: ScrollViewProps) {
     const frame = scroll.current?.getNativeScrollRef?.() as unknown as View | null | undefined;
     frame?.measureInWindow?.((_x, top, _width, height) => target.measureInWindow?.((_tx, targetTop, _tw, targetHeight) => {
       const below = targetTop + targetHeight + t.spacing.md - (top + height);
-      const shift = below > 0 ? below : Math.min(0, targetTop - top);
+      const shift = Math.min(below > 0 ? below : 0, targetTop - top);
       if (shift) scroll.current?.scrollTo({ y: Math.max(0, offset.current + shift), animated: false });
     }));
   }, [t]);

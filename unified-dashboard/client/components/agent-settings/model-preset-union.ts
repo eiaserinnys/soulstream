@@ -18,25 +18,6 @@ export function unionPresets(catalogs: readonly (readonly [string, ModelPresetAv
   return groupPresetsByBackend(catalogs);
 }
 
-export function nodeUnion(union: ModelPresetUnion, nodeId: string, connected: boolean, value: string): ModelPresetUnion {
-  if (!connected) {
-    const known = union.groups.flatMap((group) => group.presets).find((preset) => preset.id === value);
-    const backend = known?.backend ?? "";
-    const kept = value ? [{ backend, presets: [{ id: value, label: known?.label ?? value, backend, nodes: [] }] }] : [];
-    return { ...union, loading: false, nodeIds: [], failedNodeIds: [], groups: kept };
-  }
-  const loaded = union.nodeIds.includes(nodeId);
-  const failed = union.failedNodeIds.includes(nodeId);
-  const groups = union.groups.flatMap((group) => {
-    const presets = group.presets.flatMap((preset) => {
-      const nodes = preset.nodes.filter((node) => node.nodeId === nodeId && node.preset);
-      return nodes.length ? [{ ...preset, nodes }] : [];
-    });
-    return presets.length ? [{ backend: group.backend, presets }] : [];
-  });
-  return { ...union, loading: !loaded && !failed, nodeIds: loaded ? [nodeId] : [], failedNodeIds: failed ? [nodeId] : [], groups };
-}
-
 export function useModelPresetUnion(connectedNodeIds: string[], request: typeof fetch): ModelPresetUnion {
   const { t } = useTranslation();
   const key = connectedNodeIds.join("\n");

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Text, View } from 'react-native';
 import { mcpProfileName } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
@@ -6,6 +6,7 @@ import { translate } from '../../../i18n/appI18n';
 import { useTokens } from '../../../theme';
 import { FrameLoading } from '../../FrameLoading';
 import { SettingsAction, SettingsFormGroup, useSettingsFormStyles } from '../SettingsFormParts';
+import { useSettingsReveal } from '../SettingsPageScroll';
 import { SettingsDivider, SettingsSection } from '../SettingsSection';
 import { AgentMcpPreview } from './AgentMcpPreview';
 import { isMcpForbidden, mcpRequestFailureText } from './agentMcpFailure';
@@ -14,18 +15,38 @@ import { AgentPickField } from './AgentPickField';
 import { focusElement, useIdentifierStyle } from './agentParts';
 import type { AgentMcp } from './useAgentMcp';
 
-export function AgentMcpTab({ mcp, placedNodeIds }: { mcp: AgentMcp; placedNodeIds: string[] }) {
+export function AgentMcpTab({ mcp, placedNodeIds, focusNodeId, onFocusHandled }: {
+  mcp: AgentMcp;
+  placedNodeIds: string[];
+  /** 노드 탭에서 건너온 노드 줄. */
+  focusNodeId?: string;
+  onFocusHandled(): void;
+}) {
   const { t: text } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
   const identifier = useIdentifierStyle();
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set(focusNodeId ? [focusNodeId] : []));
   const [busy, setBusy] = useState(false);
   const [forked, setForked] = useState(false);
   const { config } = mcp;
   const profileFields = useRef<Record<string, View | null>>({});
   const forkButtons = useRef<Record<string, View | null>>({});
   const focusLater = (field: Record<string, View | null>, nodeId: string) => setTimeout(() => focusElement({ current: field[nodeId] ?? null }), 100);
+
+  const reveal = useSettingsReveal();
+
+  useEffect(() => {
+    if (!focusNodeId || !config) return undefined;
+    const timer = setTimeout(() => {
+      onFocusHandled();
+      const field = profileFields.current[focusNodeId];
+      if (!field) return;
+      reveal(field);
+      focusElement({ current: field });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [focusNodeId, config]);
 
   const toggle = (nodeId: string) => setExpanded(current => {
     const next = new Set(current);

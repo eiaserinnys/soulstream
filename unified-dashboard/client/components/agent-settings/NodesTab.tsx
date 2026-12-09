@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { AgentProfileNodeBindingsFields } from "../AgentProfileNodeBindingsFields";
 import { NodeMatrix } from "./NodeMatrix";
 import { matrixRows } from "./node-matrix-rows";
-import { placedNodeIds } from "./node-overrides";
+import { placedNodeIds } from "../../../../packages/wire-schema/src/agent_profile_overrides";
 import type { AgentProfileEditor } from "./useAgentProfileEditor";
 
 export function NodesTab({ editor, request }: { editor: AgentProfileEditor; request: typeof fetch }) {
