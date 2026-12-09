@@ -1,3 +1,4 @@
+import { withAliasPresets } from "./preset_aliases.js";
 import type { CatalogDefaultChoice, ModelCatalogConfig, ModelPreset, ReasoningEffort } from "./index.js";
 
 export type KnownModelPreset = Pick<ModelPreset, "id" | "backend" | "supported_efforts">;
@@ -31,9 +32,10 @@ export function persistentDefaultsIssues(
 
 export function modelCatalogReferenceIssues(
   catalog: ModelCatalogConfig,
-  knownPresets: readonly KnownModelPreset[],
+  knownPresetList: readonly KnownModelPreset[],
 ): ModelCatalogReferenceIssue[] {
   const issues: ModelCatalogReferenceIssue[] = [];
+  const knownPresets = withAliasPresets(knownPresetList, catalog.preset_aliases, [...knownPresetList, ...catalog.presets]);
   const presetIds = new Set(knownPresets.map((preset) => preset.id));
   for (const section of ["turn", "session"] as const) {
     for (const [index, presetId] of (catalog.summary_defaults?.[section].model_presets ?? []).entries()) {

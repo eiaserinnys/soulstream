@@ -4,9 +4,9 @@ import { createKeptDraft } from "../config/json-document-draft";
 const kept = createKeptDraft();
 export const { read: readKeptDraft, keep: keepDraft } = kept;
 
-export type AddedRows = { presets: number; models: number };
+export type AddedRows = { presets: number; models: number; preset_aliases: number };
 
-let addedRows: AddedRows = { presets: 0, models: 0 };
+let addedRows: AddedRows = { presets: 0, models: 0, preset_aliases: 0 };
 export const readAddedRows = () => addedRows;
 export const keepAddedRows = (next: AddedRows) => { addedRows = next; };
 
@@ -17,7 +17,7 @@ export const holdRates = (row: string, rates: unknown) => { heldRates.set(row, r
 export function clearKeptDraft() {
   kept.clear();
   heldRates.clear();
-  addedRows = { presets: 0, models: 0 };
+  addedRows = { presets: 0, models: 0, preset_aliases: 0 };
 }
 
 export const emptyCatalog = () => ({

@@ -1,6 +1,6 @@
 /**
  * 검수 창의 설정 창 「모델 카탈로그」 탭 견본. 저장은 이 전송 안에서만 일어난다.
- * `modelCatalog`: file(기본), settings, empty, loading, failure. `modelCatalogSave`: success(기본), conflict, invalid.
+ * `modelCatalog`: file(기본), settings, empty, loading, failure, no-aliases, aliases-long. `modelCatalogSave`: success(기본), conflict, invalid, invalid-alias.
  */
 const longToken = "model-a-".repeat(24);
 
@@ -26,6 +26,26 @@ const sampleDocument = () => ({
   persistent_defaults: { model_preset: "preset-a", fallback_models: [] },
   task_defaults: { turn_summary: { model_preset: "preset-a" }, turn_story: { model_preset: "preset-a" }, instruction_extraction: { model_preset: "preset-a" } },
   provider_model_prefixes: [{ prefix: "model-", provider: "provider-a" }],
+  preset_aliases: [
+    { id: "family-a", target: "preset-a", label: "Family A" },
+    { id: "family-b", target: "preset-c", label: "Family B" },
+    { id: "family-c", target: "preset-d", label: "Family C" },
+    { id: "family-d", target: "preset-b", label: "Family D" },
+  ],
+});
+
+const withoutAliases = () => {
+  const { preset_aliases: _aliases, ...rest } = sampleDocument();
+  return rest;
+};
+
+const longAliasDocument = () => ({
+  ...sampleDocument(),
+  preset_aliases: [
+    { id: `family-${"long-".repeat(24)}end`, target: "preset-b", label: `아주 긴 패밀리 이름 ${"가상 모델 ".repeat(12).trim()}` },
+    { id: "family-a", target: "preset-a", label: "Family A" },
+    { id: "family-c", target: "preset-c", label: "Family C" },
+  ],
 });
 
 const errorResponse = (status: number, code: string, message: string, issues: Array<{ path: string[]; message: string }> = []) =>
@@ -37,7 +57,7 @@ export function createModelCatalogFixture(search: string): typeof fetch {
   const save = query.get("modelCatalogSave") ?? "success";
   let discoveryFailed = false;
   let current: { value: unknown; version: number } = {
-    value: state === "empty" ? null : sampleDocument(),
+    value: state === "empty" ? null : state === "no-aliases" ? withoutAliases() : state === "aliases-long" ? longAliasDocument() : sampleDocument(),
     version: state === "settings" ? 3 : 0,
   };
   return async (input, init) => {
@@ -66,6 +86,10 @@ export function createModelCatalogFixture(search: string): typeof fetch {
       { path: ["models", "1", "source"], message: `Unknown source ${longToken}` },
       { path: ["price_snapshot", "currency"], message: "currency is not supported" },
       { path: ["price_snapshot", "sources", "sample"], message: `Unknown source ${longToken}` },
+    ]);
+    if (save === "invalid-alias") return errorResponse(422, "MODEL_CATALOG_INVALID", "Invalid model catalog", [
+      { path: ["preset_aliases", "0", "target"], message: "Preset alias family-a: target \"preset-missing\" is not a model preset id" },
+      { path: ["preset_aliases", "1", "id"], message: "Alias id collides with model preset id: preset-c" },
     ]);
     current = { value: JSON.parse(String(init.body)).value, version: current.version + 1 };
     return Response.json(current);

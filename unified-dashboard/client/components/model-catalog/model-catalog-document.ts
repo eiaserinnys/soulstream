@@ -5,7 +5,7 @@ import {
 import { issueLines } from "../config/json-document-draft";
 import type { AddedRows } from "./model-catalog-draft";
 
-export type CatalogView = { preset: number; model: number; query: string };
+export type CatalogView = { preset: number; model: number; alias: number; query: string };
 export type FieldErrors = ReadonlyMap<string, readonly string[]>;
 
 export type CatalogForm = {
@@ -23,6 +23,7 @@ export type CatalogForm = {
 const ROW_FIELDS: Record<CatalogList, readonly string[]> = {
   presets: ["id", "label", "backend", "model", "provider", "group", "supported_efforts", "default_effort", "trusted_execution", "context_window"],
   models: ["model", "provider", "display_name", "aliases", "rates", "source"],
+  preset_aliases: ["id", "target", "label"],
 };
 const DOCUMENT_FIELDS: readonly string[] = [
   "persistent_defaults.model_preset",
@@ -67,7 +68,7 @@ export const isNewRow = (index: number, length: number, added: number) => index 
 
 function fieldKeyOf(path: readonly string[], document: CatalogDocument): string | null {
   const [head, index, field, leaf] = path;
-  if (head !== "presets" && head !== "models") {
+  if (head !== "presets" && head !== "models" && head !== "preset_aliases") {
     const key = path.join(".");
     return DOCUMENT_FIELDS.includes(key) ? key : null;
   }

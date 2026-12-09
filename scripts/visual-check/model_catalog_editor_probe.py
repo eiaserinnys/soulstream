@@ -17,6 +17,8 @@ from model_catalog_editor_form_states import (
     preset_detail, preset_new, price_detail, price_unpriced, defaults_select, syntax_locked, invalid_fields,
     group_row, unpriced_back, edit_after_invalid,
 )
+from model_catalog_editor_aliases import (alias_list, alias_add_save, alias_invalid, alias_empty, alias_long, alias_focus_14,
+    alias_keyboard_15, alias_overflow_16, alias_resize_18)
 from model_catalog_editor_discovered import (discovered_list, discovered_add, discovered_empty, discovered_failure, discovered_long,
     discovered_retry, discovered_retry_failure, discovered_locked, discovered_conflict, discovered_saving, discovered_loading, discovered_select)
 
@@ -338,5 +340,14 @@ def scenario(probe):
         ("draft-away", draft_away, [1440, 360], ["light"]),
         ("draft-reopen", draft_reopen, [1440, 360], ["light"]),
         ("advanced", long_lines, every, ["light"]),
+        ("aliases", alias_list, every, both),
+        ("aliases-add-save", alias_add_save, [1440, 360], ["light"]),
+        ("aliases-error-17", alias_invalid, every, both),
+        ("aliases-empty", alias_empty, every, both),
+        ("aliases-long", alias_long, every, both),
+        ("aliases-focus-14", alias_focus_14, [1440, 360], ["light"]),
+        ("aliases-keyboard-15", alias_keyboard_15, [1440], ["light"]),
+        ("aliases-overflow-16", alias_overflow_16, [360], both),
+        ("aliases-resize-18", alias_resize_18, [1440], ["light"]),
     ]:
         probe.state(name, fn, widths=widths, themes=themes, allow=allow)

@@ -11,7 +11,7 @@ export type DiscoveredModel = {
 };
 
 export type CatalogDocument = Record<string, unknown>;
-export type CatalogList = 'presets' | 'models';
+export type CatalogList = 'presets' | 'models' | 'preset_aliases';
 
 export const RATE_KEYS = ['input', 'cache_read', 'cache_write_5m', 'cache_write_1h', 'output'] as const;
 export const TASK_KEYS = ['turn_summary', 'turn_story', 'instruction_extraction'] as const;
