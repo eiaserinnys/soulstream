@@ -93,6 +93,18 @@ export function createWebhooksFixture() {
       }
       return Response.json(inbound);
     }
+    const rulesMatch = path.match(/^\/api\/webhooks\/inbound\/([^/]+)\/rules$/);
+    if (rulesMatch) {
+      const example = rulesMatch[1] === 'inbound-mail';
+      return Response.json({
+        keys: example ? ['repo', 'kind'] : [],
+        new_rows_enabled: true,
+        rows: example ? [
+          { values: ['team/very-long-repository-name-for-release-automation', 'ci_failed'], enabled: true, last_seen_at: at(-20) },
+          { values: ['team/soulstream', 'review_requested'], enabled: false, last_seen_at: at(-50) },
+        ] : [],
+      });
+    }
     let match = /^\/api\/webhooks\/inbound\/([^/]+)\/requests$/.exec(path);
     if (match && method === 'GET') return Response.json({ items: requests });
     match = /^\/api\/webhooks\/inbound\/([^/]+)$/.exec(path);

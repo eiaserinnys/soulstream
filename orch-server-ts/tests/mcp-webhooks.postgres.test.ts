@@ -181,7 +181,7 @@ async function fail(name: ToolName, args: Json, ctx?: McpCallContext, hostOption
   return (result.content[0] as { text: string }).text;
 }
 
-async function screen(method: "GET" | "POST" | "DELETE", url: string, email: string, payload?: Json) {
+async function screen(method: "GET" | "POST" | "PATCH" | "DELETE", url: string, email: string, payload?: Json) {
   return await app.inject({
     method,
     url,
@@ -284,6 +284,13 @@ describe("inbound webhook tools", () => {
 
   it("lists like the screen without key material and shows received requests", async () => {
     const created = await createKeyWebhook();
+    const rules = `/api/webhooks/inbound/${created.id as string}/rules`;
+    expect((await screen("PATCH", rules, OWNER, {
+      keys: ["repo"], previous_keys: [], new_rows_enabled: true,
+    })).statusCode).toBe(200);
+    expect((await screen("PATCH", rules, OWNER, {
+      keys: ["repo"], values: ["team/project"], enabled: false,
+    })).statusCode).toBe(200);
     const received = await app.inject({
       method: "POST",
       url: `/x/${created.secret as string}/hook`,
@@ -298,7 +305,13 @@ describe("inbound webhook tools", () => {
     expect(text).not.toContain("ssxw_");
     expect(text).not.toContain("key_url");
     expect(text).not.toContain(created.secret as string);
-    expect((listed.webhooks as Json[])[0]).toMatchObject({ state: "active" });
+    expect((listed.webhooks as Json[])[0]).toMatchObject({
+      state: "active",
+      reaction_rules: {
+        keys: ["repo"], new_rows_enabled: true,
+        rows: [{ values: ["team/project"], enabled: false, last_seen_at: null }],
+      },
+    });
 
     const activity = await ok("list_webhook_activity", { direction: "inbound", id: created.id });
     const screenRequests = (await screen(

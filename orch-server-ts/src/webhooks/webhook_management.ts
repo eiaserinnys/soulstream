@@ -339,6 +339,7 @@ function inboundWebhookSummary(
     revoked_at: grant.revoked_at?.toISOString() ?? null,
     last_used_at: grant.last_used_at?.toISOString() ?? null,
     state: grantState(grant),
+    reaction_rules: grant.reaction_rules ?? { keys: [], new_rows_enabled: true, rows: [] },
     ...(recent === undefined ? {} : { recent }),
   };
 }

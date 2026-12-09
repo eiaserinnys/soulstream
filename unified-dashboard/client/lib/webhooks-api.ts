@@ -13,6 +13,16 @@ export interface InboundRecentSummary {
   last_received_at: string | null;
 }
 
+export interface ReactionRules {
+  keys: string[];
+  new_rows_enabled: boolean;
+  rows: { values: unknown[]; enabled: boolean; last_seen_at: string | null }[];
+}
+
+export type ReactionChange =
+  | { keys: string[]; new_rows_enabled: boolean; previous_keys?: string[] }
+  | { keys: string[]; values: unknown[]; enabled: boolean; create_only?: boolean };
+
 export interface InboundWebhook {
   id: string;
   label: string;
@@ -42,7 +52,7 @@ export interface InboundWebhookIssue {
   expires_in_seconds: number | null;
 }
 
-export type InboundRequestStatus = 'accepted' | 'processing' | 'completed' | 'failed';
+export type InboundRequestStatus = 'filtered' | 'accepted' | 'processing' | 'completed' | 'failed';
 export type InboundSessionState = 'running' | 'idle' | 'error' | 'stopped';
 
 export interface InboundRequest {
@@ -135,6 +145,10 @@ export function createWebhooksApi(request: typeof fetch = fetch) {
       // 기본 글 대신 빈 앞글을 넣는다.
       preamble: input.preamble !== null && input.preamble.trim() !== '' ? input.preamble : null,
     }),
+    getReactionRules: (id: string) =>
+      call<ReactionRules>(`/api/webhooks/inbound/${encodeURIComponent(id)}/rules`, 'GET'),
+    changeReactionRules: (id: string, change: ReactionChange) =>
+      call<ReactionRules>(`/api/webhooks/inbound/${encodeURIComponent(id)}/rules`, 'PATCH', change),
     listInboundRequests: (id: string, limit = 20) =>
       call<{ items: InboundRequest[] }>(`/api/webhooks/inbound/${encodeURIComponent(id)}/requests?limit=${limit}`, 'GET')
         .then(result => result.items),
@@ -170,6 +184,7 @@ export function sessionShortName(id: string, t: WebhookTranslate): string {
 
 export function inboundRequestStatusLabel(request: Pick<InboundRequest, 'status' | 'session'>, t: WebhookTranslate): string {
   switch (request.status) {
+    case 'filtered': return t('webhooks.inbound.filtered');
     case 'accepted': return t('webhooks.inbound.accepted');
     case 'completed': return t('webhooks.inbound.completed');
     case 'failed': return t('webhooks.inbound.failed');

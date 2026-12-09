@@ -180,6 +180,55 @@ describe("header-less inbound webhook receive", () => {
     }>>`SELECT grant_id, request_id, payload, request_hash FROM external_input_receipts`;
   }
 
+  it("records reaction rows and filters without admitting a session input", async () => {
+    const { app, service } = createWebhookApp();
+    try {
+      const hook = await issueKey(app);
+      const url = `/api/webhooks/inbound/${hook.id}/rules`;
+      const headers = { "x-user-email": OWNER_EMAIL };
+      const keys = ["repo", "kind"];
+      const change = (payload: object, email = OWNER_EMAIL) => app.inject({
+        method: "PATCH", url, headers: { "x-user-email": email }, payload,
+      });
+      const send = async (request_id: string, fields: object, status: string) => {
+        const response = await postHook(app, hook.secret, JSON.stringify({ request_id, ...fields }));
+        expect(response.statusCode).toBe(202);
+        expect(response.json()).toEqual({ request_id, status });
+      };
+      const repo = "team/repository";
+      const build = { repo, kind: "build" };
+      await send("legacy", build, "accepted");
+      expect((await change({ keys, previous_keys: [], new_rows_enabled: false }, "other@example.test")).statusCode).toBe(404);
+      expect((await change({ keys, previous_keys: [], new_rows_enabled: false })).statusCode).toBe(200);
+      await send("build", build, "filtered");
+      await send("missing", { repo }, "filtered");
+      expect((await change({ keys, values: [repo, "deploy"], enabled: true })).statusCode).toBe(200);
+      await send("deploy", { repo, kind: "deploy" }, "accepted");
+      expect((await change({ keys, values: [repo, "build"], enabled: true })).statusCode).toBe(200);
+      await send("build", build, "filtered");
+      await send("build-new", build, "accepted");
+      expect((await change({ keys, new_rows_enabled: true })).statusCode).toBe(200);
+      await send("missing-on", { repo }, "accepted");
+      await service.settleDispatches();
+
+      const rules = await app.inject({ method: "GET", url, headers });
+      expect(rules.json().rows).toEqual([
+        { values: [repo, "build"], enabled: true, last_seen_at: expect.any(String) },
+        { values: [repo, "deploy"], enabled: true, last_seen_at: expect.any(String) },
+      ]);
+      const recent = await app.inject({ method: "GET", url: url.replace(/rules$/, "requests"), headers });
+      expect(recent.json().items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ request_id: "build", status: "filtered" }),
+        expect.objectContaining({ request_id: "missing", status: "filtered" }),
+      ]));
+      expect(dispatched).toHaveLength(4);
+      const [ledger] = await harness.sql`SELECT count(*)::int AS count FROM session_deliveries`;
+      expect(ledger?.count).toBe(4);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("issues key_url only for key webhooks and never lists key material", async () => {
     const { app } = createWebhookApp();
     try {

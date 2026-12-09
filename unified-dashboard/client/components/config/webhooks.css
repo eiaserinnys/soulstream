@@ -40,3 +40,32 @@
 .webhooks-filter-row { display:flex; align-items:center; justify-content:space-between; gap:var(--v3-space-2); }
 .webhooks-switch { display:flex; flex-direction:column; gap:var(--v3-space-1); }
 .webhooks-switch-name { flex:1; min-width:0; margin:0; font:var(--v3-type-body) var(--v3-font-family); font-weight:500; }
+
+.webhooks-rule-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2, 0.5rem);
+}
+
+.webhooks-rule-fields label {
+  display: grid;
+  flex: 1 1 8rem;
+  min-width: 0;
+  gap: var(--space-1, 0.25rem);
+  overflow-wrap: anywhere;
+}
+
+.webhooks-rule-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.webhooks-rule-row [role="switch"] {
+  flex-shrink: 0;
+}
+
+.webhooks-rule-value-hint {
+  flex-basis: 100%;
+}
