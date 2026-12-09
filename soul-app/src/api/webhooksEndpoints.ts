@@ -3,6 +3,11 @@ import type { ApiRequestContext } from './clientCore';
 export type WebhookAuthModeDto = 'key' | 'signature';
 export type InboundStateDto = 'active' | 'expired' | 'revoked';
 export interface InboundRecentDto { count_24h: number; failed_24h: number; last_received_at: string | null }
+export interface ReactionRowDto { values: unknown[]; enabled: boolean; last_seen_at: string | null }
+export interface ReactionRulesDto { keys: string[]; new_rows_enabled: boolean; rows: ReactionRowDto[] }
+export type ReactionChangeDto =
+  | { keys: string[]; new_rows_enabled: boolean; previous_keys?: string[] }
+  | { keys: string[]; values: unknown[]; enabled: boolean; create_only?: boolean };
 export interface InboundWebhookDto {
   id: string;
   label: string;
@@ -17,6 +22,7 @@ export interface InboundWebhookDto {
   last_used_at: string | null;
   state: InboundStateDto;
   recent?: InboundRecentDto;
+  reaction_rules?: ReactionRulesDto;
 }
 export type InboundWebhookIssuedDto = InboundWebhookDto & { secret: string };
 export interface InboundWebhookIssue {
@@ -73,6 +79,10 @@ export function createWebhooksEndpoints({ base, authFetch, readJson, requireOk }
     listInboundWebhooks: (): Promise<InboundWebhookDto[]> => authFetch(inbound).then(res => readJson(res, 'listInboundWebhooks')),
     issueInboundWebhook: (input: InboundWebhookIssue): Promise<InboundWebhookIssuedDto> =>
       authFetch(inbound, json('POST', input)).then(res => readJson(res, 'issueInboundWebhook')),
+    getReactionRules: (id: string): Promise<ReactionRulesDto> =>
+      authFetch(`${inbound}/${encodeURIComponent(id)}/rules`).then(res => readJson(res, 'getReactionRules')),
+    changeReactionRules: (id: string, change: ReactionChangeDto): Promise<ReactionRulesDto> =>
+      authFetch(`${inbound}/${encodeURIComponent(id)}/rules`, json('PATCH', change)).then(res => readJson(res, 'changeReactionRules')),
     listInboundWebhookRequests: (id: string, limit = 20): Promise<InboundRequestDto[]> =>
       authFetch(`${inbound}/${encodeURIComponent(id)}/requests?limit=${limit}`)
         .then(res => readJson<{ items: InboundRequestDto[] }>(res, 'listInboundWebhookRequests')).then(result => result.items),
