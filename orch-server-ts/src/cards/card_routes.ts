@@ -13,7 +13,7 @@ import { dashboardFolderActor } from "../folders/folder_workspace_routes.js";
 import { CardOperationError, type CardOperation } from "./card_operations.js";
 import { verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
 
-const mutations:readonly ["POST" | "PATCH",string,CardOperation][]=[
+const mutations:readonly ["POST" | "PATCH" | "PUT",string,CardOperation][]=[
   ["POST","/api/cards","create_card"],["PATCH","/api/cards/:id","update_card"],
   ["POST","/api/cards/:id/start-work","start_card_work"],
   ["POST","/api/cards/:id/status","set_card_status"],["POST","/api/cards/:id/move","move_card"],
@@ -23,6 +23,7 @@ const mutations:readonly ["POST" | "PATCH",string,CardOperation][]=[
   ["POST","/api/cards/:id/questions","ask_card_question"],
   ["POST","/api/cards/:id/questions/:qid/withdraw","withdraw_card_question"],
   ["POST","/api/cards/:id/questions/:qid/answer","answer_card_question"],
+  ["PUT","/api/cards/:id/links","set_card_links"],
 ];
 export const cardRouteAuthRequirements:Record<string,boolean>=Object.fromEntries([
   ...mutations.map(([method,path])=>[`${method} ${path}`,true]),
