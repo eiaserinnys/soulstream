@@ -4,10 +4,9 @@ import { useLayoutEffect, useState, type MutableRefObject, type ReactNode } from
 import { ChevronRight, ExternalLink, FileText } from "lucide-react";
 import { Badge, DashboardIconCap } from "@seosoyoung/soul-ui";
 
-import { conditionSummary } from "./AgentAtomContextFields";
+import { conditionSummary, rowMeta, rowTitle, type Row, type RowStatus } from "../../../packages/wire-schema/src/agent_profile_context";
 import { loadedHow, type LoadedHow, type SkillGuide } from "../../../packages/wire-schema/src/skill_guides";
 import { formatChars } from "../lib/skill-guides";
-import { rowMeta, rowTitle, type Row, type RowStatus } from "./agent-context-assembly-model";
 import { howLabel } from "./guides/GuideParts";
 import "../v3/v3-run-history.css";
 

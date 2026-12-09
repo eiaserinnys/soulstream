@@ -433,5 +433,13 @@
     "admin": "Admin",
     "deleteUser": "Delete user",
     "emailRequired": "Enter an email address."
+  },
+  "agentInstructions": {
+    "atomNodeId": "Atom node UUID {{number}}",
+    "atomDepth": "Context {{number}} depth",
+    "conditions": "Conditions",
+    "conditionsLabel": "Context {{number}} conditions",
+    "conditionField": "Context {{number}} {{label}}",
+    "statusIncluded": "Included"
   }
 }

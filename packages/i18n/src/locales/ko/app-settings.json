@@ -433,5 +433,13 @@
     "admin": "관리자",
     "deleteUser": "사용자 삭제",
     "emailRequired": "이메일을 입력해 주세요."
+  },
+  "agentInstructions": {
+    "atomNodeId": "Atom 노드 UUID {{number}}",
+    "atomDepth": "컨텍스트 {{number}} 깊이",
+    "conditions": "조건",
+    "conditionsLabel": "컨텍스트 {{number}} 조건",
+    "conditionField": "컨텍스트 {{number}} {{label}}",
+    "statusIncluded": "들어감"
   }
 }

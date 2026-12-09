@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
+import { AGENT_TABS } from '../../../../../packages/wire-schema/src/agent_profile';
 import { useTokens } from '../../../theme';
 import { FrameLoading } from '../../FrameLoading';
 import { SettingsSaveResult } from '../SettingsAdminStates';
@@ -10,6 +11,7 @@ import { SettingsSection } from '../SettingsSection';
 import { SettingsSegmentedControl } from '../SettingsSegmentedControl';
 import type { SettingsAgentsDestination } from '../SettingsWorkspaceContext';
 import { AgentExecutionTab } from './AgentExecutionTab';
+import { AgentInstructionsTab } from './AgentInstructionsTab';
 import { AgentMcpTab } from './AgentMcpTab';
 import { AgentNodesTab } from './AgentNodesTab';
 import { AgentToolsTab } from './AgentToolsTab';
@@ -47,12 +49,12 @@ export function AgentDetail({ serverUrl, destination, directory, editor, presets
     : profile ? profile.name || translate('agents:editor.newAgent') : agentId ?? '';
   const places = nodeAgentId ? nodeAgent?.nodeIds.length : profile?.node_bindings.length;
   const savedUrl = editor.savedPortraitUrl(id, nodeAgentId ? !!nodeAgent?.hasPortrait : !!profile?.has_portrait);
-  const tabs: AgentEditorTab[] = ['overview', 'execution', 'tools', 'mcp', 'nodes'];
+  const tabs = AGENT_TABS;
   const tab = editor.tab;
   const mcpFailure = editor.mcp.failure ? mcpSaveFailure(editor.mcp.failure.cause) : null;
   const placedNodeIds = nodeAgentId ? nodeAgent?.nodeIds ?? [] : Array.from(new Set(editor.draft?.node_bindings.map(binding => binding.node_id).filter(Boolean)));
   const pendingHeading: Record<AgentEditorTab, string> = {
-    overview: 'agents:profile.agentId', execution: 'agents:profile.execution.model', tools: 'agents:profile.toolLimit.permissionMode',
+    overview: 'agents:profile.agentId', execution: 'agents:profile.execution.model', instructions: 'agents:bundle.title', tools: 'agents:profile.toolLimit.permissionMode',
     mcp: 'mcp:mcpProfile', nodes: 'agents:profile.binding.title',
   };
   const pending = destination.kind !== 'editor' || editor.loading;
@@ -68,6 +70,7 @@ export function AgentDetail({ serverUrl, destination, directory, editor, presets
       </SettingsFormGroup>
     </SettingsSection>;
     if (tab === 'mcp') return <AgentMcpTab mcp={editor.mcp} placedNodeIds={placedNodeIds}/>;
+    if (tab === 'instructions') return <AgentInstructionsTab key={editor.targetKey ?? ''} serverUrl={serverUrl} editor={editor} agentId={id} placedNodeIds={placedNodeIds} connectedNodeIds={directory.nodeIds ?? []}/>;
     if (nodeAgentId) return <SettingsSection id="agent-node-overview" title="" flattened>
       <SettingsFormGroup><AgentPortraitField serverUrl={serverUrl} editor={editor} name={title} savedUrl={savedUrl}/></SettingsFormGroup>
     </SettingsSection>;

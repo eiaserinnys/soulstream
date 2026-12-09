@@ -433,5 +433,13 @@
     "admin": "管理员",
     "deleteUser": "删除用户",
     "emailRequired": "请输入邮箱地址。"
+  },
+  "agentInstructions": {
+    "atomNodeId": "Atom 节点 UUID {{number}}",
+    "atomDepth": "上下文 {{number}} 深度",
+    "conditions": "条件",
+    "conditionsLabel": "上下文 {{number}} 条件",
+    "conditionField": "上下文 {{number}} {{label}}",
+    "statusIncluded": "已加入"
   }
 }

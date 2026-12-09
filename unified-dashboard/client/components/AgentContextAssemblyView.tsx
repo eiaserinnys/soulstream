@@ -6,31 +6,23 @@ import { ArrowLeft, Check, Copy, ExternalLink, RotateCw } from "lucide-react";
 import { readServerError } from "@seosoyoung/soul-ui/lib/server-http-error";
 import { Button, ContextContentRenderer, DashboardIconCap, FrameLoading, FrameNotice, useAtomPublicUrl, useSystemTimezone } from "@seosoyoung/soul-ui";
 
-import { conditionSummary, inputClassName, type AgentAtomContext } from "./AgentAtomContextFields";
+import { inputClassName } from "./AgentAtomContextFields";
+import {
+  ASSEMBLY_BACKENDS, CALLER_SOURCES, CARD_ROLES, buildRows, conditionSummary, contextShape, countRows, previewRequestBody, rowTitle,
+  type AssemblyTarget, type PreviewResponse, type Row,
+} from "../../../packages/wire-schema/src/agent_profile_context";
 import { skillsByEntryCard as indexSkills, type SkillGuide } from "../../../packages/wire-schema/src/skill_guides";
 import { formatChars, reportTime as formatReport, useSkillGuides } from "../lib/skill-guides";
-import { buildRows, collectListedSkills, contextShape, rowTitle, skillChoices, type PreviewResponse, type Row, type RowStatus } from "./agent-context-assembly-model";
+import { collectListedSkills, skillChoices } from "./agent-context-assembly-model";
 import { AssemblyRow, SourceItem, useCompact } from "./AssemblyRows";
 import { LinkChips, SkillLintBadge, howLabel } from "./guides/GuideParts";
 import "../v3/v3-run-history.css";
-
-export type AssemblyTarget =
-  | { kind: "central"; agentId: string; specs: Array<{ context: AgentAtomContext; source: string }> }
-  | { kind: "node"; agentId: string };
 
 type View =
   | { kind: "list" }
   | { kind: "all" }
   | { kind: "source"; key: string }
   | { kind: "skill"; key: string; nodeId: string; name: string };
-
-const CALLER_SOURCES = ["browser", "agent", "api", "channel_observer", "execute-proxy", "llm", "slack", "soul-app", "system", "trello_watcher"];
-const CARD_ROLES: ReadonlyArray<readonly [string, string]> = [["", "agents.assembly.noCard"], ["assignee", "agents.assembly.assignee"], ["member", "agents.assembly.member"]];
-
-function countRows(rows: readonly Row[]) {
-  const count = (status: RowStatus) => rows.filter((row) => row.status === status).length;
-  return { included: count("ok"), excluded: count("filtered"), failed: count("error") };
-}
 
 export interface AssemblySummary {
   status: "loading" | "ready" | "error";
@@ -74,9 +66,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
   const specs = target.kind === "central" ? target.specs : null;
   const requested = useMemo(() => ({
     specs,
-    body: JSON.stringify(target.kind === "central"
-      ? { atom_contexts: target.specs.map(({ context }) => context), session: { source: callerSource, backend, ...(cardRole ? { card_role: cardRole } : {}), agent: target.agentId } }
-      : { agent_id: target.agentId, session: { source: callerSource, backend, ...(cardRole ? { card_role: cardRole } : {}), agent: target.agentId } }),
+    body: JSON.stringify(previewRequestBody(target, { source: callerSource, backend, cardRole })),
   }),
   // 중앙 프로필의 편집 중인 값은 「다시 조립」으로만 반영한다.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,7 +143,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
         <label className="min-w-0 text-xs font-medium">
           {t("agents.context.backend")}
           <select aria-label={t("agents.assembly.backend")} className={inputClassName} value={backend} onChange={(event) => setBackend(event.target.value)}>
-            {["claude", "codex"].map((value) => <option key={value} value={value}>{value}</option>)}
+            {ASSEMBLY_BACKENDS.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
         <label className="min-w-0 text-xs font-medium">

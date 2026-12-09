@@ -433,5 +433,13 @@
     "admin": "管理者",
     "deleteUser": "ユーザーを削除",
     "emailRequired": "メールアドレスを入力してください。"
+  },
+  "agentInstructions": {
+    "atomNodeId": "Atom ノード UUID {{number}}",
+    "atomDepth": "コンテキスト {{number}} の深さ",
+    "conditions": "条件",
+    "conditionsLabel": "コンテキスト {{number}} の条件",
+    "conditionField": "コンテキスト {{number}} {{label}}",
+    "statusIncluded": "含まれる"
   }
 }
