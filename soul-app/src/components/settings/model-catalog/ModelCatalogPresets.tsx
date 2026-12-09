@@ -22,15 +22,18 @@ export function ModelCatalogPresets({ document }: { document: CatalogDocument })
   });
   return <View>
     {sections.map((section, sectionAt) => <View key={section.name}>
-      {section.name ? <Text style={styles.groupName}>{section.name}</Text> : null}
+      {section.name ? <Text style={[styles.groupName, sectionAt === 0 && styles.flushTop]}>{section.name}</Text> : null}
       {section.rows.map(({ preset, index }, rowAt) => {
         const expanded = open.has(index);
         const last = sectionAt === sections.length - 1 && rowAt === section.rows.length - 1;
-        const values = [preset.id, preset.backend, preset.model].map(text).filter(Boolean);
+        const label = text(preset.label);
+        const values = [label ? preset.id : '', preset.backend, preset.model].map(text).filter(Boolean);
+        const topEdge = rowAt === 0 && (section.name ? styles.groupFirstRow : styles.flushTop);
         return <View key={index}>
-          <SettingsListRow testID={`model-catalog-preset-${index}`} title={text(preset.label) || text(preset.id)}
+          <SettingsListRow testID={`model-catalog-preset-${index}`} title={label || text(preset.id)}
             detail={values.length ? values : undefined}
-            expanded={expanded} divider={!expanded && !last} onPress={() => toggle(index)} />
+            expanded={expanded} divider={!expanded && !last} onPress={() => toggle(index)}
+            style={[topEdge, last && !expanded && styles.flushBottom]} />
           {expanded ? <PresetDetail preset={preset} last={last} testID={`model-catalog-preset-detail-${index}`} /> : null}
         </View>;
       })}

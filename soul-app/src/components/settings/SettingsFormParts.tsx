@@ -1,5 +1,5 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, useWindowDimensions, type TextStyle } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
 import { useTextInputContentHeight } from '../chat/useTextInputContentHeight';
 import { DisclosureIcon } from '../DisclosureIcon';
@@ -77,16 +77,21 @@ export function SettingsListHeader({ title, help, children }: { title: string; h
 }
 
 /** The whole row is one touch target: name, detail line and a disclosure mark. */
-export function SettingsListRow({ title, detail, expanded, onPress, disabled = false, testID, accessibilityLabel, divider = true }: { title: string; /** 배열은 식별자 값들이다. 고정폭으로 쓴다. */ detail?: string | readonly string[]; /** 주면 이동이 아니라 아래를 펼치는 행이다. */ expanded?: boolean; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean }) {
+export function SettingsListRow({ title, detail, expanded, onPress, disabled = false, testID, accessibilityLabel, divider = true, style }: { title: string; /** 배열은 식별자 값들이다. 고정폭으로 쓴다. */ detail?: string | readonly string[]; /** 주면 이동이 아니라 아래를 펼치는 행이다. */ expanded?: boolean; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean; style?: StyleProp<ViewStyle> }) {
   const styles = useSettingsFormStyles();
-  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={expanded === undefined ? undefined : { expanded }} aria-expanded={expanded}><View style={styles.grow}><Text style={styles.body}>{title}</Text>{detail === undefined ? null : typeof detail === 'string' ? <Text style={styles.help}>{detail}</Text> : <SettingsValueLine values={detail} identifier />}</View>{expanded === undefined ? <Text style={styles.disclosure}>›</Text> : <DisclosureIcon expanded={expanded} />}</TouchableOpacity>;
+  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider, style]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={expanded === undefined ? undefined : { expanded }} aria-expanded={expanded}><View style={styles.grow}><Text style={styles.body}>{title}</Text>{detail === undefined ? null : typeof detail === 'string' ? <Text style={styles.help}>{detail}</Text> : <SettingsValueLine values={detail} identifier selectable />}</View>{expanded === undefined ? <Text style={styles.disclosure}>›</Text> : <DisclosureIcon expanded={expanded} />}</TouchableOpacity>;
 }
 
-/** 값 여럿을 한 줄에 잇는다. 좁으면 값 사이에서만 줄이 넘어가 날짜와 식별자가 가운데에서 끊기지 않는다. */
-export function SettingsValueLine({ values, identifier = false, selectable, testID }: { values: readonly string[]; identifier?: boolean; selectable?: boolean; testID?: string }) {
+/** 값 여럿을 가운뎃점으로 잇고, 배열인 값은 쉼표로 잇는다. 좁으면 점이나 쉼표 뒤에서만 줄이 넘어간다. */
+export function SettingsValueLine({ values, identifier = false, selectable, testID }: { values: readonly (string | readonly string[])[]; identifier?: boolean; selectable?: boolean; testID?: string }) {
   const styles = useSettingsFormStyles();
-  return <View testID={testID} style={[styles.valueLine, identifier && styles.identifierLine]}>
-    {values.map((value, index) => <Text key={index} selectable={selectable} style={[styles.help, identifier && styles.identifier]}>{index < values.length - 1 ? `${value}\u00a0·` : value}</Text>)}
+  const pieces = values.flatMap((value, index) => {
+    const names = typeof value === 'string' ? [value] : value;
+    const end = index < values.length - 1 ? '\u00a0·\u00a0' : '';
+    return names.map((name, at) => name + (at < names.length - 1 ? ',\u00a0' : end));
+  });
+  return <View testID={testID} style={styles.valueLine}>
+    {pieces.map((piece, index) => <Text key={index} selectable={selectable} style={[styles.help, identifier && styles.identifier]}>{piece}</Text>)}
   </View>;
 }
 
@@ -182,8 +187,7 @@ function makeStyles(t: DesignTokens) {
     body: { ...t.foundation.typography.body, color: t.colors.textPrimary },
     identifier: { ...t.foundation.typography.mono, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
     disclosure: { color: t.colors.textMuted, fontSize: t.iconSize.standard },
-    valueLine: { flexDirection: 'row', flexWrap: 'wrap', columnGap: t.spacing.xs },
-    identifierLine: { columnGap: t.spacing.sm },
+    valueLine: { flexDirection: 'row', flexWrap: 'wrap' },
     input: { minHeight: t.hitTarget.min, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border, borderRadius: t.radius.floor, color: t.colors.textPrimary, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.sm, ...t.foundation.typography.body },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm },
     action: { minHeight: t.hitTarget.min, justifyContent: 'center', alignItems: 'center', paddingHorizontal: t.spacing.md, borderRadius: t.radius.capsule, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border },

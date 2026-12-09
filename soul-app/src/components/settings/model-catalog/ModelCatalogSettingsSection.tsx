@@ -10,7 +10,7 @@ import { SettingsLoadState } from '../SettingsAdminStates';
 import { SettingsFormGroup, SettingsNotice, SettingsReadOnlyField, SettingsValueLine, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsSection } from '../SettingsSection';
 import { useAdminSetting } from '../useAdminSetting';
-import { CatalogFields, useCatalogStyles } from './catalogParts';
+import { CatalogFields, CatalogLoadState, useCatalogStyles } from './catalogParts';
 import { ModelCatalogPresets } from './ModelCatalogPresets';
 import { ModelCatalogPrices } from './ModelCatalogPrices';
 
@@ -50,7 +50,7 @@ function ModelCatalog({ flattened, serverUrl, active }: Props) {
   const frame = (id: string, titleKey: string, content: React.ReactNode) =>
     <SettingsFormGroup key={id} title={translate(titleKey)}><View testID={`model-catalog-${id}`}>{content}</View></SettingsFormGroup>;
   const fromDocument = (id: string, titleKey: string, content: (value: CatalogDocument) => React.ReactNode) =>
-    frame(id, titleKey, document ? content(document) : <SettingsLoadState setting={catalog} testID={`model-catalog-${id}`} />);
+    frame(id, titleKey, document ? content(document) : <CatalogLoadState setting={catalog} testID={`model-catalog-${id}`} />);
 
   return <View testID="settings-section-model-catalog">
     <View style={styles.head}><SettingsNotice text={translate('app-settings:modelCatalog.viewOnly')} /></View>
@@ -59,7 +59,7 @@ function ModelCatalog({ flattened, serverUrl, active }: Props) {
         fromDocument('presets', 'admin:modelCatalog.presets', value => <ModelCatalogPresets document={value} />),
         frame('discovered', 'admin:modelCatalog.discovered', document && discovered.payload && !discovered.loadError
           ? <DiscoveredRows models={modelsWithoutPreset(discovered.payload, document)} />
-          : <SettingsLoadState setting={discovered.loadError || document ? discovered : catalog} testID="model-catalog-discovered" />),
+          : <CatalogLoadState setting={discovered.loadError || document ? discovered : catalog} testID="model-catalog-discovered" />),
         fromDocument('prices', 'admin:modelCatalog.prices', value => <ModelCatalogPrices document={value} />),
         fromDocument('defaults', 'admin:modelCatalog.defaults', value => <DefaultPresets document={value} />),
       ] : <SettingsFormGroup key="state">
@@ -75,9 +75,9 @@ function DiscoveredRows({ models }: { models: DiscoveredModel[] }) {
   const styles = useCatalogStyles();
   if (!models.length) return <SettingsNotice text={translate('admin:modelCatalog.discoveredEmpty')} />;
   return <View>
-    {models.map((model, index) => <View key={model.id} testID={`model-catalog-found-${index}`} style={[styles.readRow, index === models.length - 1 && styles.lastRow]}>
+    {models.map((model, index) => <View key={model.id} testID={`model-catalog-found-${index}`} style={[styles.readRow, index === 0 && styles.flushTop, index === models.length - 1 && styles.lastRow]}>
       <Text selectable style={form.body}>{model.label || model.id}</Text>
-      <SettingsValueLine identifier selectable values={[model.backend, model.model, ...model.nodes].filter(Boolean)} />
+      <SettingsValueLine identifier selectable values={[model.backend, model.model, model.nodes].filter(value => value.length)} />
     </View>)}
   </View>;
 }

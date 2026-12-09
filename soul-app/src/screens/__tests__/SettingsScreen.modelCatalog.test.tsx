@@ -111,6 +111,15 @@ test('발견 목록은 프리셋과 겹치는 것을 빼고, 발견 요청이 �
   expect(within(failing.getByTestId('model-catalog-discovered')).getByText('Sample New Model')).toBeTruthy();
 });
 
+test('프리셋 행의 식별자 글은 골라 복사할 수 있고, 행을 누르면 펼쳐진다', async () => {
+  const screen = await open();
+  const row = within(screen.getByTestId('model-catalog-preset-0'));
+  expect(row.getByText('sample-model-a').props.selectable).toBe(true);
+  expect(row.getByText('Sample A preset').props.selectable).toBeFalsy();
+  await act(async () => { fireEvent.press(row.getByText('sample-model-a')); });
+  expect(within(screen.getByTestId('model-catalog-presets')).getByText('sample-provider')).toBeTruthy();
+});
+
 test('펼치고 접어도 GET 밖의 요청이 없고, 문서가 없으면 안내만 보인다', async () => {
   const screen = await open();
   expect(screen.queryByText('sample-provider')).toBeNull();

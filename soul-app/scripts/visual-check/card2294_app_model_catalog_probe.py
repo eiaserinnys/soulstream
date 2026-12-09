@@ -10,8 +10,9 @@
 - catalog, catalog-expand, catalog-back: 네 구역, 프리셋 펼치기와 접기, 뒤로
 - catalog-loading, catalog-loading-shift, discovered-loading: 읽는 동안의 틀과 첫 제목 위치
 - catalog-empty, discovered-empty, catalog-long: 문서 없음, 새 발견 없음, 긴 값
+- catalog-spacing, catalog-dots: 구역 가장자리 여백과 그룹 이름 위아래, 구분점 양쪽
 - op14-focus, op15-tab-escape, op16-narrow-overflow, op17-catalog-error, op17-discovered-error, op18-resize
-- sel-selection: 누르는 행은 고를 수 없고 식별자와 값은 고를 수 있다
+- sel-selection: 행 이름과 펼침 표시는 고를 수 없고 식별자와 값은 고를 수 있으며, 식별자를 눌러도 펼쳐진다
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from playwright.sync_api import expect
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from card2294_app_git_helpers import LANGS, WIDTHS, scroll_to, shot  # noqa: E402
 from card2294_app_git_review import DESCRIPTION_JS, assert_toc_icons  # noqa: E402
+from card2294_app_model_catalog_layout import NODES_JS, assert_dots, assert_edges, assert_group, sections  # noqa: E402
 from card2294_app_nav_probe import (  # noqa: E402
     ACTIVE_JS, ALLOW, BACK_INDEX, ROOT, THEMES, WIDE_FROM, assert_toc, modal, no_overflow, open_settings, save, text_of,
 )
@@ -34,7 +36,7 @@ GROUPS = ('presets', 'discovered', 'prices', 'defaults')
 CLIPPED_JS = """(root) => { const box = root.getBoundingClientRect();
   return [...root.querySelectorAll('div[dir]')].filter(el => {
     const r = el.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(el);
-    const value = el.textContent.replace(/\\s·$/, '');
+    const value = el.textContent.replace(/(\\s·|,)\\s?$/, '');
     const brokenValue = /^[\\w.,:-]{1,29}$/.test(value) && range.getClientRects().length > 1;
     return r.width < 1 || r.left < box.left - 1 || r.right > box.right + 1 || el.scrollWidth > el.clientWidth + 1 || brokenValue;
   }).map(el => el.textContent); }"""
@@ -134,10 +136,14 @@ def catalog(page, ctx):
     assert one_line, '머리 안내가 한 줄이 아니다'
     for name in GROUPS:
         expect(title(page, name)).to_have_count(1)
-    for index, values in ((0, ('example-large ·', 'claude ·', 'example-model-large')), (1, ('example-fast ·', 'codex ·', 'example-model-fast'))):
+    for index, values in ((0, ('example-large ·', 'claude ·', 'example-model-large')), (1, ('codex ·', 'example-model-fast'))):
         for value in values:
             expect(preset_row(page, index).get_by_text(value, exact=True)).to_have_count(1)
+    expect(preset_row(page, 1).get_by_text('example-fast ·', exact=True)).to_have_count(0)
     expect(page.locator('[data-testid^="model-catalog-found-"]')).to_have_count(2)
+    for index, line in enumerate(('claude · example-model-found · public-node, public-node-1', 'codex · example-model-found-mini · public-node')):
+        got = page.get_by_test_id(f'model-catalog-found-{index}').evaluate(NODES_JS)
+        assert got == line, f'발견 모델 아랫줄 {got}'
     basis = page.get_by_test_id('model-catalog-price-basis')
     for value in (f"{label('ko', 'priceBasis')} ·", 'USD ·', 'per_million_tokens ·', '2026-10-01'):
         expect(basis.get_by_text(value, exact=True)).to_have_count(1)
@@ -182,6 +188,39 @@ def catalog_expand(page, ctx):
     expect(bare.get_by_text(label('ko', 'unset'), exact=True)).to_have_count(5)
     scroll_to(page, bare)
     assert_screen(page, ctx)
+    return modal(page)
+
+
+def catalog_spacing(page, ctx):
+    measured = {}
+    root = page.get_by_test_id(SECTION)
+    enter(page, ctx)
+    measured['default'] = sections(root)
+    reference = measured['default']['prices']
+    assert_edges(measured['default'], reference, 'default')
+    measured['default-group'] = assert_group(root, '공개 예시 그룹', 'default')
+    preset_row(page, 2).click()
+    measured['expanded-last'] = sections(root)
+    assert_edges(measured['expanded-last'], reference, 'expanded-last')
+    for state in ('catalog-grouped', 'catalog-long', 'discovered-empty', 'discovered-error', 'discovered-loading', 'catalog-loading'):
+        enter(page, ctx, state)
+        measured[state] = sections(root)
+        assert_edges(measured[state], reference, state)
+        if state == 'catalog-grouped':
+            for name in ('공개 예시 첫 그룹', '공개 예시 그룹'):
+                measured[f'{state} {name}'] = assert_group(root, name, state)
+            shot(page, ctx, state)
+        if state == 'catalog-long':
+            long_name = root.get_by_text('아주 긴 그룹 이름').first.text_content()
+            measured['long-group'] = assert_group(root, long_name, state)
+    save(ctx, measured)
+    return modal(page)
+
+
+def catalog_dots(page, ctx):
+    enter(page, ctx)
+    dots = assert_dots(page.get_by_test_id(SECTION), 'default')
+    save(ctx, dots)
     return modal(page)
 
 
@@ -353,7 +392,9 @@ def selection(page, ctx):
     preset_row(page, 0).click()
     picked = {}
     for name, locator in (
-        ('preset-row', preset_row(page, 1)),
+        ('preset-name', preset_row(page, 1).get_by_text('example-fast', exact=True)),
+        ('preset-disclosure', preset_row(page, 1).get_by_text('∨', exact=True)),
+        ('preset-value', preset_row(page, 1).get_by_text('example-model-fast', exact=True)),
         ('found', page.get_by_test_id('model-catalog-found-0').get_by_text('example-model-found')),
         ('price', page.get_by_test_id('model-catalog-price-0').get_by_text('example-model-large', exact=True)),
         ('provider', page.get_by_test_id('model-catalog-preset-detail-0').get_by_text('example-provider', exact=True)),
@@ -361,12 +402,17 @@ def selection(page, ctx):
         scroll_to(page, locator)
         page.evaluate('() => window.getSelection().removeAllRanges()')
         box = locator.bounding_box()
-        page.mouse.dblclick(box['x'] + 12, box['y'] + box['height'] / 2)
+        page.mouse.dblclick(box['x'] + min(12, box['width'] / 2), box['y'] + box['height'] / 2)
         page.wait_for_timeout(200)
         picked[name] = page.evaluate('() => window.getSelection().toString().trim()')
     save(ctx, picked)
-    assert not picked.pop('preset-row'), '누르는 행의 글이 선택된다'
+    for name in ('preset-name', 'preset-disclosure'):
+        assert not picked.pop(name), f'누르는 행의 {name} 글이 선택된다'
     assert all(picked.values()), f'값을 고를 수 없다 {picked}'
+    row = preset_row(page, 2)
+    page.evaluate('() => window.getSelection().removeAllRanges()')
+    row.get_by_text('example-model-grouped', exact=True).click()
+    expect(row).to_have_attribute('aria-expanded', 'true')
     return modal(page)
 
 
@@ -386,6 +432,8 @@ def scenario(probe):
         ('op14-focus', focus_after_press), ('op15-tab-escape', tab_and_escape),
     ):
         probe.state(name, run, widths=[390, 1210], themes=THEMES, allow=ALLOW)
+    probe.state('catalog-spacing', catalog_spacing, widths=[360, 390, 834, 1210], themes=['light'], allow=ALLOW)
+    probe.state('catalog-dots', catalog_dots, widths=[390, 834, 1210], themes=['light'], allow=ALLOW)
     probe.state('toc-description', toc_description, widths=[360, 390], themes=['light'], allow=ALLOW)
     probe.state('catalog-loading-shift', catalog_loading_shift, widths=[390, 834, 1210], themes=['light'], allow=ALLOW)
     probe.state('op16-narrow-overflow', narrow_overflow, widths=[360], themes=THEMES, allow=ALLOW)

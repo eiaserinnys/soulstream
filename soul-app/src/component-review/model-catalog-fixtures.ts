@@ -30,6 +30,11 @@ const sample = () => ({
   task_defaults: { turn_summary: { model_preset: 'example-fast' }, turn_story: { model_preset: 'example-large' }, instruction_extraction: { model_preset: '' } },
 });
 
+const groupedSample = () => {
+  const base = sample();
+  return { ...base, groups: ['공개 예시 첫 그룹', ...base.groups], presets: base.presets.map(preset => ({ group: '공개 예시 첫 그룹', ...preset })) };
+};
+
 const found: DiscoveredModel[] = [
   { id: 'example-found', label: '예시 발견 모델', backend: 'claude', model: 'example-model-found', nodes: ['public-node', 'public-node-1'] },
   { id: 'example-found-mini', label: 'Example Found Mini', backend: 'codex', model: 'example-model-found-mini', nodes: ['public-node'] },
@@ -61,7 +66,7 @@ export const modelCatalogFixtures = {
     if (state() === 'catalog-slow') await later();
     if (state() === 'catalog-error' && catalogFailures++ === 0) throw failure(503, 'MODEL_CATALOG_UNAVAILABLE', '모델 카탈로그 저장소에 연결하지 못했습니다.');
     if (state() === 'catalog-empty') return { value: null, version: 0 };
-    return { value: state() === 'catalog-long' ? longSample() : sample(), version: 3 };
+    return { value: state() === 'catalog-long' ? longSample() : state() === 'catalog-grouped' ? groupedSample() : sample(), version: 3 };
   },
   listDiscoveredModels: async (): Promise<{ models: DiscoveredModel[] }> => {
     if (state() === 'catalog-loading' || state() === 'discovered-loading') return never();
