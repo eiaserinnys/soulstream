@@ -30,3 +30,4 @@ export * from "./persistence_host.js";
 export * from "./persistent_defaults_tools.js";
 
 export * from "./settings_api_tools.js";
+export * from "./message_recipients.js";

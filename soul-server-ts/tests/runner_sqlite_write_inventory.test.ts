@@ -1,9 +1,15 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+
+import {
+  collectTypeScriptFiles,
+  findExecutionStateSqlWrites,
+  parseSource,
+} from "./helpers/source_guards.js";
 
 const SRC_ROOT = fileURLToPath(new URL("../src", import.meta.url));
 const LIFECYCLE_PATH = fileURLToPath(new URL(
@@ -116,6 +122,25 @@ describe("runner SQLite write inventory", () => {
     expect(inspection).not.toContain("RunnerHostStateStore.open(");
   });
 
+  it("writes execution_state only from the lifecycle file", () => {
+    const writers = collectTypeScriptFiles(SRC_ROOT)
+      .filter((path) => findExecutionStateSqlWrites(readFileSync(path, "utf8"), path).length > 0)
+      .map((path) => relative(SRC_ROOT, path));
+    expect(writers).toEqual(["runner/sqlite_runner_lifecycle.ts"]);
+  });
+
+  it("catches an execution_state UPDATE or INSERT outside the lifecycle file", () => {
+    expect(findExecutionStateSqlWrites(
+      "db.prepare(`UPDATE runner_lifecycle SET execution_state = 'closed' WHERE session_id = ?`).run(id);",
+    )).toHaveLength(1);
+    expect(findExecutionStateSqlWrites(
+      'db.exec("INSERT INTO runner_lifecycle (session_id, execution_state) VALUES (1, \'running\')");',
+    )).toHaveLength(1);
+    expect(findExecutionStateSqlWrites(
+      "db.prepare(`SELECT execution_state FROM runner_lifecycle WHERE id = ${id}`).get();",
+    )).toEqual([]);
+  });
+
 });
 
 function classMethodCallers(
@@ -171,14 +196,6 @@ function syncTransactionCallers(root: string): Record<string, string[]> {
     left.localeCompare(right)));
 }
 
-function collectTypeScriptFiles(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const path = resolve(directory, entry.name);
-    if (entry.isDirectory()) return collectTypeScriptFiles(path);
-    return entry.isFile() && entry.name.endsWith(".ts") ? [path] : [];
-  });
-}
-
 function sqliteWriteOwners(path: string): Record<string, number> {
   const source = parseSource(path);
   const owners: Record<string, number> = {};
@@ -197,16 +214,6 @@ function sqliteWriteOwners(path: string): Record<string, number> {
   visit(source);
   return Object.fromEntries(Object.entries(owners).sort(([left], [right]) =>
     left.localeCompare(right)));
-}
-
-function parseSource(path: string): ts.SourceFile {
-  return ts.createSourceFile(
-    path,
-    readFileSync(path, "utf8"),
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
 }
 
 function declarationName(node: ts.Node): string | undefined {

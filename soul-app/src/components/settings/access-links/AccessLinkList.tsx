@@ -13,12 +13,14 @@ import { DisplayText } from '../../chat-ui/DisplayText';
 import { FrameLoading } from '../../FrameLoading';
 import { GlassButton } from '../../GlassSurface';
 import { SettingsLoadState } from '../SettingsAdminStates';
-import { SettingsAction, SettingsFormGroup, SettingsListHeader, SettingsListRow, SettingsNotice, useSettingsFormStyles } from '../SettingsFormParts';
+import { SettingsAction, SettingsFormGroup, SettingsListHeader, SettingsNotice, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsSection } from '../SettingsSection';
 import type { AdminSetting } from '../useAdminSetting';
 import type { AccessLinksData } from './AccessLinksSettingsSection';
-import { accessLinkState, formatStamp, lastUsedText, permissionsText, sessionLabel, sessionShortLabel } from './accessLinksText';
-import { buttonIn, focusNode, focusSoon } from './focus';
+import { PastRow } from '../connections/PastRow';
+import { formatStamp, sessionLabel, sessionShortLabel } from '../connections/connectionsText';
+import { buttonIn, focusNode, focusSoon } from '../connections/focus';
+import { accessLinkState, lastUsedText, permissionsText } from './accessLinksText';
 
 const FIRST_LOAD_ROWS_HEIGHT = 56;
 
@@ -109,8 +111,7 @@ export function AccessLinkList({ flattened, setting, data, addRef, onAdd }: {
             : <View>
               {active.length ? active.map((link, index) => row(link, false, index === active.length - 1 && !past.length)) : <SettingsNotice text={translate('webhooks:access.noActive')} />}
               {past.length ? <>
-                <SettingsListRow testID="access-links-past" title={translate('webhooks:access.past')} expanded={showPast} divider={showPast}
-                  trailing={<Text style={form.meta}>{past.length}</Text>} onPress={() => setShowPast(open => !open)} />
+                <PastRow testID="access-links-past" title={translate('webhooks:access.past')} count={past.length} expanded={showPast} onPress={() => setShowPast(open => !open)} />
                 {showPast ? past.map((link, index) => row(link, true, index === past.length - 1)) : null}
               </> : null}
             </View>}

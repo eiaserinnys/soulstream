@@ -8,6 +8,7 @@ import { useLeaveGuard, usePublishSettingsDraft, type SettingsDraftNotice } from
 import { useAgentMcpDraft } from "../mcp/AgentMcpDraft";
 import { McpApiError } from "../../lib/mcp-api";
 import { isMcpVersionConflict } from "../../../../packages/wire-schema/src/agent_profile_mcp";
+import { effectiveContexts as effectiveSpecs } from "../../../../packages/wire-schema/src/agent_profile_context";
 import {
   VersionConflictError, deletePortrait, deleteProfile, putPortrait, putProfile,
   responseJson, responseMessage, withPortrait,
@@ -80,16 +81,10 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
     request,
   });
 
-  const effectiveContexts = useMemo(() => {
-    if (!draft) return [];
-    return [
-      ...draft.context_bundles.flatMap((bundleId) => {
-        const bundle = bundles.find((candidate) => candidate.bundle_id === bundleId);
-        return bundle?.atom_contexts.map((context) => ({ context, source: bundleId })) ?? [];
-      }),
-      ...draft.atom_contexts.map((context) => ({ context, source: t("agents.profile.label") })),
-    ];
-  }, [draft, bundles, t]);
+  const effectiveContexts = useMemo(
+    () => draft ? effectiveSpecs(draft.context_bundles, bundles, draft.atom_contexts, t("agents.profile.label")) : [],
+    [draft, bundles, t],
+  );
 
   useEffect(() => {
     if (!portraitFile) {

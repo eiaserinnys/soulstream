@@ -24,7 +24,8 @@
     "working": "処理中…",
     "backToAgents": "エージェントの前の画面に戻る",
     "backToUsers": "ユーザーの前の画面に戻る",
-    "backToAccessLinks": "接続リンクの前の画面に戻る"
+    "backToAccessLinks": "接続リンクの前の画面に戻る",
+    "backToWebhooks": "Webhookの前の画面に戻る"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI 接続と使用量",
@@ -366,7 +367,8 @@
     "screenAndActionHistory": "画面と操作の記録",
     "signInAndFolderAccess": "ログインとフォルダ権限",
     "storageConnections": "R2バケットの接続情報",
-    "issueAndRevokeLinks": "リンクの発行と失効"
+    "issueAndRevokeLinks": "リンクの発行と失効",
+    "webhookDestinations": "Webhookの登録と配信履歴"
   },
   "usageStatsSettingsSection": {
     "allProjects": "すべてのプロジェクト",
@@ -435,6 +437,14 @@
     "admin": "管理者",
     "deleteUser": "ユーザーを削除",
     "emailRequired": "メールアドレスを入力してください。"
+  },
+  "agentInstructions": {
+    "atomNodeLabel": "Atom ノード UUID",
+    "atomNodeId": "Atom ノード UUID {{number}}",
+    "atomDepth": "コンテキスト {{number}} の深さ",
+    "conditions": "条件",
+    "conditionsLabel": "コンテキスト {{number}} の条件",
+    "conditionField": "コンテキスト {{number}} {{label}}"
   },
   "accessLinksSettings": {
     "qrLabel": "接続リンクのQRコード"

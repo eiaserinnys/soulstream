@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { STATUS_CODES } from "node:http";
-import { jsonResult, type sessionMessageTools } from "@soulstream/mcp-contract";
+import { errorResult, jsonResult, MESSAGE_RECIPIENT_DENIED, type sessionMessageTools } from "@soulstream/mcp-contract";
 import { SERVICE_CALLER } from "../auth/service_caller.js";
 import { executeSessionIntervention } from "../session/session_action_command_routes.js";
 import type { McpToolHandler } from "./types.js";
@@ -10,7 +10,11 @@ export const sessionMessageHandlers = {
   send_message_to_session: async (options, args, context) => {
     const targetSessionId = String(args.target_session_id);
     const external = context.principal === "external" ? context.externalCaller : undefined;
-    const callerInfo = context.callerInfo ?? (external ? {
+    const callerInfo = context.principal === "internal" && context.callerSessionId ? {
+      ...context.callerInfo,
+      source: "agent",
+      caller_session_id: context.callerSessionId,
+    } : context.callerInfo ?? (external ? {
       source: external.source,
       agent_node: context.nodeId,
       display_name: external.displayName,
@@ -53,6 +57,9 @@ export const sessionMessageHandlers = {
           delivery_id: deliveryId,
         } });
       } catch (error) {
+        if ((error as { code?: unknown })?.code === "MCP_POLICY_DENIED") {
+          return errorResult(MESSAGE_RECIPIENT_DENIED, { code: "MCP_POLICY_DENIED" });
+        }
         fallbackError = error instanceof Error ? error.message : String(error);
       }
     }

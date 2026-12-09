@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import type { AdminAccessProvider } from "../admin/admin_access.js";
+import type { ExternalAccessGrantRepository } from "../external_access/external_access_grant_repository.js";
 import type { ExternalInputDispatchLogger } from "../external_access/external_input_service.js";
 import {
   inboundWebhookIdSchema,
@@ -31,22 +32,33 @@ export const inboundWebhookRouteAuthRequirements = {
   "GET /api/webhooks/inbound": true,
   "GET /api/webhooks/inbound/:id/requests": true,
   "DELETE /api/webhooks/inbound/:id": true,
+  "GET /api/webhooks/inbound/:id/rules": true,
+  "PATCH /api/webhooks/inbound/:id/rules": true,
 } as const;
 
 export type InboundWebhookRouteOptions =
   & Pick<AdminAccessProvider, "currentEmail">
   & InboundWebhookManagement
+  & { grants: Pick<ExternalAccessGrantRepository, "changeWebhookReactions"> }
   & {
     /** Test seam: production logs through the request logger. */
     logger?: ExternalInputDispatchLogger;
   };
 
 class InboundWebhookRouteError extends Error {
-  constructor(readonly statusCode: 401 | 404, message: string) {
+  constructor(readonly statusCode: 401 | 404 | 409, message: string) {
     super(message);
     this.name = "InboundWebhookRouteError";
   }
 }
+
+const ruleKeys = z.array(z.string().min(1).max(256)).max(2)
+  .refine((keys) => new Set(keys).size === keys.length);
+const ruleChange = z.union([
+  z.object({ keys: ruleKeys, new_rows_enabled: z.boolean(), previous_keys: ruleKeys.optional() }).strict(),
+  z.object({ keys: ruleKeys, values: z.array(z.json()).min(1).max(2), enabled: z.boolean(), create_only: z.boolean().optional() }).strict()
+    .refine(({ keys, values }) => keys.length === values.length),
+]);
 
 export function registerInboundWebhookRoutes(
   app: FastifyInstance,
@@ -98,6 +110,32 @@ export function registerInboundWebhookRoutes(
         const listed = await listInboundWebhookRequests(options, email, id, limit);
         if (!listed.ok) throw new InboundWebhookRouteError(404, "Inbound webhook not found");
         return listed.value;
+      } catch (error) {
+        return sendRouteError(options, request, reply, error);
+      }
+    });
+
+    instance.get("/api/webhooks/inbound/:id/rules", async (request, reply) => {
+      try {
+        const email = await requireEmail(options, request);
+        const { id } = inboundWebhookIdSchema.parse(request.params);
+        const grant = await options.grants.findOwned(email, id, "inbound_webhook");
+        if (!grant) throw new InboundWebhookRouteError(404, "Inbound webhook not found");
+        return grant.reaction_rules ?? { keys: [], new_rows_enabled: true, rows: [] };
+      } catch (error) {
+        return sendRouteError(options, request, reply, error);
+      }
+    });
+
+    instance.patch("/api/webhooks/inbound/:id/rules", async (request, reply) => {
+      try {
+        const email = await requireEmail(options, request);
+        const { id } = inboundWebhookIdSchema.parse(request.params);
+        const rules = await options.grants.changeWebhookReactions(email, id, ruleChange.parse(request.body));
+        if (!rules) throw new InboundWebhookRouteError(404, "Inbound webhook not found");
+        if (rules === "row_limit") return reply.code(409).send({ error: "reaction_rule_limit" });
+        if (rules === "stale") throw new InboundWebhookRouteError(409, "Reaction keys changed");
+        return rules;
       } catch (error) {
         return sendRouteError(options, request, reply, error);
       }

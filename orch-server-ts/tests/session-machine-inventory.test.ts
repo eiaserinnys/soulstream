@@ -8,6 +8,7 @@ import {
  SESSION_STATUS_LITERAL_LIST_PATTERN,
  SESSION_STATUS_LITERAL_SQL_PATTERN,
 } from '../src/session/state/session_state_writes.js';
+import { findSessionWriterProblems } from './session-schema-writers.js';
 
 const machineDirectory='src/session/state/';
 const FIX='Update orch-server-ts/src/session/state/session_state_writes.ts, then run `corepack pnpm -C orch-server-ts run gen:session-docs`.';
@@ -44,16 +45,8 @@ it('matches every SQL session writer call by file and count',async()=>{
  }
  const expected=[...writer.callSites].sort((a,b)=>a.file.localeCompare(b.file));
  expect(found.sort((a,b)=>a.file.localeCompare(b.file)),`${writer.name}: ${FIX}`).toEqual(expected);
- const pattern=new RegExp(`CREATE OR REPLACE FUNCTION ${writer.name}\\s*\\(`);
- const start=schema.search(pattern);
- expect(start,`${writer.name}: ${FIX}`).toBeGreaterThanOrEqual(0);
- const body=schema.slice(start,schema.indexOf('$$;',start)+3);
- if(writer.writesStatus){
- expect(body,`${writer.name}: ${FIX}`).toMatch(/\bstatus\b/);
- }else{
- expect(body,`${writer.name}: ${FIX}`).not.toMatch(/\bstatus\s*=/);
  }
- }
+ expect(findSessionWriterProblems(schema,SESSION_SQL_WRITERS),FIX).toEqual([]);
  const updateStart=schema.search(/CREATE OR REPLACE FUNCTION session_update\s*\(/);
  expect(schema.slice(updateStart,schema.indexOf('$$;',updateStart)),FIX).toContain("'status'");
 });
@@ -107,4 +100,35 @@ it('pins every session status literal to the allowlist with its meaning',async()
  expect(entry.note.length,entry.file).toBeGreaterThan(0);
  expect(entry.comparisons+entry.lists+entry.sql,entry.file).toBeGreaterThan(0);
  }
+});
+
+function schemaWith(...functions:Array<[name:string,body:string]>): string{
+ return functions.map(([name,body])=>`CREATE OR REPLACE FUNCTION ${name}(p_session_id TEXT) RETURNS void LANGUAGE plpgsql AS $$\nBEGIN\n${body}\nEND;\n$$;\n`).join('\n');
+}
+
+it('flags a schema function that writes sessions but is missing from the list',()=>{
+ const schema=schemaWith(['session_sneaky',"UPDATE sessions SET status = 'completed' WHERE session_id = p_session_id;"]);
+ expect(findSessionWriterProblems(schema,[]).join('\n')).toContain('session_sneaky');
+});
+
+it('flags a listed function whose status flag differs from its body',()=>{
+ const writesStatus=schemaWith(['session_a',"UPDATE sessions SET status = 'error' WHERE session_id = p_session_id;"]);
+ const noStatus=schemaWith(['session_a',"UPDATE sessions SET display_name = 'x' WHERE session_id = p_session_id;"]);
+ const listed=(flag:boolean)=>[{name:'session_a',writesStatus:flag}];
+ expect(findSessionWriterProblems(writesStatus,listed(false)).join('\n')).toContain('session_a');
+ expect(findSessionWriterProblems(noStatus,listed(true)).join('\n')).toContain('session_a');
+ expect(findSessionWriterProblems(writesStatus,listed(true))).toEqual([]);
+ expect(findSessionWriterProblems(noStatus,listed(false))).toEqual([]);
+});
+
+it('flags a function that builds its sessions write with EXECUTE unless it is marked dynamic',()=>{
+ const schema=schemaWith(['session_dyn',"EXECUTE format('UPDATE sessions SET %s WHERE session_id = %L', 'status = 1', p_session_id); -- 'status'"]);
+ expect(findSessionWriterProblems(schema,[{name:'session_dyn',writesStatus:true}]).join('\n')).toContain('session_dyn');
+ expect(findSessionWriterProblems(schema,[{name:'session_dyn',writesStatus:true,dynamicWrite:true}])).toEqual([]);
+ const plain=schemaWith(['session_dyn',"UPDATE sessions SET status = 'error' WHERE session_id = p_session_id;"]);
+ expect(findSessionWriterProblems(plain,[{name:'session_dyn',writesStatus:true,dynamicWrite:true}]).join('\n')).toContain('session_dyn');
+});
+
+it('flags a listed function that no longer exists in the schema',()=>{
+ expect(findSessionWriterProblems(schemaWith(),[{name:'session_gone',writesStatus:false}]).join('\n')).toContain('session_gone');
 });

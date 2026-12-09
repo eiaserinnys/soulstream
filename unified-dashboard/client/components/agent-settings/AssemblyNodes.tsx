@@ -4,7 +4,7 @@ import { RotateCw } from "lucide-react";
 import { Button, DashboardIconCap, FrameNotice } from "@seosoyoung/soul-ui";
 
 import { AgentContextAssemblyView, type AssemblySummary } from "../AgentContextAssemblyView";
-import type { Row } from "../agent-context-assembly-model";
+import type { Row } from "../../../../packages/wire-schema/src/agent_profile_context";
 import { AgentSectionHead } from "./AgentFormRow";
 import { AgentNodeRow, focusNodeRow } from "./AgentNodeRow";
 import type { AgentProfileEditor } from "./useAgentProfileEditor";

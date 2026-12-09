@@ -24,7 +24,8 @@
     "working": "처리 중…",
     "backToAgents": "에이전트 이전 화면으로 돌아가기",
     "backToUsers": "사용자 이전 화면으로 돌아가기",
-    "backToAccessLinks": "접속 링크 이전 화면으로 돌아가기"
+    "backToAccessLinks": "접속 링크 이전 화면으로 돌아가기",
+    "backToWebhooks": "웹훅 이전 화면으로 돌아가기"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI 연결과 사용량",
@@ -366,7 +367,8 @@
     "screenAndActionHistory": "화면과 조작 기록",
     "signInAndFolderAccess": "로그인과 폴더 권한",
     "storageConnections": "R2 버킷 접속 정보",
-    "issueAndRevokeLinks": "링크 발급과 폐기"
+    "issueAndRevokeLinks": "링크 발급과 폐기",
+    "webhookDestinations": "웹훅 만들기와 전달 기록"
   },
   "usageStatsSettingsSection": {
     "allProjects": "모든 프로젝트",
@@ -435,6 +437,14 @@
     "admin": "관리자",
     "deleteUser": "사용자 삭제",
     "emailRequired": "이메일을 입력해 주세요."
+  },
+  "agentInstructions": {
+    "atomNodeLabel": "Atom 노드 UUID",
+    "atomNodeId": "Atom 노드 UUID {{number}}",
+    "atomDepth": "컨텍스트 {{number}} 깊이",
+    "conditions": "조건",
+    "conditionsLabel": "컨텍스트 {{number}} 조건",
+    "conditionField": "컨텍스트 {{number}} {{label}}"
   },
   "accessLinksSettings": {
     "qrLabel": "접속 링크 QR 코드"

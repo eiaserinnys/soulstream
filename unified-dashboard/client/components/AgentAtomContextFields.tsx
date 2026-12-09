@@ -2,36 +2,9 @@ import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, type InputHTMLAttributes } from "react";
 import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
 import { Trash2 } from "lucide-react";
-import type { AgentProfileContext } from "../../../packages/wire-schema/src/agent_profile";
+import { ATOM_CONTEXT_MODES, CONDITION_FIELDS, conditionText, updateCondition, type AgentAtomContext as SharedAtomContext, type AtomContextMode } from "../../../packages/wire-schema/src/agent_profile_context";
 
-export type AppliesWhenField = "source" | "node_id" | "folder_id" | "agent" | "backend" | "os" | "card_role";
-export type AtomContextMode = NonNullable<AgentProfileContext["mode"]>;
-
-export type AgentAtomContext = AgentProfileContext;
-
-const CONDITION_FIELDS: ReadonlyArray<{ field: AppliesWhenField; label: string }> = [
-  { field: "source", label: "agents.context.callerSource" },
-  { field: "node_id", label: "agents.context.sessionNode" },
-  { field: "folder_id", label: "agents.context.folderId" },
-  { field: "agent", label: "agents.agent" },
-  { field: "backend", label: "agents.context.backend" },
-  { field: "os", label: "agents.context.os" },
-  { field: "card_role", label: "agents.context.cardRole" },
-];
-
-export function conditionChips(contexts: readonly AgentAtomContext[]): Array<{ key: string; labelKey: string | null; field: string; values: string }> {
-  const chips = new Map<string, { key: string; labelKey: string | null; field: string; values: string }>();
-  for (const context of contexts) {
-    for (const [field, value] of Object.entries(context.applies_when ?? {})) {
-      const values = conditionText(value);
-      if (!values) continue;
-      const labelKey = field === "node_id" ? "agents.assignment.node" : CONDITION_FIELDS.find((item) => item.field === field)?.label ?? null;
-      const key = `${field}:${values}`;
-      chips.set(key, { key, labelKey, field, values });
-    }
-  }
-  return Array.from(chips.values());
-}
+export interface AgentAtomContext extends SharedAtomContext {}
 
 export const inputClassName = "mt-1 h-9 w-full rounded-floor border border-border bg-background px-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background sm:h-8 sm:text-sm";
 
@@ -111,9 +84,7 @@ export function AgentAtomContextFields({ context, index, title, onChange, onRemo
             value={context.mode ?? "full"}
             onChange={(event) => onChange({ ...context, mode: event.target.value as AtomContextMode })}
           >
-            <option value="full">full</option>
-            <option value="index">index</option>
-            <option value="titles">titles</option>
+            {ATOM_CONTEXT_MODES.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
           </select>
         </label>
         <LabeledInput
@@ -141,32 +112,4 @@ export function AgentAtomContextFields({ context, index, title, onChange, onRemo
       </div>
     </div>
   );
-}
-
-export function conditionSummary(appliesWhen: AgentAtomContext["applies_when"]): string {
-  if (!appliesWhen) return "";
-  return Object.entries(appliesWhen)
-    .map(([field, value]) => {
-      const text = conditionText(value);
-      return text ? `${field}: ${text}` : "";
-    })
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function updateCondition(context: AgentAtomContext, field: AppliesWhenField, text: string): AgentAtomContext {
-  const appliesWhen = { ...(context.applies_when ?? {}) };
-  const values = text.split(",").map((value) => value.trim()).filter(Boolean);
-  if (values.length > 0) appliesWhen[field] = values;
-  else delete appliesWhen[field];
-  if (Object.keys(appliesWhen).length === 0) {
-    const { applies_when: _removed, ...withoutCondition } = context;
-    return withoutCondition;
-  }
-  return { ...context, applies_when: appliesWhen };
-}
-
-function conditionText(value: unknown): string {
-  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string").join(", ");
-  return typeof value === "string" ? value : "";
 }

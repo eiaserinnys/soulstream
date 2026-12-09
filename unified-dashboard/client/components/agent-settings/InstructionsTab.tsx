@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, ChevronDown, ExternalLink, X } from "lucide-react";
 import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
 
-import { AgentAtomContextFields, conditionChips, inputClassName, useRowFocus, type AgentAtomContext } from "../AgentAtomContextFields";
+import { AgentAtomContextFields, inputClassName, useRowFocus } from "../AgentAtomContextFields";
+import { conditionChips, type AgentAtomContext } from "../../../../packages/wire-schema/src/agent_profile_context";
 import { AgentSectionHead } from "./AgentFormRow";
 import { useBundleFocus } from "./useBundleFocus";
 import { AssemblyNodes } from "./AssemblyNodes";

@@ -11,6 +11,7 @@ import { RunningInterventionTransition } from "../../src/task/task_running_inter
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { applyNodeBarrier } from "../../src/task/state/node_barrier_assignment.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 import { makeClaudeEngine, makeTaskFixture, makeDeliveryRecorder } from "../helpers/task_fixture.js";
 
@@ -209,7 +210,7 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
     // The executor has already subscribed to this barrier when it resolves.
     // The earlier callback installs a new running-intervention barrier in the
     // same microtask gap, reproducing the live tail race without a timer.
-    task.interruptRequest = initialBarrier.promise;
+    applyNodeBarrier(task, "STOP_REQUESTED", initialBarrier.promise);
     const queuedDelivery = initialBarrier.promise.then(() =>
       runningIntervention.deliver(task, message),
     );

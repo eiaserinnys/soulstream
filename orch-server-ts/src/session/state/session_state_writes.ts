@@ -7,6 +7,8 @@
 export interface SessionSqlWriter {
   name: string;
   writesStatus: boolean;
+  /** 본문이 EXECUTE로 SQL을 만들어 sessions를 쓴다. */
+  dynamicWrite?: boolean;
   definition: string;
   callSites: Array<{ file: string; count: number }>;
   note: string;
@@ -39,6 +41,7 @@ export const SESSION_SQL_WRITERS: SessionSqlWriter[] = [
   {
     name: "session_update",
     writesStatus: true,
+    dynamicWrite: true,
     definition: "packages/db-schema/sql/schema.sql",
     callSites: [
       { file: "src/control_plane/repositories/session_mutation_repository.ts", count: 1 },
@@ -81,6 +84,101 @@ export const SESSION_SQL_WRITERS: SessionSqlWriter[] = [
       { file: "src/node/event_session_effect_applier.ts", count: 1 },
     ],
     note: "종료 상태, 사유, 검수 칸, 종료 리비전을 쓴다.",
+  },
+  {
+    name: "session_set_claude_id",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/node/event_session_effect_applier.ts", count: 1 },
+    ],
+    note: "claude_session_id만 쓴다.",
+  },
+  {
+    name: "session_rotate_claude_id",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/node/event_session_effect_applier.ts", count: 1 },
+    ],
+    note: "claude_session_id를 바꾼다.",
+  },
+  {
+    name: "session_append_metadata",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [],
+    note: "metadata와 last_event_id만 쓴다.",
+  },
+  {
+    name: "session_apply_metadata_entry",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/node/event_session_effect_applier.ts", count: 1 },
+      { file: "src/session/persistent_report_service.ts", count: 2 },
+    ],
+    note: "metadata만 쓴다.",
+  },
+  {
+    name: "session_apply_last_chat_message",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/node/event_session_effect_applier.ts", count: 1 },
+    ],
+    note: "last_message만 쓴다.",
+  },
+  {
+    name: "session_update_last_message",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [],
+    note: "last_message만 쓴다.",
+  },
+  {
+    name: "session_update_read_position",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/runtime/live_db_catalog_repository.ts", count: 1 },
+    ],
+    note: "last_read_event_id만 쓴다.",
+  },
+  {
+    name: "session_rename",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/control_plane/repositories/session_mutation_repository.ts", count: 1 },
+      { file: "src/runtime/live_db_catalog_repository.ts", count: 2 },
+    ],
+    note: "display_name만 쓴다.",
+  },
+  {
+    name: "session_assign_folder",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/folders/folder_control_plane_service.ts", count: 1 },
+      { file: "src/session/session_folder_move_repository.ts", count: 1 },
+    ],
+    note: "folder_id만 쓴다.",
+  },
+  {
+    name: "event_append",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/board/custom_view_repository.ts", count: 1 },
+      { file: "src/cards/card_control_plane_runtime.ts", count: 1 },
+      { file: "src/conversation/conversation_execution.ts", count: 2 },
+      { file: "src/node/event_ingress_repository.ts", count: 1 },
+      { file: "src/page/page_repository.ts", count: 1 },
+      { file: "src/session/report_timeline_publisher.ts", count: 1 },
+      { file: "src/turn-summary/turn_summary_repository.ts", count: 1 },
+    ],
+    note: "last_event_id만 쓴다.",
   },
 ];
 

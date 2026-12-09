@@ -4706,6 +4706,7 @@ CREATE TABLE IF NOT EXISTS external_access_grants (
     revoked_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_used_at TIMESTAMPTZ,
+    reaction_rules JSONB,
     CONSTRAINT external_access_grants_kind_check
         CHECK (kind IN ('link', 'inbound_webhook')),
     CONSTRAINT external_access_grants_label_nonempty
@@ -4722,6 +4723,8 @@ CREATE TABLE IF NOT EXISTS external_access_grants (
         )
 );
 
+ALTER TABLE external_access_grants ADD COLUMN IF NOT EXISTS reaction_rules JSONB;
+
 CREATE INDEX IF NOT EXISTS idx_external_access_grants_owner
     ON external_access_grants (owner_email, created_at DESC);
 
@@ -4734,8 +4737,11 @@ CREATE TABLE IF NOT EXISTS external_input_receipts (
     payload JSONB NOT NULL,
     caller_info JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    filtered BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (grant_id, request_id)
 );
+
+ALTER TABLE external_input_receipts ADD COLUMN IF NOT EXISTS filtered BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS external_replies (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

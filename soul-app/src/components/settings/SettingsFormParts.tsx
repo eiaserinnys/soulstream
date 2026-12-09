@@ -15,7 +15,7 @@ export function useSettingsFormStyles() {
   return useMemo(() => makeStyles(t), [t]);
 }
 
-export function SettingsInput({ label, variant, presentation = 'default', locked = false, trailing, inputRef, ...props }: { label: string; variant?: 'chat' | 'code'; presentation?: 'default' | 'manuscript'; inputRef?: React.Ref<TextInput>;
+export function SettingsInput({ label, variant, presentation = 'default', locked = false, trailing, inputRef, inputStyle, ...props }: { label: string; inputStyle?: StyleProp<TextStyle>; variant?: 'chat' | 'code'; presentation?: 'default' | 'manuscript'; inputRef?: React.Ref<TextInput>;
   /** 지금은 고칠 수 없는 칸. 모양은 그대로 두고 바탕과 글만 흐리게 한다. */ locked?: boolean;
   /** 칸 안 오른쪽 끝의 행 조작. 칸의 폭은 다른 칸과 같다. */ trailing?: React.ReactNode } & React.ComponentProps<typeof TextInput>) {
   const t = useTokens(); const styles = useSettingsFormStyles();
@@ -42,7 +42,7 @@ export function SettingsInput({ label, variant, presentation = 'default', locked
   const input = <TextInput {...codeInputProps} {...props} editable={locked ? false : props.editable} accessibilityLabel={props.accessibilityLabel ?? label}
     ref={props.multiline ? measurement.ref : inputRef} onContentSizeChange={props.multiline ? measurement.onContentSizeChange : undefined}
     scrollEnabled={props.multiline ? false : undefined} onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }}
-    style={[styles.input, chatTypography, codeTypography, variant === 'chat' && presentation === 'manuscript' && { borderColor: t.persistentSession.line }, variant === 'chat' && Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : undefined, props.multiline && { height, paddingVertical: expanded ? t.spacing.sm : (singleLine - lineHeight - styles.input.borderWidth * 2) / 2, textAlignVertical: expanded ? 'top' : 'center' }, focused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }, locked && styles.inputLocked, trailing ? { paddingRight: t.hitTarget.min } : undefined]}
+    style={[styles.input, chatTypography, codeTypography, variant === 'chat' && presentation === 'manuscript' && { borderColor: t.persistentSession.line }, variant === 'chat' && Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : undefined, props.multiline && { height, paddingVertical: expanded ? t.spacing.sm : (singleLine - lineHeight - styles.input.borderWidth * 2) / 2, textAlignVertical: expanded ? 'top' : 'center' }, focused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }, locked && styles.inputLocked, trailing ? { paddingRight: t.hitTarget.min } : undefined, inputStyle]}
     placeholderTextColor={t.colors.textPlaceholder} />;
   return <View>{showLabel ? <Text style={[styles.label, chatTypography]}>{label}</Text> : null}
     {trailing ? <View>{input}<View style={styles.inputTrailing}>{trailing}</View></View> : input}
@@ -73,10 +73,10 @@ export function SettingsNotice({ text }: { text: string }) {
 }
 
 /** List head: title and help on the left, its actions on the right. */
-export function SettingsListHeader({ title, help, children }: { title: string; help: string; children: React.ReactNode }) {
+export function SettingsListHeader({ title, help, children }: { title: string; /** 없으면 제목만 선다. */ help?: string; children: React.ReactNode }) {
   const styles = useSettingsFormStyles();
   return <View style={styles.headerRow}>
-    <View style={styles.grow}><Text style={styles.heading}>{title}</Text><Text style={styles.help}>{help}</Text></View>
+    <View style={styles.grow}><Text style={styles.heading}>{title}</Text>{help ? <Text style={styles.help}>{help}</Text> : null}</View>
     <View style={styles.actions}>{children}</View>
   </View>;
 }

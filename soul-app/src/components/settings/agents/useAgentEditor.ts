@@ -14,7 +14,7 @@ import { pickPortrait, type PortraitFile } from './agentPortraitDraft';
 import { useAgentMcp } from './useAgentMcp';
 import { agentFailureText, type AgentDirectory } from './useAgentDirectory';
 
-export type AgentEditorTab = Exclude<ProfileTab, 'instructions'>;
+export type AgentEditorTab = ProfileTab;
 interface Editing { key: string; draft: ProfileDraft; saved: ProfileDraft }
 interface PortraitEdit { file: PortraitFile | null; remove: boolean; problem: string | null }
 const NO_PORTRAIT_EDIT: PortraitEdit = { file: null, remove: false, problem: null };

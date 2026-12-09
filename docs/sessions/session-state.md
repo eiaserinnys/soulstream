@@ -800,7 +800,7 @@ state "한도 재개 예약" as sessionReservation {
 
 알려진 구멍.
 
-- 실행 등록과 잇기 아닌 실행 중 전환의 종료 재개 칸은 기대 종료 번호가 NULL과 같을 때 SQL이 되살린다. 일반 재개는 expected_terminal_event_id=null을 보내므로(soul-server-ts task_auto_resume_transition), 종료 번호가 NULL인 끊김 중단은 사용자 후속 글의 일반 재개로도 종료 재개 칸을 타고 되살아난다. 이것은 기존 동작이고 이번 물결은 adopt=거짓 판정을 바꾸지 않는다. 시작 정리 되살림은 이전 물결이 정한 되살림 길이며 아직 배선되지 않았다. 위반 5줄.
+- 실행 등록과 잇기 아닌 실행 중 전환의 종료 재개 칸은 기대 종료 번호가 NULL과 같을 때 SQL이 되살린다. 일반 재개는 expected_terminal_event_id=null을 보내므로(soul-server-ts task_auto_resume_transition), 종료 번호가 NULL인 끊김 중단은 사용자 후속 글의 일반 재개로도 종료 재개 칸을 타고 되살아난다. 이것은 기존 동작이고 이번 물결은 adopt=거짓 판정을 바꾸지 않는다. 시작 정리 되살림은 node_startup_reconciliation.ts가 판정기 없이 UPDATE로 직접 하며 node/session_reconciliation_sink.ts가 부른다. 이 길은 위반 5건에 그대로 들어 있다. 위반 5줄.
 
 ## 읽기 분류
 
@@ -830,6 +830,16 @@ state "한도 재개 예약" as sessionReservation {
 | session_record_execution_registration | 예 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | 워크트리 게이트 뒤 실행 등록과 상태를 쓴다. |
 | session_apply_running_transition | 예 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | 워크트리 게이트 뒤 상태와 검수 칸을 쓴다. |
 | session_apply_terminal_transition | 예 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | 종료 상태, 사유, 검수 칸, 종료 리비전을 쓴다. |
+| session_set_claude_id | 아니오 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | claude_session_id만 쓴다. |
+| session_rotate_claude_id | 아니오 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | claude_session_id를 바꾼다. |
+| session_append_metadata | 아니오 | packages/db-schema/sql/schema.sql | 없음 | metadata와 last_event_id만 쓴다. |
+| session_apply_metadata_entry | 아니오 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳)<br>src/session/persistent_report_service.ts (2곳) | metadata만 쓴다. |
+| session_apply_last_chat_message | 아니오 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | last_message만 쓴다. |
+| session_update_last_message | 아니오 | packages/db-schema/sql/schema.sql | 없음 | last_message만 쓴다. |
+| session_update_read_position | 아니오 | packages/db-schema/sql/schema.sql | src/runtime/live_db_catalog_repository.ts (1곳) | last_read_event_id만 쓴다. |
+| session_rename | 아니오 | packages/db-schema/sql/schema.sql | src/control_plane/repositories/session_mutation_repository.ts (1곳)<br>src/runtime/live_db_catalog_repository.ts (2곳) | display_name만 쓴다. |
+| session_assign_folder | 아니오 | packages/db-schema/sql/schema.sql | src/folders/folder_control_plane_service.ts (1곳)<br>src/session/session_folder_move_repository.ts (1곳) | folder_id만 쓴다. |
+| event_append | 아니오 | packages/db-schema/sql/schema.sql | src/board/custom_view_repository.ts (1곳)<br>src/cards/card_control_plane_runtime.ts (1곳)<br>src/conversation/conversation_execution.ts (2곳)<br>src/node/event_ingress_repository.ts (1곳)<br>src/page/page_repository.ts (1곳)<br>src/session/report_timeline_publisher.ts (1곳)<br>src/turn-summary/turn_summary_repository.ts (1곳) | last_event_id만 쓴다. |
 
 ### 직접 UPDATE
 

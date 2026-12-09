@@ -25,6 +25,11 @@ let profiles: AgentProfile[] = [
   profile('public-writer', '공개 예시 작성자', {
     aliases: [{ id: 'writer', default_preset: 'claude-sigma' }, 'scribe'], backend: 'claude', context_scope: 'focused', has_portrait: true,
     claude_permission_mode: 'plan', disallowed_tools: null,
+    context_bundles: ['public-bundle-a', 'public-bundle-b', 'public-bundle-with-a-very-long-identifier-for-wrapping'],
+    atom_contexts: [
+      { node_id: '00000000-0000-4000-8000-000000000005', mode: 'full', depth: 2, titles_only: true, applies_when: { card_role: ['assignee'], agent: ['public-writer'] } },
+      { node_id: '00000000-0000-4000-8000-000000000001', mode: 'index' },
+    ],
     allowed_tools: ['Read', 'Edit', 'Bash(git status)', 'Bash(git diff)', 'mcp__public-search__query', 'mcp__public-search__fetch', ...Array.from({ length: 24 }, (_, index) => `mcp__public-docs__tool_${index + 1}`)],
     node_bindings: ['public-node', 'public-node-1', 'public-node-2'].map(node_id => ({ node_id, workspace_dir: '/home/public/workspace' })),
   }),

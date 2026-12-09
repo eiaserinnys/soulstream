@@ -1,4 +1,6 @@
 import type { Logger } from "pino";
+import { MESSAGE_RECIPIENT_DENIED, readOrchErrorEnvelopeText } from "@soulstream/mcp-contract";
+import { PersistenceHostRequestError } from "../control_plane/persistence_host_transport.js";
 
 import {
   ensureHumanDeliveryIdentity,
@@ -82,6 +84,7 @@ export type SendMessageToSessionResult =
       fallback_error: string;
       /** Next step for the caller when the failure is a missing target session. */
       hint?: string;
+      code?: "MCP_POLICY_DENIED";
     };
 
 export async function sendMessageToSession(
@@ -131,6 +134,9 @@ export async function sendMessageToSession(
     );
     return { ok: true, detail: { ...detail, ...deliveryNumber(request) } };
   } catch (err) {
+    if (err instanceof PersistenceHostRequestError && err.code === "MCP_POLICY_DENIED") {
+      return { ok: false, code: err.code, error: MESSAGE_RECIPIENT_DENIED, fallback_error: MESSAGE_RECIPIENT_DENIED };
+    }
     localError = err instanceof Error ? err.message : String(err);
     deps.logger.warn(
       { err, targetSessionId },
@@ -235,6 +241,10 @@ async function relayThroughOrch(
         },
       };
     } catch (err) {
+      if (err instanceof OrchInterveneRequestError
+        && readOrchErrorEnvelopeText({ status: err.status, statusText: "" }, err.responseBody).code === "MCP_POLICY_DENIED") {
+        return { ok: false, code: "MCP_POLICY_DENIED", error: MESSAGE_RECIPIENT_DENIED, fallback_error: MESSAGE_RECIPIENT_DENIED };
+      }
       fallbackError = errorMessage(err);
       if (attempt === 2 || !isRetryableRelayError(err)) break;
       deps.logger.warn(

@@ -28,6 +28,10 @@
     {
       "id": "007_verification_conditions.sql",
       "sha256": "85d85ef2afd4ef2af7229fc745b79ecee2e66ad4030ad3bba87ba55f8812ecb0"
+    },
+    {
+      "id": "008_inbound_webhook_reactions.sql",
+      "sha256": "8c714f8653febf74a2160e7ef59a3e3ea3163c3fb54b1fa5d57c6e1928eaf5f2"
     }
   ]
 }
