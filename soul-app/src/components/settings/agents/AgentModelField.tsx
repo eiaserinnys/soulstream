@@ -4,12 +4,12 @@ import { ScrollView, Text, View } from 'react-native';
 import { describePresetNodes, type UnionPreset } from '../../../../../packages/wire-schema/src/agent_profile';
 import type { ModelPresetAvailability } from '../../../../../packages/soul-ui/src/lib/model-preset-availability';
 import { useTokens } from '../../../theme';
-import { AppModalSurface } from '../../AppModalSurface';
 import { FrameLoading } from '../../FrameLoading';
 import { GlassButton } from '../../GlassSurface';
 import { GroupedGlassRow, GroupedGlassSheet } from '../../planner/GroupedGlassSheet';
 import { formatModelPresetMeta } from '../../sheets/newSessionSelection';
 import { SettingsAction, SettingsInput, useSettingsFormStyles } from '../SettingsFormParts';
+import { SettingsPickerSheet } from '../SettingsOptionRow';
 import { AgentNodeDots, useIdentifierStyle } from './agentParts';
 import type { AgentModelPresets } from './useAgentModelPresets';
 
@@ -67,31 +67,27 @@ export function AgentModelField({ testID, label, value, emptyLabel, presets, onC
       <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no" style={styles.body}>⌄</Text>
     </GlassButton>
     {status ? <Text style={styles.help}>{status}</Text> : null}
-    {open ? <AppModalSurface visible modalId="modal_card_assignment" variant="expanded" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
-      <View testID="agent-model-sheet" style={{ flex: 1, padding: t.cardLayout.padding, gap: t.spacing.md }}>
-        <Text style={styles.heading}>{label}</Text>
-        <SettingsInput label="" accessibilityLabel={search} placeholder={search} value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false}/>
-        <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: t.spacing.md }}>
-          {!needle ? <GroupedGlassSheet>
-            <GroupedGlassRow testID="agent-model-option-empty" selected={!value} accessibilityLabel={emptyLabel} onPress={() => choose('')} style={rowStyle}>
-              <Text style={styles.body}>{emptyLabel}</Text>
-            </GroupedGlassRow>
-          </GroupedGlassSheet> : null}
-          {groups.map(group => <View key={group.backend} style={{ gap: t.spacing.xs }}>
-            <Text style={styles.label}>{group.backend}</Text>
-            <GroupedGlassSheet>{group.presets.map(option)}</GroupedGlassSheet>
-          </View>)}
-          {presets.loading ? <FrameLoading inline text={translate('accounts:common.loading')}/> : null}
-          {!presets.loading && groups.length === 0 && (needle || presets.failedNodeIds.length === 0)
-            ? <Text style={styles.help}>{translate(presets.nodeIds.length === 0 ? 'agents:assignment.noNodes' : 'agents:editor.noMatch')}</Text> : null}
-        </ScrollView>
-        {presets.failedNodeIds.length > 0 ? <View style={{ gap: t.spacing.sm }}>
-          <Text accessibilityRole="alert" style={styles.errorHelp}>{translate('agents:editor.model.loadFailed', { nodes: presets.failedNodeIds.join(', ') })}</Text>
-          <View style={styles.actions}><SettingsAction testID="agent-model-retry" label={translate('agents:editor.retry')} onPress={presets.retry}/></View>
-        </View> : null}
-        {presets.nodeIds.length > 0 ? <Text style={styles.help}>{translate('agents:editor.model.legend', { nodes: presets.nodeIds.join(' · ') })}</Text> : null}
-        <GlassButton testID="agent-model-close" accessibilityLabel={translate('ui:common.close')} onPress={() => setOpen(false)}><Text style={styles.body}>{translate('ui:common.close')}</Text></GlassButton>
-      </View>
-    </AppModalSurface> : null}
+    {open ? <SettingsPickerSheet title={label} testID="agent-model-sheet" closeTestID="agent-model-close" onClose={() => setOpen(false)}>
+      <SettingsInput label="" accessibilityLabel={search} placeholder={search} value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false}/>
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: t.spacing.md }}>
+        {!needle ? <GroupedGlassSheet>
+          <GroupedGlassRow testID="agent-model-option-empty" selected={!value} accessibilityLabel={emptyLabel} onPress={() => choose('')} style={rowStyle}>
+            <Text style={styles.body}>{emptyLabel}</Text>
+          </GroupedGlassRow>
+        </GroupedGlassSheet> : null}
+        {groups.map(group => <View key={group.backend} style={{ gap: t.spacing.xs }}>
+          <Text style={styles.label}>{group.backend}</Text>
+          <GroupedGlassSheet>{group.presets.map(option)}</GroupedGlassSheet>
+        </View>)}
+        {presets.loading ? <FrameLoading inline text={translate('accounts:common.loading')}/> : null}
+        {!presets.loading && groups.length === 0 && (needle || presets.failedNodeIds.length === 0)
+          ? <Text style={styles.help}>{translate(presets.nodeIds.length === 0 ? 'agents:assignment.noNodes' : 'agents:editor.noMatch')}</Text> : null}
+      </ScrollView>
+      {presets.failedNodeIds.length > 0 ? <View style={{ gap: t.spacing.sm }}>
+        <Text accessibilityRole="alert" style={styles.errorHelp}>{translate('agents:editor.model.loadFailed', { nodes: presets.failedNodeIds.join(', ') })}</Text>
+        <View style={styles.actions}><SettingsAction testID="agent-model-retry" label={translate('agents:editor.retry')} onPress={presets.retry}/></View>
+      </View> : null}
+      {presets.nodeIds.length > 0 ? <Text style={styles.help}>{translate('agents:editor.model.legend', { nodes: presets.nodeIds.join(' · ') })}</Text> : null}
+    </SettingsPickerSheet> : null}
   </View>;
 }

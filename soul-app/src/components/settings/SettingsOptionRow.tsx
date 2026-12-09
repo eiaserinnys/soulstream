@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { translate } from '../../i18n/appI18n';
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useMemo, useState, type ReactNode } from 'react';
+import { ActivityIndicator, StyleSheet, ScrollView, Text, TextInput, TouchableOpacity, View, type StyleProp, type TextStyle } from 'react-native';
 import { useTokens } from '../../theme';
 import { AppModalSurface } from '../AppModalSurface';
 import { GlassButton } from '../GlassSurface';
@@ -10,6 +10,28 @@ import { GroupedGlassRow, GroupedGlassSheet } from '../planner/GroupedGlassSheet
 import { cardStyles } from '../planner/Card.styles';
 
 export interface SettingsOption { id: string; label: string; available?: boolean; reason?: string | null }
+
+/** 설정의 고르기 시트 틀. 제목, 내용, 닫기 단추. */
+export function SettingsPickerSheet({ title, onClose, textStyles, testID, closeTestID, children }: {
+  title: string;
+  onClose(): void;
+  textStyles?: { heading: StyleProp<TextStyle>; body: StyleProp<TextStyle> };
+  testID?: string;
+  closeTestID?: string;
+  children: ReactNode;
+}) {
+  const { t: translate } = useTranslation();
+  const t = useTokens();
+  const styles = textStyles ?? cardStyles(t);
+  return <AppModalSurface visible modalId="modal_card_assignment" variant="expanded" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <View testID={testID} style={{ flex: 1, padding: t.cardLayout.padding, gap: t.spacing.md }}>
+      <Text style={styles.heading}>{title}</Text>
+      {children}
+      <GlassButton testID={closeTestID} accessibilityLabel={translate('ui:common.close')} onPress={onClose}><Text style={styles.body}>{translate('ui:common.close')}</Text></GlassButton>
+    </View>
+  </AppModalSurface>;
+}
+
 export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, label = translate('app-settings:settingsOptionRow.chooseAnItem'), variant, presentation = 'default', pickerMode = 'auto', stabilizePickerWidth = false, truncateSelected = false, minimumLabel, loading = false, disabled = false }: {
   selected: string; options: SettingsOption[]; onSelect(value: string): void; emptyLabel: string; label?: string;
   /** 선택지를 받는 중이면 고르기 단추 자리에 같은 높이의 진행 표시를 둔다. 저장된 값을 「목록에 없음」으로 보이지 않는다. */
@@ -69,18 +91,14 @@ export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, lab
           </GlassButton>
         : <TouchableOpacity key={option.id} accessibilityRole="button" accessibilityState={{ selected: selected === option.id }} onPress={() => choose(option.id)} style={{ minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, padding: t.spacing.sm, borderRadius: t.radius.capsule, borderWidth: StyleSheet.hairlineWidth, borderColor: selected === option.id ? t.colors.accent : t.colors.border, backgroundColor: selected === option.id ? t.colors.accentTint : t.colors.surfaceMuted }}><Text style={styles.body}>{option.label}</Text>{description(option) ? <Text style={styles.meta}>{description(option)}</Text> : null}</TouchableOpacity>)}
     </View>}
-    {open ? <AppModalSurface visible modalId="modal_card_assignment" variant="expanded" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
-      <View style={{ flex: 1, padding: t.cardLayout.padding, gap: t.spacing.md }}>
-        <Text style={styles.heading}>{label}</Text>
-        {variant === 'chat'
-          ? <SettingsInput variant="chat" label="" accessibilityLabel={translate('app-settings:settingsOptionRow.searchValue1', { value1: label })} placeholder={translate('app-settings:settingsOptionRow.search')} value={query} onChangeText={setQuery}/>
-          : <TextInput accessibilityLabel={translate('app-settings:settingsOptionRow.searchValue1', { value1: label })} placeholder={translate('app-settings:settingsOptionRow.search')} value={query} onChangeText={setQuery} style={styles.input} placeholderTextColor={t.colors.textPlaceholder}/>}
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={variant === 'chat' ? false : undefined} style={{ flex: 1 }}>
-          <GroupedGlassSheet>{rows.map(option => <GroupedGlassRow key={option.id} selected={option.id === selected} accessibilityLabel={[option.label, description(option)].filter(Boolean).join(' · ')} onPress={() => choose(option.id)} style={{ padding: t.cardLayout.padding, gap: t.spacing.xs }}><Text style={styles.body}>{option.label}</Text>{description(option) ? <Text style={styles.meta}>{description(option)}</Text> : null}</GroupedGlassRow>)}</GroupedGlassSheet>
-          {!rows.length ? <Text style={styles.body}>{translate('app-settings:settingsOptionRow.noSearchResults')}</Text> : null}
-        </ScrollView>
-        <GlassButton onPress={() => setOpen(false)}><Text style={styles.body}>{translate('ui:common.close')}</Text></GlassButton>
-      </View>
-    </AppModalSurface> : null}
+    {open ? <SettingsPickerSheet title={label} textStyles={styles} onClose={() => setOpen(false)}>
+      {variant === 'chat'
+        ? <SettingsInput variant="chat" label="" accessibilityLabel={translate('app-settings:settingsOptionRow.searchValue1', { value1: label })} placeholder={translate('app-settings:settingsOptionRow.search')} value={query} onChangeText={setQuery}/>
+        : <TextInput accessibilityLabel={translate('app-settings:settingsOptionRow.searchValue1', { value1: label })} placeholder={translate('app-settings:settingsOptionRow.search')} value={query} onChangeText={setQuery} style={styles.input} placeholderTextColor={t.colors.textPlaceholder}/>}
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={variant === 'chat' ? false : undefined} style={{ flex: 1 }}>
+        <GroupedGlassSheet>{rows.map(option => <GroupedGlassRow key={option.id} selected={option.id === selected} accessibilityLabel={[option.label, description(option)].filter(Boolean).join(' · ')} onPress={() => choose(option.id)} style={{ padding: t.cardLayout.padding, gap: t.spacing.xs }}><Text style={styles.body}>{option.label}</Text>{description(option) ? <Text style={styles.meta}>{description(option)}</Text> : null}</GroupedGlassRow>)}</GroupedGlassSheet>
+        {!rows.length ? <Text style={styles.body}>{translate('app-settings:settingsOptionRow.noSearchResults')}</Text> : null}
+      </ScrollView>
+    </SettingsPickerSheet> : null}
   </View>;
 }
