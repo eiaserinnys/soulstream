@@ -23,11 +23,11 @@ export async function assertMessageRecipient(
   if (!connected && !restricted) return;
   if (typeof sender !== "string" || !sender || !recipient) throw messageRecipientDenied();
 
-  if (connected) {
+  if (connected && !restricted) {
     const [allowed] = await sql<{ allowed: boolean }[]>`
       SELECT EXISTS (
         SELECT 1 FROM sessions
-        WHERE session_id = ${recipient} AND metadata @> '[{"type":"persistent_session"}]'::jsonb
+        WHERE session_id = ${recipient} AND metadata @> '[{"type":"persistent_session","value":{"enabled":true}}]'::jsonb
       ) OR EXISTS (
         SELECT 1 FROM sessions sender
         JOIN cards source ON source.id = sender.card_id

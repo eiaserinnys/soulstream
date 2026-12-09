@@ -30,8 +30,9 @@ beforeAll(async () => {
            ('child','messaging','node-b','worker','running','[]','sender'),
            ('linked','messaging','node-b','worker','running','[]',NULL),
            ('unrelated','messaging','node-b','worker','running','[]',NULL),
-           ('persistent','messaging','node-b','worker','running','[{"type":"persistent_session"}]',NULL),
-           ('coordinator','messaging','node-b','worker','running','[{"type":"persistent_session"}]',NULL)`;
+           ('persistent','messaging','node-b','worker','running','[{"type":"persistent_session","value":{"enabled":true}}]',NULL),
+           ('disabled','messaging','node-b','worker','running','[{"type":"persistent_session","value":{"enabled":false}}]',NULL),
+           ('coordinator','messaging','node-b','worker','running','[{"type":"persistent_session","value":{"enabled":true}}]',NULL)`;
 }, 90_000);
 
 afterAll(async () => db?.cleanup());
@@ -97,9 +98,14 @@ it("keeps open sends, checks connected recipients and link editors, and persists
     });
     expect(updated.statusCode, updated.body).toBe(200);
     expect(await db.sql`SELECT card_id FROM sessions WHERE session_id='sender'`).toEqual([{ card_id: null }]);
-    for (const recipient of ["parent", "child", "linked", "coordinator", "persistent"]) {
+    for (const recipient of ["parent", "child"]) {
       await expect(send(node, recipient, true)).resolves.toMatchObject({ inserted: true });
     }
+    for (const recipient of ["linked", "coordinator", "persistent"]) {
+      await expect(send(node, recipient)).resolves.toMatchObject({ inserted: true });
+      await expect(send(node, recipient, true)).rejects.toMatchObject({ code: "MCP_POLICY_DENIED" });
+    }
+    await expect(send(node, "disabled")).rejects.toMatchObject({ code: "MCP_POLICY_DENIED" });
     // A registered card member retains the same permission without an assignment.
     await db.sql`UPDATE sessions SET card_id=${source} WHERE session_id='sender'`;
     await db.sql`UPDATE cards SET assignee_kind=NULL,assignee_session_id=NULL WHERE id=${source}`;
