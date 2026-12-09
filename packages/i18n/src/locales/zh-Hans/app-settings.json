@@ -436,6 +436,14 @@
     "deleteUser": "删除用户",
     "emailRequired": "请输入邮箱地址。"
   },
+  "agentInstructions": {
+    "atomNodeLabel": "Atom 节点 UUID",
+    "atomNodeId": "Atom 节点 UUID {{number}}",
+    "atomDepth": "上下文 {{number}} 深度",
+    "conditions": "条件",
+    "conditionsLabel": "上下文 {{number}} 条件",
+    "conditionField": "上下文 {{number}} {{label}}"
+  },
   "accessLinksSettings": {
     "qrLabel": "接入链接二维码"
   }
