@@ -162,6 +162,7 @@ async function createReducedSchema(sql: ReturnType<typeof postgres>): Promise<vo
       reasoning_effort TEXT,
       predecessor_session_id TEXT,
       caller_session_id TEXT,
+      metadata JSONB DEFAULT '[]'::jsonb,
       review_state TEXT NOT NULL DEFAULT 'not_required',
       last_event_id INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -576,7 +577,7 @@ CREATE TABLE folder_operations (
 CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHERE idempotency_key IS NOT NULL;
   `);
   await installCurrentObjects(sql, {
-    tables: ["file_assets", "attachment_legacy_aliases", "card_execution_requests", "card_dependencies"],
+    tables: ["file_assets", "attachment_legacy_aliases", "card_execution_requests", "card_dependencies", "system_settings"],
     indexes: ["uq_card_execution_pending", "idx_card_dependencies_on"],
   });
   await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/006_card_links.sql", import.meta.url), "utf8"));

@@ -21,12 +21,10 @@ describe("dependencies of started cards", () => {
 
   beforeAll(async () => {
     h = await createPagePostgresHarness();
-    await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN metadata JSONB, ADD COLUMN termination_reason TEXT, ADD COLUMN termination_detail TEXT, ADD COLUMN termination_event_id INTEGER`;
+    await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN termination_reason TEXT, ADD COLUMN termination_detail TEXT, ADD COLUMN termination_event_id INTEGER`;
     await prepareCardReminderSchema(h);
     await h.sql`INSERT INTO folders(id,name) VALUES('started-deps','시작한 카드 선행')`;
     await h.sql`INSERT INTO sessions(session_id,status) VALUES('owner','running'),('other','running'),('pas','idle')`;
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version BIGINT NOT NULL DEFAULT 1,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
     await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('card_dispatch','{"nodeConcurrency":{"default":0}}','test')`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, change => dispatcher.acceptMutation(change));

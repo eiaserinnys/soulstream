@@ -20,7 +20,7 @@ export async function createCardMachineWorld() {
   await prepareCardWorkSchema(h);
   await h.sql.unsafe(currentFunctionDdl("session_apply_metadata_entry"));
   await h.sql`INSERT INTO folders(id,name) VALUES('machine','기계 대조')`;
-  await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
+  await h.sql`ALTER TABLE system_settings ALTER COLUMN version TYPE INTEGER`;
   await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES('card_dispatch','{"nodeConcurrency":{"default":2}}','test'),('card_orchestration','{"enabled":false}','test')`;
   await installCurrentObjects(h.sql,{
     tables:["card_orchestration_state","card_orchestration_runs","card_orchestration_dispatches"],

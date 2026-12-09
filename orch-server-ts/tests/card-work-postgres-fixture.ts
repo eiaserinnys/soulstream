@@ -13,7 +13,7 @@ export const appendCardEventTx: FolderDbPort["appendEventTx"] = async (tx,p) => 
 export async function prepareCardWorkSchema(h:PagePostgresHarness) {
   // These fields match schema.sql sessions: nullable, with no defaults.
   await h.sql`ALTER TABLE sessions ADD COLUMN execution_registration_id TEXT, ADD COLUMN execution_command_id TEXT,
-    ADD COLUMN metadata JSONB, ADD COLUMN model_preset TEXT, ADD COLUMN termination_reason TEXT, ADD COLUMN termination_detail TEXT, ADD COLUMN termination_event_id INTEGER`;
+    ADD COLUMN model_preset TEXT, ADD COLUMN termination_reason TEXT, ADD COLUMN termination_detail TEXT, ADD COLUMN termination_event_id INTEGER`;
   const schema=await readFile(new URL("../../packages/db-schema/sql/schema.sql",import.meta.url),"utf8");
   for (const table of ["session_deliveries","session_delivery_relation_consumptions","event_ingress_receipts","session_statistics_facts"]) {
     const ddl=schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`))?.[0];

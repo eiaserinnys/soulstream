@@ -16,7 +16,7 @@ describe("card completion reports as comments", () => {
 
   beforeAll(async () => {
     h = await createPagePostgresHarness();
-    await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN metadata JSONB`;
+    await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('report-folder','보고')`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
     cards = new CardControlPlaneService(sql, {

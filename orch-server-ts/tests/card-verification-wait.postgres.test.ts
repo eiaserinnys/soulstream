@@ -20,7 +20,7 @@ const wakeIn = (ms: number) => new Date(Date.now() + ms).toISOString();
 const HOUR = 60 * 60 * 1000;
 
 beforeAll(async () => {
-  h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h); await h.sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS metadata JSONB`;
+  h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h);
   await h.sql`INSERT INTO folders(id,name) VALUES('wait','검증 대기')`;
   await h.sql`INSERT INTO sessions(session_id,status) VALUES('owner','running')`;
   cards = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: appendCardEventTx });

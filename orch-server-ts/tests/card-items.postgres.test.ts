@@ -20,7 +20,7 @@ describe("card check-item locked mutations", () => {
   const assignee = { actorKind: "agent" as const, actorSessionId: "owner" };
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h); await h.sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS metadata JSONB`;
+    h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h);
     await h.sql`INSERT INTO folders(id,name) VALUES ('items','확인 항목')`;
     await h.sql`INSERT INTO sessions(session_id,status) VALUES ('owner','running'),('other','running')`;
     const broadcaster = { emitCardUpdated: cardUpdated, emitFolderUpdated: async () => {} };
