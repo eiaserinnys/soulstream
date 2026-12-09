@@ -139,7 +139,7 @@ def fonts(page, ctx):
     scroll_to(page, add)
     a, s = add.evaluate(FONT_JS), search.evaluate(FONT_JS)
     assert (a['placeholderSize'], a['placeholderFamily']) == (s['placeholderSize'], s['placeholderFamily']), f'추가 칸 안내 글이 찾기 칸 안내 글과 다르다 {a} {s}'
-    assert a['height'] == s['height'] == 44 or abs(a['height'] - 44) <= 1, f'칸 높이 {a} {s}'
+    assert abs(a['height'] - s['height']) <= 0.5 and a['height'] >= 44, f'추가 칸과 찾기 칸 높이가 다르다 {a} {s}'
     shot(page, ctx, 'add-row')
     add.fill('Read')
     typed = add.evaluate(FONT_JS)
