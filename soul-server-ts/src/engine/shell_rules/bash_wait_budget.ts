@@ -1,7 +1,7 @@
 import { PROCESS_KILL_DENIAL_SOURCE } from "./process_kill_denial.js";
 
 const MAX_WAIT_SECONDS = 570;
-const TOOL_TIMEOUT_MARGIN_SECONDS = 30;
+const TOOL_TIMEOUT_MARGIN_SECONDS = 10;
 const MILLISECOND_LOOKING_TIMEOUT = 1000;
 const UNIT_SECONDS: Record<string, number> = { "": 1, s: 1, m: 60, h: 3600 };
 const CONTROL_WORD = /^(?:if|then|elif|else|while|until|do|!|\{)$/;
@@ -17,12 +17,16 @@ type Pipeline = string[][];
 const NO_WAIT: Wait = { seconds: 0, items: [] };
 
 export function bashWaitBudgetDenial(command: string, toolTimeoutMs?: number): string | undefined {
-  const limit = toolTimeoutMs === undefined
-    ? MAX_WAIT_SECONDS
-    : Math.min(MAX_WAIT_SECONDS, toolTimeoutMs / 1000 - TOOL_TIMEOUT_MARGIN_SECONDS);
+  const toolTimeoutSeconds = toolTimeoutMs === undefined ? undefined : toolTimeoutMs / 1000;
+  const toolLimit = toolTimeoutSeconds === undefined ? undefined : toolTimeoutSeconds - TOOL_TIMEOUT_MARGIN_SECONDS;
+  const limit = toolLimit === undefined ? MAX_WAIT_SECONDS : Math.min(MAX_WAIT_SECONDS, toolLimit);
   const { seconds, items } = scriptWait(command);
   if (seconds === 0 || seconds <= limit) return undefined;
-  return `이 Bash 호출의 대기 상한 합계 ${seconds}초가 한 호출 한도 ${limit}초를 넘습니다(센 항목: ${items.join(", ")}). 오래 걸리는 명령은 Bash 호출을 나눠 하나씩 부르고, Bash timeout은 대기 상한보다 30초 넉넉히 주세요.`;
+  const found = `(센 항목: ${items.join(", ")})`;
+  if (toolLimit !== undefined && toolLimit < MAX_WAIT_SECONDS) {
+    return `이 Bash 호출의 대기 상한 합계 ${seconds}초가 Bash timeout ${toolTimeoutSeconds}초에서 여유 ${TOOL_TIMEOUT_MARGIN_SECONDS}초를 뺀 ${toolLimit}초를 넘습니다${found}. Bash timeout을 합계보다 ${TOOL_TIMEOUT_MARGIN_SECONDS}초 이상 크게(최대 600000) 주고, 합계가 ${MAX_WAIT_SECONDS}초를 넘으면 호출을 나눠 하나씩 부르세요.`;
+  }
+  return `이 Bash 호출의 대기 상한 합계 ${seconds}초가 한 호출 한도 ${MAX_WAIT_SECONDS}초를 넘습니다${found}. 오래 걸리는 명령은 Bash 호출을 나눠 하나씩 부르고, Bash timeout은 대기 상한보다 ${TOOL_TIMEOUT_MARGIN_SECONDS}초 넉넉히 주세요.`;
 }
 
 function scriptWait(script: string): Wait {
