@@ -1,70 +1,15 @@
 import type { createI18n } from "@soulstream/i18n";
 import type { McpPreviewResult as WireMcpPreviewResult, McpPreviewVariant as WireMcpPreviewVariant } from "../../../packages/wire-schema/generated/typescript/index";
-
+import type { Definition, McpBindingInput, McpConfig, McpProfile, McpServer } from "../../../packages/wire-schema/src/agent_profile_mcp";
 export type McpIcon =
   | { kind: "brand"; slug: string; hex: string }
   | { kind: "symbol"; name: string; color: string }
   | { kind: "upload"; ref: string; content_hash: string; url?: string };
-export type McpType = "stdio" | "streamable_http" | "sse";
-export type Definition = {
-  name?: string;
-  type: McpType;
-  config: Record<string, unknown>;
-};
-export type McpServer = Omit<Definition, "name"> & {
-  id: string;
-  name: string | null;
-  node_scope: string[];
-  node_overrides: Record<string, Definition>;
-  icon: McpIcon | null;
-  version: number;
-};
-export type McpProfile = {
-  id: string;
-  name: string | null;
-  description: string | null;
-  mcp_servers: string[];
-  hosted_tools: unknown[];
-  node_scope: string[];
-  version: number;
-};
-export type McpSecret = {
-  name: string;
-  updated_at: string | null;
-  servers: string[];
-  profiles: string[];
-};
-export type McpConfig = {
-  current_revision: number;
-  servers: McpServer[];
-  profiles: McpProfile[];
-  secrets: McpSecret[];
-  bindings: {
-    agent_id: string;
-    node_id: string;
-    mcp_profile_id: string;
-    version: number;
-  }[];
-  managed_nodes: {
-    node_id: string;
-    connected: boolean;
-    central_sync_supported: boolean;
-    applied_revision: number;
-    ack: { revision: number } | null;
-  }[];
-};
 export type McpRevision = {
   id: number;
   target: string;
   target_id: string;
   created_at: string;
-};
-export type McpBindingInput = {
-  node_ids: string[];
-  mcp_profile_id: string | null;
-  expected_version?: number;
-  expected_revision?: number;
-  fork?: boolean;
 };
 export type McpTestInput = { node_id: string } & (
   | { server_id: string }
@@ -90,9 +35,6 @@ export class McpApiError extends Error {
   ) {
     super(message);
   }
-}
-export function isMcpVersionConflict(error: McpApiError): boolean {
-  return error.code.endsWith("_VERSION_CONFLICT") || error.code === "MCP_REVISION_CONFLICT";
 }
 
 export function mcpRequestErrorText(error: unknown, t: ReturnType<typeof createI18n>["t"]): string {

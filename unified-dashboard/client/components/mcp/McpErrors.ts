@@ -1,5 +1,6 @@
 import type { createI18n } from "@soulstream/i18n";
-import { isMcpVersionConflict, McpApiError, type McpConfig } from "../../lib/mcp-api";
+import { McpApiError } from "../../lib/mcp-api";
+import { isMcpVersionConflict, type McpConfig } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 import type { DeleteTarget } from "./McpDialogs";
 
 export class PartialProfileSaveError extends Error {}

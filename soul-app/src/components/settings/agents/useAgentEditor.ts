@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import {
-  changesByTab, newProfileDraft, profileBody, profileDraft,
-  type AgentProfile, type ProfileDraft, type TabChanges,
+  changesByTab, isAgentTabEnabled, newProfileDraft, profileBody, profileDraft,
+  type AgentProfile, type ProfileDraft, type ProfileTab, type TabChanges,
 } from '../../../../../packages/wire-schema/src/agent_profile';
 import { createApiClient } from '../../../api/client';
 import { translate } from '../../../i18n/appI18n';
@@ -11,9 +11,10 @@ import { useAuthStore } from '../../../store/authStore';
 import { readAdminFailure } from '../adminSettingsFailure';
 import { useSettingsSaveScope, type SettingsAgentsDestination } from '../SettingsWorkspaceContext';
 import { pickPortrait, type PortraitFile } from './agentPortraitDraft';
+import { useAgentMcp } from './useAgentMcp';
 import { agentFailureText, type AgentDirectory } from './useAgentDirectory';
 
-export type AgentEditorTab = 'overview' | 'execution';
+export type AgentEditorTab = Exclude<ProfileTab, 'instructions'>;
 interface Editing { key: string; draft: ProfileDraft; saved: ProfileDraft }
 interface PortraitEdit { file: PortraitFile | null; remove: boolean; problem: string | null }
 const NO_PORTRAIT_EDIT: PortraitEdit = { file: null, remove: false, problem: null };
@@ -45,6 +46,7 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
   const [editing, setEditing] = useState<Editing | null>(null);
   const [portrait, setPortrait] = useState<PortraitEdit>(NO_PORTRAIT_EDIT);
   const [tab, setTab] = useState<AgentEditorTab>('overview');
+  const [validateBindings, setValidateBindings] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [conflict, setConflict] = useState(false);
@@ -57,12 +59,20 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
   const draft = current?.draft ?? null;
   const isNew = targetKey === 'new';
   const portraitChanged = !!portrait.file || portrait.remove;
-  const changes: TabChanges = nodeAgentId ? (portraitChanged ? { overview: 1 } : {})
+  const profileChanges: TabChanges = nodeAgentId ? (portraitChanged ? { overview: 1 } : {})
     : current ? changesByTab(current.draft, current.saved, portraitChanged) : {};
-  const dirty = Object.keys(changes).length > 0;
   const loading = !!agentId && !current;
+  const visibleTab: AgentEditorTab = isAgentTabEnabled(tab, { nodeAgent: !!nodeAgentId, isNew }) ? tab : 'overview';
+  const mcp = useAgentMcp({
+    serverUrl,
+    agentId: nodeAgentId ?? (draft?.version ? draft.agent_id : ''),
+    active: visible && (visibleTab === 'mcp' || visibleTab === 'nodes') && !loading,
+  });
+  const changes: TabChanges = mcp.changeCount ? { ...profileChanges, mcp: mcp.changeCount } : profileChanges;
+  const dirty = Object.keys(changes).length > 0;
+  const saveBlocked = mcp.conflict && Object.keys(profileChanges).length === 0;
 
-  const clearEdits = () => { setPortrait(NO_PORTRAIT_EDIT); setErrors([]); setConflict(false); setNotice(null); };
+  const clearEdits = () => { setPortrait(NO_PORTRAIT_EDIT); setErrors([]); setConflict(false); setNotice(null); setValidateBindings(false); mcp.discard(); };
   const refreshPortraits = () => useAgentPortraitStore.getState().refresh(serverUrl, useAuthStore.getState().jwt ?? '');
 
   const read = async (id: string) => {
@@ -121,7 +131,8 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
     try {
       await savePortrait(id, !!directory.nodeAgents.find(agent => agent.id === id)?.hasPortrait);
       setPortrait(NO_PORTRAIT_EDIT);
-      setNotice(translate('agents:portrait.saved'));
+      if (!await mcp.save()) return;
+      setNotice(translate(portraitChanged ? 'agents:portrait.saved' : 'mcp:connectionSaved'));
     } catch (cause) {
       setErrors([portraitFailure(cause)]);
     } finally {
@@ -141,6 +152,12 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
       setErrors([translate('agents:profile.required')]);
       return;
     }
+    if (draft.node_bindings.some(({ node_id, workspace_dir }) => !node_id.trim() || !workspace_dir.trim())) {
+      setTab('nodes');
+      setValidateBindings(true);
+      return;
+    }
+    setValidateBindings(false);
     setSaving(true);
     try {
       let profile: AgentProfile;
@@ -165,6 +182,7 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
         if (hasPortrait !== null) directory.upsert({ ...profile, has_portrait: hasPortrait });
         if (hasPortrait !== null) setEditing(editingOf({ ...profile, has_portrait: hasPortrait }));
         setPortrait(NO_PORTRAIT_EDIT);
+        if (!await mcp.save()) return;
         setNotice(translate('agents:profile.saved'));
       } catch (cause) {
         setErrors([portraitFailure(cause)]);
@@ -216,13 +234,14 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
   useSettingsSaveScope('agents', {
     dirty,
     busy: saving,
-    canSave: dirty && !conflict && !loading,
+    canSave: dirty && !conflict && !loading && !saveBlocked,
     save,
     discard,
   });
 
   return {
-    targetKey, nodeAgentId, isNew, draft, saved: current?.saved ?? null, loading, changes, tab, setTab,
+    targetKey, nodeAgentId, isNew, draft, saved: current?.saved ?? null, loading, changes, tab: visibleTab, setTab,
+    mcp, validateBindings, tabEnabled: (candidate: AgentEditorTab) => isAgentTabEnabled(candidate, { nodeAgent: !!nodeAgentId, isNew }),
     saving, errors, conflict, notice, portrait, savedPortraitUrl,
     change(next: Partial<ProfileDraft>) {
       setEditing(value => value && { ...value, draft: { ...value.draft, ...next } });

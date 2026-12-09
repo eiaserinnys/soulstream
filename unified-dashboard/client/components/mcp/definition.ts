@@ -1,5 +1,5 @@
 import type { createI18n } from "@soulstream/i18n";
-import type { Definition, McpType } from "../../lib/mcp-api";
+import type { Definition, McpType } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 
 export type Unit = {
   id: string;

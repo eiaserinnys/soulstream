@@ -33,7 +33,8 @@ import {
   Mail,
   Lock,
 } from "lucide-react";
-import type { McpIcon, McpServer } from "../../lib/mcp-api";
+import type { McpServer } from "../../../../packages/wire-schema/src/agent_profile_mcp";
+import type { McpIcon } from "../../lib/mcp-api";
 import { SettingsAlert } from "../config/SettingsListDetail";
 import "./mcp.css";
 

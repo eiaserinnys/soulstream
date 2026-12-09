@@ -124,6 +124,52 @@ export interface ProfileDraft extends Omit<AgentProfile, "aliases"> {
 
 export const AGENT_TABS = ["overview", "execution", "instructions", "tools", "mcp", "nodes"] as const;
 
+export type ProfileTab = (typeof AGENT_TABS)[number];
+
+/** 노드 설정(yaml) 에이전트에서 열리는 탭. */
+export const NODE_AGENT_TABS: readonly ProfileTab[] = ["overview", "instructions", "mcp"];
+
+/** 노드 설정 에이전트는 NODE_AGENT_TABS만, 새 초안은 MCP만 막힌다. */
+export function isAgentTabEnabled(tab: ProfileTab, state: { nodeAgent: boolean; isNew: boolean }): boolean {
+  return state.nodeAgent ? NODE_AGENT_TABS.includes(tab) : !(state.isNew && tab === "mcp");
+}
+
+export const CLAUDE_PERMISSION_MODES = ["default", "acceptEdits", "bypassPermissions", "plan", "dontAsk", "auto"] as const;
+
+export interface ToolEntry {
+  value: string;
+  label: string;
+}
+
+export interface ToolGroup {
+  key: string;
+  entries: ToolEntry[];
+}
+
+export const BUILTIN_GROUP = "";
+
+function groupOf(value: string): { key: string; label: string } {
+  const rule = /^([^()]+)\((.*)\)$/.exec(value);
+  if (rule) return { key: `${rule[1]}(…)`, label: rule[2]! };
+  const mcp = /^mcp__(.+?)(?:__(.*))?$/.exec(value);
+  if (mcp) return { key: `mcp__${mcp[1]}__`, label: mcp[2] || value };
+  return { key: BUILTIN_GROUP, label: value };
+}
+
+export function groupTools(values: readonly string[]): ToolGroup[] {
+  const groups = new Map<string, ToolEntry[]>();
+  for (const value of values) {
+    const { key, label } = groupOf(value);
+    const entries = groups.get(key) ?? [];
+    entries.push({ value, label });
+    groups.set(key, entries);
+  }
+  return Array.from(groups, ([key, entries]) => ({ key, entries }))
+    .sort((left, right) => Number(right.key === BUILTIN_GROUP) - Number(left.key === BUILTIN_GROUP));
+}
+
+export const toolGroupKey = (value: string) => groupOf(value).key;
+
 export function profileDraft(profile: AgentProfile): ProfileDraft {
   return {
     ...structuredClone(profile),
@@ -175,8 +221,6 @@ export function profileBody(draft: ProfileDraft) {
 }
 
 type BodyKey = Exclude<keyof ReturnType<typeof profileBody>, "expected_version">;
-type ProfileTab = (typeof AGENT_TABS)[number];
-
 const TAB_FIELDS: Record<Exclude<ProfileTab, "mcp">, BodyKey[]> = {
   overview: ["name", "aliases"],
   execution: [...EXECUTION_OVERRIDE_FIELDS],

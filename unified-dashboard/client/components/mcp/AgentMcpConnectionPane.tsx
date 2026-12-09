@@ -5,19 +5,14 @@ import {
   Button, DashboardIconCap, Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle, FrameLoading, FrameNotice,
 } from "@seosoyoung/soul-ui";
 
-import { McpApiError, mcpRequestErrorText, type McpConfig } from "../../lib/mcp-api";
+import { mcpProfileName } from "../../../../packages/wire-schema/src/agent_profile_mcp";
+import { McpApiError, mcpRequestErrorText } from "../../lib/mcp-api";
 import { AgentSectionHead } from "../agent-settings/AgentFormRow";
 import { AgentNodeRow } from "../agent-settings/AgentNodeRow";
 import { CatalogSelectionField } from "../CatalogSelectionField";
 import { SettingsAlert } from "../config/SettingsListDetail";
 import type { AgentMcpDraft } from "./AgentMcpDraft";
 import { AgentMcpPreview } from "./AgentMcpPreview";
-
-export const mcpProfileName = (config: McpConfig, id: string) => {
-  const profile = config.profiles.find((item) => item.id === id);
-  if (!profile?.name) return id;
-  return config.profiles.filter((other) => other.name === profile.name).length > 1 ? id : profile.name;
-};
 
 export function AgentMcpConnectionPane({ mcp, placedNodeIds, openNodeId, onFocusHandled, onEditProfile }: {
   mcp: AgentMcpDraft;

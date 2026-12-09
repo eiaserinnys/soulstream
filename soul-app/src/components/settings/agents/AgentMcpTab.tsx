@@ -1,0 +1,95 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Alert, Text, View } from 'react-native';
+import { mcpProfileName } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
+import { translate } from '../../../i18n/appI18n';
+import { useTokens } from '../../../theme';
+import { FrameLoading } from '../../FrameLoading';
+import { SettingsAction, SettingsFormGroup, useSettingsFormStyles } from '../SettingsFormParts';
+import { SettingsDivider, SettingsSection } from '../SettingsSection';
+import { AgentMcpPreview } from './AgentMcpPreview';
+import { isMcpForbidden, mcpRequestFailureText } from './agentMcpFailure';
+import { AgentNodeRow } from './AgentNodeRow';
+import { AgentPickField } from './AgentPickField';
+import { useIdentifierStyle } from './agentParts';
+import type { AgentMcp } from './useAgentMcp';
+
+export function AgentMcpTab({ mcp, placedNodeIds }: { mcp: AgentMcp; placedNodeIds: string[] }) {
+  const { t: text } = useTranslation();
+  const t = useTokens();
+  const styles = useSettingsFormStyles();
+  const identifier = useIdentifierStyle();
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [forked, setForked] = useState(false);
+  const { config } = mcp;
+
+  const toggle = (nodeId: string) => setExpanded(current => {
+    const next = new Set(current);
+    if (next.has(nodeId)) next.delete(nodeId); else next.add(nodeId);
+    return next;
+  });
+  const fork = async (nodeId: string) => {
+    setBusy(true);
+    setForked(await mcp.fork(nodeId));
+    setBusy(false);
+  };
+  const askFork = (nodeId: string, profileId: string) => {
+    setForked(false);
+    Alert.alert(translate('mcp:forkProfile'), translate('mcp:confirmFork', { node: nodeId, profile: mcpProfileName(config!, profileId) }), [
+      { text: translate('mcp:cancel'), style: 'cancel' },
+      { text: translate('mcp:fork'), onPress: () => void fork(nodeId) },
+    ]);
+  };
+
+  const body = () => {
+    if (!config) {
+      if (!mcp.loadFailure) return <FrameLoading testID="agent-mcp-loading" inline text={text('mcp:loading')}/>;
+      if (isMcpForbidden(mcp.loadFailure.cause)) return <Text style={styles.help}>{text('mcp:adminOnly')}</Text>;
+      return <View style={{ gap: t.spacing.sm }}>
+        <Text accessibilityRole="alert" style={styles.errorHelp}>{mcpRequestFailureText(mcp.loadFailure.cause)}</Text>
+        <View style={styles.actions}><SettingsAction testID="agent-mcp-reload" label={text('mcp:reload')} accessibilityLabel={text('mcp:reload')} onPress={() => void mcp.reload()}/></View>
+      </View>;
+    }
+    const managed = new Set(config.managed_nodes.map(node => node.node_id));
+    const unmanaged = placedNodeIds.filter(nodeId => !managed.has(nodeId));
+    return <>
+      {forked ? <Text accessibilityRole="alert" style={styles.help}>{text('mcp:profileForked')}</Text> : null}
+      {config.managed_nodes.length === 0 ? <Text style={styles.help}>{text('agents:mcpTab.noManagedNodes')}</Text>
+        : <View testID="agent-mcp-nodes" style={{ gap: t.spacing.md }}>
+          {config.managed_nodes.map(({ node_id: nodeId, connected }, index) => {
+            const profileId = mcp.choice(nodeId);
+            const others = profileId ? config.bindings.filter(item => item.mcp_profile_id === profileId && item.agent_id !== mcp.agentId) : [];
+            return <View key={nodeId} style={{ gap: t.spacing.md }}>
+              {index > 0 ? <SettingsDivider/> : null}
+              <AgentNodeRow testID={`agent-mcp-node-${nodeId}`} nodeId={nodeId} connected={connected} expanded={expanded.has(nodeId)} onToggle={() => toggle(nodeId)}
+                control={<AgentPickField testID={`agent-mcp-profile-${nodeId}`} label={text('agents:mcpTab.nodeProfile', { node: nodeId })} selected={profileId}
+                  selectedLabel={profileId ? mcpProfileName(config, profileId) : text('mcp:noConnection')}
+                  options={[{ id: '', label: text('mcp:noConnection') }, ...config.profiles.map(item => ({ id: item.id, label: mcpProfileName(config, item.id) }))]}
+                  onSelect={next => { setForked(false); mcp.choose(nodeId, next); }}/>}
+                note={others.length ? <View style={{ gap: t.spacing.sm }}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: t.spacing.sm }}>
+                    <Text style={styles.help}>{text('mcp:sameProfile')}</Text>
+                    {others.map((item, at) => <Text key={`${item.agent_id}:${item.node_id}`} selectable style={[styles.help, identifier]}>{`${item.agent_id} (${item.node_id})${at < others.length - 1 ? ',' : ''}`}</Text>)}
+                  </View>
+                  <View style={styles.actions}>
+                    <SettingsAction testID={`agent-mcp-fork-${nodeId}`} label={text('mcp:forkForAgent')} blocked={mcp.changeCount > 0 || busy} onPress={() => askFork(nodeId, profileId)}/>
+                  </View>
+                  {mcp.changeCount > 0 ? <Text style={styles.help}>{text('agents:mcpTab.forkAfterSave')}</Text> : null}
+                </View> : null}>
+                <AgentMcpPreview mcp={mcp} nodeId={nodeId}/>
+              </AgentNodeRow>
+            </View>;
+          })}
+        </View>}
+      {unmanaged.length ? <Text selectable style={styles.help}>{`${text('agents:mcpTab.unmanaged')}: ${unmanaged.join(', ')}`}</Text> : null}
+    </>;
+  };
+
+  return <SettingsSection id="agent-mcp" title="" flattened>
+    <SettingsFormGroup title={text('mcp:mcpProfile')}>
+      <Text style={styles.help}>{text('agents:mcpTab.noDefault')}</Text>
+      {body()}
+    </SettingsFormGroup>
+  </SettingsSection>;
+}

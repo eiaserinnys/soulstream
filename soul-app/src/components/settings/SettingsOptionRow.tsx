@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { translate } from '../../i18n/appI18n';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, StyleSheet, ScrollView, Text, TextInput, TouchableOpacity, View, type StyleProp, type TextInputProps, type TextStyle } from 'react-native';
 import { useTokens } from '../../theme';
 import { AppModalSurface } from '../AppModalSurface';
@@ -12,8 +12,9 @@ import { cardStyles } from '../planner/Card.styles';
 export interface SettingsOption { id: string; label: string; available?: boolean; reason?: string | null }
 
 /** 설정의 고르기 칸. 누르면 고르기 시트를 연다. 글자 시작선은 설정의 입력 칸과 같다. */
-export function SettingsPickerTrigger({ testID, accessibilityLabel, disabled, onPress, chevronStyle, children }: {
+export function SettingsPickerTrigger({ testID, triggerRef, accessibilityLabel, disabled, onPress, chevronStyle, children }: {
   testID?: string;
+  triggerRef?: Ref<View>;
   accessibilityLabel: string;
   disabled?: boolean;
   onPress(): void;
@@ -21,7 +22,7 @@ export function SettingsPickerTrigger({ testID, accessibilityLabel, disabled, on
   children: ReactNode;
 }) {
   const t = useTokens();
-  return <GlassButton testID={testID} variant="paper" borderRadius={t.radius.floor} padding={{ horizontal: t.spacing.sm }} contentStyle={{ justifyContent: 'space-between' }}
+  return <GlassButton testID={testID} buttonRef={triggerRef} variant="paper" borderRadius={t.radius.floor} padding={{ horizontal: t.spacing.sm }} contentStyle={{ justifyContent: 'space-between' }}
     accessibilityLabel={accessibilityLabel} disabled={disabled} onPress={onPress}>
     {children}
     <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no" style={chevronStyle}>⌄</Text>

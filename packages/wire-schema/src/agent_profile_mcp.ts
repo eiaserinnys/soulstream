@@ -1,0 +1,113 @@
+export type McpServerIcon =
+  | { kind: "brand"; slug: string; hex: string }
+  | { kind: "symbol"; name: string; color: string }
+  | { kind: "upload"; ref: string; content_hash: string; url?: string };
+export type McpType = "stdio" | "streamable_http" | "sse";
+export type Definition = {
+  name?: string;
+  type: McpType;
+  config: Record<string, unknown>;
+};
+export type McpServer = Omit<Definition, "name"> & {
+  id: string;
+  name: string | null;
+  node_scope: string[];
+  node_overrides: Record<string, Definition>;
+  icon: McpServerIcon | null;
+  version: number;
+};
+export type McpProfile = {
+  id: string;
+  name: string | null;
+  description: string | null;
+  mcp_servers: string[];
+  hosted_tools: unknown[];
+  node_scope: string[];
+  version: number;
+};
+export type McpSecret = {
+  name: string;
+  updated_at: string | null;
+  servers: string[];
+  profiles: string[];
+};
+export type McpBinding = {
+  agent_id: string;
+  node_id: string;
+  mcp_profile_id: string;
+  version: number;
+};
+export type McpConfig = {
+  current_revision: number;
+  servers: McpServer[];
+  profiles: McpProfile[];
+  secrets: McpSecret[];
+  bindings: McpBinding[];
+  managed_nodes: {
+    node_id: string;
+    connected: boolean;
+    central_sync_supported: boolean;
+    applied_revision: number;
+    ack: { revision: number } | null;
+  }[];
+};
+export type McpBindingInput = {
+  node_ids: string[];
+  mcp_profile_id: string | null;
+  expected_version?: number;
+  expected_revision?: number;
+  fork?: boolean;
+};
+
+export const mcpProfileName = (config: McpConfig, id: string) => {
+  const profile = config.profiles.find((item) => item.id === id);
+  if (!profile?.name) return id;
+  return config.profiles.filter((other) => other.name === profile.name).length > 1 ? id : profile.name;
+};
+
+export function isMcpVersionConflict(error: { code: string }): boolean {
+  return error.code.endsWith("_VERSION_CONFLICT") || error.code === "MCP_REVISION_CONFLICT";
+}
+
+export const mcpBindingOf = (config: McpConfig | null, agentId: string, nodeId: string): McpBinding | undefined =>
+  config?.bindings.find((binding) => binding.agent_id === agentId && binding.node_id === nodeId);
+
+/** 저장된 연결과 다르게 고른 관리 노드. */
+export function changedMcpNodeIds(config: McpConfig | null, agentId: string, choices: Record<string, string>): string[] {
+  if (!config) return [];
+  return config.managed_nodes.map((node) => node.node_id)
+    .filter((nodeId) => nodeId in choices && choices[nodeId] !== (mcpBindingOf(config, agentId, nodeId)?.mcp_profile_id ?? ""));
+}
+
+/** 같은 프로필을 고른 노드끼리 묶는다. 묶음 순서는 노드 순서를 따른다. */
+export function groupMcpNodesByProfile(nodeIds: readonly string[], choices: Record<string, string>): [string, string[]][] {
+  const groups = new Map<string, string[]>();
+  for (const nodeId of nodeIds) groups.set(choices[nodeId]!, [...groups.get(choices[nodeId]!) ?? [], nodeId]);
+  return Array.from(groups);
+}
+
+/** 묶음 노드 중 첫 바인딩의 version은 expected_version이 되고, 없으면 뺀다. */
+export function mcpBindingBody(base: McpConfig, agentId: string, nodeIds: string[], profileId: string, fork = false): McpBindingInput {
+  const version = nodeIds.map((nodeId) => mcpBindingOf(base, agentId, nodeId)?.version).find((value) => value !== undefined);
+  return {
+    node_ids: nodeIds,
+    mcp_profile_id: profileId || null,
+    ...(version === undefined ? {} : { expected_version: version }),
+    expected_revision: base.current_revision,
+    ...(fork ? { fork: true } : {}),
+  };
+}
+
+/** 저장 응답으로 확정값을 바꾼다. 응답에 빠진 노드의 version은 앞 값에 1을 더한다. */
+export function applyMcpBindingWrite(
+  base: McpConfig,
+  agentId: string,
+  nodeIds: string[],
+  profileId: string,
+  response: { current_revision: number; bindings: McpBinding[] },
+): McpConfig {
+  const kept = base.bindings.filter((binding) => binding.agent_id !== agentId || !nodeIds.includes(binding.node_id));
+  const written = profileId ? nodeIds.map((nodeId) => response.bindings.find((binding) => binding.node_id === nodeId)
+    ?? { agent_id: agentId, node_id: nodeId, mcp_profile_id: profileId, version: (mcpBindingOf(base, agentId, nodeId)?.version ?? 0) + 1 }) : [];
+  return { ...base, current_revision: response.current_revision, bindings: [...kept, ...written] };
+}

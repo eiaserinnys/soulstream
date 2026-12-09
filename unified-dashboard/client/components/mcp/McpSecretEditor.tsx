@@ -2,7 +2,7 @@ import { dateTimeWithSecondsOptions, intlLocale, resolveLanguage } from "@soulst
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Button, Input } from "@seosoyoung/soul-ui";
-import type { McpSecret } from "../../lib/mcp-api";
+import type { McpSecret } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 import {
   SettingsDetailHeader,
   SettingsField,

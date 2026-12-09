@@ -95,6 +95,7 @@
 !/packages/wire-schema/src
 /packages/wire-schema/src/*
 !/packages/wire-schema/src/agent_profile.ts
+!/packages/wire-schema/src/agent_profile_mcp.ts
 !/packages/wire-schema/src/attachments.ts
 !/packages/wire-schema/src/attachment_path_notes.ts
 !/packages/wire-schema/src/card_attachments.ts
@@ -149,6 +150,7 @@
 !/packages/i18n/src/locales/en/cards.json
 !/packages/i18n/src/locales/en/folders.json
 !/packages/i18n/src/locales/en/jobs.json
+!/packages/i18n/src/locales/en/mcp.json
 !/packages/i18n/src/locales/en/persistent.json
 !/packages/i18n/src/locales/en/sessions.json
 !/packages/i18n/src/locales/en/settings.json
@@ -169,6 +171,7 @@
 !/packages/i18n/src/locales/ja/cards.json
 !/packages/i18n/src/locales/ja/folders.json
 !/packages/i18n/src/locales/ja/jobs.json
+!/packages/i18n/src/locales/ja/mcp.json
 !/packages/i18n/src/locales/ja/persistent.json
 !/packages/i18n/src/locales/ja/sessions.json
 !/packages/i18n/src/locales/ja/settings.json
@@ -189,6 +192,7 @@
 !/packages/i18n/src/locales/ko/cards.json
 !/packages/i18n/src/locales/ko/folders.json
 !/packages/i18n/src/locales/ko/jobs.json
+!/packages/i18n/src/locales/ko/mcp.json
 !/packages/i18n/src/locales/ko/persistent.json
 !/packages/i18n/src/locales/ko/sessions.json
 !/packages/i18n/src/locales/ko/settings.json
@@ -209,6 +213,7 @@
 !/packages/i18n/src/locales/zh-Hans/cards.json
 !/packages/i18n/src/locales/zh-Hans/folders.json
 !/packages/i18n/src/locales/zh-Hans/jobs.json
+!/packages/i18n/src/locales/zh-Hans/mcp.json
 !/packages/i18n/src/locales/zh-Hans/persistent.json
 !/packages/i18n/src/locales/zh-Hans/sessions.json
 !/packages/i18n/src/locales/zh-Hans/settings.json

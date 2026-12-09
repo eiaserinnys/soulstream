@@ -6,13 +6,14 @@ import { fetchBundles, type ContextBundle } from "../ContextBundleEditor";
 import { useConnectedNodeIds } from "../config/ExecNodeSelect";
 import { useLeaveGuard, usePublishSettingsDraft, type SettingsDraftNotice } from "../config/settings-draft";
 import { useAgentMcpDraft } from "../mcp/AgentMcpDraft";
-import { McpApiError, isMcpVersionConflict } from "../../lib/mcp-api";
+import { McpApiError } from "../../lib/mcp-api";
+import { isMcpVersionConflict } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 import {
   VersionConflictError, deletePortrait, deleteProfile, putPortrait, putProfile,
   responseJson, responseMessage, withPortrait,
 } from "./agent-profile-api";
 import {
-  AGENT_TABS, changesByTab, newProfileDraft, profileDraft, upsertProfile,
+  AGENT_TABS, changesByTab, isAgentTabEnabled, newProfileDraft, profileDraft, upsertProfile,
   type AgentProfile, type ProfileDraft, type TabChanges,
 } from "../../../../packages/wire-schema/src/agent_profile";
 import type { AgentTab } from "./agent-profile-model";
@@ -23,8 +24,6 @@ interface Editing {
   draft: ProfileDraft;
   saved: ProfileDraft;
 }
-
-const NODE_AGENT_TABS: AgentTab[] = ["overview", "instructions", "mcp"];
 
 export const agentTabLabelKey = (tab: AgentTab) => `agents.editor.tab.${tab}`;
 
@@ -73,7 +72,7 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
   const draft = nodeProfileId === null ? editing?.draft ?? null : null;
   const isNew = draft?.version === 0;
 
-  const tabEnabled = (candidate: AgentTab) => nodeAgent ? NODE_AGENT_TABS.includes(candidate) : !(isNew && candidate === "mcp");
+  const tabEnabled = (candidate: AgentTab) => isAgentTabEnabled(candidate, { nodeAgent: Boolean(nodeAgent), isNew });
   const visibleTab = tabEnabled(tab) ? tab : "overview";
   const mcp = useAgentMcpDraft({
     agentId: nodeAgent?.id ?? (draft?.version ? draft.agent_id : ""),
