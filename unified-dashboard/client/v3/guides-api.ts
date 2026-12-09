@@ -3,7 +3,7 @@
 // ?guidesState=normal(기본) | loading | failure | empty | noreport | nolint | verifying | conflict | bodyfail | overviewslow | overviewfail | noprofiles | verifyfail
 import { assemblyPreview } from "./agent-profile-assembly-fixture";
 import { buildOverview, guideCatalogs, guideReport, guideSkills } from "./guides-fixture";
-import type { OverviewDocument } from "../lib/skill-guides";
+import type { OverviewDocument } from "../../../packages/wire-schema/src/skill_guides";
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 

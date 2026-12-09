@@ -7,7 +7,8 @@ import { readServerError } from "@seosoyoung/soul-ui/lib/server-http-error";
 import { Button, ContextContentRenderer, DashboardIconCap, FrameLoading, FrameNotice, useAtomPublicUrl, useSystemTimezone } from "@seosoyoung/soul-ui";
 
 import { conditionSummary, inputClassName, type AgentAtomContext } from "./AgentAtomContextFields";
-import { formatChars, reportTime as formatReport, skillsByEntryCard as indexSkills, useSkillGuides, type SkillGuide } from "../lib/skill-guides";
+import { skillsByEntryCard as indexSkills, type SkillGuide } from "../../../packages/wire-schema/src/skill_guides";
+import { formatChars, reportTime as formatReport, useSkillGuides } from "../lib/skill-guides";
 import { buildRows, collectListedSkills, contextShape, rowTitle, skillChoices, type PreviewResponse, type Row, type RowStatus } from "./agent-context-assembly-model";
 import { AssemblyRow, SourceItem, useCompact } from "./AssemblyRows";
 import { LinkChips, SkillLintBadge, howLabel } from "./guides/GuideParts";

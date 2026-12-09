@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Text, View } from 'react-native';
+import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTokens } from '../../theme';
 import { FrameLoading } from '../FrameLoading';
@@ -9,15 +9,15 @@ import { useSettingsReveal } from './SettingsPageScroll';
 import type { AdminSetting } from './useAdminSetting';
 
 /** Where the values will stand: a spinner until the first read, or the reason it failed with a way to retry. */
-export function SettingsLoadState({ setting, testID }: { setting: AdminSetting; testID: string }) {
+export function SettingsLoadState({ setting, testID, retryLabel, loadingStyle }: { setting: AdminSetting; testID: string; retryLabel?: string; loadingStyle?: StyleProp<ViewStyle> }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
   if (setting.loadError) return <View testID={`${testID}-load-error`} style={{ gap: t.spacing.sm }}>
     <Text accessibilityRole="alert" selectable style={styles.errorHelp}>{setting.loadError}</Text>
-    <View style={styles.actions}><SettingsAction testID={`${testID}-retry`} label={translate('jobs:common.reload')} onPress={setting.reload}/></View>
+    <View style={styles.actions}><SettingsAction testID={`${testID}-retry`} label={retryLabel ?? translate('jobs:common.reload')} onPress={setting.reload}/></View>
   </View>;
-  return setting.payload ? null : <FrameLoading testID={`${testID}-loading`} inline text={translate('jobs:common.loading')}/>;
+  return setting.payload ? null : <FrameLoading testID={`${testID}-loading`} inline style={loadingStyle} text={translate('jobs:common.loading')}/>;
 }
 
 /** Outcome of the last save: success, the server's reasons, or a version conflict with a reload. */

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useOrchestratorStore } from "../../store/orchestrator-store";
 import { resetAtomPublicUrlForTests } from "../../../../packages/soul-ui/src/hooks/useAtomPublicUrl";
-import { resetGuideSession, type CatalogGuide, type ContextOverview, type GuideFinding, type GuideReport, type SkillGuide } from "../../lib/skill-guides";
+import type { CatalogGuide, ContextOverview, GuideFinding, GuideReport, SkillGuide } from "../../../../packages/wire-schema/src/skill_guides";
+import { resetGuideSession } from "../../lib/skill-guides";
 import { SkillCatalogTab } from "./SkillCatalogTab";
 import { advance, createDomView, enableReactAct } from "../../tests/dom_test_helpers";
 

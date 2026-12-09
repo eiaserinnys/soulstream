@@ -5,7 +5,8 @@ import { act, createElement } from "react";
 import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetGuideSession, type ContextOverview, type OverviewDocument, type OverviewProfile, type OverviewSource } from "../../lib/skill-guides";
+import type { ContextOverview, OverviewDocument, OverviewProfile, OverviewSource } from "../../../../packages/wire-schema/src/skill_guides";
+import { resetGuideSession } from "../../lib/skill-guides";
 import { ProfileOverviewMatrix } from "./ProfileOverviewMatrix";
 import { createDomView, enableReactAct } from "../../tests/dom_test_helpers";
 

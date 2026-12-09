@@ -1,7 +1,7 @@
 // 지침과 스킬 보기(설정 > 에이전트, 스킬과 카탈로그, 한눈에)의 견본 자료.
 // 모든 이름, 글, 식별자는 지어낸 것이다. 운영의 모양(프로필 18개: 중앙 11, 노드 설정 7, 스킬 180, 카탈로그 27,
 // 가장 긴 이름과 설명, 진단 섞임)만 갖췄고 실제 프로필이나 스킬 이름을 담지 않는다.
-import type { CatalogGuide, ContextOverview, GuideFinding, GuideReport, OverviewDocument, OverviewProfile, OverviewSource, SkillGuide, SkillLink } from "../lib/skill-guides";
+import type { CatalogGuide, ContextOverview, GuideFinding, GuideReport, OverviewDocument, OverviewProfile, OverviewSource, SkillGuide, SkillLink } from "../../../packages/wire-schema/src/skill_guides";
 
 const uuid = (kind: number, index: number) => `${kind.toString(16).padStart(8, "0")}-0000-4000-8000-${index.toString(16).padStart(12, "0")}`;
 

@@ -11,6 +11,7 @@
     "saveConnection": "保存连接"
   },
   "settingsScreen": {
+    "backToSkillsAndCatalogs": "返回技能与目录上一页",
     "connectToAServer": "连接服务器",
     "back": "返回",
     "closeSettings": "关闭设置",
@@ -356,7 +357,8 @@
     "turnAndSessionSummaryModels": "轮次和会话摘要模型",
     "concurrentRunsAndAssignment": "并发执行和自动分配",
     "gitUserKeysAndRepositories": "Git 用户、SSH 密钥、仓库",
-    "presetsPricesAndDefaults": "预设、单价、默认值"
+    "presetsPricesAndDefaults": "预设、单价、默认值",
+    "skillTextAndChecks": "技能正文和验证结果"
   },
   "usageStatsSettingsSection": {
     "allProjects": "全部项目",

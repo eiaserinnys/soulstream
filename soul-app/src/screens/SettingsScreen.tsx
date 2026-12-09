@@ -59,6 +59,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
   const [destinations, setDestinations] = useState<SettingsDestinations>(() => ({
     jobs: savedWorkspace?.jobs ?? SETTINGS_LIST_DESTINATIONS.jobs,
     persistent: initialPersistentDestination ?? savedWorkspace?.persistent ?? SETTINGS_LIST_DESTINATIONS.persistent,
+    skills: savedWorkspace?.skills ?? SETTINGS_LIST_DESTINATIONS.skills,
   }));
   const setDestination = useCallback(<K extends SettingsDestinationKey>(key: K, value: SettingsDestinations[K]) =>
     setDestinations(current => ({ ...current, [key]: value })), []);

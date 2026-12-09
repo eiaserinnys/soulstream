@@ -22,11 +22,11 @@ const api = {
   listNodeAgents: jest.fn(), listModelPresets: jest.fn(), getProjectTasks: jest.fn(), previewRecurringSchedule: jest.fn(),
   listRecurringJobs: jest.fn(), listRecurringJobRuns: jest.fn(),
 };
-const ADMIN_ONLY = ['영구 세션 기본 모델', '요약', '카드 실행', '에이전트', '모델 카탈로그', '노드 배치와 격리', 'Git과 저장소', '요청 검수'];
+const ADMIN_ONLY = ['영구 세션 기본 모델', '요약', '카드 실행', '에이전트', '스킬과 카탈로그', '모델 카탈로그', '노드 배치와 격리', 'Git과 저장소', '요청 검수'];
 const ADMIN_TOC = [
   '개인 환경', '화면과 읽기', '외부 에이전트', '서버 연결',
   '세션과 작업', '영구 에이전트 세션', '영구 세션 기본 모델', '요약', '카드 실행', '반복 작업',
-  '에이전트', '모델 카탈로그',
+  '에이전트', '스킬과 카탈로그', '모델 카탈로그',
   '노드와 연결', '노드', '노드 배치와 격리', 'AI 연결과 사용량', 'Git과 저장소',
   '기록과 관리', '세션 통계', '요청 검수', '진단과 로그',
 ];

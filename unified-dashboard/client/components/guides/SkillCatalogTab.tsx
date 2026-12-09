@@ -10,11 +10,8 @@ import { useOrchestratorStore } from "../../store/orchestrator-store";
 import {
   SettingsListDetailFrame, SettingsListHeader, SettingsListRow, SettingsListSection,
 } from "../config/SettingsListDetail";
-import {
-  catalogFindings, computeSkillUsage, profileCount, reportTime, requestVerify, severityRank, skillFindings, useContextOverview,
-  useExecNode, useSkillGuides, worstFinding,
-  type CatalogGuide, type GuideFinding, type GuideReport, type SkillGuide, type SkillGuides,
-} from "../../lib/skill-guides";
+import { catalogFindings, computeSkillUsage, profileCount, severityRank, skillFindings, worstFinding, type CatalogGuide, type GuideFinding, type GuideReport, type SkillGuide, type SkillGuides } from "../../../../packages/wire-schema/src/skill_guides";
+import { reportTime, requestVerify, useContextOverview, useExecNode, useSkillGuides } from "../../lib/skill-guides";
 import { CatalogDetail, SkillDetail } from "./SkillDetail";
 import { FindingBadge, SkillLintBadge } from "./GuideParts";
 import "../../v3/v3-run-history.css";
