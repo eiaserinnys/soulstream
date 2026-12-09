@@ -133,6 +133,7 @@ export function registerInboundWebhookRoutes(
         const { id } = inboundWebhookIdSchema.parse(request.params);
         const rules = await options.grants.changeWebhookReactions(email, id, ruleChange.parse(request.body));
         if (!rules) throw new InboundWebhookRouteError(404, "Inbound webhook not found");
+        if (rules === "row_limit") return reply.code(409).send({ error: "reaction_rule_limit" });
         if (rules === "stale") throw new InboundWebhookRouteError(409, "Reaction keys changed");
         return rules;
       } catch (error) {

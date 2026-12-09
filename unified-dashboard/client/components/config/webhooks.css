@@ -45,14 +45,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: var(--space-2, 0.5rem);
+  gap: var(--v3-space-2);
 }
 
 .webhooks-rule-fields label {
   display: grid;
   flex: 1 1 8rem;
   min-width: 0;
-  gap: var(--space-1, 0.25rem);
+  gap: var(--v3-space-1);
   overflow-wrap: anywhere;
 }
 

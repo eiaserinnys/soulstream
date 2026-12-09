@@ -217,6 +217,8 @@
     "components/settings/agents/agentPortraitDraft.ts",
     "components/settings/agents/useAgentEditor.ts",
     "components/settings/records/UserEditor.tsx",
+    "components/settings/webhooks/InboundDetail.tsx",
+    "components/settings/webhooks/OutboundDetail.tsx",
     "hooks/useCardActions.ts",
     "hooks/useCardComments.ts",
     "hooks/useCardItems.ts",

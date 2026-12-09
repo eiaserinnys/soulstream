@@ -24,7 +24,8 @@
     "working": "Working…",
     "backToAgents": "Back to the previous agent screen",
     "backToUsers": "Back to users",
-    "backToAccessLinks": "Back to access links"
+    "backToAccessLinks": "Back to access links",
+    "backToWebhooks": "Back to webhooks"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI connections and usage",
@@ -366,7 +367,8 @@
     "screenAndActionHistory": "Screens and actions",
     "signInAndFolderAccess": "Sign-in and folders",
     "storageConnections": "R2 bucket access",
-    "issueAndRevokeLinks": "Issue and revoke links"
+    "issueAndRevokeLinks": "Issue and revoke links",
+    "webhookDestinations": "Webhooks and deliveries"
   },
   "usageStatsSettingsSection": {
     "allProjects": "All projects",

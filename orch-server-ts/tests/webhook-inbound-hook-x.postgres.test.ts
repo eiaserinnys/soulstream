@@ -12,6 +12,7 @@ import { createApp } from "../src/app.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import {
   ExternalAccessGrantRepository,
+  MAX_WEBHOOK_REACTION_ROWS,
 } from "../src/external_access/external_access_grant_repository.js";
 import { ExternalInputService } from "../src/external_access/external_input_service.js";
 import { SessionResourceAccessError } from "../src/session/session_resource_access.js";
@@ -89,10 +90,11 @@ describe("header-less inbound webhook receive", () => {
 
   function createWebhookApp(
     repository: ExternalAccessGrantRepository = grantRepository(),
+    grants: Pick<ExternalAccessGrantRepository, "touchLastUsedAt"> = repository,
   ) {
     const service = new ExternalInputService({
       sql: harness.sql as unknown as SqlClient,
-      grants: repository,
+      grants,
       dispatch: async (targetSessionId, body) => {
         dispatched.push({ targetSessionId, body });
       },
@@ -224,6 +226,65 @@ describe("header-less inbound webhook receive", () => {
       expect(dispatched).toHaveLength(4);
       const [ledger] = await harness.sql`SELECT count(*)::int AS count FROM session_deliveries`;
       expect(ledger?.count).toBe(4);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("caps automatic and manual reaction rows and still applies the default", async () => {
+    const { app, service } = createWebhookApp();
+    try {
+      const hook = await issueKey(app);
+      const url = `/api/webhooks/inbound/${hook.id}/rules`;
+      const headers = { "x-user-email": OWNER_EMAIL };
+      const keys = ["repo"];
+      const rows = Array.from({ length: MAX_WEBHOOK_REACTION_ROWS - 1 }, (_, i) => ({
+        values: [`repo-${i}`], enabled: true, last_seen_at: null,
+      }));
+      const rules = { keys, new_rows_enabled: false, rows };
+      await harness.sql`UPDATE external_access_grants
+        SET reaction_rules = ${harness.sql.json(rules)} WHERE id = ${hook.id}`;
+
+      const changes = await Promise.all(["last-a", "last-b"].map((repo) =>
+        postHook(app, hook.secret, JSON.stringify({ repo }))
+      ));
+      for (const response of changes) {
+        expect(response.statusCode).toBe(202);
+        expect(response.json().status).toBe("filtered");
+      }
+      const manual = await app.inject({
+        method: "PATCH", url, headers, payload: { keys, values: ["manual"], enabled: true },
+      });
+      expect(manual.statusCode).toBe(409);
+      expect(manual.json()).toEqual({ error: "reaction_rule_limit" });
+      const listed = await app.inject({ method: "GET", url, headers });
+      expect(listed.json().rows).toHaveLength(MAX_WEBHOOK_REACTION_ROWS);
+      expect(listed.json().rows.filter((row: { last_seen_at: string | null }) => row.last_seen_at)).toHaveLength(1);
+
+      const existing = await postHook(app, hook.secret, JSON.stringify({ repo: "repo-0" }));
+      expect(existing.statusCode).toBe(202);
+      expect(existing.json().status).toBe("accepted");
+      await service.settleDispatches();
+      expect(dispatched).toHaveLength(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("does not lock the rule configuration for a webhook with no keys", async () => {
+    const { app, service } = createWebhookApp(grantRepository(), { touchLastUsedAt: async () => {} });
+    try {
+      const hook = await issueKey(app);
+      const response = await harness.lockSql.begin(async (tx) => {
+        await tx`SELECT id FROM external_access_grants WHERE id = ${hook.id} FOR NO KEY UPDATE`;
+        return await Promise.race([
+          postHook(app, hook.secret, "plain body"),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000)),
+        ]);
+      });
+      expect(response?.statusCode).toBe(202);
+      expect(response?.json().status).toBe("accepted");
+      await service.settleDispatches();
     } finally {
       await app.close();
     }

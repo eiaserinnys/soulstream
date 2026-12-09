@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
 import type { NodeCredentialResolver } from "../node_credentials/types.js";
 import type { PersistenceHostRepositories } from "./persistence_host_runtime.js";
+import { transitionSessionRejection } from "./persistence_host_transition_guard.js";
 import { hostRequestLogLevel } from "./host_request_log_level.js";
 import { isLegacyHostDateValue } from "./repositories/session_mutation_repository.js";
 
@@ -214,6 +215,13 @@ function registerDomain(
           || rawArgs[0].length > 500 || !rawArgs[0].every((id: unknown) => typeof id === "string"))) {
         return sendTimed(request, reply, timing, 400, () =>
           errorReply(reply, 400, "INVALID_HOST_REQUEST", "expected an array of at most 500 session ids"));
+      }
+      if (domain === "session-data" && request.params.operation === "transition_session") {
+        const rejection = transitionSessionRejection(rawArgs);
+        if (rejection) {
+          return sendTimed(request, reply, timing, 422, () =>
+            errorReply(reply, 422, "INVALID_HOST_REQUEST", rejection));
+        }
       }
       const args = normalizeRetryDelay(request.params.operation, rawArgs);
       if (!args) {

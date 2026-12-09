@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile,readdir } from 'node:fs/promises';
 import { expect,it } from 'vitest';
 import {
  generateSessionStateDocument,
@@ -16,6 +16,8 @@ it('regenerates the committed session decision document and charts without a dif
  expect(sessionPromisesJson(result.report),FIX).toBe(
  await readFile(new URL('../../docs/sessions/generated/session-promises.json',import.meta.url),'utf8'),
  );
+ const generated=[...result.charts.map(chart=>`${chart.id}.mmd`),'session-promises.json'].sort();
+ expect((await readdir(new URL('../../docs/sessions/generated/',import.meta.url))).sort(),FIX).toEqual(generated);
  expect(result.charts.map(chart=>chart.id)).toEqual(['01-status','02-termination','03-review','04-reservation']);
  expect(result.markdown).toContain('## 결정표');
  expect(result.markdown).toContain('## 거절 사유');

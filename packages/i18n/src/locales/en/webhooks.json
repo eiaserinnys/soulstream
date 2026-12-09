@@ -48,6 +48,7 @@
     "rulesNewRows": "React to new combinations",
     "rulesEmpty": "No combinations yet",
     "rulesLoadError": "Could not load reaction rules.",
+    "rulesLimit": "The reaction list is full.",
     "rulesSaveError": "Could not save reaction rules.",
     "rulesSaveFields": "Save fields",
     "rulesValueHint": "Use text or JSON. Quote numbers and keywords to match them as text.",
