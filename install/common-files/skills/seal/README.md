@@ -15,13 +15,18 @@ not approval; the packet lists what a person still has to look at.
 
 `review` checks that HEAD is pushed to the branch's push remote, picked the way `git push`
 picks it: `branch.<name>.pushRemote`, then `remote.pushDefault`, then the tracking remote
-`branch.<name>.remote` (set by `git push -u`), then `origin`. The base branch and CI come
-from `origin`, the repository the pull request targets; for a fork PR that is the upstream
-repository, where its checks run. If the branch went to a fork without `-u`, set
-`git config branch.<name>.pushRemote <remote>`.
+`branch.<name>.remote` (set by `git push -u`), then `origin`. It asks that remote's push URL,
+so a `pushurl` that differs from the fetch URL is honoured. If the branch went to a fork
+without `-u`, set `git config branch.<name>.pushRemote <remote>`.
 
-When no push remote is found (no remotes, or no `origin` and none configured), `review` skips the push check and compares against the local
-base branch. Set `ci.mode` to `none` for these repositories.
+The base branch is fetched from `origin`. CI is read from the target repository of the open
+pull request for HEAD (looked up with `gh` from the push remote's repository, then
+`origin`'s), so a fork PR to upstream reads upstream's checks and a PR inside the fork reads
+the fork's. With no open PR, CI is read from the push remote's repository. The packet's CI
+section names the repository and why it was picked.
+
+When no push remote is found (no remotes, or no `origin` and none configured), `review`
+skips the push check and compares against the local base branch. Set `ci.mode` to `none` for these repositories.
 
 `review` and `deploy` run the real seal in a detached child process and wait up to
 `--wait-sec` (default 540) for it. The run record is `run-<mode>.json` and `run-<mode>.out`

@@ -840,8 +840,33 @@ def test_review_untracked_fork_push_names_remote(fork_repo):
     assert 'git config branch.feature.pushRemote <원격>' in text
 
 
-@pytest.mark.parametrize('fixture', ['repo', 'fork_repo'])
-def test_review_ci_queries_pr_target_repo(fixture, request, monkeypatch):
+def test_review_checks_push_url_not_fetch_url(repo, tmp_path):
+    """origin 하나에 pushurl만 포크를 가리키면 가지는 포크에만 있다."""
+    root, spec, _ = repo
+    upstream = git(root, 'remote', 'get-url', 'origin')
+    fork = tmp_path / 'push-only.git'
+    subprocess.run(['git', 'init', '--bare', str(fork)], check=True, capture_output=True)
+    git(root, 'push', 'origin', '--delete', 'feature')
+    git(root, 'config', 'remote.origin.pushurl', str(fork))
+    git(root, 'push', 'origin', 'feature')
+    assert git(root, 'ls-remote', upstream, 'refs/heads/feature') == ''
+    assert invoke(repo) == 0
+    assert '푸시 여부: 예 (원격 origin)' in (spec.parent / 'review-packet.md').read_text()
+
+
+# (fixture, 저장소별 열린 PR의 대상, 기대 CI 저장소, 까닭)
+CI_CASES = [
+    ('repo', {'up/soulstream': 'up/soulstream'}, 'up/soulstream', 'PR #7의 대상 저장소'),
+    ('fork_repo', {'me/soulstream': 'up/soulstream'}, 'up/soulstream', 'PR #7의 대상 저장소'),
+    ('fork_repo', {'me/soulstream': 'me/soulstream'}, 'me/soulstream', 'PR #7의 대상 저장소'),
+    ('fork_repo', {}, 'me/soulstream', 'PR 없음: 푸시 원격의 저장소'),
+    ('repo', {}, 'up/soulstream', 'PR 없음: 푸시 원격의 저장소'),
+]
+
+
+@pytest.mark.parametrize('fixture,pulls,expected,why', CI_CASES,
+                         ids=['origin-pr', 'fork-to-upstream-pr', 'pr-inside-fork', 'fork-no-pr', 'origin-no-pr'])
+def test_review_ci_queries_pr_target_repo(fixture, pulls, expected, why, request, monkeypatch):
     target = request.getfixturevalue(fixture)
     root = target[0]
     sha = git(root, 'rev-parse', 'HEAD')
@@ -851,14 +876,23 @@ def test_review_ci_queries_pr_target_repo(fixture, request, monkeypatch):
 
     def fake_git(root, *args):
         if args[:2] == ('remote', 'get-url'):
-            return urls[args[2]]
+            return urls[args[-1]]
+        if args[0] == 'ls-remote':
+            return f'{sha}\trefs/heads/feature'
         return original_git(root, *args)
 
     def fake_run(args, *rest, **kwargs):
         if args[0] != 'gh':
             return original_run(args, *rest, **kwargs)
-        queried.append(args[2])
-        if 'check-runs' in args[2]:
+        path = args[2]
+        if path.endswith('/pulls'):
+            repo = path.split('/commits/')[0].removeprefix('repos/')
+            if repo not in pulls:
+                return 0, '[]', 0
+            return 0, json.dumps([dict(number=7, state='open', head=dict(sha=sha),
+                                       base=dict(repo=dict(full_name=pulls[repo])))]), 0
+        queried.append(path)
+        if 'check-runs' in path:
             return 0, json.dumps({'check_runs': [dict(name='test', head_sha=sha, status='completed',
                                                        conclusion='success', details_url='')]}), 0
         return 0, json.dumps(dict(sha=sha, statuses=[])), 0
@@ -866,5 +900,5 @@ def test_review_ci_queries_pr_target_repo(fixture, request, monkeypatch):
     monkeypatch.setattr(seal, 'git', fake_git)
     monkeypatch.setattr(seal, 'run', fake_run)
     assert invoke_inner(target, ci=dict(mode='github', timeout_min=1)) == 0
-    assert queried and all(q.startswith(f'repos/up/soulstream/commits/{sha}/') for q in queried)
-    assert 'CI 저장소: up/soulstream (원격 origin)' in (target[1].parent / 'review-packet.md').read_text()
+    assert queried and all(q.startswith(f'repos/{expected}/commits/{sha}/') for q in queried)
+    assert f'CI 저장소: {expected} ({why})' in (target[1].parent / 'review-packet.md').read_text()
