@@ -9,7 +9,7 @@ export function overrideSampleProfile(base: Record<string, any>): Record<string,
         node_id: "sample-node", workspace_dir: "/home/sample/haniel-root/workspace",
         overrides: { default_preset: "sample-a", max_turns: 8, disallowed_tools: ["Write", "Bash(git push:*)"] },
       },
-      { node_id: "node-b", workspace_dir: "/workspace/b", overrides: { backend: "claude", context_scope: "full" } },
+      { node_id: "sample-render-node", workspace_dir: "/home/sample/workspace", overrides: { backend: "claude", context_scope: "full" } },
     ],
   };
 }

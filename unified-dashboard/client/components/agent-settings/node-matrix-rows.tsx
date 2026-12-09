@@ -43,6 +43,8 @@ export function matrixRows(context: Context): MatrixRow[] {
       return render({
         text: directory || t("agents.profile.execution.followNode"),
         tone: directory ? "plain" : "muted",
+        identifier: directory,
+        path: true,
         open: () => openWorkspace(nodeId),
       });
     },
@@ -58,11 +60,13 @@ export function matrixRows(context: Context): MatrixRow[] {
         const own = binding(nodeId).overrides;
         const differs = field in own;
         const text = differs ? overrideValueText(field, own[field], t) : t("agents.matrix.same");
+        const effective = differs ? own[field] : body[field];
         return render({
           text,
           value: differs ? text : base,
           tone: differs ? "differs" : "same",
           source: differs ? "node" : "default",
+          identifier: typeof effective === "string" ? effective : undefined,
           open: () => editor.openField(field),
         });
       },
@@ -85,9 +89,9 @@ function mcpRows({ editor, t }: Context): MatrixRow[] {
       if (!config) return render({ text: t("agents.assembly.failed"), tone: "error", open });
       if (!config.managed_nodes.some((node) => node.node_id === nodeId)) return render({ text: "–", tone: "muted" });
       const profileId = editor.mcp.choice(nodeId);
-      return render(profileId
-        ? { text: mcpProfileName(config, profileId), tone: "differs", source: "node", open }
-        : { text: t("mcp.noConnection"), tone: "muted", open });
+      if (!profileId) return render({ text: t("mcp.noConnection"), tone: "muted", open });
+      const name = mcpProfileName(config, profileId);
+      return render({ text: name, identifier: name, tone: "differs", source: "node", open });
     },
   }];
 }

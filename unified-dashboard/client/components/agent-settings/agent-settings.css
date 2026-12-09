@@ -36,7 +36,7 @@
 .agent-model-field .agent-model-trigger { justify-content:space-between; width:100%; min-width:0; }
 .agent-model-value { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .agent-model-popup { width:min(24rem, calc(100vw - 2rem)); max-width:var(--available-width); }
-.agent-model-panel { display:flex; flex-direction:column; gap:var(--v3-space-2); width:100%; max-height:calc(var(--available-height) - var(--v3-space-8) - var(--v3-space-1)); font:var(--v3-type-body) var(--v3-font-family); }
+.agent-model-panel { display:flex; flex-direction:column; gap:var(--v3-space-2); width:min(22rem, calc(100vw - 4rem)); max-height:calc(var(--available-height) - var(--v3-space-8) - var(--v3-space-1)); font:var(--v3-type-body) var(--v3-font-family); }
 .agent-model-panel > * { flex:none; }
 .agent-model-panel > .agent-model-list { flex:0 1 auto; min-height:0; max-height:calc(var(--spacing) * 80); overflow-y:auto; padding:var(--v3-space-1); }
 .agent-model-group { margin:var(--v3-space-2) var(--v3-space-2) var(--v3-space-1); color:var(--v3-text-secondary); font:var(--v3-type-meta) var(--v3-font-family); text-transform:capitalize; }

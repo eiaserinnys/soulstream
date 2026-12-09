@@ -17,6 +17,8 @@ export interface MatrixCell {
   tone: "same" | "differs" | "plain" | "muted" | "error";
   source?: "default" | "node";
   busy?: boolean;
+  identifier?: string;
+  path?: boolean;
   open?(): void;
 }
 
@@ -25,6 +27,17 @@ export interface MatrixRow {
   label: string;
   base: string | null;
   cell(nodeId: string, render: (cell: MatrixCell) => ReactNode): ReactNode;
+}
+
+const AFTER_PATH_SEPARATOR = /(?<=[^/]\/)/;
+const AFTER_HYPHEN = /(?<=-)/;
+
+function Segments({ text, after }: { text: string; after: RegExp }) {
+  return text.split(after).map((part, index) => <span key={index} className="agent-matrix-segment">{part}</span>);
+}
+
+function NodeName({ nodeId }: { nodeId: string }) {
+  return <span className="agent-matrix-node" data-v3-selectable-content="true"><Segments text={nodeId} after={AFTER_HYPHEN} /></span>;
 }
 
 export function NodeMatrix({ columns, rows, onPlace }: { columns: MatrixColumn[]; rows: MatrixRow[]; onPlace(nodeId: string): void }) {
@@ -57,13 +70,32 @@ function Unplaced({ nodeId, onPlace }: { nodeId: string; onPlace(nodeId: string)
 }
 
 function Value({ cell, text }: { cell: MatrixCell; text: string }) {
-  return <span className="agent-matrix-chip" data-tone={cell.tone} role={cell.busy ? "status" : undefined}>{text}</span>;
+  const identifier = text === cell.identifier;
+  return (
+    <span className="agent-matrix-chip" data-tone={cell.tone} role={cell.busy ? "status" : undefined}
+      data-v3-selectable-content={identifier ? "true" : undefined}>
+      {identifier && cell.path ? <Segments text={text} after={AFTER_PATH_SEPARATOR} /> : text}
+    </span>
+  );
 }
 
 function CellFrame({ cell, label, className, children }: { cell: MatrixCell; label: string; className: string; children: ReactNode }) {
-  return cell.open
-    ? <button type="button" className={className} aria-label={label} onClick={cell.open}>{children}</button>
-    : <div className={className}>{children}</div>;
+  const open = cell.open;
+  if (!open) return <div className={className}>{children}</div>;
+  return (
+    <button type="button" className={className} aria-label={label}
+      onMouseDown={(event) => {
+        if (event.detail > 1) event.preventDefault();
+        else window.getSelection()?.removeAllRanges();
+      }}
+      onClick={(event) => {
+        const selection = window.getSelection();
+        const dragged = event.detail > 0 && selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode);
+        if (!dragged) open();
+      }}>
+      {children}
+    </button>
+  );
 }
 
 function MatrixTable({ columns, rows, onPlace }: { columns: MatrixColumn[]; rows: MatrixRow[]; onPlace(nodeId: string): void }) {
@@ -78,7 +110,7 @@ function MatrixTable({ columns, rows, onPlace }: { columns: MatrixColumn[]; rows
             <th scope="col"><span>{t("agents.matrix.field")}</span><small>{t("agents.matrix.default")}</small></th>
             {columns.map(({ nodeId, connected }) => (
               <th key={nodeId} scope="col" data-matrix-node={nodeId}>
-                <span className="agent-matrix-node" data-v3-selectable-content="true">{nodeId}</span>
+                <NodeName nodeId={nodeId} />
                 <NodeState connected={connected} />
               </th>
             ))}
@@ -122,7 +154,7 @@ function StackedNodes({ columns, rows, onPlace }: { columns: MatrixColumn[]; row
       {columns.map(({ nodeId, connected, placed }) => (
         <section key={nodeId} data-matrix-node={nodeId} aria-label={nodeId}>
           <h4>
-            <span className="agent-matrix-node" data-v3-selectable-content="true">{nodeId}</span>
+            <NodeName nodeId={nodeId} />
             <NodeState connected={connected} />
           </h4>
           {placed ? (

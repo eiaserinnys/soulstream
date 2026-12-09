@@ -29,6 +29,7 @@ export function ModelPresetPicker({ label, value, emptyLabel, union, single = fa
     .map((group) => ({ ...group, presets: group.presets.filter((preset) => !needle || `${preset.id}\n${preset.label}`.toLocaleLowerCase().includes(needle)) }))
     .filter((group) => group.presets.length > 0);
   const searchLabel = t("agents.editor.search", { count: all.length });
+  const searchable = union.loading || all.length > 0;
   const choose = (presetId: string) => {
     onChange(presetId);
     setOpen(false);
@@ -40,13 +41,15 @@ export function ModelPresetPicker({ label, value, emptyLabel, union, single = fa
     <div className="agent-model-field">
       <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery(""); }}>
         <PopoverTrigger render={<Button type="button" variant="outline" className="agent-model-trigger" aria-label={label} />}>
-          <span className="agent-model-value">{value || emptyLabel}</span>
+          <span className={value ? "agent-model-value" : "agent-model-value font-normal text-muted-foreground"}>{value || emptyLabel}</span>
           <ChevronsUpDown aria-hidden="true" />
         </PopoverTrigger>
         <PopoverPopup align="start" className="agent-model-popup" initialFocus={search}>
           <div className="v3-surface agent-model-panel" data-testid="model-preset-popup" onKeyDown={moveByArrow}>
-            <Input ref={search} type="search" aria-label={searchLabel} placeholder={searchLabel} value={query}
-              onChange={(event) => setQuery(event.target.value)} />
+            {searchable && (
+              <Input ref={search} type="search" aria-label={searchLabel} placeholder={searchLabel} value={query}
+                onChange={(event) => setQuery(event.target.value)} />
+            )}
             <div className="agent-model-list">
               {!needle && (
                 <button type="button" className="agent-model-option" data-preset-id="" aria-pressed={!value} onClick={() => choose("")}>
