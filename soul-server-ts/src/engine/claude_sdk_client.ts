@@ -30,7 +30,13 @@ import {
 import { ClaudeRuntimeState } from "./claude_sdk_runtime_state.js";
 import { ClaudeSdkToolPermissionController } from "./claude_sdk_tool_permissions.js";
 import { ClaudeSdkRuntimeControls } from "./claude_sdk_runtime_controls.js";
-import { internalSoulstreamMcpUrl, waitForInternalMcpListener } from "./internal_mcp_readiness.js";
+import {
+  ensureInternalMcpConnected,
+  internalSoulstreamMcpTarget,
+  waitForInternalMcpListener,
+  type InternalMcpTarget,
+  type InternalMcpWaitOptions,
+} from "./internal_mcp_readiness.js";
 import {
   DEFAULT_INPUT_REQUEST_TIMEOUT_MS,
   DEFAULT_POST_RESULT_DRAIN_MS,
@@ -63,8 +69,7 @@ export class ClaudeSdkClient implements ClaudeClient {
   private readonly runtimeEventSink?: ClaudeRuntimeEventSink;
   private readonly persistentTurnInactivityTimeoutMs: number;
   private readonly runtimeFollowupNoOutputTimeoutMs: number;
-  private readonly internalMcpReadyTimeoutMs?: number;
-  private readonly internalMcpReadyIntervalMs?: number;
+  private readonly internalMcpWaitOptions: InternalMcpWaitOptions;
   private activeQuery: ClaudeSdkQuery | null = null;
   private lastWorkspaceDir: string | null = null;
   private lastEnv: Record<string, string> | undefined;
@@ -72,6 +77,7 @@ export class ClaudeSdkClient implements ClaudeClient {
   private persistentSession: ClaudeSdkPersistentSession | null = null;
   private persistentIdentity: ClaudePersistentQueryIdentity | null = null;
   private persistentExecutablePath: string | undefined;
+  private persistentInternalMcpTarget: InternalMcpTarget | undefined;
   private readonly accountQuerySettlement: ClaudeAccountQuerySettlement;
   private readonly accountTurnDriver = new ClaudeSdkAccountTurnDriver();
   private readonly childExitPromises = new Set<Promise<void>>();
@@ -128,8 +134,10 @@ export class ClaudeSdkClient implements ClaudeClient {
     this.persistentTurnInactivityTimeoutMs =
       config.persistentTurnInactivityTimeoutMs ?? 1_200_000;
     this.runtimeFollowupNoOutputTimeoutMs = config.runtimeFollowupNoOutputTimeoutMs ?? 30_000;
-    this.internalMcpReadyTimeoutMs = config.internalMcpReadyTimeoutMs;
-    this.internalMcpReadyIntervalMs = config.internalMcpReadyIntervalMs;
+    this.internalMcpWaitOptions = {
+      timeoutMs: config.internalMcpReadyTimeoutMs,
+      intervalMs: config.internalMcpReadyIntervalMs,
+    };
   }
 
   async *runPersistent(
@@ -240,15 +248,17 @@ export class ClaudeSdkClient implements ClaudeClient {
       // 배포로 노드 내부 MCP 리스너가 닫힌 창에 턴이 시작되면 CLI가 soulstream
       // 서버 없이 그 턴을 끝낸다. Query를 만들기 전에 리스너가 연결을 받을
       // 때까지 기다린다(열려 있으면 첫 시도에서 바로 통과).
-      const internalMcpTarget = internalSoulstreamMcpUrl(
+      const internalMcpTarget = internalSoulstreamMcpTarget(
         queryOptions.mcpServers,
         persistentOptions.internalMcpUrl,
       );
       if (internalMcpTarget !== undefined) {
-        await waitForInternalMcpListener(internalMcpTarget, this.logger, {
-          timeoutMs: this.internalMcpReadyTimeoutMs,
-          intervalMs: this.internalMcpReadyIntervalMs,
-        }, signal);
+        await waitForInternalMcpListener(
+          internalMcpTarget.url,
+          this.logger,
+          this.internalMcpWaitOptions,
+          signal,
+        );
         // 대기 중에 닫히면 아래에서 만든 세션과 CLI를 아무도 닫지 않는다.
         if (this.isClosed || (options.trackChildExit && signal.aborted)) return;
       }
@@ -288,6 +298,7 @@ export class ClaudeSdkClient implements ClaudeClient {
       persistentSession = createdSession;
       this.persistentIdentity = nextIdentity;
       this.persistentExecutablePath = queryOptions.pathToClaudeCodeExecutable;
+      this.persistentInternalMcpTarget = internalMcpTarget;
     }
     if (usageCarry) persistentSession.setUsageCarry(usageCarry);
     onSession?.(persistentSession);
@@ -295,6 +306,20 @@ export class ClaudeSdkClient implements ClaudeClient {
     options.onAccountQueryStarted?.();
 
     try {
+      if (this.persistentInternalMcpTarget !== undefined) {
+        const statusError = await ensureInternalMcpConnected(
+          persistentSession.query(),
+          this.persistentInternalMcpTarget,
+          this.logger,
+          this.internalMcpWaitOptions,
+          signal,
+        );
+        if (this.isClosed || (options.trackChildExit && signal.aborted)) return;
+        // CLI는 재개 실패 같은 시작 오류를 첫 입력 전에 내고 끝난다. 그 원인을 턴 오류로 올린다.
+        if (statusError !== undefined && persistentSession.snapshot().queryLifecycle !== "open") {
+          throw statusError;
+        }
+      }
       for await (const event of persistentSession.runTurn(options, signal)) {
         yield event;
       }
