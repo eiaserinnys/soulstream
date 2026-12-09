@@ -7,6 +7,7 @@ export type PatchRequest = {
   title?: string; archived?: boolean; model?: string; model_order?: string[]; instructions?: string;
   collection?: string;
 };
+export type ConversationPhase = "reserved" | "dispatched" | "initialized" | "complete";
 export type ExecutionRequest = EnsureRequest & { expected_execution_id: string };
 export type Execution = {
   thread_id: string; session_id: string; predecessor_session_id: string | null; ordinal: number;
