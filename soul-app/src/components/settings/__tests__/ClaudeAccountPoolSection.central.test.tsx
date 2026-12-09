@@ -145,7 +145,7 @@ describe('ClaudeAccountPoolSection central target', () => {
       return save(...args);
     });
     const view = renderCentral(harness);
-    const saveSettled = () => waitFor(() => expect(view.getByTestId('claude-priority-down-a').props.accessibilityState.busy).toBeFalsy());
+    const saveSettled = () => waitFor(() => expect(view.getByTestId('claude-priority-up-c').props.accessibilityState.busy).toBeFalsy());
 
     fireEvent(view.getByTestId('claude-account-toggle-a'), 'valueChange', false);
     await waitFor(() => expect(harness.api.patchCentralClaudeAuthAccount).toHaveBeenCalledTimes(1));
