@@ -9,26 +9,41 @@ import { AgentSectionHead } from "./AgentFormRow";
 import { AgentNodeRow, focusNodeRow } from "./AgentNodeRow";
 import type { AgentProfileEditor } from "./useAgentProfileEditor";
 
-export function AssemblyNodes({ editor, request, nodeIds, onTitles }: {
+export function assemblyProps(editor: AgentProfileEditor, nodeId: string) {
+  const { draft, nodeAgent, lists } = editor;
+  const agentId = nodeAgent?.id ?? draft!.agent_id;
+  const fixedBackend = draft?.node_bindings.find((binding) => binding.node_id === nodeId)?.overrides?.backend
+    ?? draft?.backend ?? nodeAgent?.backend;
+  return {
+    target: draft ? { kind: "central" as const, agentId, specs: editor.effectiveContexts } : { kind: "node" as const, agentId },
+    nodeId,
+    initialBackend: fixedBackend ?? lists[nodeId]?.find((agent) => agent.id === agentId)?.backend ?? "claude",
+    presentOnNode: !lists[nodeId] || lists[nodeId]!.some((agent) => agent.id === agentId) || Boolean(nodeAgent),
+    waiting: !fixedBackend && !lists[nodeId],
+  };
+}
+
+export function AssemblyNodes({ editor, request, nodeIds, openNodeId, onTitles }: {
   editor: AgentProfileEditor;
   request: typeof fetch;
   nodeIds: string[];
+  openNodeId?: string;
   onTitles(titles: Record<string, string>): void;
 }) {
   const { t } = useTranslation();
-  const { draft, nodeAgent, lists, connectedNodeIds } = editor;
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const { draft, nodeAgent, connectedNodeIds } = editor;
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set(openNodeId ? [openNodeId] : []));
   const [round, setRound] = useState(0);
   const section = useRef<HTMLElement>(null);
   const agentId = nodeAgent?.id ?? draft!.agent_id;
 
-  const listedBackend = (nodeId: string) => lists[nodeId]?.find((agent) => agent.id === agentId)?.backend;
-  const backendOf = (nodeId: string) => draft?.backend ?? nodeAgent?.backend ?? listedBackend(nodeId) ?? "claude";
   const reportTitles = (rows: Row[]) =>
     onTitles(Object.fromEntries(rows.flatMap((row) => row.title ? [[row.nodeId, row.title]] : [])));
 
   useEffect(() => {
-    const target = section.current?.querySelector<HTMLElement>("button[aria-expanded]");
+    const opened = Array.from(section.current?.querySelectorAll<HTMLElement>("[data-node-id]") ?? [])
+      .find((row) => row.dataset.nodeId === openNodeId);
+    const target = (opened ?? section.current)?.querySelector<HTMLElement>("button[aria-expanded]");
     section.current?.scrollIntoView?.({ block: "nearest" });
     target?.focus({ preventScroll: true });
   }, []);
@@ -84,11 +99,7 @@ export function AssemblyNodes({ editor, request, nodeIds, onTitles }: {
           {nodeIds.map((nodeId) => connectedNodeIds.includes(nodeId) ? (
             <AgentContextAssemblyView
               key={`${agentId}:${nodeId}`}
-              target={draft ? { kind: "central", agentId, specs: editor.effectiveContexts } : { kind: "node", agentId }}
-              nodeId={nodeId}
-              initialBackend={backendOf(nodeId)}
-              presentOnNode={!lists[nodeId] || lists[nodeId]!.some((agent) => agent.id === agentId) || Boolean(nodeAgent)}
-              waiting={!draft?.backend && !nodeAgent?.backend && !lists[nodeId]}
+              {...assemblyProps(editor, nodeId)}
               refreshKey={round}
               onRows={reportTitles}
               frame={(summary, body) => nodeRow(nodeId, summary, body)}

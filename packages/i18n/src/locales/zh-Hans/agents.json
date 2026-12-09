@@ -313,5 +313,35 @@
     "editNodeProfile": "编辑 {{node}} 使用的配置内容",
     "normal": "普通",
     "restricted": "隔离"
+  },
+  "scope": {
+    "same": "各节点相同",
+    "differs": "{{count}} 个节点不同",
+    "followDefault": "沿用默认值",
+    "custom": "仅为此节点设置",
+    "rows": "{{field}}的节点值",
+    "nodeField": "{{node}} {{field}}"
+  },
+  "matrix": {
+    "title": "节点比较",
+    "field": "项目",
+    "default": "默认值",
+    "placement": "部署",
+    "places": "{{count}} 处",
+    "placed": "有",
+    "unplaced": "无",
+    "place": "部署",
+    "placeNode": "部署到 {{node}}",
+    "perNode": "按节点",
+    "same": "相同",
+    "unlimited": "无限制",
+    "items": "{{count}} 项",
+    "assembly": "指引组装",
+    "assemblyDefault": "捆绑包 {{bundles}}，Atom {{atoms}}",
+    "applied": "应用 {{count}}",
+    "loading": "读取中",
+    "effective": "此节点生效的值",
+    "fromDefault": "默认值",
+    "nodeOnly": "仅此节点"
   }
 }

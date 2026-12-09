@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef } from "react";
+import type { AgentProfileNodeOverrides } from "@soulstream/agent-profile-contract";
 import { useTranslation } from "react-i18next";
 import { DashboardIconCap } from "@seosoyoung/soul-ui";
 import { Trash2 } from "lucide-react";
@@ -9,13 +10,15 @@ import "./agent-profile-bindings.css";
 export interface AgentProfileNodeBinding {
   node_id: string;
   workspace_dir: string;
+  overrides?: AgentProfileNodeOverrides;
 }
 
-export function AgentProfileNodeBindingsFields({ value, nodeIds, savedNodeIds, validate, onChange }: {
+export function AgentProfileNodeBindingsFields({ value, nodeIds, savedNodeIds, validate, focusWorkspace, onChange }: {
   value: AgentProfileNodeBinding[];
   nodeIds: string[];
   savedNodeIds: string[];
   validate: boolean;
+  focusWorkspace?: { nodeId: string } | null;
   onChange(next: AgentProfileNodeBinding[]): void;
 }) {
   const { t } = useTranslation();
@@ -33,6 +36,11 @@ export function AgentProfileNodeBindingsFields({ value, nodeIds, savedNodeIds, v
     (buttons[Math.min(rowToFocus.current, buttons.length - 1)] ?? add.current!.querySelector("button"))?.focus();
     rowToFocus.current = null;
   }, [value.length]);
+  useLayoutEffect(() => {
+    if (!focusWorkspace) return;
+    Array.from(rows.current!.querySelectorAll<HTMLElement>("[data-binding-workspace]"))
+      .find((field) => field.dataset.bindingWorkspace === focusWorkspace.nodeId)?.querySelector("input")?.focus();
+  }, [focusWorkspace]);
   const update = (index: number, next: AgentProfileNodeBinding) =>
     onChange(value.map((row, current) => current === index ? next : row));
   return (
@@ -58,9 +66,9 @@ export function AgentProfileNodeBindingsFields({ value, nodeIds, savedNodeIds, v
                   description={nodeError ? <span role="alert" className="agent-profile-binding-error">{t("agents.profile.binding.nodeRequired")}</span> : undefined}
                   options={[{ value: "", label: t("agents.profile.binding.choose") }, ...options.map((node_id) => ({
                     value: node_id, label: node_id, disabled: value.some((other, otherIndex) => otherIndex !== index && other.node_id === node_id),
-                  }))]} onValueChange={(node_id) => update(index, { ...row, node_id })} />
+                  }))]} onValueChange={(node_id) => update(index, { node_id, workspace_dir: row.workspace_dir })} />
               </div>
-              <div className="agent-profile-binding-field">
+              <div className="agent-profile-binding-field" data-binding-workspace={row.node_id}>
                 <LabeledInput label={t("agents.profile.binding.workspaceLabel")} aria-label={folderLabel}
                   labelTextClassName={index ? "lg:sr-only" : ""} value={row.workspace_dir}
                   aria-invalid={folderError || undefined} aria-describedby={folderError ? errorId : undefined}

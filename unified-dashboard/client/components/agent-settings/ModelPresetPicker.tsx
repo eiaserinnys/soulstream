@@ -9,11 +9,12 @@ import "./agent-settings.css";
 
 type NodeState = "on" | "warning" | "off";
 
-export function ModelPresetPicker({ label, value, emptyLabel, union, onChange }: {
+export function ModelPresetPicker({ label, value, emptyLabel, union, single = false, onChange }: {
   label: string;
   value: string;
   emptyLabel: string;
   union: ModelPresetUnion;
+  single?: boolean;
   onChange(presetId: string): void;
 }) {
   const { t } = useTranslation();
@@ -28,24 +29,27 @@ export function ModelPresetPicker({ label, value, emptyLabel, union, onChange }:
     .map((group) => ({ ...group, presets: group.presets.filter((preset) => !needle || `${preset.id}\n${preset.label}`.toLocaleLowerCase().includes(needle)) }))
     .filter((group) => group.presets.length > 0);
   const searchLabel = t("agents.editor.search", { count: all.length });
+  const searchable = union.loading || all.length > 0;
   const choose = (presetId: string) => {
     onChange(presetId);
     setOpen(false);
   };
   const missing = value && !selected && !union.loading && union.nodeIds.length > 0;
-  const status = selected ? describe.summary(selected) : missing ? t("agents.editor.model.missing") : null;
+  const status = selected ? (single ? describe.reason(selected) : describe.summary(selected)) : missing ? t("agents.editor.model.missing") : null;
 
   return (
     <div className="agent-model-field">
       <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery(""); }}>
         <PopoverTrigger render={<Button type="button" variant="outline" className="agent-model-trigger" aria-label={label} />}>
-          <span className="agent-model-value">{value || emptyLabel}</span>
+          <span className={value ? "agent-model-value" : "agent-model-value font-normal text-muted-foreground"}>{value || emptyLabel}</span>
           <ChevronsUpDown aria-hidden="true" />
         </PopoverTrigger>
         <PopoverPopup align="start" className="agent-model-popup" initialFocus={search}>
           <div className="v3-surface agent-model-panel" data-testid="model-preset-popup" onKeyDown={moveByArrow}>
-            <Input ref={search} type="search" aria-label={searchLabel} placeholder={searchLabel} value={query}
-              onChange={(event) => setQuery(event.target.value)} />
+            {searchable && (
+              <Input ref={search} type="search" aria-label={searchLabel} placeholder={searchLabel} value={query}
+                onChange={(event) => setQuery(event.target.value)} />
+            )}
             <div className="agent-model-list">
               {!needle && (
                 <button type="button" className="agent-model-option" data-preset-id="" aria-pressed={!value} onClick={() => choose("")}>
@@ -54,8 +58,8 @@ export function ModelPresetPicker({ label, value, emptyLabel, union, onChange }:
                 </button>
               )}
               {groups.map((group) => (
-                <div key={group.backend} role="group" aria-label={group.backend}>
-                  <p className="agent-model-group" aria-hidden="true">{group.backend}</p>
+                <div key={group.backend} role="group" aria-label={group.backend || undefined}>
+                  {group.backend && <p className="agent-model-group" aria-hidden="true">{group.backend}</p>}
                   {group.presets.map((preset) => {
                     const reason = describe.reason(preset);
                     return (
@@ -79,7 +83,7 @@ export function ModelPresetPicker({ label, value, emptyLabel, union, onChange }:
                 </div>
               ))}
               {union.loading && <FrameLoading inline label={t("accounts.common.loading")} />}
-              {!union.loading && groups.length === 0 && (needle || union.failedNodeIds.length === 0) && (
+              {!union.loading && groups.length === 0 && (needle || (union.failedNodeIds.length === 0 && !(single && union.nodeIds.length === 0))) && (
                 <p className="agent-model-note">{union.nodeIds.length === 0 ? t("agents.assignment.noNodes") : t("agents.editor.noMatch")}</p>
               )}
             </div>
@@ -89,7 +93,7 @@ export function ModelPresetPicker({ label, value, emptyLabel, union, onChange }:
                 <Button type="button" size="sm" variant="outline" onClick={union.retry}>{t("agents.editor.retry")}</Button>
               </div>
             )}
-            {union.nodeIds.length > 0 && <p className="agent-model-legend">{t("agents.editor.model.legend", { nodes: union.nodeIds.join(" · ") })}</p>}
+            {!single && union.nodeIds.length > 0 && <p className="agent-model-legend">{t("agents.editor.model.legend", { nodes: union.nodeIds.join(" · ") })}</p>}
           </div>
         </PopoverPopup>
       </Popover>

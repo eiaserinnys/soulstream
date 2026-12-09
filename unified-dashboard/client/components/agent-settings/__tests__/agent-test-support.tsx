@@ -73,11 +73,16 @@ export function stubEditorFetch({ profiles = [sampleProfile], bundles = [], hand
 
 let view: DomView | undefined;
 
+function createWideView() {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  return createDomView();
+}
+
 export async function openAgentSettings(
   request: typeof fetch = fetch,
   { onOpenChange = vi.fn() }: { onOpenChange?: (open: boolean) => void } = {},
 ) {
-  view = createDomView();
+  view = createWideView();
   view.renderSync(createElement(ConfigModal, { open: true, initialTab: "agents", onOpenChange, api: { request } as ConfigModalApi }));
   await settle();
   return { onOpenChange };
@@ -95,7 +100,7 @@ function EditorWithFooter(props: ComponentProps<typeof AgentProfileEditorTab>) {
 }
 
 export function mountEditor(props: ComponentProps<typeof AgentProfileEditorTab> = {}) {
-  view = createDomView();
+  view = createWideView();
   view.renderSync(createElement(EditorWithFooter, props));
   return view.container;
 }

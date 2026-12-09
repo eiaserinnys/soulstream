@@ -313,5 +313,35 @@
     "editNodeProfile": "{{node}} 프로필 내용 편집",
     "normal": "일반",
     "restricted": "격리"
+  },
+  "scope": {
+    "same": "모든 노드 같음",
+    "differs": "노드별 다름 {{count}}",
+    "followDefault": "기본값 따름",
+    "custom": "이 노드만 직접 정함",
+    "rows": "{{field}} 노드별 값",
+    "nodeField": "{{node}} {{field}}"
+  },
+  "matrix": {
+    "title": "노드 비교",
+    "field": "칸",
+    "default": "기본값",
+    "placement": "배치",
+    "places": "{{count}}곳",
+    "placed": "있음",
+    "unplaced": "없음",
+    "place": "배치",
+    "placeNode": "{{node}}에 배치",
+    "perNode": "노드마다",
+    "same": "같음",
+    "unlimited": "제한 없음",
+    "items": "{{count}}개",
+    "assembly": "지침 조립",
+    "assemblyDefault": "번들 {{bundles}}, Atom {{atoms}}",
+    "applied": "{{count}} 적용",
+    "loading": "읽는 중",
+    "effective": "이 노드에서 적용되는 값",
+    "fromDefault": "기본값",
+    "nodeOnly": "이 노드만"
   }
 }

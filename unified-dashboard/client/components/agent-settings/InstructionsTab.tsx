@@ -1,4 +1,4 @@
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, ChevronDown, ExternalLink, X } from "lucide-react";
 import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
@@ -17,7 +17,9 @@ export function InstructionsTab({ editor, request, onOpenBundles }: {
 }) {
   const { t } = useTranslation();
   const { draft, nodeAgent } = editor;
-  const [assemblyOpen, setAssemblyOpen] = useState(false);
+  const [openNodeId] = useState(editor.assemblyFocusNodeId);
+  const [assemblyOpen, setAssemblyOpen] = useState(Boolean(openNodeId));
+  useEffect(() => editor.clearAssemblyFocus(), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [titles, setTitles] = useState<Record<string, string>>({});
   const addTitles = useCallback((next: Record<string, string>) => setTitles((current) => ({ ...current, ...next })), []);
   const nodeIds = draft ? Array.from(new Set(draft.node_bindings.map(({ node_id }) => node_id).filter(Boolean))) : nodeAgent?.nodeIds ?? [];
@@ -34,7 +36,7 @@ export function InstructionsTab({ editor, request, onOpenBundles }: {
       {draft ? <AtomSection draft={draft} editor={editor} titles={titles} assemblyButton={assemblyButton} /> : <div>{assemblyButton}</div>}
       {assemblyOpen && (draft || nodeAgent) && (
         <div id={assemblyId}>
-          <AssemblyNodes editor={editor} request={request} nodeIds={nodeIds} onTitles={addTitles} />
+          <AssemblyNodes editor={editor} request={request} nodeIds={nodeIds} openNodeId={openNodeId} onTitles={addTitles} />
         </div>
       )}
     </>

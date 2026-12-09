@@ -16,6 +16,7 @@ import {
   type AgentProfile, type AgentTab, type ProfileDraft, type TabChanges,
 } from "./agent-profile-model";
 import { useNodeAgentLists, type NodeOnlyAgent } from "./useNodeAgentLists";
+import { useScopeNavigation } from "./useScopeNavigation";
 
 interface Editing {
   draft: ProfileDraft;
@@ -46,7 +47,7 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
   const [portraitPreviewUrl, setPortraitPreviewUrl] = useState<string | null>(null);
   const [removePortrait, setRemovePortrait] = useState(false);
   const [tab, setTab] = useState<AgentTab>(initialMcpTarget ? "mcp" : "overview");
-  const [focusMcpTarget, setFocusMcpTarget] = useState(Boolean(initialMcpTarget));
+  const navigation = useScopeNavigation(setTab, initialMcpTarget?.nodeId);
   const [detailOpen, setDetailOpen] = useState(Boolean(initialMcpTarget));
   const connectedNodeIds = useConnectedNodeIds();
 
@@ -75,7 +76,7 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
   const visibleTab = tabEnabled(tab) ? tab : "overview";
   const mcp = useAgentMcpDraft({
     agentId: nodeAgent?.id ?? (draft?.version ? draft.agent_id : ""),
-    active: visibleTab === "mcp" && !loading,
+    active: (visibleTab === "mcp" || visibleTab === "nodes") && !loading,
     request,
   });
 
@@ -112,6 +113,7 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
   const showProfile = (profile: AgentProfile | null) => {
     setEditing(profile ? { draft: profileDraft(profile), saved: profileDraft(profile) } : null);
     setNodeProfileId(null);
+    navigation.closeScopes();
     resetEdits();
   };
 
@@ -270,7 +272,7 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
     profiles, bundles, loading, loadError, draft, saved: editing?.saved ?? null, isNew, nodeAgent, nodeOnlyAgents,
     selectedId, lists, connectedNodeIds, mcp,
     tab: visibleTab, setTab, tabEnabled, changes, effectiveContexts, validateBindings,
-    mcpOpenNodeId: focusMcpTarget ? initialMcpTarget?.nodeId : undefined, setFocusMcpTarget, detailOpen, setDetailOpen,
+    ...navigation, detailOpen, setDetailOpen,
     portraitFile, portraitPreviewUrl, removePortrait, savedPortraitUrl,
     choosePortrait(file: File | null) {
       setPortraitFile(file);
@@ -300,6 +302,7 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
         return;
       }
       leave(agent.name, () => {
+        navigation.closeScopes();
         resetEdits();
         setNodeProfileId(agent.id);
         setDetailOpen(true);
@@ -310,6 +313,7 @@ export function useAgentProfileEditor({ request, initialMcpTarget }: {
         const empty = newProfileDraft();
         setEditing({ draft: empty, saved: structuredClone(empty) });
         setNodeProfileId(null);
+        navigation.closeScopes();
         resetEdits();
         setTab("overview");
         setDetailOpen(true);
