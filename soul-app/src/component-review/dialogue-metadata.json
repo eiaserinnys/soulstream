@@ -213,6 +213,7 @@
     "components/settings/RecurringJobViews.tsx",
     "components/settings/SettingsWorkspaceContext.tsx",
     "components/settings/agents/AgentMcpTab.tsx",
+    "components/settings/access-links/AccessLinkList.tsx",
     "components/settings/agents/agentPortraitDraft.ts",
     "components/settings/agents/useAgentEditor.ts",
     "components/settings/records/UserEditor.tsx",
