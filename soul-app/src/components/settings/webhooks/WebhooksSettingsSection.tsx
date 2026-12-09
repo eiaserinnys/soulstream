@@ -34,7 +34,6 @@ function Webhooks({ flattened, serverUrl, active }: Props) {
   const previous = useRef(destination.kind);
 
   const toList = useCallback(() => setDestination?.('webhooks', { kind: 'list' }), [setDestination]);
-  /** 상세에서 폐기나 삭제가 끝났다. 그 구역만 다시 읽고 초점은 그 구역의 만들기 단추로 간다. */
   const removed = (section: Section) => { returnTo.current = { add: section }; void data[section].reload(); toList(); };
 
   useEffect(() => {
@@ -48,10 +47,8 @@ function Webhooks({ flattened, serverUrl, active }: Props) {
     focusSoon(() => !target ? null : 'add' in target ? (target.add === 'inbound' ? inboundAdd : outboundAdd).current : rows.current.get(target.row));
   }, [destination.kind, data.inbound.reload, data.outbound.reload]);
 
-  // 다른 항목으로 옮기면 1회 값을 쥔 만들기 화면을 떠난 것이다.
   const creating = destination.kind === 'inboundCreate' || destination.kind === 'outboundCreate';
   useEffect(() => { if (!active && creating) toList(); }, [active, creating, toList]);
-  // 되살린 상세가 목록에 없으면 목록으로 돌아간다.
   const gone = (destination.kind === 'inbound' && data.inbound.items && !data.inbound.items.some(item => item.id === destination.id))
     || (destination.kind === 'outbound' && data.outbound.items && !data.outbound.items.some(item => item.id === destination.id));
   useEffect(() => { if (gone) toList(); }, [gone, toList]);

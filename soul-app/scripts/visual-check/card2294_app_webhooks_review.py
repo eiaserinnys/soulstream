@@ -20,7 +20,7 @@ INBOUND_ORDER = ['inbound-target', 'inbound-label']
 
 def focus_steps(page, ctx):
     steps = {}
-    open_create(page, ctx, 'inbound')
+    open_create(page, ctx, 'inbound', 'focus')
     steps['만들기 열기'] = active_id(page)
     by(page, 'inbound-create').click(force=True)
     steps['빈 칸으로 막힘'] = active_id(page)

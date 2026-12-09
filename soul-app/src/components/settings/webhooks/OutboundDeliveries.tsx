@@ -11,7 +11,7 @@ import { SettingsAction, SettingsNotice, useSettingsFormStyles } from '../Settin
 import { SettingsSegmentedControl } from '../SettingsSegmentedControl';
 import { ConnectionRecord } from '../connections/ConnectionRow';
 import { formatClock } from '../connections/connectionsText';
-import { focusSoon } from '../connections/focus';
+import { buttonIn, focusSoon } from '../connections/focus';
 import { RefreshButton } from './RefreshButton';
 import type { useRecordList } from './useRecordList';
 import { DELIVERY_FILTERS, deliveryPieces, deliveryStateLabel, eventLabel } from './webhooksText';
@@ -22,7 +22,6 @@ const EMPTY_TEXT: Record<DeliveryFilter, string> = { all: 'webhooks:outbound.noD
 interface Props {
   serverUrl: string;
   item: OutboundSubscriptionDto;
-  /** 목록 응답으로 목록 행과 상세의 구독을 맞춘다. */
   onSubscription(subscription: OutboundSubscriptionDto): void;
   onDelivered(): void;
   list: ReturnType<typeof useRecordList<DeliveryDto>>;
@@ -30,7 +29,6 @@ interface Props {
   onFilter(filter: DeliveryFilter): void;
 }
 
-/** 나가는 웹훅의 전달 기록: 거르기, 새로 고침, 실패한 건의 다시 보내기. */
 export function OutboundDeliveries({ serverUrl, item, onSubscription, onDelivered, list, filter, onFilter }: Props) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -66,7 +64,7 @@ export function OutboundDeliveries({ serverUrl, item, onSubscription, onDelivere
     } finally {
       if (alive.current) {
         setSending(null);
-        focusSoon(() => (active ? resend.current.get(delivery.id) ?? (next ? resend.current.get(next) : null) : null) ?? refreshButton.current);
+        focusSoon(() => (active ? resend.current.get(delivery.id) ?? (next ? resend.current.get(next) : null) : null) ?? buttonIn(refreshButton.current));
       }
     }
   }

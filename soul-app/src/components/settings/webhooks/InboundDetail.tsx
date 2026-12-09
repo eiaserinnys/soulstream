@@ -19,7 +19,6 @@ import { inboundDescription, requestStatusLabel } from './webhooksText';
 
 const REQUESTS = 20;
 
-/** 들어오는 웹훅 하나: 설명과 주소, 최근 요청 20건, 폐기. 머리는 이미 읽은 목록 항목으로 그리고 기록만 읽는다. */
 export function InboundDetail({ flattened, serverUrl, item, onRemoved }: { flattened: boolean; serverUrl: string; item: InboundWebhookDto | null; onRemoved(): void }) {
   const { t: translate } = useTranslation();
   const t = useTokens();

@@ -37,6 +37,10 @@ ALLOW = (*NAV_ALLOW, {
     'rule': 'contrast',
     'selector': '[data-testid^="outbound-event-"] > div:first-child > div',
     'why': '체크 표시 아이콘 글리프(그래픽 기준 3:1). accent 바탕과 accentText 표시는 기존 체크 행과 같은 모양이다',
+}, {
+    'rule': 'contrast',
+    'selector': '[data-testid^="inbound-row-"] > div:nth-child(2), [data-testid^="outbound-row-"] > div:nth-child(2)',
+    'why': '측정 오차: 행 끝 「›」 표시의 글자색은 textSecondary(#53575d)로 행 바탕(#fafafc)에서 7:1이다. 가는 글리프라 캡처 픽셀로는 가장 연한 가장자리 픽셀이 잡힌다',
 })
 
 

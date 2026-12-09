@@ -10,7 +10,6 @@ export interface InboundWebhookDto {
   auth_mode: WebhookAuthModeDto;
   preamble: string | null;
   url: string;
-  /** 만든 응답에만 있고 읽을 때는 없다. */
   key_url?: string;
   created_at: string;
   expires_at: string | null;
@@ -19,7 +18,6 @@ export interface InboundWebhookDto {
   state: InboundStateDto;
   recent?: InboundRecentDto;
 }
-/** 만든 응답에만 secret이 있고, 이 값은 다시 읽을 수 없다. */
 export type InboundWebhookIssuedDto = InboundWebhookDto & { secret: string };
 export interface InboundWebhookIssue {
   target_session_id: string;
@@ -50,7 +48,6 @@ export interface OutboundSubscriptionDto {
   consecutive_failures: number;
   created_at: string;
   updated_at: string;
-  /** 목록 응답에서만 온다. 24시간 창의 실패 수. */
   recent_failures?: number;
 }
 export interface OutboundWebhookInput { target_session_id: string; label: string; url: string; event_types: OutboundEventDto[] }

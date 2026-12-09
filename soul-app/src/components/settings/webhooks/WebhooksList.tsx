@@ -27,7 +27,6 @@ interface Props {
   onOpen(destination: SettingsWebhookDestination): void;
 }
 
-/** 위는 들어오는 웹훅, 아래는 나가는 웹훅. 구역마다 따로 읽고 따로 실패한다. */
 export function WebhooksList({ flattened, data, names, inboundAdd, outboundAdd, rows, onOpen }: Props) {
   const { t: translate } = useTranslation();
   return <SettingsSection id="webhooks" title={translate('settings:tabs.webhooks.label')} flattened={flattened} fullWidthChildIndexes={[0, 1]}>
@@ -50,7 +49,6 @@ function ListHead({ title, addID, addLabel, addRef, onAdd }: { title: string; ad
   return <SettingsListHeader title={title}><SettingsAction actionRef={addRef} testID={addID} label={addLabel} onPress={onAdd} /></SettingsListHeader>;
 }
 
-/** 제목 아래의 자리: 읽는 중, 읽기 실패와 다시 시도, 아니면 내용. */
 function Body({ id, failed, loaded, errorText, onRetry, children }: { id: string; failed: boolean; loaded: boolean; errorText: string; onRetry(): void; children: React.ReactNode }) {
   const { t: translate } = useTranslation();
   const t = useTokens();

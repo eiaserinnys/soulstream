@@ -20,7 +20,6 @@ import { DEFAULT_EVENTS, EVENTS, OUTBOUND_LABEL_MAX, URL_MAX, challengeReasonTex
 
 const outcome = (errors: string[]) => ({ errors, conflict: false, saved: false, reload: () => undefined });
 
-/** 서버가 확인에 실패했다고 답한 이유. 응답 본문의 최상위 `reason`이다. */
 function challengeFailure(cause: ApiHttpError) {
   try {
     const body = JSON.parse(cause.body) as { error?: unknown; reason?: unknown } | null;
@@ -28,7 +27,6 @@ function challengeFailure(cause: ApiHttpError) {
   } catch { return null; }
 }
 
-/** 나가는 웹훅 등록. 등록하면 같은 화면이 서명 비밀 1회 값으로 바뀌고, 그 값은 이 화면의 지역 상태에만 있다. */
 export function OutboundCreate({ flattened, serverUrl, sessions, onDone }: {
   flattened: boolean; serverUrl: string; sessions: PersistentSessionResource[] | null; onDone(): void;
 }) {

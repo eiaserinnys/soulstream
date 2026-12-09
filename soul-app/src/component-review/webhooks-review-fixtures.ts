@@ -4,7 +4,6 @@ import type {
 } from '../api/webhooksEndpoints';
 import { ApiHttpError } from '../api/clientCore';
 
-// 가상 값만 쓴다. `?state=hooks-...`로 장면을 고른다.
 const state = () => new URLSearchParams(window.location.search).get('state') ?? '';
 const is = (name: string) => state() === `hooks-${name}`;
 const never = () => new Promise<never>(() => {});

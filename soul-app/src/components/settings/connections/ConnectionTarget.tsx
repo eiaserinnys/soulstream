@@ -9,9 +9,7 @@ import { SettingsField, SettingsInput, useSettingsFormStyles } from '../Settings
 import { SettingsPickerSheet, SettingsPickerTrigger } from '../SettingsOptionRow';
 import { MANUAL_TARGET, SESSION_ID_PATTERN, sessionLabel } from './connectionsText';
 
-/** 대상 세션 고르기: 영구 세션 시트와 「직접 입력」. 직접 입력이면 UUID 칸이 이어진다. */
 export function ConnectionTarget({ testIDPrefix: p, sessions, target, manualId, touched, unavailable, triggerRef, manualRef, onTarget, onManualId, onTouched, onManualChosen }: {
-  /** 칸마다 `${p}-target`, `${p}-manual-id` 꼴의 testID를 붙인다. */
   testIDPrefix: string;
   sessions: PersistentSessionResource[] | null;
   target: string;
@@ -23,7 +21,6 @@ export function ConnectionTarget({ testIDPrefix: p, sessions, target, manualId, 
   onTarget(value: string): void;
   onManualId(value: string): void;
   onTouched(): void;
-  /** 「세션 ID 직접 입력」을 골라 시트가 닫혔다. 다른 닫힘의 초점은 공용 시트가 연 칸으로 돌려준다. */
   onManualChosen(): void;
 }) {
   const { t: translate } = useTranslation();

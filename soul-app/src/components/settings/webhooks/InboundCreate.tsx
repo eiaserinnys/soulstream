@@ -21,7 +21,6 @@ import { DURATIONS, INBOUND_LABEL_MAX, PREAMBLE_MAX, type DurationId } from './w
 
 const outcome = (errors: string[]) => ({ errors, conflict: false, saved: false, reload: () => undefined });
 
-/** 들어오는 웹훅 만들기. 만들면 같은 화면이 1회 값(주소, 키 또는 서명 비밀)으로 바뀌고, 그 값은 이 화면의 지역 상태에만 있다. */
 export function InboundCreate({ flattened, serverUrl, sessions, onDone }: {
   flattened: boolean; serverUrl: string; sessions: PersistentSessionResource[] | null; onDone(): void;
 }) {

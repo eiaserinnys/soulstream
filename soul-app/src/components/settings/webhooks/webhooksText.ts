@@ -17,7 +17,6 @@ export const DURATIONS = [
 ] as const;
 export type DurationId = typeof DURATIONS[number]['id'];
 
-/** 웹이 아는 넷만 있다. delivery.failed 같은 그 밖의 소식은 나열에서 빠진다. */
 export const EVENTS: readonly { value: OutboundEventDto; id: string; label: string; help?: string }[] = [
   { value: 'session.reply', id: 'reply', label: 'webhooks:outbound.reply' },
   { value: 'session.question', id: 'question', label: 'webhooks:outbound.question', help: 'webhooks:outbound.questionHelp' },

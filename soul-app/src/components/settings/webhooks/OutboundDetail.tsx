@@ -16,7 +16,6 @@ import { useRecordList } from './useRecordList';
 import type { WebhooksData } from './useWebhooksData';
 import { disabledDetail } from './webhooksText';
 
-/** 나가는 웹훅 하나: 받는 주소, 「소식 보내기」 스위치, 전달 기록, 삭제. 머리는 이미 읽은 목록 항목으로 그리고 기록만 읽는다. */
 export function OutboundDetail({ flattened, serverUrl, item, data, onRemoved, onGone }: {
   flattened: boolean; serverUrl: string; item: OutboundSubscriptionDto | null; data: WebhooksData['outbound']; onRemoved(): void; onGone(): void;
 }) {
@@ -34,7 +33,6 @@ export function OutboundDetail({ flattened, serverUrl, item, data, onRemoved, on
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  /** 스위치는 누르는 즉시 바뀌고 응답을 기다린다. 같은 구독은 한 번에 한 건이고, 실패하면 이 스위치만 되돌린다. */
   async function toggle(next: boolean) {
     if (pending !== null || !item) return;
     setPending(next); setSwitchError(false);

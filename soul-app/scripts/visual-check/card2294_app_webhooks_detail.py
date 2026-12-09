@@ -74,7 +74,7 @@ def requests_state(state, expect_id, text=None):
 
 
 def revoke(page, ctx):
-    open_inbound(page, ctx)
+    open_inbound(page, ctx, 'revoke-confirm')
     scroll_to(page, by(page, 'inbound-revoke'))
     by(page, 'inbound-revoke').click()
     harness = by(page, 'entry-shell-os-alert-harness')
@@ -230,7 +230,7 @@ def resend_notice(state, text_key):
 
 
 def delete(page, ctx):
-    open_outbound(page, ctx)
+    open_outbound(page, ctx, 'delete-confirm')
     scroll_to(page, by(page, 'outbound-delete'))
     by(page, 'outbound-delete').click()
     harness = by(page, 'entry-shell-os-alert-harness')
