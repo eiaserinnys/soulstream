@@ -22,7 +22,8 @@
     "myWorkspace": "マイワークスペース",
     "chooseASettingToChange": "変更する項目を選択してください。",
     "working": "処理中…",
-    "backToAgents": "エージェントの前の画面に戻る"
+    "backToAgents": "エージェントの前の画面に戻る",
+    "backToUsers": "ユーザーの前の画面に戻る"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI 接続と使用量",
@@ -360,7 +361,10 @@
     "gitUserKeysAndRepositories": "ユーザー、SSH キー、リポジトリ",
     "presetsPricesAndDefaults": "プリセット、単価、既定値",
     "skillTextAndChecks": "スキル本文と検証結果",
-    "agentProfiles": "プロフィールとモデル"
+    "agentProfiles": "プロフィールとモデル",
+    "screenAndActionHistory": "画面と操作の記録",
+    "signInAndFolderAccess": "ログインとフォルダ権限",
+    "storageConnections": "R2バケットの接続情報"
   },
   "usageStatsSettingsSection": {
     "allProjects": "すべてのプロジェクト",
@@ -422,5 +426,12 @@
     "removePortrait": "ポートレートを削除",
     "keepPortrait": "削除を取り消す",
     "portraitTooLarge": "ポートレート画像は5MiB以下にしてください。"
+  },
+  "recordsSettings": {
+    "previousDay": "前の日",
+    "nextDay": "次の日",
+    "admin": "管理者",
+    "deleteUser": "ユーザーを削除",
+    "emailRequired": "メールアドレスを入力してください。"
   }
 }

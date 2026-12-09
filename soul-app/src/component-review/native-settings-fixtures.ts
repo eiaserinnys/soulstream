@@ -11,6 +11,7 @@ import { nodeGitFixtures } from './node-git-fixtures';
 import { agentSettingsReviewApi, reviewingAgents } from './agent-settings-review-fixtures';
 import { modelCatalogFixtures } from './model-catalog-fixtures';
 import { skillGuidesFixtures } from './skill-guides-fixtures';
+import { recordsSettingsFixtures } from './records-settings-fixtures';
 
 // Public in-memory DTO fixtures only. No production configuration or credentials.
 const quota = (id: string, usedPercent: number | null): ProviderQuota => ({ id, label: `공개 예시 ${id}`, usedPercent, remainingPercent: usedPercent === null ? null : 100 - usedPercent, window: null, unit: null, model: null, source: 'public-fixture', used: null, remaining: null, limit: null, resetAt: 1800000000 });
@@ -134,7 +135,7 @@ const persistentSessionFixtures = {
     return { session: created, creation: 'started' as const, warnings: [] };
   },
 };
-export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi, ...nodeGitFixtures, ...modelCatalogFixtures, ...skillGuidesFixtures, ...agentSettingsReviewApi,
+export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi, ...nodeGitFixtures, ...modelCatalogFixtures, ...skillGuidesFixtures, ...agentSettingsReviewApi, ...recordsSettingsFixtures,
   getSessionStory: async (sessionId: string) => {
     if (state() === 'pas-story-error') throw new Error('공개 예시 스토리 조회 실패');
     if (state() === 'pas-story-empty') return null;

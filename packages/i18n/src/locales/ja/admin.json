@@ -102,7 +102,8 @@
     "action_end": "操作終了",
     "browser": "Web",
     "soul-app": "アプリ",
-    "requestError": "取得に失敗しました({{status}})。"
+    "requestError": "取得に失敗しました({{status}})。",
+    "loadMore": "もっと見る"
   },
   "users": {
     "loadDetail": "ユーザー一覧を読み込めませんでした。",

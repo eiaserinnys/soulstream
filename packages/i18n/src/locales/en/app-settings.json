@@ -22,7 +22,8 @@
     "myWorkspace": "My workspace",
     "chooseASettingToChange": "Choose a setting to change.",
     "working": "Working…",
-    "backToAgents": "Back to the previous agent screen"
+    "backToAgents": "Back to the previous agent screen",
+    "backToUsers": "Back to users"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI connections and usage",
@@ -360,7 +361,10 @@
     "gitUserKeysAndRepositories": "Git user, SSH key, repositories",
     "presetsPricesAndDefaults": "Presets, prices, defaults",
     "skillTextAndChecks": "Skill text and checks",
-    "agentProfiles": "Profiles and models"
+    "agentProfiles": "Profiles and models",
+    "screenAndActionHistory": "Screens and actions",
+    "signInAndFolderAccess": "Sign-in and folders",
+    "storageConnections": "R2 bucket access"
   },
   "usageStatsSettingsSection": {
     "allProjects": "All projects",
@@ -422,5 +426,12 @@
     "removePortrait": "Remove portrait",
     "keepPortrait": "Keep portrait",
     "portraitTooLarge": "Portrait images must be 5 MiB or smaller."
+  },
+  "recordsSettings": {
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "admin": "Admin",
+    "deleteUser": "Delete user",
+    "emailRequired": "Enter an email address."
   }
 }

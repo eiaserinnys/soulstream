@@ -13,6 +13,9 @@ import { NodesSettingsSection } from './NodesSettingsSection';
 import { OwnedAgentsSettingsSection } from './OwnedAgentsSettingsSection';
 import { PersistentDefaultsSettingsSection } from './PersistentDefaultsSettingsSection';
 import { PersistentSessionsSettingsSection } from './PersistentSessionsSettingsSection';
+import { FileStorageSettingsSection } from './records/FileStorageSettingsSection';
+import { UsageLogSettingsSection } from './records/UsageLogSettingsSection';
+import { UsersSettingsSection } from './records/UsersSettingsSection';
 import { RecurringJobsSettingsSection } from './RecurringJobsSettingsSection';
 import { SessionReviewPolicySettingsSection } from './SessionReviewPolicySettingsSection';
 import { SkillCatalogSettingsSection } from './skills/SkillCatalogSettingsSection';
@@ -30,6 +33,9 @@ export type SettingsCategory =
   | 'backends'
   | 'git-repos'
   | 'usage-stats'
+  | 'usage-log'
+  | 'users'
+  | 'file-storage'
   | 'skill-catalog'
   | 'model-catalog'
   | 'recurring-jobs'
@@ -115,8 +121,15 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
     screen: ({ flattened, serverUrl, active }) => <GitSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'usage-stats', group: 'records', labelKey: 'settings:tabs.usage_stats.label', descriptionKey: 'app-settings:settingsCategories.tokensAndListPriceByPeriod', icon: 'stats-chart-outline',
     screen: ({ flattened }) => <UsageStatsSettingsSection flattened={flattened}/> },
+  { id: 'usage-log', group: 'records', labelKey: 'settings:tabs.usage_log.label', descriptionKey: 'app-settings:settingsCategories.screenAndActionHistory', icon: 'footsteps-outline',
+    screen: ({ flattened, serverUrl, active }) => <UsageLogSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'review-policy', group: 'records', adminOnly: true, labelKey: 'settings:tabs.session_review.label', descriptionKey: 'app-settings:settingsCategories.reviewResultsFromNewSessions', icon: 'checkmark-done-outline',
     screen: ({ flattened, serverUrl }) => <SessionReviewPolicySettingsSection flattened={flattened} serverUrl={serverUrl}/> },
+  { id: 'users', group: 'records', adminOnly: true, labelKey: 'settings:tabs.users.label', descriptionKey: 'app-settings:settingsCategories.signInAndFolderAccess', icon: 'id-card-outline',
+    screen: ({ flattened, serverUrl, active }) => <UsersSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/>,
+    nested: { destination: 'users', backLabelKey: 'app-settings:settingsScreen.backToUsers', create: { id: 'user-add', labelKey: 'admin:users.create' } } },
+  { id: 'file-storage', group: 'records', adminOnly: true, labelKey: 'settings:tabs.file_storage.label', descriptionKey: 'app-settings:settingsCategories.storageConnections', icon: 'cloud-outline',
+    screen: ({ flattened, serverUrl, active }) => <FileStorageSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'diagnostics', group: 'records', labelKey: 'app-settings:settingsCategories.diagnosticsAndLogs', descriptionKey: 'app-settings:settingsCategories.troubleshootingAndDiagnostics', icon: 'pulse-outline',
     screen: ({ flattened }) => <DiagnosticsSettingsSection flattened={flattened}/> },
 ];

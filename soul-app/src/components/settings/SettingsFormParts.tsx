@@ -15,7 +15,9 @@ export function useSettingsFormStyles() {
   return useMemo(() => makeStyles(t), [t]);
 }
 
-export function SettingsInput({ label, variant, presentation = 'default', ...props }: { label: string; variant?: 'chat' | 'code'; presentation?: 'default' | 'manuscript' } & React.ComponentProps<typeof TextInput>) {
+export function SettingsInput({ label, variant, presentation = 'default', locked = false, trailing, ...props }: { label: string; variant?: 'chat' | 'code'; presentation?: 'default' | 'manuscript';
+  /** 지금은 고칠 수 없는 칸. 모양은 그대로 두고 바탕과 글만 흐리게 한다. */ locked?: boolean;
+  /** 칸 안 오른쪽 끝의 행 조작. 칸의 폭은 다른 칸과 같다. */ trailing?: React.ReactNode } & React.ComponentProps<typeof TextInput>) {
   const t = useTokens(); const styles = useSettingsFormStyles();
   const [focused, setFocused] = useState(false);
   const { fontScale } = useWindowDimensions();
@@ -37,11 +39,14 @@ export function SettingsInput({ label, variant, presentation = 'default', ...pro
   const codeInputProps = variant === 'code'
     ? { autoCapitalize: 'none' as const, autoCorrect: false, spellCheck: false, keyboardType: 'ascii-capable' as const }
     : undefined;
-  return <View>{showLabel ? <Text style={[styles.label, chatTypography]}>{label}</Text> : null}<TextInput {...codeInputProps} {...props} accessibilityLabel={props.accessibilityLabel ?? label}
+  const input = <TextInput {...codeInputProps} {...props} editable={locked ? false : props.editable} accessibilityLabel={props.accessibilityLabel ?? label}
     ref={props.multiline ? measurement.ref : undefined} onContentSizeChange={props.multiline ? measurement.onContentSizeChange : undefined}
     scrollEnabled={props.multiline ? false : undefined} onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }}
-    style={[styles.input, chatTypography, codeTypography, variant === 'chat' && presentation === 'manuscript' && { borderColor: t.persistentSession.line }, variant === 'chat' && Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : undefined, props.multiline && { height, paddingVertical: expanded ? t.spacing.sm : (singleLine - lineHeight - styles.input.borderWidth * 2) / 2, textAlignVertical: expanded ? 'top' : 'center' }, focused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }]}
-    placeholderTextColor={t.colors.textPlaceholder} /></View>;
+    style={[styles.input, chatTypography, codeTypography, variant === 'chat' && presentation === 'manuscript' && { borderColor: t.persistentSession.line }, variant === 'chat' && Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : undefined, props.multiline && { height, paddingVertical: expanded ? t.spacing.sm : (singleLine - lineHeight - styles.input.borderWidth * 2) / 2, textAlignVertical: expanded ? 'top' : 'center' }, focused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }, locked && styles.inputLocked, trailing ? { paddingRight: t.hitTarget.min } : undefined]}
+    placeholderTextColor={t.colors.textPlaceholder} />;
+  return <View>{showLabel ? <Text style={[styles.label, chatTypography]}>{label}</Text> : null}
+    {trailing ? <View>{input}<View style={styles.inputTrailing}>{trailing}</View></View> : input}
+  </View>;
 }
 
 /** `busy`는 단추 안에 진행 표시를, `blocked`는 흐림만 입는다. 둘 다 누름을 무시할 뿐 단추를 끄지 않아 초점이 남는다. */
@@ -77,10 +82,10 @@ export function SettingsListHeader({ title, help, children }: { title: string; h
 }
 
 /** The whole row is one touch target: name, detail line and a disclosure mark. */
-export function SettingsListRow({ title, detail, expanded, onPress, disabled = false, testID, accessibilityLabel, divider = true, style, identifierTitle = false, badge, trailing, detailLines, detailStyle, leading, selected }: { title: string; /** 배열은 식별자 값들이다. 고정폭으로 쓴다. */ detail?: string | readonly string[]; /** 주면 이동이 아니라 아래를 펼치는 행이다. */ expanded?: boolean; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean; style?: StyleProp<ViewStyle>; /** 이름이 식별자 값이면 고정폭 한 줄로 쓴다. */ identifierTitle?: boolean; /** 이름과 같은 줄에 서는 상태 표시. */ badge?: React.ReactNode; /** 행 끝 표시 앞의 짧은 값. */ trailing?: React.ReactNode; detailLines?: number; detailStyle?: TextStyle; leading?: React.ReactNode; selected?: boolean }) {
+export function SettingsListRow({ title, detail, expanded, onPress, disabled = false, testID, accessibilityLabel, divider = true, style, identifierTitle = false, badge, trailing, detailLines, detailStyle, leading, selected, metaLines }: { title: string; /** 배열은 식별자 값들이다. 고정폭으로 쓴다. */ detail?: string | readonly string[]; /** 주면 이동이 아니라 아래를 펼치는 행이다. */ expanded?: boolean; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean; style?: StyleProp<ViewStyle>; /** 이름이 식별자 값이면 고정폭 한 줄로 쓴다. */ identifierTitle?: boolean; /** 이름과 같은 줄에 서는 상태 표시. */ badge?: React.ReactNode; /** 행 끝 표시 앞의 짧은 값. */ trailing?: React.ReactNode; detailLines?: number; detailStyle?: TextStyle; leading?: React.ReactNode; selected?: boolean; /** 이름 아래의 보조 줄들. 각각 meta 크기 한 줄로 줄인다. */ metaLines?: readonly string[] }) {
   const styles = useSettingsFormStyles();
-  const name = <Text numberOfLines={identifierTitle || badge ? 1 : undefined} style={[styles.body, identifierTitle && styles.monoName, badge ? styles.shrink : undefined]}>{title}</Text>;
-  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider, selected !== undefined && styles.listRowSelectable, selected && styles.listRowSelected, style]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={expanded !== undefined ? { expanded } : selected !== undefined ? { selected } : undefined} aria-expanded={expanded}>{leading}<View style={styles.grow}>{badge ? <View style={styles.titleLine}>{name}<View>{badge}</View></View> : name}{detail === undefined ? null : typeof detail === 'string' ? <Text numberOfLines={detailLines} style={[styles.help, detailStyle]}>{detail}</Text> : <SettingsValueLine values={detail} identifier selectable />}</View>{trailing}{expanded === undefined ? <Text style={styles.disclosure}>›</Text> : <DisclosureIcon expanded={expanded} />}</TouchableOpacity>;
+  const name = <Text numberOfLines={identifierTitle || badge || metaLines ? 1 : undefined} style={[styles.body, identifierTitle && styles.monoName, badge ? styles.shrink : undefined]}>{title}</Text>;
+  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider, selected !== undefined && styles.listRowSelectable, selected && styles.listRowSelected, style]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={expanded !== undefined ? { expanded } : selected !== undefined ? { selected } : undefined} aria-expanded={expanded}>{leading}<View style={styles.grow}>{badge ? <View style={styles.titleLine}>{name}<View>{badge}</View></View> : name}{detail === undefined ? null : typeof detail === 'string' ? <Text numberOfLines={detailLines} style={[styles.help, detailStyle]}>{detail}</Text> : <SettingsValueLine values={detail} identifier selectable />}{metaLines?.map((line, index) => <Text key={index} numberOfLines={1} style={styles.meta}>{line}</Text>)}</View>{trailing}{expanded === undefined ? <Text style={styles.disclosure}>›</Text> : <DisclosureIcon expanded={expanded} />}</TouchableOpacity>;
 }
 
 /** 값 여럿을 가운뎃점으로 잇고, 배열인 값은 쉼표로 잇는다. 좁으면 점이나 쉼표 뒤에서만 줄이 넘어간다. */
@@ -183,6 +188,7 @@ function makeStyles(t: DesignTokens) {
     heading: { ...t.foundation.typography.body, fontWeight: '700', color: t.colors.textPrimary },
     label: { ...t.foundation.typography.body, color: t.colors.textSecondary, marginBottom: t.spacing.xs },
     help: { ...t.foundation.typography.body, color: t.colors.textMuted },
+    meta: { ...t.foundation.typography.meta, color: t.colors.textSecondary },
     errorHelp: { ...t.foundation.typography.body, color: t.colors.errorText },
     error: { ...t.foundation.typography.body, color: t.colors.error },
     listRow: { flexDirection: 'row', gap: t.spacing.sm, alignItems: 'center', minHeight: t.hitTarget.min, paddingVertical: t.spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.colors.border },
@@ -195,6 +201,8 @@ function makeStyles(t: DesignTokens) {
     disclosure: { color: t.colors.textMuted, fontSize: t.iconSize.standard },
     valueLine: { flexDirection: 'row', flexWrap: 'wrap' },
     input: { minHeight: t.hitTarget.min, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border, borderRadius: t.radius.floor, color: t.colors.textPrimary, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.sm, ...t.foundation.typography.body },
+    inputLocked: { color: t.colors.textMuted, backgroundColor: t.colors.surfaceMuted },
+    inputTrailing: { position: 'absolute', right: 0, top: 0, bottom: 0, justifyContent: 'center' },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm },
     action: { minHeight: t.hitTarget.min, justifyContent: 'center', alignItems: 'center', paddingHorizontal: t.spacing.md, borderRadius: t.radius.capsule, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border },
     actionPrimary: { backgroundColor: t.colors.accent, borderColor: t.colors.accent },
