@@ -4,28 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Input } from "@seosoyoung/soul-ui";
 
 import { AgentFormRow, type FieldScope } from "./agent-settings/AgentFormRow";
-import type { OverrideField } from "./agent-settings/node-overrides";
+import type { OverrideField, AgentProfileExecution } from "../../../packages/wire-schema/src/agent_profile";
 import { CatalogSelectionField } from "./CatalogSelectionField";
-
-export interface AgentProfileExecution {
-  backend: string | null;
-  max_turns: number | null;
-  context_scope: string | null;
-  dedicated_purpose: string | null;
-  claude_auto_memory_enabled: boolean | null;
-  requires_trusted_execution: boolean | null;
-}
-
-export function executionFrom(profile: Partial<AgentProfileExecution>): AgentProfileExecution {
-  return {
-    backend: profile.backend ?? null,
-    max_turns: profile.max_turns ?? null,
-    context_scope: profile.context_scope ?? null,
-    dedicated_purpose: profile.dedicated_purpose ?? null,
-    claude_auto_memory_enabled: profile.claude_auto_memory_enabled ?? null,
-    requires_trusted_execution: profile.requires_trusted_execution ?? null,
-  };
-}
 
 export function AgentProfileExecutionFields({ value, scope, onChange }: {
   value: AgentProfileExecution;

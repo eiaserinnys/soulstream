@@ -7,7 +7,7 @@ import { AgentAtomContextFields, conditionChips, inputClassName, useRowFocus, ty
 import { AgentSectionHead } from "./AgentFormRow";
 import { useBundleFocus } from "./useBundleFocus";
 import { AssemblyNodes } from "./AssemblyNodes";
-import type { ProfileDraft } from "./agent-profile-model";
+import type { ProfileDraft } from "../../../../packages/wire-schema/src/agent_profile";
 import type { AgentProfileEditor } from "./useAgentProfileEditor";
 
 export function InstructionsTab({ editor, request, onOpenBundles }: {

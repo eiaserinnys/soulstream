@@ -1,19 +1,6 @@
-import type { AgentProfileNodeOverrides } from "@soulstream/agent-profile-contract";
-
-import type { AgentProfileNodeBinding } from "../AgentProfileNodeBindingsFields";
-
-export type OverrideField = keyof AgentProfileNodeOverrides;
-
-export const EXECUTION_OVERRIDE_FIELDS = [
-  "default_preset", "backend", "max_turns", "context_scope", "dedicated_purpose",
-  "claude_auto_memory_enabled", "requires_trusted_execution",
-] as const satisfies readonly OverrideField[];
-
-export const TOOL_OVERRIDE_FIELDS = [
-  "claude_permission_mode", "allowed_tools", "disallowed_tools", "always_load_tools",
-] as const satisfies readonly OverrideField[];
-
-export const OVERRIDE_FIELDS: readonly OverrideField[] = [...EXECUTION_OVERRIDE_FIELDS, ...TOOL_OVERRIDE_FIELDS];
+import {
+  TOOL_OVERRIDE_FIELDS, type AgentProfileNodeBinding, type AgentProfileNodeOverrides, type OverrideField,
+} from "../../../../packages/wire-schema/src/agent_profile";
 
 export const OVERRIDE_LABEL_KEYS: Record<OverrideField, string> = {
   default_preset: "agents.profile.execution.model",
@@ -31,19 +18,6 @@ export const OVERRIDE_LABEL_KEYS: Record<OverrideField, string> = {
 
 export const overrideTab = (field: OverrideField) =>
   (TOOL_OVERRIDE_FIELDS as readonly OverrideField[]).includes(field) ? "tools" as const : "execution" as const;
-
-export const isOverrideField = (key: string): key is OverrideField => (OVERRIDE_FIELDS as readonly string[]).includes(key);
-
-export function overridesBody(
-  overrides: AgentProfileNodeOverrides | undefined,
-  defaults: Partial<Record<OverrideField, unknown>>,
-): AgentProfileNodeOverrides {
-  return Object.fromEntries(Object.entries(overrides ?? {}).flatMap(([field, value]) => {
-    const next = Array.isArray(value) ? value.map((item) => item.trim()).filter(Boolean) : value;
-    const same = JSON.stringify(next) === JSON.stringify(defaults[field as OverrideField]);
-    return next === undefined || next === null || same ? [] : [[field, next]];
-  }));
-}
 
 export function withOverride(
   bindings: AgentProfileNodeBinding[],

@@ -2,18 +2,12 @@ import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, type InputHTMLAttributes } from "react";
 import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
 import { Trash2 } from "lucide-react";
+import type { AgentProfileContext } from "../../../packages/wire-schema/src/agent_profile";
 
 export type AppliesWhenField = "source" | "node_id" | "folder_id" | "agent" | "backend" | "os" | "card_role";
-export type AtomContextMode = "full" | "index" | "titles";
+export type AtomContextMode = NonNullable<AgentProfileContext["mode"]>;
 
-export interface AgentAtomContext {
-  node_id: string;
-  depth?: number;
-  titles_only?: boolean;
-  include_ids?: boolean;
-  mode?: AtomContextMode;
-  applies_when?: Record<string, unknown>;
-}
+export type AgentAtomContext = AgentProfileContext;
 
 const CONDITION_FIELDS: ReadonlyArray<{ field: AppliesWhenField; label: string }> = [
   { field: "source", label: "agents.context.callerSource" },

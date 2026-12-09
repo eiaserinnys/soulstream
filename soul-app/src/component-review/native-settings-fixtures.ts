@@ -8,6 +8,7 @@ import { reviewUsageSummary } from './usage-summary-fixtures';
 import { nodeAccountList } from './claude-account-pool-fixtures';
 import { nodeSettingsFixtures, reviewNodes, withStaleNode } from './node-settings-fixtures';
 import { nodeGitFixtures } from './node-git-fixtures';
+import { agentSettingsReviewApi, reviewingAgents } from './agent-settings-review-fixtures';
 import { modelCatalogFixtures } from './model-catalog-fixtures';
 import { skillGuidesFixtures } from './skill-guides-fixtures';
 
@@ -133,7 +134,7 @@ const persistentSessionFixtures = {
     return { session: created, creation: 'started' as const, warnings: [] };
   },
 };
-export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi, ...nodeGitFixtures, ...modelCatalogFixtures, ...skillGuidesFixtures,
+export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi, ...nodeGitFixtures, ...modelCatalogFixtures, ...skillGuidesFixtures, ...agentSettingsReviewApi,
   getSessionStory: async (sessionId: string) => {
     if (state() === 'pas-story-error') throw new Error('공개 예시 스토리 조회 실패');
     if (state() === 'pas-story-empty') return null;
@@ -183,6 +184,7 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
   },
   listModelPresets: async (nodeId: string) => {
     if (state() === 'persistent-targets-error') throw new Error('공개 예시 오류');
+    if (state() === 'agents-model-fail' && nodeId === 'public-node-1') throw new Error('공개 예시 오류');
     if (operational()) return { model_presets: operationalPresets };
     const result = await dialogueApi.listModelPresets(nodeId);
     return {
@@ -273,7 +275,7 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
     ], next_cursor: 'public-older' };
   },
   getAuthStatus: async () => ({ authenticated: true, user: { isAdmin: state() !== 'non-admin' } }),
-  listNodes: async () => { if (state() === 'nodes-loading') return new Promise<never>(() => {}); if (state() === 'nodes-error') throw new Error('공개 예시 오류'); if (operational()) return { nodes: operationalNodes.map(nodeId => ({ nodeId })) }; return { nodes: reviewNodes() }; },
+  listNodes: async () => { if (state() === 'nodes-loading') return new Promise<never>(() => {}); if (state() === 'nodes-error') throw new Error('공개 예시 오류'); if (operational()) return { nodes: operationalNodes.map(nodeId => ({ nodeId })) }; return { nodes: reviewingAgents() ? reviewNodes().slice(0, 3) : reviewNodes() }; },
   getProviderUsage: async () => { if (state() === 'usage-error') throw new Error('공개 예시 오류'); return usage; },
   getUsageSummary: async () => withStaleNode(reviewUsageSummary('public-node', state())),
   refreshUsageSummary: async () => {

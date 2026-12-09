@@ -21,7 +21,8 @@
     "backToPersistentAgentSessions": "Back to persistent agent sessions",
     "myWorkspace": "My workspace",
     "chooseASettingToChange": "Choose a setting to change.",
-    "working": "Working…"
+    "working": "Working…",
+    "backToAgents": "Back to the previous agent screen"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI connections and usage",
@@ -358,7 +359,8 @@
     "concurrentRunsAndAssignment": "Concurrency and assignment",
     "gitUserKeysAndRepositories": "Git user, SSH key, repositories",
     "presetsPricesAndDefaults": "Presets, prices, defaults",
-    "skillTextAndChecks": "Skill text and checks"
+    "skillTextAndChecks": "Skill text and checks",
+    "agentProfiles": "Profiles and models"
   },
   "usageStatsSettingsSection": {
     "allProjects": "All projects",
@@ -415,5 +417,10 @@
     "viewOnly": "View only. Edit in web settings.",
     "on": "On",
     "off": "Off"
+  },
+  "agentSettings": {
+    "removePortrait": "Remove portrait",
+    "keepPortrait": "Keep portrait",
+    "portraitTooLarge": "Portrait images must be 5 MiB or smaller."
   }
 }

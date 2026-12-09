@@ -1,5 +1,6 @@
 import type Ionicons from '@expo/vector-icons/Ionicons';
 import type React from 'react';
+import { AgentsSettingsSection } from './agents/AgentsSettingsSection';
 import { AIBackendSettingsSection } from './AIBackendSettingsSection';
 import { CardDispatchSettingsSection } from './CardDispatchSettingsSection';
 import { ConnectionSettingsSection } from './ConnectionSettingsSection';
@@ -23,6 +24,7 @@ export type SettingsCategory =
   | 'display'
   | 'owned-agents'
   | 'connection'
+  | 'agents'
   | 'nodes'
   | 'node-placement'
   | 'backends'
@@ -61,6 +63,7 @@ export interface SettingsNestedScreen {
   backLabelKey: string;
   /** Side rail action offered on the list. */
   create?: { id: string; labelKey: string };
+  sideBySide?: boolean;
 }
 
 export interface SettingsCategoryDefinition {
@@ -82,6 +85,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
     screen: ({ flattened, serverUrl, active }) => <OwnedAgentsSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'connection', group: 'personal', labelKey: 'app-settings:settingsCategories.serverConnection', descriptionKey: 'app-settings:settingsCategories.serverAddressAndConnectionTest', icon: 'server-outline',
     screen: ({ flattened, host }) => <ConnectionSettingsSection flattened={flattened} {...host.connection}/> },
+  { id: 'agents', group: 'agents', adminOnly: true, labelKey: 'settings:tabs.agents.label', descriptionKey: 'app-settings:settingsCategories.agentProfiles', icon: 'person-circle-outline',
+    screen: ({ serverUrl, active }) => <AgentsSettingsSection serverUrl={serverUrl} active={active}/>,
+    nested: { destination: 'agents', backLabelKey: 'app-settings:settingsScreen.backToAgents', create: { id: 'agent-add', labelKey: 'agents:editor.newAgent' }, sideBySide: true } },
   { id: 'persistent', group: 'sessions', labelKey: 'settings:tabs.persistent.label', descriptionKey: 'app-settings:persistentSessionViews.manageOngoingSessions', icon: 'infinite-outline',
     screen: ({ serverUrl }) => <PersistentSessionsSettingsSection serverUrl={serverUrl}/>,
     nested: { destination: 'persistent', backLabelKey: 'app-settings:settingsScreen.backToPersistentAgentSessions' } },

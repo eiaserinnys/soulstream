@@ -13,8 +13,9 @@ import {
 } from "./agent-profile-api";
 import {
   AGENT_TABS, changesByTab, newProfileDraft, profileDraft, upsertProfile,
-  type AgentProfile, type AgentTab, type ProfileDraft, type TabChanges,
-} from "./agent-profile-model";
+  type AgentProfile, type ProfileDraft, type TabChanges,
+} from "../../../../packages/wire-schema/src/agent_profile";
+import type { AgentTab } from "./agent-profile-model";
 import { useNodeAgentLists, type NodeOnlyAgent } from "./useNodeAgentLists";
 import { useScopeNavigation } from "./useScopeNavigation";
 

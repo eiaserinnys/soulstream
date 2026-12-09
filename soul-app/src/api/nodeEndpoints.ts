@@ -25,6 +25,7 @@ export function createNodeEndpoints({ base, authFetch, readJson }: ApiRequestCon
         name: string | null;
         portraitUrl?: string;
         default_preset?: string;
+        source?: 'db' | 'yaml';
       }>;
     }> =>
       authFetch(`${base}/api/nodes/${nodeId}/agents`).then((r) =>

@@ -3,11 +3,12 @@ import { useTranslation } from "react-i18next";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { Button, FrameLoading, Input, Popover, PopoverPopup, PopoverTrigger } from "@seosoyoung/soul-ui";
 
-import { modelPresetReasonText } from "../../lib/model-presets";
-import type { ModelPresetUnion, UnionPreset } from "./model-preset-union";
-import "./agent-settings.css";
+import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
 
-type NodeState = "on" | "warning" | "off";
+import { modelPresetReasonText } from "../../lib/model-presets";
+import { describePresetNodes } from "../../../../packages/wire-schema/src/agent_profile";
+import type { ModelPresetUnion } from "./model-preset-union";
+import "./agent-settings.css";
 
 export function ModelPresetPicker({ label, value, emptyLabel, union, single = false, onChange }: {
   label: string;
@@ -104,30 +105,13 @@ export function ModelPresetPicker({ label, value, emptyLabel, union, single = fa
 
 function usePresetDescription(nodeIds: string[]) {
   const { t, i18n } = useTranslation();
-  const reasonOf = (node: UnionPreset["nodes"][number]) =>
-    node.preset ? modelPresetReasonText(node.preset, t, i18n.language) : null;
-  const text = (node: UnionPreset["nodes"][number]) => !node.preset
-    ? t("agents.editor.model.absent")
-    : reasonOf(node) ?? t(node.preset.available ? "agents.editor.model.available" : "agents.editor.model.unavailable");
-  const state = (node: UnionPreset["nodes"][number]): NodeState =>
-    !node.preset ? "off" : node.preset.available && !reasonOf(node) ? "on" : "warning";
-  const perNode = (nodes: UnionPreset["nodes"]) => nodes.map((node) => `${node.nodeId}: ${text(node)}`).join(", ");
-  return {
-    text,
-    state,
-    reason(preset: UnionPreset): string | null {
-      const present = preset.nodes.filter((node) => node.preset);
-      const blocked = present.filter((node) => state(node) !== "on");
-      if (blocked.length === 0) return null;
-      const shared = blocked.length === present.length && new Set(blocked.map(text)).size === 1;
-      return shared ? text(blocked[0]!) : perNode(blocked);
-    },
-    summary(preset: UnionPreset): string {
-      return preset.nodes.every((node) => state(node) === "on")
-        ? t("agents.editor.model.allAvailable", { nodes: nodeIds.join(", ") })
-        : perNode(preset.nodes);
-    },
-  };
+  return describePresetNodes<ModelPresetAvailability>({
+    reasonOf: (preset) => modelPresetReasonText(preset, t, i18n.language),
+    absent: t("agents.editor.model.absent"),
+    available: t("agents.editor.model.available"),
+    unavailable: t("agents.editor.model.unavailable"),
+    allAvailable: t("agents.editor.model.allAvailable", { nodes: nodeIds.join(", ") }),
+  });
 }
 
 function moveByArrow(event: KeyboardEvent<HTMLDivElement>) {

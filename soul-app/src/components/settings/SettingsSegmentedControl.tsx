@@ -11,6 +11,7 @@ export interface SettingsSegmentOption<T extends string> {
   count?: number;
   countBadge?: boolean;
   dot?: boolean;
+  disabled?: boolean;
 }
 
 /**
@@ -65,16 +66,23 @@ export function SettingsSegmentedControl<T extends string>({
       style={[variant === 'detail' ? styles.detailTrack : styles.track, intrinsicOptions && variant === 'settings' && styles.intrinsicTrack, (wrap || evenRows) && styles.wrapTrack]}>
       {options.map((option) => {
         const selected = option.value === value;
+        const locked = disabled || !!option.disabled;
+        const label = (
+          <Text testID={`settings-segment-${id}-${option.value}-label`} numberOfLines={wrap || evenRows || intrinsicOptions ? 1 : undefined}
+            style={[styles.label, selected && styles.selectedLabel]}>
+            {option.label}
+          </Text>
+        );
         return (
           <TouchableOpacity
             key={option.value}
             testID={`settings-segment-${id}-${option.value}`}
             accessibilityRole="button"
             accessibilityLabel={option.accessibilityLabel ?? option.label}
-            accessibilityState={{ selected, disabled }}
-            disabled={disabled}
+            accessibilityState={{ selected, disabled: locked }}
+            disabled={locked}
             {...(Platform.OS === 'web' ? { 'aria-pressed': selected } : {})}
-            style={[variant === 'detail' ? styles.detailHitTarget : styles.hitTarget, flowWrap && styles.wrapHitTarget, intrinsicOptions && styles.intrinsicHitTarget, evenHitTarget, disabled && styles.disabled]}
+            style={[variant === 'detail' ? styles.detailHitTarget : styles.hitTarget, flowWrap && styles.wrapHitTarget, intrinsicOptions && styles.intrinsicHitTarget, evenHitTarget, locked && styles.disabled]}
             onFocus={() => setFocusedValue(option.value)}
             onBlur={() => setFocusedValue(null)}
             onPress={() => onChange(option.value)}
@@ -93,12 +101,12 @@ export function SettingsSegmentedControl<T extends string>({
                   {option.count !== undefined ? <Text testID={`settings-segment-${id}-${option.value}-count`} style={[styles.detailCount, option.countBadge && styles.detailCountBadge]}>{option.count}</Text> : null}
                   {option.dot ? <View testID={`settings-segment-${id}-${option.value}-dot`} style={styles.detailDot} /> : null}
                 </View>
-              ) : (
-                <Text testID={`settings-segment-${id}-${option.value}-label`} numberOfLines={wrap || evenRows || intrinsicOptions ? 1 : undefined}
-                  style={[styles.label, selected && styles.selectedLabel]}>
-                  {option.label}
-                </Text>
-              )}
+              ) : option.dot ? (
+                <View style={styles.labelContent}>
+                  {label}
+                  <View testID={`settings-segment-${id}-${option.value}-dot`} style={styles.detailDot} />
+                </View>
+              ) : label}
               <View
                 testID={`settings-segment-${id}-${option.value}-focus`}
                 pointerEvents="none"

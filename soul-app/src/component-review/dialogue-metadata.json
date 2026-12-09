@@ -168,6 +168,12 @@
       "message": "영구 세션을 해제할까요? 세션과 대화 기록은 남습니다.",
       "confirmText": "해제",
       "source": "settings/PersistentSessionViews.tsx"
+    },
+    {
+      "title": "에이전트 삭제",
+      "message": "삭제한 에이전트는 되돌릴 수 없습니다.",
+      "confirmText": "삭제",
+      "source": "settings/agents/useAgentEditor.ts"
     }
   ],
   "nativeRenames": [
@@ -200,6 +206,8 @@
     "components/settings/PersistentSessionViews.tsx",
     "components/settings/RecurringJobViews.tsx",
     "components/settings/SettingsWorkspaceContext.tsx",
+    "components/settings/agents/agentPortraitDraft.ts",
+    "components/settings/agents/useAgentEditor.ts",
     "hooks/useCardActions.ts",
     "hooks/useCardComments.ts",
     "hooks/useCardItems.ts",

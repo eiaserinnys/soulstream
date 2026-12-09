@@ -77,10 +77,10 @@ export function SettingsListHeader({ title, help, children }: { title: string; h
 }
 
 /** The whole row is one touch target: name, detail line and a disclosure mark. */
-export function SettingsListRow({ title, detail, expanded, onPress, disabled = false, testID, accessibilityLabel, divider = true, style, identifierTitle = false, badge, trailing, detailLines }: { title: string; /** 배열은 식별자 값들이다. 고정폭으로 쓴다. */ detail?: string | readonly string[]; /** 주면 이동이 아니라 아래를 펼치는 행이다. */ expanded?: boolean; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean; style?: StyleProp<ViewStyle>; /** 이름이 식별자 값이면 고정폭 한 줄로 쓴다. */ identifierTitle?: boolean; /** 이름과 같은 줄에 서는 상태 표시. */ badge?: React.ReactNode; /** 행 끝 표시 앞의 짧은 값. */ trailing?: React.ReactNode; detailLines?: number }) {
+export function SettingsListRow({ title, detail, expanded, onPress, disabled = false, testID, accessibilityLabel, divider = true, style, identifierTitle = false, badge, trailing, detailLines, detailStyle, leading, selected }: { title: string; /** 배열은 식별자 값들이다. 고정폭으로 쓴다. */ detail?: string | readonly string[]; /** 주면 이동이 아니라 아래를 펼치는 행이다. */ expanded?: boolean; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean; style?: StyleProp<ViewStyle>; /** 이름이 식별자 값이면 고정폭 한 줄로 쓴다. */ identifierTitle?: boolean; /** 이름과 같은 줄에 서는 상태 표시. */ badge?: React.ReactNode; /** 행 끝 표시 앞의 짧은 값. */ trailing?: React.ReactNode; detailLines?: number; detailStyle?: TextStyle; leading?: React.ReactNode; selected?: boolean }) {
   const styles = useSettingsFormStyles();
   const name = <Text numberOfLines={identifierTitle || badge ? 1 : undefined} style={[styles.body, identifierTitle && styles.monoName, badge ? styles.shrink : undefined]}>{title}</Text>;
-  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider, style]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={expanded === undefined ? undefined : { expanded }} aria-expanded={expanded}><View style={styles.grow}>{badge ? <View style={styles.titleLine}>{name}<View>{badge}</View></View> : name}{detail === undefined ? null : typeof detail === 'string' ? <Text numberOfLines={detailLines} style={styles.help}>{detail}</Text> : <SettingsValueLine values={detail} identifier selectable />}</View>{trailing}{expanded === undefined ? <Text style={styles.disclosure}>›</Text> : <DisclosureIcon expanded={expanded} />}</TouchableOpacity>;
+  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider, selected !== undefined && styles.listRowSelectable, selected && styles.listRowSelected, style]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={expanded !== undefined ? { expanded } : selected !== undefined ? { selected } : undefined} aria-expanded={expanded}>{leading}<View style={styles.grow}>{badge ? <View style={styles.titleLine}>{name}<View>{badge}</View></View> : name}{detail === undefined ? null : typeof detail === 'string' ? <Text numberOfLines={detailLines} style={[styles.help, detailStyle]}>{detail}</Text> : <SettingsValueLine values={detail} identifier selectable />}</View>{trailing}{expanded === undefined ? <Text style={styles.disclosure}>›</Text> : <DisclosureIcon expanded={expanded} />}</TouchableOpacity>;
 }
 
 /** 값 여럿을 가운뎃점으로 잇고, 배열인 값은 쉼표로 잇는다. 좁으면 점이나 쉼표 뒤에서만 줄이 넘어간다. */
@@ -187,6 +187,8 @@ function makeStyles(t: DesignTokens) {
     error: { ...t.foundation.typography.body, color: t.colors.error },
     listRow: { flexDirection: 'row', gap: t.spacing.sm, alignItems: 'center', minHeight: t.hitTarget.min, paddingVertical: t.spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.colors.border },
     listRowNoDivider: { borderBottomWidth: 0 },
+    listRowSelectable: { paddingHorizontal: t.spacing.sm },
+    listRowSelected: { backgroundColor: t.colors.accentTint },
     body: { ...t.foundation.typography.body, color: t.colors.textPrimary },
     identifier: { ...t.foundation.typography.mono, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
     monoName: { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },

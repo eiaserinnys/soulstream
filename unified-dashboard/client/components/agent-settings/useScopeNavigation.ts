@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import type { AgentTab } from "./agent-profile-model";
-import { overrideTab, type OverrideField } from "./node-overrides";
+import type { OverrideField } from "../../../../packages/wire-schema/src/agent_profile";
+import { overrideTab } from "./node-overrides";
 
 export function useScopeNavigation(setTab: (tab: AgentTab) => void, initialMcpNodeId: string | undefined) {
   const [openScopes, setOpenScopes] = useState<ReadonlySet<OverrideField>>(new Set());
