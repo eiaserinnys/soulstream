@@ -108,6 +108,7 @@ def fields_alignment(page, ctx):
     assert abs(box['x'] - label['left']) <= 1 and abs(box['x'] + box['width'] - label['right']) <= 1, f'고르기 칸 폭이 입력 칸과 다르다 {box} {label}'
     assert 'monospace' not in trigger['family'] and 'monospace' not in label['family'], '이름 칸이 고정폭이다'
     pick(page, 'manual')
+    by(page, 'access-link-manual-id').fill('11111111-2222-4333-8444-555555555555')
     manual = by(page, 'access-link-manual-id').evaluate(FIELD_JS)
     assert 'monospace' in manual['family'], '세션 ID 칸이 고정폭이 아니다'
     assert abs(manual['left'] - label['left']) <= 1 and abs(manual['right'] - label['right']) <= 1, f'직접 입력 칸 폭이 다르다 {manual} {label}'
