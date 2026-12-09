@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Animated, Platform, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { Animated, Platform, StyleSheet, Text, View, type ScrollView, type TextStyle } from 'react-native';
 import {
   buildMatrix, profileLabel,
   type ContextOverview, type MatrixCell, type OverviewProfile, type SkillGuide,
@@ -81,6 +81,16 @@ export function ContextBundleOverview({ serverUrl, onBack }: { serverUrl: string
 const wrapAnywhere: TextStyle | undefined = Platform.OS === 'web' ? ({ overflowWrap: 'anywhere' } as TextStyle) : undefined;
 
 /**
+ * 열이 틀에 다 들어가면 남는 폭을 나눠 갖는다. 안 들어가면 마지막 열이 틀 끝에 절반 걸치게 해
+ * 넘기기 전에도 오른쪽에 열이 더 있다는 것이 보이게 한다.
+ */
+function profileColumnWidth(room: number, count: number, min: number) {
+  if (count * min <= room) return room / count;
+  const whole = Math.floor(room / min - 0.5);
+  return whole >= 1 ? room / (whole + 0.5) : min;
+}
+
+/**
  * 줄은 소스, 칸은 프로필이다. 한 줄이 한 행이라 높이가 저절로 맞고, 첫 칸은 가로로 넘긴 만큼 되밀어 제자리에 둔다.
  */
 function Matrix({ matrix }: { matrix: ReturnType<typeof buildMatrix> }) {
@@ -90,7 +100,12 @@ function Matrix({ matrix }: { matrix: ReturnType<typeof buildMatrix> }) {
   const scrollX = useRef(new Animated.Value(0)).current;
   const { profiles, rows, ownGuides, ownSkills } = matrix;
   const firstWidth = t.hitTarget.min * 3.5;
-  const columnWidth = t.hitTarget.min * 2;
+  const minColumnWidth = t.hitTarget.min * 2;
+  const [frameWidth, setFrameWidth] = useState(0);
+  const columnWidth = frameWidth ? profileColumnWidth(frameWidth - firstWidth, profiles.length, minColumnWidth) : minColumnWidth;
+  const overflows = frameWidth > 0 && profiles.length * minColumnWidth > frameWidth - firstWidth;
+  const scroller = useRef<ScrollView>(null);
+  useEffect(() => { if (overflows) scroller.current?.flashScrollIndicators(); }, [overflows]);
   const line = { borderColor: t.colors.border, borderBottomWidth: StyleSheet.hairlineWidth };
   const cellStyle = { width: columnWidth, padding: t.spacing.sm, alignItems: 'center' as const, justifyContent: 'center' as const };
   const head = [styles.body, { color: t.colors.textSecondary }];
@@ -121,10 +136,10 @@ function Matrix({ matrix }: { matrix: ReturnType<typeof buildMatrix> }) {
     {profile.status === 'error' ? <WrappedText style={[styles.meta, { color: t.colors.errorText, textAlign: 'center' }]}>{translate('agents:overview.unreadable')}</WrappedText> : null}
   </View>;
 
-  return <View testID="bundle-matrix" style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border, borderRadius: t.radius.floor, backgroundColor: t.colors.surfaceMuted, overflow: 'hidden' }}>
-    <Animated.ScrollView horizontal testID="bundle-matrix-scroll" scrollEventThrottle={16} bounces={false}
+  return <View testID="bundle-matrix" onLayout={event => setFrameWidth(event.nativeEvent.layout.width - 2 * StyleSheet.hairlineWidth)} style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border, borderRadius: t.radius.floor, backgroundColor: t.colors.surfaceMuted, overflow: 'hidden' }}>
+    <Animated.ScrollView ref={scroller} horizontal testID="bundle-matrix-scroll" scrollEventThrottle={16} bounces={false}
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: Platform.OS !== 'web' })}>
-      <View>
+      <View style={{ minWidth: frameWidth }}>
         {row('legend', <View style={{ gap: t.spacing.xs }}>
           <Text style={head}>● {translate('agents:always')}</Text>
           <Text style={head}>○ {translate('agents:overview.conditional')}</Text>

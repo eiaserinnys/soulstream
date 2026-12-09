@@ -21,6 +21,7 @@ from card2294_app_nav_probe import ALLOW, ROOT, THEMES, WIDE_FROM, modal, no_ove
 CODING = 'public-coding'
 COMMON = 'public-common'
 LONG = 'public-review-bundle-with-a-very-long-identifier-for-wrapping'
+CUE_WIDTHS = tuple(sorted({375, *WIDTHS}))
 HEAD_Y_JS = """([pane, text]) => { const el = [...document.querySelectorAll(`[data-testid="${pane}"] div[dir], [data-testid="${pane}"] h1, [data-testid="${pane}"] h2, [data-testid="${pane}"] h3`)].find(d => d.textContent === text);
   return el ? el.getBoundingClientRect().y : null; }"""
 TEXT_START_JS = "el => el.getBoundingClientRect().x + parseFloat(getComputedStyle(el).paddingLeft) + parseFloat(getComputedStyle(el).borderLeftWidth)"
@@ -283,6 +284,52 @@ def overview(page, ctx):
     return finish(page)
 
 
+# 틀 끝에 걸친 열, 행 선 끝, 다 보이는 열의 표시를 가리는 것
+CUE_JS = """() => {
+  const frame = document.querySelector('[data-testid="bundle-matrix"]').getBoundingClientRect();
+  const first = document.querySelector('[data-testid="bundle-matrix-head-public-source-rules"]').getBoundingClientRect();
+  const row = document.querySelector('[data-testid="bundle-matrix-head-public-source-rules"]').parentElement.getBoundingClientRect();
+  const straddling = [], covered = [];
+  let whole = 0;
+  for (const el of document.querySelectorAll('[data-testid^="bundle-matrix-cell-"]')) {
+    const box = el.getBoundingClientRect();
+    if (box.left < frame.right - 1 && box.right > frame.right + 1 && el.dataset.testid.includes('public-source-rules-')) straddling.push((frame.right - box.left) / box.width);
+    const mark = el.querySelector('div[dir]');
+    if (!mark || box.left < first.right - 1 || box.right > frame.right + 1) continue;
+    const at = mark.getBoundingClientRect();
+    const x = at.x + at.width / 2, y = at.y + at.height / 2;
+    if (y < 0 || y >= innerHeight) continue;
+    whole += 1;
+    if (!el.contains(document.elementFromPoint(x, y))) covered.push(el.dataset.testid);
+    for (let node = mark; node; node = node.parentElement) if (getComputedStyle(node).opacity !== '1') { covered.push(el.dataset.testid); break; }
+  }
+  return { straddling, covered, whole, rowEnd: row.right, frameEnd: frame.right };
+}"""
+
+
+def overview_cue(page, ctx):
+    open_overview(page, ctx)
+    expect(pick(page, 'bundle-matrix')).to_be_visible()
+    page.wait_for_timeout(800)
+    first = page.evaluate(CUE_JS)
+    shot(page, ctx, 'first')
+    assert first['whole'] > 0 and not first['covered'], f'다 보이는 열의 표시가 가려지거나 흐리다 {first}'
+    fits = ctx['width'] == 1210
+    if fits:
+        assert not first['straddling'], f'모든 열이 들어가는데 걸친 열이 있다 {first}'
+        assert abs(first['rowEnd'] - first['frameEnd']) <= 1, f'행 선이 틀 오른쪽 끝에 닿지 않는다 {first}'
+    else:
+        assert len(first['straddling']) == 1 and 0.25 <= first['straddling'][0] <= 0.75, f'틀 끝에 걸친 열이 없어 열이 더 있는 것이 안 보인다 {first}'
+    pick(page, 'bundle-matrix-scroll').evaluate('el => { el.scrollLeft = el.scrollWidth; }')
+    page.wait_for_timeout(500)
+    last = page.evaluate(CUE_JS)
+    shot(page, ctx, 'end')
+    assert not last['straddling'] and not last['covered'], f'끝까지 넘겼는데 오른쪽 단서가 남는다 {last}'
+    save(ctx, {'first': first, 'end': last})
+    pick(page, 'bundle-matrix-scroll').evaluate('el => { el.scrollLeft = 0; }')
+    return finish(page)
+
+
 def overview_sheet(page, ctx):
     open_overview(page, ctx)
     trigger_name = f"{words('agents', 'assignment.executionNode')}: public-node"
@@ -380,3 +427,4 @@ def scenario(probe):
     ))
     for name, run in STATES:
         probe.state(name, run, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    probe.state('overview-cue', overview_cue, widths=CUE_WIDTHS, themes=THEMES, allow=ALLOW)
