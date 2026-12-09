@@ -8,6 +8,8 @@ import {
   collect,
   makeHarness,
   runOptions,
+  sdkInit,
+  sdkResult,
 } from "./claude_sdk_persistent_test_harness.js";
 
 const silentLogger = pino({ level: "silent" });
@@ -43,6 +45,13 @@ function openListener(port: number): Promise<Server> {
   return new Promise<Server>((resolve) => {
     server.listen(port, "127.0.0.1", () => resolve(server));
   });
+}
+
+function soulstreamStatus(isConnected: () => boolean) {
+  return async () => [{
+    name: "soulstream",
+    status: isConnected() ? "connected" as const : "failed" as const,
+  }];
 }
 
 afterEach(async () => {
@@ -170,5 +179,142 @@ describe("ClaudeSdkClient internal MCP listener readiness", () => {
 
     harness.end();
     await turn;
+  });
+});
+
+describe("ClaudeSdkClient internal MCP reconnect before a turn", () => {
+  it("reconnects a failed server once the late listener opens, then hands the input to the CLI", async () => {
+    const port = await reserveClosedPort();
+    const listener = await openListener(port);
+    const calls: string[] = [];
+    let connected = false;
+    const harness = makeHarness({
+      mcpServerStatus: soulstreamStatus(() => connected),
+      reconnectMcpServer: async (serverName) => {
+        calls.push(`reconnect:${serverName}`);
+        connected = true;
+      },
+    });
+    const client = new ClaudeSdkClient({
+      query: (params) => {
+        listener.close();
+        setTimeout(() => void openListener(port).then(() => calls.push("listener")), 150);
+        return harness.queryFn(params);
+      },
+      internalMcpReadyTimeoutMs: 5_000,
+      internalMcpReadyIntervalMs: 25,
+    }, silentLogger);
+    const turn = collect(client.runPersistent(
+      internalMcpRunOptions("failed at startup", `http://127.0.0.1:${port}/mcp`),
+      abortSignal(),
+    ));
+    void harness.nextInput().then(() => calls.push("input"));
+
+    await vi.waitFor(
+      () => expect(calls).toEqual(["listener", "reconnect:soulstream", "input"]),
+      { timeout: 3_000 },
+    );
+
+    harness.end();
+    await turn;
+    await client.close();
+  });
+
+  it("hands the input over without reconnecting when the server is connected", async () => {
+    const port = await reserveClosedPort();
+    await openListener(port);
+    const harness = makeHarness();
+    const client = new ClaudeSdkClient({
+      query: harness.queryFn,
+      internalMcpReadyTimeoutMs: 5_000,
+      internalMcpReadyIntervalMs: 5_000,
+    }, silentLogger);
+    const startedAt = Date.now();
+    const turn = collect(client.runPersistent(
+      internalMcpRunOptions("connected", `http://127.0.0.1:${port}/mcp`),
+      abortSignal(),
+    ));
+
+    await harness.nextInput();
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(harness.mcpServerStatus).toHaveBeenCalledTimes(1);
+    expect(harness.reconnectMcpServer).not.toHaveBeenCalled();
+
+    harness.end();
+    await turn;
+    await client.close();
+  });
+
+  it("warns and still hands the input over when reconnecting keeps failing until the limit", async () => {
+    const port = await reserveClosedPort();
+    await openListener(port);
+    const logger = pino({ level: "silent" });
+    const warn = vi.spyOn(logger, "warn");
+    const harness = makeHarness({
+      mcpServerStatus: soulstreamStatus(() => false),
+      reconnectMcpServer: async () => {
+        throw new Error("still refused");
+      },
+    });
+    const client = new ClaudeSdkClient({
+      query: harness.queryFn,
+      internalMcpReadyTimeoutMs: 200,
+      internalMcpReadyIntervalMs: 25,
+    }, logger);
+    const startedAt = Date.now();
+    const turn = collect(client.runPersistent(
+      internalMcpRunOptions("keeps failing", `http://127.0.0.1:${port}/mcp`),
+      abortSignal(),
+    ));
+
+    await harness.nextInput();
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(150);
+    expect(harness.reconnectMcpServer).toHaveBeenCalledWith("soulstream");
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ serverName: "soulstream", timeoutMs: 200 }),
+      expect.stringContaining("internal MCP"),
+    );
+
+    harness.end();
+    await turn;
+    await client.close();
+  });
+
+  it("reconnects before the next turn of an already running Query", async () => {
+    const port = await reserveClosedPort();
+    await openListener(port);
+    const calls: string[] = [];
+    let connected = true;
+    const harness = makeHarness({
+      mcpServerStatus: soulstreamStatus(() => connected),
+      reconnectMcpServer: async (serverName) => {
+        calls.push(`reconnect:${serverName}`);
+        connected = true;
+      },
+    });
+    const client = new ClaudeSdkClient({
+      query: harness.queryFn,
+      postResultDrainMs: 5,
+      internalMcpReadyTimeoutMs: 5_000,
+      internalMcpReadyIntervalMs: 25,
+    }, silentLogger);
+    const url = `http://127.0.0.1:${port}/mcp`;
+
+    const first = collect(client.runPersistent(internalMcpRunOptions("first", url), abortSignal()));
+    const firstInput = await harness.nextInput();
+    harness.push(sdkInit("sdk-session"));
+    harness.push(sdkResult("sdk-session", firstInput.uuid, "first done"));
+    await first;
+    connected = false;
+    const second = collect(client.runPersistent(internalMcpRunOptions("second", url), abortSignal()));
+    const secondInput = await harness.nextInput();
+    calls.push("input");
+
+    expect(calls).toEqual(["reconnect:soulstream", "input"]);
+    expect(harness.captured).toHaveLength(1);
+
+    harness.push(sdkResult("sdk-session", secondInput.uuid, "second done"));
+    await second;
+    await client.close();
   });
 });

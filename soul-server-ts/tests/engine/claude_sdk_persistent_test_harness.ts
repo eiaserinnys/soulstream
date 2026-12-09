@@ -1,4 +1,5 @@
 import type {
+  McpServerStatus,
   Query as ClaudeSdkQuery,
   SDKControlInterruptResponse,
   SDKMessage,
@@ -19,6 +20,8 @@ export function makeHarness(
     receipt?: SDKControlInterruptResponse;
     deferQueryClose?: boolean;
     getContextUsage?: () => Promise<unknown>;
+    mcpServerStatus?: () => Promise<McpServerStatus[]>;
+    reconnectMcpServer?: (serverName: string) => Promise<void>;
   } = {},
 ) {
   const captured: ClaudeSdkQueryParams[] = [];
@@ -26,6 +29,10 @@ export function makeHarness(
   let activeOutput = createEventQueue<SDKMessage>();
   const interrupt = vi.fn(async () => options.receipt);
   const close = vi.fn();
+  const mcpServerStatus = vi.fn(options.mcpServerStatus
+    ?? (async (): Promise<McpServerStatus[]> => [{ name: "soulstream", status: "connected" }]));
+  const reconnectMcpServer = vi.fn(options.reconnectMcpServer
+    ?? (async (_serverName: string) => undefined));
   const deferredClosedOutputs: Array<ReturnType<typeof createEventQueue<SDKMessage>>> = [];
   const queryFn: ClaudeSdkQueryFn = (params) => {
     captured.push(params);
@@ -44,6 +51,8 @@ export function makeHarness(
       },
       backgroundTasks: vi.fn(async () => false),
       stopTask: vi.fn(async () => undefined),
+      mcpServerStatus,
+      reconnectMcpServer,
       ...(options.getContextUsage !== undefined
         ? { getContextUsage: options.getContextUsage }
         : {}),
@@ -56,6 +65,8 @@ export function makeHarness(
     detached: vi.fn(async (_event: ClaudeClientEvent) => undefined),
     fail: (error: Error) => activeOutput.fail(error),
     interrupt,
+    mcpServerStatus,
+    reconnectMcpServer,
     push: (message: SDKMessage) => activeOutput.push(message),
     end: () => activeOutput.close(),
     queryFn,
