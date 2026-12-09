@@ -32,7 +32,7 @@ export function AgentToolsTab({ editor }: { editor: AgentEditor }) {
       <View>
         <Text style={styles.help}>{label('summary')}</Text>
         <TouchableOpacity testID="agent-tools-details" accessibilityRole="button" accessibilityState={{ expanded: detailsOpen }} aria-expanded={detailsOpen}
-          onPress={() => setDetailsOpen(open => !open)} style={{ minHeight: t.hitTarget.min, justifyContent: 'center', alignSelf: 'flex-start' }}>
+          onPress={() => setDetailsOpen(open => !open)} style={{ minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, justifyContent: 'center', alignSelf: 'flex-start' }}>
           <Text style={[styles.body, { color: t.colors.link }]}>{label('details')}</Text>
         </TouchableOpacity>
         {detailsOpen ? <Text selectable style={styles.help}>{label('scope')}</Text> : null}

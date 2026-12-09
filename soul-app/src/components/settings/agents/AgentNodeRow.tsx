@@ -34,12 +34,12 @@ export function AgentNodeRow({ testID, nodeId, emptyLabel, connected, summary, c
     <View style={{ flex: 1 }}/>
     {onToggle ? <DisclosureIcon expanded={!!expanded}/> : null}
   </>;
-  const headStyle = { flex: 1, minWidth: 0, flexDirection: 'row' as const, alignItems: 'center' as const, gap: t.spacing.sm, minHeight: t.hitTarget.min };
+  const headLayout = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: t.spacing.sm };
   return <View style={{ gap: t.spacing.sm }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm }}>
       {onToggle
-        ? <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={nodeId} accessibilityState={{ expanded: !!expanded }} aria-expanded={!!expanded} style={headStyle} onPress={onToggle}>{head}</TouchableOpacity>
-        : <View testID={testID} style={headStyle}>{head}</View>}
+        ? <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={nodeId} accessibilityState={{ expanded: !!expanded }} aria-expanded={!!expanded} style={{ flex: 1, minWidth: 0, minHeight: t.hitTarget.min, ...headLayout }} onPress={onToggle}>{head}</TouchableOpacity>
+        : <View testID={testID} style={{ flex: 1, minWidth: 0, minHeight: t.hitTarget.min, ...headLayout }}>{head}</View>}
       {action}
     </View>
     {control}
