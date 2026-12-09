@@ -6,7 +6,8 @@ import type { ProfileDraft } from '../../../../../packages/wire-schema/src/agent
 import { useTokens } from '../../../theme';
 import { FrameLoading } from '../../FrameLoading';
 import { GroupedGlassRow, GroupedGlassSheet } from '../../planner/GroupedGlassSheet';
-import { useContextTranslate, WrappedText } from '../context/contextText';
+import { ConditionChips } from '../context/ConditionChips';
+import { WrappedText } from '../context/contextText';
 import { SettingsAction, SettingsFormGroup, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsPickerSheet } from '../SettingsOptionRow';
 import { moveItem, SettingsOrderList } from '../SettingsOrderList';
@@ -16,10 +17,8 @@ import type { ContextBundles } from './useContextBundles';
 /** 번들 순서: 위, 아래, 빼기와 「추가」 시트. 번들 목록은 이 구역 안에서 읽고, 실패하면 이 구역에 문구와 다시 시도를 둔다. */
 export function AgentBundleSection({ draft, list, onChange }: { draft: ProfileDraft; list: ContextBundles; onChange(next: string[]): void }) {
   const { t: translate } = useTranslation();
-  const contextText = useContextTranslate();
   const t = useTokens();
   const styles = useSettingsFormStyles();
-  const identifier = useIdentifierStyle();
   const [sheet, setSheet] = useState(false);
   const ids = draft.context_bundles;
 
@@ -29,23 +28,21 @@ export function AgentBundleSection({ draft, list, onChange }: { draft: ProfileDr
     return {
       name: bundleId, identifierName: true,
       labels: { up: translate('agents:bundle.moveUpLabel', { bundleId }), down: translate('agents:bundle.moveDownLabel', { bundleId }), remove: translate('agents:bundle.removeLabel', { bundleId }) },
-      content: bundle?.description || chips.length ? <View style={{ gap: t.spacing.xxs }}>
+      content: bundle?.description || chips.length ? <View style={{ gap: t.spacing.xs }}>
         {bundle?.description ? <WrappedText style={styles.help}>{bundle.description}</WrappedText> : null}
-        {chips.length ? <WrappedText style={styles.help}>{chips.map((chip, index) => <Text key={chip.key}>
-          {index > 0 ? ' · ' : ''}{chip.labelKey ? contextText(chip.labelKey) : chip.field}{' '}<Text style={identifier}>{chip.values}</Text>
-        </Text>)}</WrappedText> : null}
+        {chips.length ? <ConditionChips chips={chips} style={styles.help}/> : null}
       </View> : null,
     };
   });
 
   return <SettingsFormGroup title={translate('agents:bundle.title')}>
     {ids.length === 0 ? <Text style={styles.help}>{translate('agents:bundle.noReferences')}</Text> : null}
+    <SettingsOrderList rows={rows} layout="stacked" disabled={false} addBlocked={!list.bundles} addLabel={translate('agents:bundle.add')} addTestID="agent-bundle-add"
+      onAdd={() => setSheet(true)} onMove={(index, delta) => onChange(moveItem(ids, index, delta))} onRemove={index => onChange(ids.filter((_, at) => at !== index))}/>
     {list.failed ? <View style={{ gap: t.spacing.sm }}>
       <Text accessibilityRole="alert" style={styles.errorHelp}>{translate('agents:bundle.loadError')}</Text>
       <View style={styles.actions}><SettingsAction testID="agent-bundle-retry" label={translate('agents:retry')} onPress={() => void list.reload()}/></View>
     </View> : list.loading ? <FrameLoading testID="agent-bundle-loading" inline text={translate('agents:bundle.loading')}/> : null}
-    <SettingsOrderList rows={rows} disabled={false} addBlocked={!list.bundles} addLabel={translate('agents:bundle.add')} addTestID="agent-bundle-add"
-      onAdd={() => setSheet(true)} onMove={(index, delta) => onChange(moveItem(ids, index, delta))} onRemove={index => onChange(ids.filter((_, at) => at !== index))}/>
     {sheet && list.bundles ? <AddSheet bundles={list.bundles.filter(bundle => !ids.includes(bundle.bundle_id))} onClose={() => setSheet(false)}
       onPick={bundleId => { setSheet(false); onChange([...ids, bundleId]); }}/> : null}
   </SettingsFormGroup>;

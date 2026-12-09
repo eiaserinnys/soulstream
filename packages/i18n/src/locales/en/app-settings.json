@@ -435,11 +435,11 @@
     "emailRequired": "Enter an email address."
   },
   "agentInstructions": {
+    "atomNodeLabel": "Atom node UUID",
     "atomNodeId": "Atom node UUID {{number}}",
     "atomDepth": "Context {{number}} depth",
     "conditions": "Conditions",
     "conditionsLabel": "Context {{number}} conditions",
-    "conditionField": "Context {{number}} {{label}}",
-    "statusIncluded": "Included"
+    "conditionField": "Context {{number}} {{label}}"
   }
 }

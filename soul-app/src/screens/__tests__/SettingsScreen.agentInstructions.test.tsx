@@ -169,7 +169,7 @@ test('지침: Atom 행을 더해 UUID, mode, depth, 조건을 넣고 저장하�
   fireEvent.changeText(screen.getByTestId('agent-atom-1-condition-agent'), 'sample-writer');
   fireEvent.changeText(screen.getByTestId('agent-atom-1-condition-backend'), 'claude');
   fireEvent.changeText(screen.getByTestId('agent-atom-1-condition-backend'), '');
-  expect(screen.getByText('source: slack, soul-app · agent: sample-writer')).toBeTruthy();
+  expect(screen.getByText(`${words.agents.context.callerSource} slack, soul-app · ${words.agents.agent} sample-writer`)).toBeTruthy();
   expect(dot(screen)).toBeTruthy();
 
   await press(screen, 'settings-scope-save');
@@ -199,7 +199,9 @@ test('조립 결과: 노드 줄을 펼치면 그 노드로만 context-preview PO
     session: { source: 'browser', backend: 'claude', agent: 'sample-writer' },
   });
   expect(screen.getByText('들어감 3 · 빠짐 1')).toBeTruthy();
-  expect(screen.getByText(words.agents.assembly.filteredDetail.replace('{{condition}}', 'backend: codex'))).toBeTruthy();
+  expect(screen.getByText(words.agents.assembly.filteredDetail.replace('{{condition}}', `${words.agents.context.backend} codex`))).toBeTruthy();
+  expect(screen.queryByText('들어감')).toBeNull();
+  expect(screen.getAllByText(words.agents.assembly.excluded)).toHaveLength(1);
   expect(screen.queryByTestId('agent-assembly-assembled-alpha-node')).toBeNull();
 
   await pressLabel(screen, '조립 호출 소스: browser');

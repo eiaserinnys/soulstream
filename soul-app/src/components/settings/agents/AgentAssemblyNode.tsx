@@ -67,6 +67,7 @@ export function AgentAssemblyNode({ nodeId, connected, target, initialBackend, s
   const counts = data ? countRows(rows) : null;
   const summary = !connected ? text('agents:node.disconnected')
     : opened && preview.status === 'loading' ? text('agents:assembly.loading')
+      : opened && preview.status === 'error' ? text('agents:assembly.failed')
       : counts ? [text('agents:assembly.includedCount', { count: counts.included }), text('agents:assembly.excludedCount', { count: counts.excluded }),
         ...(counts.failed ? [text('agents:assembly.failedCount', { count: counts.failed })] : [])].join(' · ') : undefined;
   const busy = preview.status === 'loading';
@@ -74,12 +75,13 @@ export function AgentAssemblyNode({ nodeId, connected, target, initialBackend, s
   const copy = () => void Clipboard.setStringAsync(data?.assembled ?? '').then(() => setCopied(true), () => setCopied(false));
   const option = (value: string) => ({ id: value, label: value });
 
+  const failureBlock = preview.status === 'error' ? <View testID={`agent-assembly-failure-${nodeId}`} style={{ gap: t.spacing.sm }}>
+    <WrappedText accessibilityRole="alert" style={styles.errorHelp}>{preview.message}</WrappedText>
+    <View style={styles.actions}><SettingsAction testID={`agent-assembly-retry-${nodeId}`} label={text('agents:retry')} onPress={() => setAttempt(value => value + 1)}/></View>
+  </View> : null;
   return <AgentNodeRow testID={`agent-assembly-node-${nodeId}`} nodeId={nodeId} connected={connected} summary={summary}
     expanded={connected && expanded} onToggle={connected ? toggle : undefined}
-    note={connected && preview.status === 'error' && opened ? <View style={{ gap: t.spacing.sm }}>
-      <WrappedText accessibilityRole="alert" style={styles.errorHelp}>{preview.message}</WrappedText>
-      <View style={styles.actions}><SettingsAction testID={`agent-assembly-retry-${nodeId}`} label={text('agents:retry')} onPress={() => setAttempt(value => value + 1)}/></View>
-    </View> : null}>
+    note={connected && !expanded && preview.status === 'error' && opened ? failureBlock : null}>
     <View style={{ gap: t.spacing.md }}>
       <SettingsField label={text('agents:context.callerSource')}>
         <SettingsOptionRow pickerMode="picker" truncateSelected label={text('agents:assembly.callerSource')} emptyLabel={source} selected={source}
@@ -96,7 +98,7 @@ export function AgentAssemblyNode({ nodeId, connected, target, initialBackend, s
       {target.kind === 'central' ? <View style={styles.actions}>
         <SettingsAction testID={`agent-assembly-rebuild-${nodeId}`} label={text('agents:assembly.rebuild')} blocked={busy} onPress={() => setAttempt(value => value + 1)}/>
       </View> : null}
-      {preview.status === 'loading' ? <FrameLoading inline text={text('agents:assembly.loading')}/> : null}
+      {preview.status === 'loading' ? <FrameLoading testID={`agent-assembly-loading-${nodeId}`} inline text={text('agents:assembly.loading')}/> : failureBlock}
       {data ? <AgentAssemblySources nodeId={nodeId} rows={rows}/> : null}
       {data ? <View style={{ gap: t.spacing.sm }}>
         <View style={[styles.actions, { gap: t.spacing.sm }]}>

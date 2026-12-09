@@ -3,14 +3,16 @@ import { useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TouchableOpacity, View, type TextInput } from 'react-native';
 import {
-  ATOM_CONTEXT_MODES, CONDITION_FIELDS, conditionSummary, conditionText, updateCondition,
+  ATOM_CONTEXT_MODES, CONDITION_FIELDS, appliesChips, conditionText, updateCondition,
   type AgentAtomContext, type AtomContextMode,
 } from '../../../../../packages/wire-schema/src/agent_profile_context';
 import { useTokens } from '../../../theme';
+import { createPrimitiveRoles } from '../../../theme/surfacePrimitives';
 import { DisclosureIcon } from '../../DisclosureIcon';
 import { GlassButton } from '../../GlassSurface';
 import { SettingsField, SettingsInput, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsOptionRow } from '../SettingsOptionRow';
+import { ConditionChips } from './ConditionChips';
 import { useContextTranslate, WrappedText } from './contextText';
 
 /**
@@ -30,7 +32,8 @@ export function AtomContextFields({ context, number, testIDBase, nodeInputRef, o
   const t = useTokens();
   const styles = useSettingsFormStyles();
   const [open, setOpen] = useState(false);
-  const summary = conditionSummary(context.applies_when);
+  const chips = appliesChips(context.applies_when);
+  const pickerHeight = Math.max(t.hitTarget.min, createPrimitiveRoles(t).buttonSecondary.minHeight);
   const changeDepth = (value: string) => {
     const { depth: _removed, ...withoutDepth } = context;
     const digits = value.replace(/\D/g, '');
@@ -38,17 +41,19 @@ export function AtomContextFields({ context, number, testIDBase, nodeInputRef, o
   };
 
   return <View testID={testIDBase} style={{ gap: t.spacing.md }}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm }}>
-      <View style={styles.grow}>
-        <SettingsInput variant="code" label="" testID={`${testIDBase}-node`} inputRef={nodeInputRef}
-          accessibilityLabel={translate('app-settings:agentInstructions.atomNodeId', { number })}
-          value={context.node_id} onChangeText={value => onChange({ ...context, node_id: value })}/>
+    <SettingsField label={translate('app-settings:agentInstructions.atomNodeLabel')}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm }}>
+        <View style={styles.grow}>
+          <SettingsInput variant="code" label="" testID={`${testIDBase}-node`} inputRef={nodeInputRef}
+            accessibilityLabel={translate('app-settings:agentInstructions.atomNodeId', { number })}
+            value={context.node_id} onChangeText={value => onChange({ ...context, node_id: value })}/>
+        </View>
+        {onRemove ? <GlassButton testID={`${testIDBase}-remove`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
+          accessibilityLabel={translate('agents:context.remove', { number })} onPress={onRemove}>
+          {({ contentColor }) => <Ionicons name="trash-outline" size={t.iconSize.standard} color={contentColor}/>}
+        </GlassButton> : null}
       </View>
-      {onRemove ? <GlassButton testID={`${testIDBase}-remove`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
-        accessibilityLabel={translate('agents:context.remove', { number })} onPress={onRemove}>
-        {({ contentColor }) => <Ionicons name="trash-outline" size={t.iconSize.standard} color={contentColor}/>}
-      </GlassButton> : null}
-    </View>
+    </SettingsField>
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: t.spacing.sm }}>
       <View style={styles.grow}>
         <SettingsField label={translate('agents:context.mode')}>
@@ -59,7 +64,7 @@ export function AtomContextFields({ context, number, testIDBase, nodeInputRef, o
       </View>
       <View style={styles.grow}>
         <SettingsField label={translate('agents:context.depth')}>
-          <SettingsInput variant="code" label="" testID={`${testIDBase}-depth`} keyboardType="number-pad"
+          <SettingsInput variant="code" label="" testID={`${testIDBase}-depth`} keyboardType="number-pad" inputStyle={{ minHeight: pickerHeight }}
             accessibilityLabel={translate('app-settings:agentInstructions.atomDepth', { number })}
             value={context.depth === undefined ? '' : String(context.depth)} onChangeText={changeDepth}/>
         </SettingsField>
@@ -72,7 +77,7 @@ export function AtomContextFields({ context, number, testIDBase, nodeInputRef, o
         <DisclosureIcon expanded={open}/>
         <WrappedText style={styles.body}>{translate('app-settings:agentInstructions.conditions')}</WrappedText>
       </TouchableOpacity>
-      {summary ? <WrappedText selectable testID={`${testIDBase}-summary`} style={[styles.help, styles.identifier]}>{summary}</WrappedText> : null}
+      {chips.length ? <ConditionChips testID={`${testIDBase}-summary`} chips={chips} style={styles.help}/> : null}
     </View>
     {open ? CONDITION_FIELDS.map(({ field, label }) => {
       const fieldLabel = translate('agents:context.conditionLabel', { label: contextText(label) });

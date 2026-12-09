@@ -435,11 +435,11 @@
     "emailRequired": "이메일을 입력해 주세요."
   },
   "agentInstructions": {
+    "atomNodeLabel": "Atom 노드 UUID",
     "atomNodeId": "Atom 노드 UUID {{number}}",
     "atomDepth": "컨텍스트 {{number}} 깊이",
     "conditions": "조건",
     "conditionsLabel": "컨텍스트 {{number}} 조건",
-    "conditionField": "컨텍스트 {{number}} {{label}}",
-    "statusIncluded": "들어감"
+    "conditionField": "컨텍스트 {{number}} {{label}}"
   }
 }

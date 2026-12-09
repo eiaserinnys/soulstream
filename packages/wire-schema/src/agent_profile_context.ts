@@ -21,18 +21,28 @@ export function conditionText(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-export function conditionChips(contexts: readonly AgentAtomContext[]): Array<{ key: string; labelKey: string | null; field: string; values: string }> {
-  const chips = new Map<string, { key: string; labelKey: string | null; field: string; values: string }>();
+export interface ConditionChip { key: string; labelKey: string | null; field: string; values: string }
+
+export function appliesChips(appliesWhen: AgentAtomContext["applies_when"]): ConditionChip[] {
+  return Object.entries(appliesWhen ?? {}).flatMap(([field, value]) => {
+    const values = conditionText(value);
+    if (!values) return [];
+    const labelKey = field === "node_id" ? "agents.assignment.node" : CONDITION_FIELDS.find((item) => item.field === field)?.label ?? null;
+    return [{ key: `${field}:${values}`, labelKey, field, values }];
+  });
+}
+
+export function conditionChips(contexts: readonly AgentAtomContext[]): ConditionChip[] {
+  const chips = new Map<string, ConditionChip>();
   for (const context of contexts) {
-    for (const [field, value] of Object.entries(context.applies_when ?? {})) {
-      const values = conditionText(value);
-      if (!values) continue;
-      const labelKey = field === "node_id" ? "agents.assignment.node" : CONDITION_FIELDS.find((item) => item.field === field)?.label ?? null;
-      const key = `${field}:${values}`;
-      chips.set(key, { key, labelKey, field, values });
-    }
+    for (const chip of appliesChips(context.applies_when)) chips.set(chip.key, chip);
   }
   return Array.from(chips.values());
+}
+
+/** 조건을 번역한 칸 이름과 값으로 쓴 한 줄 글. */
+export function conditionLabeled(appliesWhen: AgentAtomContext["applies_when"], t: Translate): string {
+  return appliesChips(appliesWhen).map((chip) => `${chip.labelKey ? t(chip.labelKey) : chip.field} ${chip.values}`).join(" · ");
 }
 
 export function conditionSummary(appliesWhen: AgentAtomContext["applies_when"]): string {

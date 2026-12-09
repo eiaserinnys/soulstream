@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from card2294_app_agents_helpers import WRITER, assert_layout, detail, enter, open_agent, png, row, save_button, tab, words  # noqa: E402
 from card2294_app_git_helpers import LANGS, WIDTHS, scroll_to, shot  # noqa: E402
 from card2294_app_nav_probe import ALLOW, ROOT, THEMES, WIDE_FROM, modal, save  # noqa: E402
+from card2294_app_instructions_review import STATES as REVIEW_STATES  # noqa: E402
 from card2294_app_tools_mcp_helpers import go_tab  # noqa: E402
 from card2294_app_instructions_helpers import (  # noqa: E402
     CONNECTED, DISCONNECTED, FIRST_TITLE_JS, MONO, MONO_JS, NODE_AGENT, active, assembly_node, assert_tab, check_tabs, check_words,
@@ -99,8 +100,10 @@ def atoms(page, ctx):
     expect(pick(page, 'agent-atom-0-node')).to_have_value('00000000-0000-4000-8000-000000000005')
     expect(pick(page, 'agent-atom-0-summary')).to_be_visible()
     expect(pick(page, 'agent-atom-1-summary')).to_have_count(0)
-    mono = pick(page, 'agent-atom-0-summary').evaluate(MONO_JS)
-    assert any(name in mono['family'].lower() for name in MONO), f'조건 요약이 고정폭이 아니다 {mono}'
+    summary = pick(page, 'agent-atom-0-summary')
+    families = summary.evaluate("el => [...el.querySelectorAll('*')].map(e => getComputedStyle(e).fontFamily.toLowerCase())")
+    assert any(name in family for family in families for name in MONO), f'조건 값이 고정폭이 아니다 {families}'
+    mono = summary.evaluate(MONO_JS)
     assert mono['scrollWidth'] <= mono['clientWidth'] + 1, f'조건 요약이 넘친다 {mono}'
     aligned = mode_aligned(page, 1)
     assert_tab(page, ctx)
@@ -360,5 +363,7 @@ def scenario(probe):
         ('node-agent', node_agent), ('saved', saved), ('op14-focus', focus_after_press), ('op15-tab-escape', tab_and_escape),
     ):
         probe.state(name, run, widths=[390, 834, 1210], themes=THEMES, allow=ALLOW)
+    for name, run, widths in REVIEW_STATES:
+        probe.state(name, run, widths=widths, themes=THEMES, allow=ALLOW)
     probe.state('op16-narrow-overflow', narrow_overflow, widths=[360, 834], themes=THEMES, allow=ALLOW)
     probe.state('op18-resize', resize, widths=[1210], themes=THEMES, allow=ALLOW)
