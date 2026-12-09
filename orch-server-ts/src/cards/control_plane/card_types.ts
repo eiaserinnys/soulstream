@@ -64,9 +64,6 @@ export interface CardRow extends CardAssigneeFields {
   wake_at: Date | null;
   verification_condition?: CardVerificationCondition | null;
   verification_generation?: string | null;
-  verification_eligible_at?: Date | null;
-  verification_reason?: string | null;
-  verification_exception?: string | null;
   waiting_for: string | null;
   limit_resume_session_id: string | null;
   limit_resume_at: Date | null;

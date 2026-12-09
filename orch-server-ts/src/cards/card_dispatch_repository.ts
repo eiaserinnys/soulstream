@@ -8,6 +8,7 @@ import { dependentCards, readCardDependencies } from "./card_dependencies.js";
 import type { DependencyWaiter } from "./card_dependency_release.js";
 export type DispatchCard = CardRow & {
     folder_name: string;
+    verificationReason?: string;
 };
 export type CardSession = {
     session_id: string;
@@ -96,71 +97,18 @@ export class CardDispatchRepository {
         const sql = await this.resolveSql();
         const candidates = await sql<DispatchCard[]> `SELECT c.*,f.name AS folder_name FROM cards c JOIN folders f ON f.id=c.folder_id
           WHERE c.status='awaiting_verification' AND NOT c.archived AND
-            (c.wake_at<=${now} OR c.verification_eligible_at<=${now} OR c.verification_exception IS NOT NULL
-              OR c.verification_condition->>'kind'='dependencies')
+            (c.wake_at<=${now} OR c.verification_condition->>'kind'='dependencies')
           ORDER BY c.wake_at,c.id`;
         const dependencies = await readCardDependencies(sql, candidates
-          .filter(card => card.verification_condition?.kind === "dependencies")
-          .map(card => card.id));
-        for (const card of candidates) {
+          .filter(card => card.verification_condition?.kind === "dependencies").map(card => card.id));
+        return candidates.flatMap<DispatchCard>(card => {
             const predecessors = dependencies.get(card.id);
-            if (card.verification_condition?.kind !== "dependencies") continue;
-            if (!predecessors?.length || !predecessors.every(predecessor => predecessor.met)) {
-                card.verification_eligible_at = null;
-                card.verification_reason = null;
-                continue;
+            if (predecessors?.length && predecessors.every(predecessor => predecessor.met)) {
+                const names = predecessors.map(predecessor => predecessor.number === null ? predecessor.id : "#" + predecessor.number);
+                return [{ ...card, verificationReason: "선행 카드 완료: " + names.join(", ") }];
             }
-            if (card.verification_eligible_at) continue;
-            const reason = "선행 카드 완료: " + predecessors.map(predecessor =>
-                predecessor.number === null ? predecessor.id : "#" + predecessor.number).join(", ");
-            const [eligible] = await sql<Pick<CardRow, "verification_eligible_at" | "verification_reason">[]>`
-              UPDATE cards SET verification_eligible_at=${now},verification_reason=${reason}
-              WHERE id=${card.id} AND status='awaiting_verification' AND NOT archived
-                AND verification_generation=${card.verification_generation ?? null} AND verification_eligible_at IS NULL
-              RETURNING verification_eligible_at,verification_reason`;
-            if (eligible) Object.assign(card, eligible);
-        }
-        return candidates.filter(card => card.verification_eligible_at || card.verification_exception
-            || new Date(card.wake_at!).getTime() <= now.getTime());
-    }
-    async checkGithubVerification(repo: string, number: number) {
-        const token = process.env.GITHUB_TOKEN;
-        const response = await fetch("https://api.github.com/repos/" + repo + "/pulls/" + number, {
-            headers: { Accept: "application/vnd.github+json", ...(token ? { Authorization: "Bearer " + token } : {}) },
-            redirect: "error",
-            signal: AbortSignal.timeout(5000),
+            return new Date(card.wake_at!).getTime() <= now.getTime() ? [card] : [];
         });
-        if (!response.ok) throw new Error("GitHub PR lookup returned HTTP " + response.status);
-        const pr = await response.json() as {
-            state?:string; number?:number; base?:{ref?:string;repo?:{full_name?:string}};
-            merged_at?:string|null; merge_commit_sha?:string|null;
-        };
-        if (pr.number !== number || pr.base?.repo?.full_name?.toLowerCase() !== repo || !pr.base.ref || pr.state !== "closed") return;
-        if (pr.merged_at && !/^[a-f0-9]{40}$/i.test(pr.merge_commit_sha ?? "")) return;
-        await this.reportGithubVerification({repo,number,base:pr.base.ref,
-            mergedAt:pr.merged_at ?? null,mergeSha:pr.merged_at ? pr.merge_commit_sha! : null}, new Date());
-    }
-    async githubVerificationWaits() {
-        const sql = await this.resolveSql();
-        return sql<{repo:string;number:number}[]>`
-          SELECT DISTINCT verification_condition->>'repo' AS repo,(verification_condition->>'number')::double precision AS number
-          FROM cards WHERE status='awaiting_verification' AND NOT archived
-            AND verification_condition->>'kind'='github_pr'
-            AND verification_eligible_at IS NULL AND verification_exception IS NULL`;
-    }
-    async reportGithubVerification(pr: {repo:string;number:number;base:string;mergedAt:string|null;mergeSha:string|null}, now: Date) {
-        const sql = await this.resolveSql();
-        const label = pr.repo + "#" + pr.number + " → " + pr.base;
-        const rows = await sql<{id:string}[]>`
-          UPDATE cards SET verification_eligible_at=${pr.mergedAt ? now : null},
-            verification_reason=${pr.mergedAt ? "GitHub PR 병합: " + label + " (" + pr.mergeSha + ")" : null},
-            verification_exception=${pr.mergedAt ? null : "GitHub PR이 병합 없이 닫혔습니다: " + label}
-          WHERE status='awaiting_verification' AND NOT archived AND verification_condition->>'kind'='github_pr'
-            AND verification_condition->>'repo'=${pr.repo} AND verification_condition->>'number'=${String(pr.number)}
-            AND verification_condition->>'base'=${pr.base}
-            AND verification_eligible_at IS NULL AND verification_exception IS NULL
-          RETURNING id`;
-        return rows.length;
     }
     async running(): Promise<DispatchCard[]> {
         const sql = await this.resolveSql();

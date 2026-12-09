@@ -78,8 +78,6 @@ export type FolderRouteOptions = {
   authBearerToken?: string;
   environment?: string;
   nodeCredentials: import("../node_credentials/types.js").NodeCredentialResolver | null;
-  githubVerificationWaits?: () => Promise<{repo:string;number:number}[]>;
-  reportGithubVerification?: (pr:{repo:string;number:number;base:string;mergedAt:string|null;mergeSha:string|null}) => Promise<number>;
   cardServiceProvider?: () => Promise<CardControlPlaneService>;
   cardExecutionServiceProvider?: () => Promise<import("../cards/card_execution_service.js").CardExecutionService>;
   sendCardSessionMessage?: (

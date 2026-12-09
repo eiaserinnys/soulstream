@@ -8,7 +8,7 @@ export type ServerCardCommand =
  | {type:'RESUME_LONG_LIMIT';sessionId:string;nodeId?:string;expectedVersion:number;admission?:PolicyAdmission}
  | {type:'BLOCK_FOR_LIMIT';sessionId:string;terminationEventId:number|null}
  | {type:'RESUME_SHORT_LIMIT';sessionId:string;resumeAt:string;now:number}
- | {type:'RESUME_VERIFICATION';sessionId:string;wakeAt:string}
+ | {type:'RESUME_VERIFICATION';sessionId:string;wakeAt:string;generation?:string|null}
  | {type:'NOTE_MISSING'};
 
 /** Ordered SQL boundaries; the verdict transitions decide whether each is needed. */

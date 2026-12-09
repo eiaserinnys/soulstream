@@ -1,5 +1,3 @@
-import Fastify from "fastify";
-import { registerCardRoutes } from "../src/cards/card_routes.js";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 import { appendCardEventTx } from "./card-work-postgres-fixture.js";
@@ -15,7 +13,7 @@ const BASE = Date.parse("2026-11-07T05:00:00.000Z");
 const WAKE_TEXT = "[검증 대기 시각] 기다리던 것: 배포 확인. 확인해 결과를 항목에 남기고, 아직이면 다시 검증 대기로 둔다.";
 
 let h: PagePostgresHarness, cards: CardControlPlaneService;
-let dispatcher: CardDispatcher, repo: CardDispatchRepository;
+let dispatcher: CardDispatcher;
 let clock = BASE, orchestrationEnabled = false;
 let sequence = 0;
 const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director" };
@@ -37,7 +35,7 @@ beforeAll(async () => {
   await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES
     ('card_dispatch','{"nodeConcurrency":{"default":2}}','test'),('card_orchestration','{"enabled":false}','test')`;
   const sql = createFolderContentSqlAdapter(h.liveSql);
-  repo = new CardDispatchRepository(async () => sql);
+  const repo = new CardDispatchRepository(async () => sql);
   cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, change => { changes.push(change); });
   dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a",
     repository: repo, cards: async () => cards,
@@ -75,7 +73,7 @@ async function makeWaitCard({ verificationCondition, dependsOn }: { verification
 async function due(id: string) {
   const wakeAt = new Date(BASE - HOUR).toISOString();
   await h.sql`UPDATE cards SET wake_at=${wakeAt} WHERE id=${id}`;
-  return String((await stored(id)).verification_generation);
+  return (await stored(id)).verification_generation ?? wakeAt;
 }
 async function stored(id: string) {
   return (await h.sql<Record<string, unknown>[]>`SELECT * FROM cards WHERE id=${id}`)[0]!;
@@ -165,77 +163,19 @@ it.each([true, false])("wakes when all predecessors are met (already met: %s)", 
   expect((await stored(id)).status).toBe("running");
 });
 
-const pull = { repo: "example/project", number: 2787, base: "main" };
-const merged = { ...pull, mergedAt: "2026-11-07T04:30:00Z", mergeSha: "a".repeat(40) };
-const subscribe = (base = pull.base) => makeWaitCard({ verificationCondition: { kind: "github_pr", ...pull, base } });
-
-it("fans out a verified merge once with replay and the fallback timer", async () => {
-  const first = await subscribe(), second = await subscribe(), otherBase = await subscribe("next");
-  expect(await repo.githubVerificationWaits()).toEqual([{ repo: pull.repo, number: pull.number }]);
-  expect(await repo.reportGithubVerification(merged, new Date(clock))).toBe(2);
-  await due(first);
-  await Promise.all([dispatcher.checkLimits(), dispatcher.checkVerificationWaits(),
-    repo.reportGithubVerification(merged, new Date(clock))]);
-  expect(messages).toHaveBeenCalledTimes(2);
-  expect(messages.mock.calls.map(call => call[0]).sort()).toEqual([owners.get(first), owners.get(second)].sort());
-  expect(messages.mock.calls.every(call => call[1].includes(merged.mergeSha))).toBe(true);
-  expect((await stored(otherBase)).status).toBe("awaiting_verification");
-});
-
-it("records a closed-unmerged exception and leaves a manually resumed card alone", async () => {
-  const closed = await subscribe(), resumed = await subscribe();
-  await cards.setCardStatus({ ...human, cardId: resumed, status: "running", expectedVersion: 2, idempotencyKey: key() });
-  expect(await repo.reportGithubVerification({ ...pull, mergedAt: null, mergeSha: null }, new Date(clock))).toBe(1);
-  await dispatcher.checkVerificationWaits();
-  expect(messages).not.toHaveBeenCalled();
-  expect(await stored(closed)).toMatchObject({ status: "blocked", blocked_detail: expect.stringContaining("병합 없이") });
-  expect(await stored(resumed)).toMatchObject({ status: "running", verification_exception: null });
-});
-
-it("requires the intake token and validates a reported merge", async () => {
-  vi.stubEnv("VERIFICATION_GITHUB_BEARER_TOKEN", "test-verification-token");
-  const app = Fastify();
-  try {
-    registerCardRoutes(app, {
-      nodeCredentials: null,
-      provider: { listFolders: () => [], listSessionAssignments: () => ({}) },
-      accessProvider: { resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) },
-      githubVerificationWaits: () => repo.githubVerificationWaits(),
-      reportGithubVerification: async pr => {
-        const matched = await repo.reportGithubVerification(pr, new Date(clock));
-        await dispatcher.checkVerificationWaits();
-        return matched;
-      },
-    });
-    await subscribe();
-    const url = "/api/cards/verification/github";
-    const headers = { authorization: "Bearer test-verification-token" };
-    expect((await app.inject({ method: "GET", url })).statusCode).toBe(401);
-    expect((await app.inject({ method: "POST", url, payload: merged })).statusCode).toBe(401);
-    expect((await app.inject({ method: "POST", url, headers, payload: { ...merged, mergeSha: null } })).statusCode).toBe(422);
-    expect((await app.inject({ method: "GET", url, headers })).json()).toEqual({ waits: [{ repo: pull.repo, number: pull.number }] });
-    expect((await app.inject({ method: "POST", url, headers, payload: merged })).json()).toEqual({ matched: 1 });
-    expect(messages).toHaveBeenCalledOnce();
-  } finally {
-    await app.close();
-    vi.unstubAllEnvs();
-  }
-});
-
-it("checks GitHub immediately when a new waiter registers", async () => {
-  const id = await subscribe();
-  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({
-    number: pull.number, state: "closed", base: { ref: pull.base, repo: { full_name: pull.repo } },
-    merged_at: merged.mergedAt, merge_commit_sha: merged.mergeSha,
-  }));
-  try {
-    clock = Date.now() + 60_000;
-    dispatcher.acceptMutation(changes.at(-1)!);
-    await dispatcher.drain();
-    expect(fetch).toHaveBeenCalledWith("https://api.github.com/repos/example/project/pulls/2787", expect.any(Object));
-    expect(messages).toHaveBeenCalledOnce();
-    expect((await stored(id)).status).toBe("running");
-  } finally {
-    fetch.mockRestore();
-  }
+it("rejects a wake from an earlier dependency wait sharing the same deadline", async () => {
+  const predecessor = (await cards.createCard({ ...human, folderId: "wake", title: "선행", request: "" })).operation.target_id;
+  const verificationCondition = { kind: "dependencies" } as const;
+  const id = await makeWaitCard({ verificationCondition, dependsOn: [predecessor] });
+  const before = (await cards.getCard(id))!.card;
+  const wakeAt = new Date(before.wake_at!).toISOString();
+  const sessionId = owners.get(id)!;
+  await cards.setCardStatus({ actorKind: "agent", actorSessionId: sessionId, cardId: id,
+    status: "awaiting_verification", expectedVersion: before.version, idempotencyKey: key(),
+    wakeAt, waitingFor: "선행 확인", verificationCondition });
+  const current = (await cards.getCard(id))!.card;
+  expect(current.verification_generation).not.toBe(before.verification_generation);
+  await expect(cards.resumeVerificationCard({ cardId: id, sessionId, wakeAt,
+    generation: before.verification_generation, expectedVersion: current.version })).rejects.toThrow();
+  expect((await stored(id)).status).toBe("awaiting_verification");
 });

@@ -45,7 +45,7 @@ A card is always in one of nine statuses:
 | `queued` | Waiting in the queue; the system runs it when its turn comes. |
 | `running` | An assignee session is working on it. |
 | `blocked` | Work stopped because of a usage limit, an open question, or a missing report. |
-| `awaiting_verification` | The assignee is waiting for something outside the session and wakes at a set time (`wake_at`). |
+| `awaiting_verification` | The assignee is waiting for something outside the session and wakes at `wake_at` or when all prerequisites are met if the wait opts in with `verification_condition: {"kind":"dependencies"}`. |
 | `review` | The work is done and waits for the user to check it. |
 | `on_hold` | Set aside; neither finished nor cancelled. |
 | `done` | Completed. |

@@ -57,7 +57,7 @@ function patchExtras(c:CardDecisionCommand,target:string,extra:DecisionAction[]=
 }
 function status(c:CardDecisionCommand,target:string,conditions:any[]=[],extra:DecisionAction[]=[]){
  put('status',c,`s_${target}`,conditions,patchExtras(c,target,extra));
- if(target==='verification')put('reservation',c,'r_verify',conditions,[write({wake_at:bind('command.wakeAt.iso'),waiting_for:bind('command.waitingFor.trimmed')}),mark('clearLimit')]);
+ if(target==='verification')put('reservation',c,'r_verify',conditions,[write({wake_at:bind('command.wakeAt.iso'),waiting_for:bind('command.waitingFor.trimmed'),verification_condition:bind('command.verificationCondition.nullable'),verification_generation:bind('command.verificationGeneration.nullable')}),mark('clearLimit')]);
  else if(target!=='limit')put('reservation',c,'r_none',conditions,[mark('clearLimit')]);
  else put('reservation',c,'r_none',[...conditions,or([inside('arch_archived'),inside('r_verify')])],[mark('clearLimit')]);
 }

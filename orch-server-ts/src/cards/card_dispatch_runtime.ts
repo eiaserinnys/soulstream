@@ -310,7 +310,7 @@ export async function createCardDispatchRuntime(options: {
           registered = await sql.begin(async tx => {
             const [current] = await tx`SELECT id FROM cards WHERE id=${verification.cardId}
               AND status='awaiting_verification' AND NOT archived AND assignee_session_id=${sessionId}
-              AND version=${verification.version} AND wake_at=${verification.wakeAt} AND verification_exception IS NULL
+              AND version=${verification.version} AND wake_at=${verification.wakeAt}
               AND verification_generation IS NOT DISTINCT FROM ${verification.generation}::text FOR UPDATE`;
             if (!current) return;
             const { row, conflict } = await registerSessionDelivery(tx as unknown as DeliverySqlClient, cardChangeDeliveryRegistration(payload));
@@ -663,12 +663,6 @@ export async function createCardDispatchRuntime(options: {
   return {
     dispatcher,
     serviceProvider,
-    githubVerificationWaits: () => cardDispatchRepository.githubVerificationWaits(),
-    reportGithubVerification: async (pr: Parameters<typeof cardDispatchRepository.reportGithubVerification>[0]) => {
-      const matched = await cardDispatchRepository.reportGithubVerification(pr, new Date());
-      if (matched) await dispatcher.checkVerificationWaits();
-      return matched;
-    },
     executionServiceProvider:async()=>executionService,
     workDispatchServiceProvider,
     sendWorkDelivery,

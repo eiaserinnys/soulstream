@@ -35,6 +35,7 @@ import {
   type CardVerdict,
   type FolderStatus,
   type SupervisedCardSnapshot,
+  type CardVerificationCondition,
 } from "@soulstream/mcp-contract";
 import { cardQuestionOptionLabels, type CardQuestionAttachmentInput, type CardQuestionKind, type CardQuestionOption } from "@soulstream/wire-schema/card-questions";
 import { resolveCardQuestionAnswer, type CardQuestionAnswerInput } from "./card_question_rules.js";
@@ -49,7 +50,6 @@ import { CardRepository } from "./control_plane/card_repository.js";
 import { readCardLinks, replaceCardLinks, type CardLinkInput, type CardLinkQueueTarget } from "./card_links.js";
 import { registerCardNoticesTx, type RegisteredCardNotice } from "./card_notice_registration.js";
 import { CardMaintenanceService, type BulkSetCardStatusInput, type CardMaintenanceChange, type MergeCardsInput, type MergeCardsResult, type UpdateUnstartedFields, type UpdateUnstartedResult, type AuthorizeFolder } from "./card_maintenance_service.js";
-import type { CardVerificationCondition } from "@soulstream/mcp-contract";
 import { dependentCards, readCardDependencies, replaceCardDependencies } from "./card_dependencies.js";
 import type {
   CardRow,
@@ -371,17 +371,13 @@ export class CardControlPlaneService {
       // 감독 판정은 카드가 검수 대기이고 목표가 완료이며 agent 세션이 부를 때만 읽는다.
       const supervises=card.status==='review'&&params.status==='done'&&params.actorKind==='agent'&&params.actorSessionId
         ?(await readCardBoardSessions(sql,card.id)).has(params.actorSessionId):false;
-      const {writes}=await this.humanDecision(sql,card,{...params,type:'SET_STATUS',wakeAt:wakeAt?.toISOString(),waitingFor:waitingFor??undefined},params,eventId,[],
+      if (condition && !(await readCardDependencies(sql, [card.id])).get(card.id)?.length)
+        throw invalid("선행 카드가 하나 이상 필요합니다");
+      const verificationGeneration = condition ? randomUUID() : null;
+      const {writes}=await this.humanDecision(sql,card,{...params,verificationGeneration,type:'SET_STATUS',wakeAt:wakeAt?.toISOString(),waitingFor:waitingFor??undefined},params,eventId,[],
         {...humanCardEvidence(candidates,params.actorSessionId,false),supervises},{lazy:{'formatted.verification':()=>verificationWaitNow(waitingFor!,wakeAt!,new Date(),params.actorSessionId,this.control?.systemTimezone?.() ?? 'UTC')}});
       if(writes.some(write=>write.fields.assignee_session_id===params.actorSessionId))payload.claimed_assignee=true;
       await this.patchDecisionWrites(sql,card,writes,params,eventId,params.outcome);
-      if (params.status === "awaiting_verification") {
-        if (condition?.kind === "dependencies" && !(await readCardDependencies(sql, [card.id])).get(card.id)?.length)
-          throw invalid("선행 카드가 하나 이상 필요합니다");
-        await sql`UPDATE cards SET verification_condition=${condition ? sql.json(condition) : null},
-          verification_generation=${randomUUID()}, verification_eligible_at=NULL,
-          verification_reason=NULL, verification_exception=NULL WHERE id=${card.id}`;
-      }
       if(report!==null) await this.insertReportCommentTx(sql,card,params,writes,reportCommentId!,report);
     });
   }
@@ -718,7 +714,6 @@ export class CardControlPlaneService {
     const actor={actorKind:"system" as const,actorSessionId:null};
     return this.mutateCard({...actor,cardId:params.cardId,expectedVersion:params.expectedVersion,reason:params.reason ?? "검증 대기 시각이 되어 담당을 깨웠습니다"},"resume_card",
       {session_id:params.sessionId,wake_at:params.wakeAt},async(sql,card,eventId)=>{
-      if (card.archived || card.verification_exception || (card.verification_generation ?? null) !== (params.generation ?? null)) return false;
       await this.serverDecision(sql,card,{...params,type:'RESUME_VERIFICATION'},actor,eventId);
     });
   }
@@ -957,7 +952,7 @@ export class CardControlPlaneService {
     for(const write of writes.filter(write=>write.kind==='card')) {
       const fields={...write.fields};
       if (outcome !== undefined && fields.status !== undefined && fields.status !== card.status) fields.outcome=outcome;
-      for(const key of ['now','items'])if(fields[key]!==undefined&&fields[key]!==null)fields[key]=sql.json(fields[key] as never);
+      for(const key of ['now','items','verification_condition'])if(fields[key]!==undefined&&fields[key]!==null)fields[key]=sql.json(fields[key] as never);
       await this.patch(sql,card,fields,params,eventId);
     }
   }

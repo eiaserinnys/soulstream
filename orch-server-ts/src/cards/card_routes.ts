@@ -25,33 +25,12 @@ const mutations:readonly ["POST" | "PATCH",string,CardOperation][]=[
   ["POST","/api/cards/:id/questions/:qid/answer","answer_card_question"],
 ];
 export const cardRouteAuthRequirements:Record<string,boolean>=Object.fromEntries([
-  ["GET /api/cards/verification/github",false],["POST /api/cards/verification/github",false],
   ...mutations.map(([method,path])=>[`${method} ${path}`,true]),
   ["POST /api/cards/:id/execute",true],["GET /api/cards/:id/execution",true],["POST /api/cards/:id/execution-settings",true],
   ["GET /api/cards",true],["GET /api/cards/:id",true],["GET /api/cards/:id/reports",true],
   ["GET /api/cards/:id/messages",true],["POST /api/cards/:id/messages",true],["GET /api/cards/:id/progress",true],
 ]);
 export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOptions) {
-  if (options.githubVerificationWaits && options.reportGithubVerification) {
-    const path = "/api/cards/verification/github";
-    const result = z.object({
-      repo: z.string().regex(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/).transform(repo => repo.toLowerCase()),
-      number: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-      base: z.string().min(1).max(255),
-      mergedAt: z.iso.datetime().nullable(),
-      mergeSha: z.string().regex(/^[a-f0-9]{40}$/i).nullable(),
-    }).strict().refine(pr => Boolean(pr.mergedAt) === Boolean(pr.mergeSha));
-    app.route({method:["GET","POST"],url:path,handler:async (request,reply) => {
-      const auth = verifyServiceBearerAuthorization(request.headers.authorization, {
-        configuredToken: process.env.VERIFICATION_GITHUB_BEARER_TOKEN ?? "", nodeCredentials: null,
-      });
-      if (!auth.ok) return reply.code(auth.statusCode).send({detail:"Service authentication required"});
-      if (request.method === "GET") return {waits: await options.githubVerificationWaits!()};
-      const parsed = result.safeParse(request.body);
-      if (!parsed.success) return reply.code(422).send({detail:"A verified GitHub pull request result is required"});
-      return {matched: await options.reportGithubVerification!(parsed.data)};
-    }});
-  }
   const mutation=z.object({expectedVersion:z.number().int().positive(),idempotencyKey:z.string().min(1)}).strict();
   const confirmBody=z.object({confirmed:z.boolean(),idempotencyKey:z.string().min(1).optional()}).strict();
   const confirmItemId=z.string().regex(/^[1-9][0-9]*$/).transform(Number).refine(Number.isSafeInteger);

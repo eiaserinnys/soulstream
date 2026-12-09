@@ -81,7 +81,7 @@ export function deriveCardDecisionFacts(row:Record<string,any>|null,questions:re
  pending:evidence.pending===true,policyEnabled:evidence.policyEnabled===true,hasAdmission:command.admission!==undefined,admission:evidence.admission??'ok',
  termination:evidence.termination===true,short:evidence.resumeAt!=null,due:c.limit_resume_at!=null&&new Date(c.limit_resume_at).getTime()<=Number(command.now),
  resumeTimeMatch:c.limit_resume_at!=null&&new Date(c.limit_resume_at).toISOString()===command.resumeAt,
- verificationTimeMatch:c.wake_at!=null&&new Date(c.wake_at).toISOString()===command.wakeAt,
+ verificationTimeMatch:!c.archived&&(c.verification_generation??null)===(command.generation??null)&&c.wake_at!=null&&new Date(c.wake_at).toISOString()===command.wakeAt,
  ownerState:evidence.ownerState??'missing',hasNow:command.now!==undefined,nextArchived:command.archived===undefined?c.archived===true:command.archived===true,
  hasArchiveInput:command.archived!==undefined,hasAgentInput:command.agentId!==undefined,hasAssignment:Object.hasOwn(command,'assignee'),move:command.folderId!==undefined&&command.folderId!==c.folder_id,previousOwnerMatch:evidence.previousOwnerMatch===true};
  if(stages){
