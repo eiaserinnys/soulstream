@@ -26,6 +26,7 @@ export const deliveryHandlers = {
     const dispatch = options.sessionMessages;
     if (!dispatch?.deliveryRepositoryProvider) return errorResult("delivery_registration_unavailable");
 
+    await dispatch.moveToPersistentRunNode?.(target);
     const deliveryId = randomUUID();
     const source = "coordinator_request";
     const callerInfo = { ...context.callerInfo, source: "agent", session_id: context.callerSessionId };

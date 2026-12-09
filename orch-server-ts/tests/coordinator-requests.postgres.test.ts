@@ -37,11 +37,17 @@ describe("coordinator requests", () => {
     const firstNode = createActionHarness();
     let node = firstNode;
     const lookup = new SessionDeliveryLookupRepository(sql);
+    const sendsBeforeMove: number[] = [];
+    const moveToPersistentRunNode = async (sessionId: string) => {
+      expect(sessionId).toBe(coordinator);
+      sendsBeforeMove.push(node.sent.length);
+    };
     const makeHost = (deliveryLookup: SessionDeliveryLookupRepository) => ({
       deliveries: deliveryLookup,
       sessionMessages: {
         router: node.router,
         bridge: node.bridge,
+        moveToPersistentRunNode,
         deliveryRepositoryProvider: async () => ledger,
       },
     }) as unknown as McpHostOptions & DeliveryLookupHostOptions;
@@ -89,6 +95,7 @@ describe("coordinator requests", () => {
       });
 
       const sent = await send("요청 본문", "example-card");
+      expect(sendsBeforeMove).toEqual([0]);
       expect(sent.structuredContent).toMatchObject({ ok: true, delivery_id: expect.any(String) });
       const id = sent.structuredContent!.delivery_id as string;
       expect(firstNode.sent).toEqual([expect.objectContaining({

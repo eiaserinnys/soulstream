@@ -71,7 +71,7 @@ export class SessionDeliveryLookupRepository {
       SELECT sessions.session_id FROM system_settings
       JOIN sessions ON sessions.session_id = system_settings.value->>'session_id'
       WHERE setting_key = 'coordinator'
-        AND sessions.metadata @> '[{"type":"persistent_session"}]'::jsonb
+        AND sessions.metadata @> '[{"type":"persistent_session","value":{"enabled":true}}]'::jsonb
     `;
     return rows[0]?.session_id;
   }

@@ -537,6 +537,7 @@ export async function createLiveProductionApplication(
           deliveries: (await persistenceRepositoryProvider()).deliveries,
           sessionRouter: runtimeServices.sessionRouter,
           sessionBridge: runtimeServices.sessionBridge,
+          moveToPersistentRunNode: providers.runtime.sessionActionCommandRoutes.moveToPersistentRunNode,
           warn: context.warn,
         });
       } finally {
@@ -1436,6 +1437,7 @@ export async function createLiveProductionApplication(
             sessionRouter: runtimeServices.sessionRouter,
             sessionBridge: runtimeServices.sessionBridge,
             warn: context.warn,
+            moveToPersistentRunNode: providers.runtime.sessionActionCommandRoutes.moveToPersistentRunNode,
             attemptTokenPrefix: "maintenance",
           });
         } catch (error) {
@@ -1671,6 +1673,7 @@ export async function replayPendingImmediateDeliveriesForNode(input: {
   sessionRouter: OrchestratorRuntimeServices["sessionRouter"];
   sessionBridge: OrchestratorRuntimeServices["sessionBridge"];
   warn(message: string): void;
+  moveToPersistentRunNode?(sessionId: string): Promise<void>;
   attemptTokenPrefix?: "node-ready" | "maintenance";
 }): Promise<void> {
   const attemptTokenPrefix = input.attemptTokenPrefix ?? "node-ready";
@@ -1702,6 +1705,9 @@ export async function replayPendingImmediateDeliveriesForNode(input: {
     try {
       const parsed = sessionDeliveryInterventionPayload(row, attemptToken);
       if (!parsed.ok) throw new Error(parsed.message);
+      if (row.source === "card_created" || row.source === "card_link_unbound" || row.source === "coordinator_request") {
+        await input.moveToPersistentRunNode?.(parsed.value.agentSessionId);
+      }
       const routed = await input.sessionRouter
         .routeExistingSessionPendingCommand(parsed.value);
       const response = await input.sessionBridge.sendPendingCommand(routed);

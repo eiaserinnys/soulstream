@@ -60,7 +60,7 @@ describe("card notices are written to the delivery ledger in the card transactio
 
   async function configureCoordinator() {
     await sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,status,metadata) VALUES
-      ('coordinator','notice-folder','node-a','worker','running','[{"type":"persistent_session"}]')`;
+      ('coordinator','notice-folder','node-a','worker','running','[{"type":"persistent_session","value":{"enabled":true}}]')`;
     await sql`INSERT INTO system_settings(setting_key,value,updated_by)
       VALUES('coordinator','{"session_id":"coordinator"}','test')`;
   }
@@ -108,13 +108,24 @@ describe("card notices are written to the delivery ledger in the card transactio
     expect(await ledger((await cards.createCard(createInput())).operation.target_id)).toEqual([]);
   });
 
+  it("omits new card notices after the coordinator disables persistent mode", async () => {
+    await configureCoordinator();
+    await sql`UPDATE sessions SET metadata='[{"type":"persistent_session","value":{"enabled":false}}]' WHERE session_id='coordinator'`;
+    expect(await ledger((await cards.createCard(createInput())).operation.target_id)).toEqual([]);
+  });
+
   it("replays pending card-created notices after orchestrator and node restarts", async () => {
     await configureCoordinator();
     const warn = vi.fn();
+    const moveToPersistentRunNode = vi.fn(async (sessionId: string) => {
+      expect(sessionId).toBe("coordinator");
+    });
+    const route = vi.fn(async (payload: unknown) => payload);
     const replay = (connectionId: string, attemptTokenPrefix?: "maintenance") => replayPendingImmediateDeliveriesForNode({
       nodeId: "node-a", connectionId, deliveries: new SessionDeliveryRepository(sql as never), warn,
       ...(attemptTokenPrefix ? { attemptTokenPrefix } : {}),
-      sessionRouter: { routeExistingSessionPendingCommand: async (payload: unknown) => payload } as never,
+      moveToPersistentRunNode,
+      sessionRouter: { routeExistingSessionPendingCommand: route } as never,
       sessionBridge: { sendPendingCommand: nodeSend } as never,
     });
     const first = (await cards.createCard(createInput())).operation.target_id;
@@ -122,6 +133,8 @@ describe("card notices are written to the delivery ledger in the card transactio
     const second = (await cards.createCard(createInput())).operation.target_id;
     await replay("connection-2");
 
+    expect(moveToPersistentRunNode).toHaveBeenCalledTimes(2);
+    expect(moveToPersistentRunNode.mock.invocationCallOrder[0]).toBeLessThan(route.mock.invocationCallOrder[0]!);
     expect(nodeSend.mock.calls.map(([sent]) => sent.delivery_id)).toEqual([`card:${first}:created`, `card:${second}:created`]);
     expect((await ledger(first))[0]).toMatchObject({ state: "queued" });
     expect((await ledger(second))[0]).toMatchObject({ state: "queued" });
@@ -190,7 +203,7 @@ describe("card notices are written to the delivery ledger in the card transactio
     const ended = (await cards.createCard({ ...human, folderId: "notice-folder", title: "종료", request: "", idempotencyKey: key() })).operation.target_id;
     await sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,status,metadata) VALUES
       ('target-session','notice-folder','node-a','worker','running','[]'),
-      ('coordinator','notice-folder','node-a','worker','running','[{"type":"persistent_session"}]')`;
+      ('coordinator','notice-folder','node-a','worker','running','[{"type":"persistent_session","value":{"enabled":true}}]')`;
     await sql`UPDATE cards SET assignee_kind='session',assignee_session_id='target-session',status='running' WHERE id=${target}`;
     await sql`UPDATE cards SET status='done' WHERE id=${ended}`;
     const owner = { actorKind: "agent" as const, actorSessionId: "owner" };
@@ -216,12 +229,15 @@ describe("card notices are written to the delivery ledger in the card transactio
     expect(changes.find(change => change.committedCard?.id === unstarted && change.previousStatus === "todo")?.committedCard?.status).toBe("queued");
 
     const warn = vi.fn();
+    const moveToPersistentRunNode = vi.fn(async (_sessionId: string) => {});
     const replay = (connectionId: string) => replayPendingImmediateDeliveriesForNode({
       nodeId: "node-a", connectionId, deliveries: new SessionDeliveryRepository(sql as never), warn,
+      moveToPersistentRunNode,
       sessionRouter: { routeExistingSessionPendingCommand: async (payload: unknown) => payload } as never,
       sessionBridge: { sendPendingCommand: nodeSend } as never,
     });
     await replay("orchestrator-restart");
+    expect(moveToPersistentRunNode).not.toHaveBeenCalled();
     expect(nodeSend.mock.calls.filter(([sent]) => sent.delivery_id === delivery!.delivery_id)).toHaveLength(1);
 
     await sql`INSERT INTO system_settings(setting_key,value,updated_by)
@@ -239,6 +255,7 @@ describe("card notices are written to the delivery ledger in the card transactio
     expect(request).toMatchObject({ target_session_id: "coordinator", state: "pending", caller_info: { source: "system" } });
     expect(request.payload.text).toContain("종료 · done · 보관 아니오");
     await replay("node-restart");
+    expect(moveToPersistentRunNode.mock.calls).toEqual([["coordinator"]]);
     expect(nodeSend.mock.calls.filter(([sent]) => sent.delivery_id === request.delivery_id)).toEqual([[
       expect.objectContaining({ extra_context_items: [{
         key: "coordinator_request",
