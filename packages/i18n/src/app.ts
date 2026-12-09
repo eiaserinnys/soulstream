@@ -20,6 +20,7 @@ import koPersistent from "./locales/ko/persistent.json";
 import koSessions from "./locales/ko/sessions.json";
 import koSettings from "./locales/ko/settings.json";
 import koUi from "./locales/ko/ui.json";
+import koWebhooks from "./locales/ko/webhooks.json";
 import enAppShell from "./locales/en/app-shell.json";
 import enAppCards from "./locales/en/app-cards.json";
 import enAppChat from "./locales/en/app-chat.json";
@@ -38,6 +39,7 @@ import enPersistent from "./locales/en/persistent.json";
 import enSessions from "./locales/en/sessions.json";
 import enSettings from "./locales/en/settings.json";
 import enUi from "./locales/en/ui.json";
+import enWebhooks from "./locales/en/webhooks.json";
 import jaAppShell from "./locales/ja/app-shell.json";
 import jaAppCards from "./locales/ja/app-cards.json";
 import jaAppChat from "./locales/ja/app-chat.json";
@@ -56,6 +58,7 @@ import jaPersistent from "./locales/ja/persistent.json";
 import jaSessions from "./locales/ja/sessions.json";
 import jaSettings from "./locales/ja/settings.json";
 import jaUi from "./locales/ja/ui.json";
+import jaWebhooks from "./locales/ja/webhooks.json";
 import zhHansAppShell from "./locales/zh-Hans/app-shell.json";
 import zhHansAppCards from "./locales/zh-Hans/app-cards.json";
 import zhHansAppChat from "./locales/zh-Hans/app-chat.json";
@@ -74,6 +77,7 @@ import zhHansPersistent from "./locales/zh-Hans/persistent.json";
 import zhHansSessions from "./locales/zh-Hans/sessions.json";
 import zhHansSettings from "./locales/zh-Hans/settings.json";
 import zhHansUi from "./locales/zh-Hans/ui.json";
+import zhHansWebhooks from "./locales/zh-Hans/webhooks.json";
 
 export * from "./languages";
 
@@ -98,6 +102,7 @@ export const appDictionaries = {
     "sessions": koSessions,
     "settings": koSettings,
     "ui": koUi,
+    "webhooks": koWebhooks,
   },
   "en": {
     "shared": enShared,
@@ -119,6 +124,7 @@ export const appDictionaries = {
     "sessions": enSessions,
     "settings": enSettings,
     "ui": enUi,
+    "webhooks": enWebhooks,
   },
   "ja": {
     "shared": jaShared,
@@ -140,6 +146,7 @@ export const appDictionaries = {
     "sessions": jaSessions,
     "settings": jaSettings,
     "ui": jaUi,
+    "webhooks": jaWebhooks,
   },
   "zh-Hans": {
     "shared": zhHansShared,
@@ -161,5 +168,6 @@ export const appDictionaries = {
     "sessions": zhHansSessions,
     "settings": zhHansSettings,
     "ui": zhHansUi,
+    "webhooks": zhHansWebhooks,
   },
 };

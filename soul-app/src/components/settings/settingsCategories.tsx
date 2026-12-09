@@ -1,6 +1,7 @@
 import type Ionicons from '@expo/vector-icons/Ionicons';
 import type React from 'react';
 import { AgentsSettingsSection } from './agents/AgentsSettingsSection';
+import { AccessLinksSettingsSection } from './access-links/AccessLinksSettingsSection';
 import { AIBackendSettingsSection } from './AIBackendSettingsSection';
 import { CardDispatchSettingsSection } from './CardDispatchSettingsSection';
 import { ConnectionSettingsSection } from './ConnectionSettingsSection';
@@ -26,6 +27,7 @@ import { UsageStatsSettingsSection } from './usage-stats/UsageStatsSettingsSecti
 export type SettingsCategory =
   | 'display'
   | 'owned-agents'
+  | 'access-links'
   | 'connection'
   | 'agents'
   | 'nodes'
@@ -89,6 +91,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
     screen: ({ flattened, host }) => <DisplaySettingsSection flattened={flattened} {...host.display}/> },
   { id: 'owned-agents', group: 'personal', labelKey: 'settings:tabs.owned_agents.label', descriptionKey: 'app-settings:settingsCategories.namesAndConnectionKeys', icon: 'people-outline',
     screen: ({ flattened, serverUrl, active }) => <OwnedAgentsSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
+  { id: 'access-links', group: 'personal', labelKey: 'settings:tabs.access_links.label', descriptionKey: 'app-settings:settingsCategories.issueAndRevokeLinks', icon: 'link-outline',
+    screen: ({ flattened, serverUrl, active }) => <AccessLinksSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/>,
+    nested: { destination: 'accessLinks', backLabelKey: 'app-settings:settingsScreen.backToAccessLinks', create: { id: 'access-link-add', labelKey: 'webhooks:access.create' } } },
   { id: 'connection', group: 'personal', labelKey: 'app-settings:settingsCategories.serverConnection', descriptionKey: 'app-settings:settingsCategories.serverAddressAndConnectionTest', icon: 'server-outline',
     screen: ({ flattened, host }) => <ConnectionSettingsSection flattened={flattened} {...host.connection}/> },
   { id: 'agents', group: 'agents', adminOnly: true, labelKey: 'settings:tabs.agents.label', descriptionKey: 'app-settings:settingsCategories.agentProfiles', icon: 'person-circle-outline',

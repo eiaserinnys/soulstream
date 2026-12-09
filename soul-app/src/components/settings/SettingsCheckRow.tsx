@@ -5,8 +5,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTokens, type DesignTokens } from '../../theme';
 
 /** One choice of a multi-check list. The whole row toggles; a locked row keeps its value and stays focusable. */
-export function SettingsCheckRow({ label, checked, onPress, disabled = false, divider = true, testID }: {
-  label: string; checked: boolean; onPress(): void; disabled?: boolean; divider?: boolean; testID?: string;
+export function SettingsCheckRow({ label, help, checked, onPress, disabled = false, divider = true, testID }: {
+  label: string; /** 라벨 아래 한 줄 설명. 없으면 라벨만 선다. */ help?: string; checked: boolean; onPress(): void; disabled?: boolean; divider?: boolean; testID?: string;
 }) {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -28,21 +28,27 @@ export function SettingsCheckRow({ label, checked, onPress, disabled = false, di
     },
   } : {};
   return <TouchableOpacity {...(webProps as object)} ref={row} testID={testID} accessibilityRole="checkbox" accessibilityLabel={label}
-    accessibilityState={{ checked, disabled }} onPress={press} style={[styles.row, !divider && styles.last, disabled && styles.locked]}>
+    accessibilityState={{ checked, disabled }} onPress={press} style={[styles.row, help ? styles.helped : undefined, !divider && styles.last, disabled && styles.locked]}>
     <View style={[styles.box, checked && styles.checked]}>
       {checked ? <Ionicons name="checkmark" size={t.foundation.typography.label.fontSize} color={t.colors.accentText} /> : null}
     </View>
-    <Text numberOfLines={1} style={styles.label}>{label}</Text>
+    <View style={styles.text}>
+      <Text numberOfLines={1} style={styles.label}>{label}</Text>
+      {help ? <Text style={styles.help}>{help}</Text> : null}
+    </View>
   </TouchableOpacity>;
 }
 
 function makeStyles(t: DesignTokens) {
   return StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, minHeight: t.hitTarget.min, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.colors.border },
+    helped: { paddingVertical: t.spacing.sm },
     last: { borderBottomWidth: 0 },
     locked: { opacity: 0.45 },
     box: { width: t.iconSize.prominent, height: t.iconSize.prominent, borderRadius: t.radius.mark, borderWidth: 1, borderColor: t.colors.textPlaceholder, alignItems: 'center', justifyContent: 'center' },
     checked: { backgroundColor: t.colors.accent, borderColor: t.colors.accent },
-    label: { ...t.foundation.typography.body, flex: 1, minWidth: 0, color: t.colors.textPrimary },
+    text: { flex: 1, minWidth: 0 },
+    label: { ...t.foundation.typography.body, color: t.colors.textPrimary },
+    help: { ...t.foundation.typography.body, color: t.colors.textMuted },
   });
 }

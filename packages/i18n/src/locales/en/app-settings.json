@@ -23,7 +23,8 @@
     "chooseASettingToChange": "Choose a setting to change.",
     "working": "Working…",
     "backToAgents": "Back to the previous agent screen",
-    "backToUsers": "Back to users"
+    "backToUsers": "Back to users",
+    "backToAccessLinks": "Back to access links"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI connections and usage",
@@ -364,7 +365,8 @@
     "agentProfiles": "Profiles and models",
     "screenAndActionHistory": "Screens and actions",
     "signInAndFolderAccess": "Sign-in and folders",
-    "storageConnections": "R2 bucket access"
+    "storageConnections": "R2 bucket access",
+    "issueAndRevokeLinks": "Issue and revoke links"
   },
   "usageStatsSettingsSection": {
     "allProjects": "All projects",
@@ -433,5 +435,8 @@
     "admin": "Admin",
     "deleteUser": "Delete user",
     "emailRequired": "Enter an email address."
+  },
+  "accessLinksSettings": {
+    "qrLabel": "Access link QR code"
   }
 }

@@ -57,6 +57,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
   const savedWorkspace = ownsSavedWorkspace ? continuity?.getViewState<SettingsWorkspaceContinuityState>(SETTINGS_WORKSPACE_CONTINUITY_KEY) : undefined;
   const [category, setCategory] = useState<SettingsCategory | null>(connectionOnly ? 'connection' : initialCategory ?? savedWorkspace?.category ?? null);
   const [destinations, setDestinations] = useState<SettingsDestinations>(() => ({
+    accessLinks: savedWorkspace?.accessLinks ?? SETTINGS_LIST_DESTINATIONS.accessLinks,
     agents: savedWorkspace?.agents ?? SETTINGS_LIST_DESTINATIONS.agents,
     jobs: savedWorkspace?.jobs ?? SETTINGS_LIST_DESTINATIONS.jobs,
     persistent: initialPersistentDestination ?? savedWorkspace?.persistent ?? SETTINGS_LIST_DESTINATIONS.persistent,

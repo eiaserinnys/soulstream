@@ -17,7 +17,9 @@ export type SettingsPersistentDestination = { kind: 'list' } | { kind: 'editor';
 export type SettingsAgentsDestination = { kind: 'list' } | { kind: 'editor'; agentId?: string; nodeAgentId?: string };
 export type SettingsSkillDestination = { kind: 'list' } | { kind: 'detail'; target: 'skill' | 'catalog'; name: string };
 export type SettingsUserDestination = { kind: 'list' } | { kind: 'editor'; email?: string };
+export type SettingsAccessLinkDestination = { kind: 'list' } | { kind: 'editor' };
 export interface SettingsDestinations {
+  accessLinks: SettingsAccessLinkDestination;
   agents: SettingsAgentsDestination;
   jobs: SettingsJobDestination;
   persistent: SettingsPersistentDestination;
@@ -25,7 +27,7 @@ export interface SettingsDestinations {
   users: SettingsUserDestination;
 }
 export type SettingsDestinationKey = keyof SettingsDestinations;
-export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { agents: { kind: 'list' }, jobs: { kind: 'list' }, persistent: { kind: 'list' }, skills: { kind: 'list' }, users: { kind: 'list' } };
+export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { accessLinks: { kind: 'list' }, agents: { kind: 'list' }, jobs: { kind: 'list' }, persistent: { kind: 'list' }, skills: { kind: 'list' }, users: { kind: 'list' } };
 export interface SettingsWorkspaceState {
   category: SettingsCategory | null;
   wide: boolean;
