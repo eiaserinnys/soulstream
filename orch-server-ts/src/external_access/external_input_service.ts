@@ -15,7 +15,7 @@ import {
   type SessionActionCommandRouteOptions,
 } from "../session/session_action_command_routes.js";
 import type { JsonObject } from "../http/route_validation.js";
-import type { ExternalAccessGrant, WebhookReactionRules } from "./external_access_grant_repository.js";
+import { MAX_WEBHOOK_REACTION_ROWS, type ExternalAccessGrant, type WebhookReactionRules } from "./external_access_grant_repository.js";
 import { ExternalAccessTokenBucket } from "./external_access_token_bucket.js";
 
 /**
@@ -251,25 +251,29 @@ export class ExternalInputService {
       if (inserted.length > 0 && options.webhook_body !== undefined) {
         const [current] = await tx<{ reaction_rules: WebhookReactionRules | null }[]>`
           SELECT reaction_rules FROM external_access_grants
-          WHERE id = ${grant.id} FOR NO KEY UPDATE
+          WHERE id = ${grant.id}
+            AND jsonb_array_length(reaction_rules->'keys') > 0
+          FOR NO KEY UPDATE
         `;
         const rules = current?.reaction_rules;
-        if (rules && rules.keys.length > 0) {
+        if (rules) {
           const body = options.webhook_body;
           let enabled = rules.new_rows_enabled;
           if (body && rules.keys.every((key) => Object.hasOwn(body, key))) {
             const values = rules.keys.map((key) => body[key]);
             const row = rules.rows.find((item) => reactionValuesEqual(item.values, values));
-            if (row) {
-              row.last_seen_at = intendedCreatedAt;
-              enabled = row.enabled;
-            } else {
-              rules.rows.push({ values, enabled, last_seen_at: intendedCreatedAt });
+            if (row || rules.rows.length < MAX_WEBHOOK_REACTION_ROWS) {
+              if (row) {
+                row.last_seen_at = intendedCreatedAt;
+                enabled = row.enabled;
+              } else {
+                rules.rows.push({ values, enabled, last_seen_at: intendedCreatedAt });
+              }
+              await tx`
+                UPDATE external_access_grants SET reaction_rules = ${tx.json(asPostgresJsonValue(rules))}
+                WHERE id = ${grant.id}
+              `;
             }
-            await tx`
-              UPDATE external_access_grants SET reaction_rules = ${tx.json(asPostgresJsonValue(rules))}
-              WHERE id = ${grant.id}
-            `;
           }
           if (!enabled) {
             await tx`

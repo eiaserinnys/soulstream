@@ -48,6 +48,7 @@
     "rulesNewRows": "新しい組み合わせに反応",
     "rulesEmpty": "組み合わせはまだありません",
     "rulesLoadError": "反応ルールを読み込めませんでした。",
+    "rulesLimit": "反応ルールの一覧が上限に達しました。",
     "rulesSaveError": "反応ルールを保存できませんでした。",
     "rulesSaveFields": "フィールドを保存",
     "rulesValueHint": "テキストまたは JSON を入力します。数字やキーワードを文字列として扱う場合は二重引用符で囲みます。",

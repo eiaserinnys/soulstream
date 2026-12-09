@@ -5,7 +5,7 @@ import type { AttachmentRef } from "@soulstream/wire-schema/attachments";
 import { attachmentRefsOf, collectCardAttachmentRefs, validateCardSourceRefsTx } from "./card_attachment_refs.js";
 import { mergeCardSourceAttachmentRefs, resolveCardLegacySourceRefsTx } from "./card_attachment_legacy_refs.js";
 import { makeCardNow, type CardItem } from "./card_item_rules.js";
-import { patchCardTx } from "./control_plane/card_patch.js";
+import { patchCardContentTx } from "./control_plane/card_patch.js";
 import type { CardRow, FolderActorParams, FolderOperationRow, RepositorySql } from "./control_plane/card_types.js";
 
 export type BulkStatus = "todo" | "queued" | "on_hold" | "cancelled";
@@ -139,7 +139,7 @@ export async function appendCardAttachmentsTx(
   actor: FolderActorParams,
   eventId: number | null,
 ): Promise<void> {
-  await patchCardTx(sql, card, {
+  await patchCardContentTx(sql, card, {
     attachments: sql.json(unionAttachments(card.attachments ?? [], attachments).attachments),
     attachment_refs: sql.json(mergeCardSourceAttachmentRefs([...attachmentRefsOf(card.attachment_refs), ...refs], [])),
   }, actor, eventId);

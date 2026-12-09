@@ -24,7 +24,7 @@ function harness(overrides:Record<string,unknown>={},options:{pending?:boolean;o
   mutate:async(p:any)=>{await p.apply(sql,1);return {idempotent:false,operation:{payload_json:p.payload}};}};
  Object.assign(service,{repo:{getCard:async()=>structuredClone(card)},repoSql:sql,core});
  const maintenance=new CardMaintenanceService({sql,repo:{},core,
-  patchTx:async(_sql:unknown,_card:unknown,fields:Record<string,unknown>)=>Object.assign(card,fields,{version:card.version+1}),
+  patchDecisionTx:async(_sql:unknown,_card:unknown,writes:{kind:string;fields:Record<string,unknown>}[])=>{Object.assign(card,...writes.filter(write=>write.kind==='card').map(write=>write.fields),{version:card.version+1});},
   statusTx:(sql:RepositorySql,card:CardRow,eventId:number,p:any,payload:any)=>(service as any).applyStatusTx(sql,card,eventId,p,payload,'bulk_idle'),afterCommit:async()=>{}});
  Object.assign(service,{maintenance});
  return {service,queries,card};

@@ -18,11 +18,13 @@ it("calls session_delete in a transaction", async () => {
 
 it("calls onCardsUpdated only after the transaction commits, once per released card", async () => {
   const order: string[] = [];
+  const statements: string[] = [];
   const sql = fakeSql((text) => {
+    statements.push(text);
     if (text.includes("FROM cards")) {
       return [
-        { id: "card-a", folder_id: "folder-a" },
-        { id: "card-b", folder_id: "folder-b" },
+        limitBlockedCard("card-a", "folder-a"),
+        limitBlockedCard("card-b", "folder-b"),
       ];
     }
     if (text.includes("INSERT INTO folder_operations")) return [{}];
@@ -46,6 +48,9 @@ it("calls onCardsUpdated only after the transaction commits, once per released c
     "callback:card-a:folder-a",
     "callback:card-b:folder-b",
   ]);
+  const release = statements.filter((text) => text.includes("UPDATE cards SET"));
+  expect(release).toHaveLength(2);
+  expect(statements.findIndex((text) => text.includes("session_delete"))).toBeGreaterThan(statements.lastIndexOf(release[1]!));
 });
 
 it("does not call onCardsUpdated when no card reserved the deleted session", async () => {
@@ -57,6 +62,14 @@ it("does not call onCardsUpdated when no card reserved the deleted session", asy
   ).deleteSession({ sessionId: "session-a" });
   expect(onCardsUpdated).not.toHaveBeenCalled();
 });
+
+function limitBlockedCard(id: string, folderId: string) {
+  return {
+    id, folder_id: folderId, status: "blocked", blocked_kind: "limit", blocked_detail: null, archived: false, outcome: null, now: null,
+    assignee_kind: "session", assignee_session_id: "session-a", limit_resume_session_id: "session-a", limit_resume_at: null,
+    wake_at: null, waiting_for: null, items: [],
+  };
+}
 
 /**
  * `sql(writes)` 조각 호출은 문자열 배열이 아니므로 문장 판별에서 비운다.

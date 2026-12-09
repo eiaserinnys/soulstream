@@ -20,7 +20,7 @@ function harness() {
       await params.apply(sql,1);
       return {operation:{payload_json:params.payload},idempotent:false};
     }},
-    patch:async(_sql:unknown,_row:unknown,fields:Record<string,unknown>)=>{row={...row,...fields,version:row.version+1} as CardRow;},
+    patchDecided:async(_sql:unknown,_row:unknown,write:{fields:Record<string,unknown>})=>{row={...row,...write.fields,version:row.version+1} as CardRow;},
   });
   return {service,row:()=>row};
 }
