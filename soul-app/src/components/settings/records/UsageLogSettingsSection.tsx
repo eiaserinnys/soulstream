@@ -1,5 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, Text, TouchableOpacity, View } from 'react-native';
 
 import { clock24Options } from '../../../../../packages/i18n/src/app';
 import { ApiHttpError } from '../../../api/clientCore';
@@ -89,7 +90,14 @@ function UsageLog({ flattened, serverUrl, active }: Props) {
 /** 세션 통계의 날짜 줄과 같은 원형 단추. 막힌 동안에도 단추를 끄지 않아 초점이 남는다. */
 function DayButton({ testID, glyph, label, blocked = false, onPress }: { testID: string; glyph: string; label: string; blocked?: boolean; onPress(): void }) {
   const t = useTokens();
-  return <GlassButton testID={testID} iconOnly variant="plain" borderRadius={t.foundation.radius.capsule} accessibilityLabel={label} busy={blocked} onPress={onPress}>
+  const button = useRef<View>(null);
+  // 막힌 동안 단추를 끄면 웹에서 초점이 BODY로 빠진다. 속성만 직접 달고 처리 중 표시는 뗀다.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = button.current as unknown as Element | null;
+    if (blocked) { node?.setAttribute('aria-disabled', 'true'); node?.removeAttribute('aria-busy'); } else node?.removeAttribute('aria-disabled');
+  }, [blocked]);
+  return <GlassButton buttonRef={button} testID={testID} iconOnly variant="plain" borderRadius={t.foundation.radius.capsule} accessibilityLabel={label} busy={blocked} onPress={onPress}>
     <Text style={{ ...t.foundation.typography.section, color: t.colors.accent }}>{glyph}</Text>
   </GlassButton>;
 }
