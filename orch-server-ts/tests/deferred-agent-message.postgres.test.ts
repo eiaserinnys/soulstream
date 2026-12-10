@@ -3,10 +3,12 @@ import { expect, it, vi } from "vitest";
 import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
 import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
 import type { EventIngressEnvelope } from "../src/node/event_ingress_types.js";
+import { admitDurableHumanIntervention } from "../src/session/session_action_command_delivery.js";
+import { intervenePayload } from "../src/session/session_action_command_payloads.js";
 import { registerDeferredAgentMessage } from "../src/session/deferred_agent_message.js";
 import { createPagePostgresHarness } from "./page/page_postgres_harness.js";
 
-it("registers replayed messages once and rejects a restricted sender", async () => {
+it("reuses the normal relay ledger row on replay and rejects a restricted sender", async () => {
   const db = await createPagePostgresHarness({ currentSchema: true });
   try {
     await db.sql`INSERT INTO sessions(session_id, status) VALUES ('sender', 'running'), ('recipient', 'running')`;
@@ -15,13 +17,15 @@ it("registers replayed messages once and rejects a restricted sender", async () 
     const deliveryId = randomUUID();
     const rejectedId = randomUUID();
     const warn = vi.fn();
-    const event: EventIngressEnvelope = {
+    const event = {
       stream_id: randomUUID(),
       source_seq: 1,
       session_id: "recipient",
       event_type: "deferred_agent_message",
       payload: {
         delivery_id: deliveryId,
+        completion_id: "upstream-completion",
+        relation_key: "upstream-relation",
         text: "kept during outage",
         caller_info: { source: "agent", caller_session_id: "sender" },
       },
@@ -30,7 +34,14 @@ it("registers replayed messages once and rejects a restricted sender", async () 
       semantic_dedupe_key: null,
       session_effect: null,
       payload_hash: "a".repeat(64),
-    };
+    } satisfies EventIngressEnvelope;
+    const normalRelay = intervenePayload(event.session_id, { ...event.payload, user: "agent", created_at: event.created_at });
+    if (!normalRelay.ok) throw new Error(normalRelay.message);
+    const admitted = await admitDurableHumanIntervention({
+      router: { requireNodeForExistingSession: async () => { throw new Error("node disconnected"); } },
+      deliveryRepositoryProvider: async () => deliveries,
+    }, normalRelay.value);
+    expect(admitted.conflict).toBe(false);
     expect(await registerDeferredAgentMessage(event, deliveries, sessions, warn)).toBe("registered");
     expect(await registerDeferredAgentMessage(event, deliveries, sessions, warn)).toBe("registered");
     expect(await registerDeferredAgentMessage({

@@ -23,7 +23,9 @@ export async function registerDeferredAgentMessage(
     return "rejected";
   };
   if (typeof payload.text !== "string"
-    || (payload.caller_info !== undefined && !isRecord(payload.caller_info))) {
+    || (payload.caller_info !== undefined && !isRecord(payload.caller_info))
+    || (payload.completion_id !== undefined && typeof payload.completion_id !== "string")
+    || (payload.relation_key !== undefined && typeof payload.relation_key !== "string")) {
     return reject("invalid_payload");
   }
   if (!await sessions.getSessionOwnerNode(event.session_id)) return reject("recipient_missing");
@@ -36,6 +38,8 @@ export async function registerDeferredAgentMessage(
         user: "agent",
         callerInfo: payload.caller_info,
         deliveryId,
+        completionId: payload.completion_id,
+        relationKey: payload.relation_key,
         createdAt: event.created_at,
       },
     );

@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 import { MESSAGE_RECIPIENT_DENIED, readOrchErrorEnvelopeText } from "@soulstream/mcp-contract";
 import type { EventOutbox } from "../upstream/event_outbox.js";
-import { isConnectionRefused, PersistenceHostRequestError } from "../control_plane/persistence_host_transport.js";
+import { isConnectionRefused, PersistenceHostRequestError, RESTART_WINDOW_STATUSES } from "../control_plane/persistence_host_transport.js";
 
 import {
   ensureHumanDeliveryIdentity,
@@ -219,58 +219,67 @@ async function relayThroughOrch(
   }
 
   const client = new OrchInterveneClient(orch, deps.fetchImpl);
-  try {
-    const ack = await client.send(request);
-    if (ack.verdict.kind === "unknown") {
-      deps.logger.warn(
-        { targetSessionId: request.agentSessionId, reason: ack.verdict.reason },
-        "send_message_to_session relayed without a delivery verdict",
-      );
-    }
-    return {
-      ok: true,
-      detail: {
-        relayed: true,
-        target_session_id: request.agentSessionId,
-        local_error: localError,
-        delivered: ack.delivered,
-        outcome: ack.outcome,
-        reason: ack.reason,
-        consume_when: ack.consumeWhen,
-        queue_position: ack.queuePosition,
-        ...deliveryNumber(request),
-      },
-    };
-  } catch (err) {
-    if (err instanceof OrchInterveneRequestError
-      && readOrchErrorEnvelopeText({ status: err.status, statusText: "" }, err.responseBody).code === "MCP_POLICY_DENIED") {
-      return { ok: false, code: "MCP_POLICY_DENIED", error: MESSAGE_RECIPIENT_DENIED, fallback_error: MESSAGE_RECIPIENT_DENIED };
-    }
-    if (isConnectionRefused(err) && deps.outbox && request.deliveryId
-      && request.deliveryIntent === "human_live_steer" && request.source === "user_message") {
-      try {
-        await deps.outbox.append({
-          session_id: request.agentSessionId,
-          event_type: "deferred_agent_message",
-          payload: {
-            delivery_id: request.deliveryId,
-            text: request.text,
-            caller_info: request.callerInfo,
-          },
-          created_at: request.deliveryCreatedAt ?? new Date().toISOString(),
-          searchable_text: null,
-          semantic_dedupe_key: null,
-          session_effect: null,
-        });
-        return {
-          ok: true,
-          detail: { delivery_id: request.deliveryId, waiting_for_server: true, delivered: false },
-        };
-      } catch (appendError) {
-        return { ok: false, error: localError, fallback_error: errorMessage(appendError) };
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const ack = await client.send(request);
+      if (ack.verdict.kind === "unknown") {
+        deps.logger.warn(
+          { targetSessionId: request.agentSessionId, reason: ack.verdict.reason },
+          "send_message_to_session relayed without a delivery verdict",
+        );
       }
+      return {
+        ok: true,
+        detail: {
+          relayed: true,
+          target_session_id: request.agentSessionId,
+          local_error: localError,
+          delivered: ack.delivered,
+          outcome: ack.outcome,
+          reason: ack.reason,
+          consume_when: ack.consumeWhen,
+          queue_position: ack.queuePosition,
+          ...deliveryNumber(request),
+        },
+      };
+    } catch (err) {
+      if (err instanceof OrchInterveneRequestError
+        && readOrchErrorEnvelopeText({ status: err.status, statusText: "" }, err.responseBody).code === "MCP_POLICY_DENIED") {
+        return { ok: false, code: "MCP_POLICY_DENIED", error: MESSAGE_RECIPIENT_DENIED, fallback_error: MESSAGE_RECIPIENT_DENIED };
+      }
+      const status = err instanceof OrchInterveneRequestError ? err.status : undefined;
+      const retryable = status === undefined || status >= 500;
+      if (attempt === 0 && retryable) continue;
+      const restartFailure = status === undefined ? isConnectionRefused(err) : RESTART_WINDOW_STATUSES.has(status);
+      if (restartFailure && deps.outbox && request.deliveryId
+        && request.deliveryIntent === "human_live_steer" && request.source === "user_message"
+        && request.callerInfo && Object.values(request.callerInfo).some(value => value !== undefined)) {
+        try {
+          await deps.outbox.append({
+            session_id: request.agentSessionId,
+            event_type: "deferred_agent_message",
+            payload: {
+              delivery_id: request.deliveryId,
+              text: request.text,
+              caller_info: request.callerInfo,
+              completion_id: request.completionId,
+              relation_key: request.relationKey,
+            },
+            created_at: request.deliveryCreatedAt ?? new Date().toISOString(),
+            searchable_text: null,
+            semantic_dedupe_key: null,
+            session_effect: null,
+          });
+          return {
+            ok: true,
+            detail: { delivery_id: request.deliveryId, waiting_for_server: true, delivered: false },
+          };
+        } catch (appendError) {
+          return { ok: false, error: localError, fallback_error: errorMessage(appendError) };
+        }
+      }
+      return { ok: false, error: localError, fallback_error: errorMessage(err) };
     }
-    return { ok: false, error: localError, fallback_error: errorMessage(err) };
   }
 }
 

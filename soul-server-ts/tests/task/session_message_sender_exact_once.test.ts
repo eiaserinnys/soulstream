@@ -626,7 +626,11 @@ describe("sendMessageToSession cross-node exact-once", () => {
         logger: silentLogger(),
         orch: { baseUrl: `http://127.0.0.1:${address.port}`, headers: {} },
         outbox,
-      }, { targetSessionId: TARGET_SESSION_ID, message: "saved during restart" });
+      }, {
+        targetSessionId: TARGET_SESSION_ID,
+        message: "saved during restart",
+        callerInfo: { source: "agent", caller_session_id: "sender" },
+      });
 
       expect(result).toMatchObject({ ok: true, detail: { waiting_for_server: true, delivery_id: expect.any(String) } });
       if (!result.ok || !("waiting_for_server" in result.detail)) throw new Error("Expected durable acceptance");
@@ -656,9 +660,9 @@ describe("sendMessageToSession cross-node exact-once", () => {
     }
   });
 
-  it.each(["ECONNRESET", "ETIMEDOUT"])("does not resend an ambiguous relay failure (%s)", async (code) => {
+  it.each(["ECONNRESET", "ETIMEDOUT"])("retries an ambiguous relay failure once with the same body (%s)", async (code) => {
     const append = vi.fn();
-    const fetchImpl = vi.fn(async () => {
+    const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
       throw new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
     });
     const result = await sendMessageToSession({
@@ -676,7 +680,9 @@ describe("sendMessageToSession cross-node exact-once", () => {
     });
 
     expect(result.ok).toBe(false);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[0]![1]?.body).toEqual(expect.any(String));
+    expect(fetchImpl.mock.calls[1]![1]?.body).toBe(fetchImpl.mock.calls[0]![1]?.body);
     expect(append).not.toHaveBeenCalled();
   });
 

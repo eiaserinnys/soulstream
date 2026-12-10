@@ -73,7 +73,7 @@ export class PersistenceHostRequestError extends Error {
 export type HostFailureKind = "restart-window" | "transient" | "fatal";
 
 /** HTTP answers that mean the peer has not finished (re)starting yet. */
-const RESTART_WINDOW_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
+export const RESTART_WINDOW_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
 
 const CONNECTION_LOST_CODES: ReadonlySet<string> = new Set([
   "ECONNREFUSED",
