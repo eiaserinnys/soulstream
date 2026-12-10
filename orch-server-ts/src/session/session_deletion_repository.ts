@@ -29,14 +29,16 @@ export type SessionDeletionRepositoryOptions = {
   ) => void | Promise<void>;
 };
 
+const STATUSES_KEPT_WITHOUT_ASSIGNEE: ReadonlySet<CardRow["status"]> = new Set(["review", "todo", "on_hold", "done", "cancelled"]);
+
 /** 담당을 비우기 전에 상태를 먼저 옮긴다. 담당이 없는 카드의 SET_STATUS는 담당 확보 후보로 판정된다. */
 function deletionCommands(card: CardRow, sessionId: string): CardCommand[] {
   const commands: CardCommand[] = [];
   if (card.limit_resume_session_id === sessionId) commands.push({type:'RELEASE_RESERVATION'});
   if (card.assignee_session_id !== sessionId) return commands;
-  const waitsForAssignee = card.status === "running" || card.status === "queued" || card.status === "awaiting_verification"
-    || (card.status === "blocked" && card.blocked_kind !== "no_report");
-  if (waitsForAssignee) commands.push({type:'SET_STATUS', status: "blocked", blockedKind: "no_report", blockedDetail: "담당 세션이 삭제됐습니다"});
+  const keepsStatus = STATUSES_KEPT_WITHOUT_ASSIGNEE.has(card.status)
+    || (card.status === "blocked" && card.blocked_kind === "no_report");
+  if (!keepsStatus) commands.push({type:'SET_STATUS', status: "blocked", blockedKind: "no_report", blockedDetail: "담당 세션이 삭제됐습니다"});
   commands.push({type:'PATCH_CARD_CONTROL', assignee: null});
   return commands;
 }

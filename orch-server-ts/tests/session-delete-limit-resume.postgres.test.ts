@@ -70,10 +70,21 @@ it("releases a limit reservation and blocks the card without an assignee", async
 
   await repository.deleteSession({ sessionId: "reserved-owner" });
 
+  expect(await sql`SELECT session_id FROM sessions WHERE session_id='reserved-owner'`).toHaveLength(0);
   const [card] = await sql`SELECT * FROM cards WHERE id='reserved-card'`;
   expect(card).toMatchObject({
     assignee_kind: null, assignee_session_id: null, limit_resume_session_id: null, limit_resume_at: null,
     status: "blocked", blocked_kind: "no_report", version: 5,
     now: { text: "담당이 바뀌어 자동 재개 예약을 해제했습니다", turn: "agent", ask: null, sessionId: null, system: { code: "assignmentChanged" } },
+  });
+  expect(card!.now.updatedAt).toEqual(expect.any(String));
+  const operations = await sql`SELECT * FROM folder_operations WHERE target_id='reserved-card'`;
+  expect(operations).toHaveLength(1);
+  expect(operations[0]).toMatchObject({
+    folder_id: "folder", target_kind: "card", operation_type: "update_card", actor_kind: "system",
+    payload_json: {
+      limit_resume_session_id: null, limit_resume_at: null, deleted_session_id: "reserved-owner",
+      now: { text: "담당이 바뀌어 자동 재개 예약을 해제했습니다", turn: "agent" },
+    },
   });
 });
