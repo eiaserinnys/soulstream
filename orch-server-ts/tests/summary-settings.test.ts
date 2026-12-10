@@ -168,6 +168,26 @@ describe("summary settings store", () => {
     expect(selectable_preset_ids).toContain("claude-tango");
     expect(selectable_preset_ids).not.toContain("kimi-whiskey");
   });
+
+  it("offers a family alias id when its target is selectable and withholds one whose target is not", async () => {
+    const base = catalog.snapshot();
+    const familyCatalog = {
+      snapshot: () => ({
+        ...base,
+        preset_aliases: [
+          { id: "family-tango", target: "claude-tango", label: "Family Tango" },
+          { id: "family-free", target: "opencode-uniform-free", label: "Family Free" },
+        ],
+      }),
+    };
+    const h = harness();
+    const settings = new SummarySettings(async () => h.sql, familyCatalog, vi.fn());
+    await settings.start();
+    const { selectable_preset_ids } = await settings.get();
+    expect(selectable_preset_ids).toContain("family-tango");
+    expect(selectable_preset_ids).not.toContain("family-free");
+    settings.close();
+  });
 });
 
 describe("summary settings first-run seed", () => {
