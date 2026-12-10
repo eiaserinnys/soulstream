@@ -97,9 +97,10 @@ export const useCardStore = create<CardState>((set,get) => ({
   },
   async loadCard(id,t) {
     try {
+      const detailRequest=cardRequest<CardDetail>(cardPath(id),"GET",undefined,undefined,t);
       const progressRequest=cardRequest<CardProgress>(cardPath(id)+"/progress","GET",undefined,undefined,t)
         .then(value=>({value,error:false as const}),()=>({value:undefined,error:true as const}));
-      const raw=await cardRequest<CardDetail>(cardPath(id),"GET",undefined,undefined,t);
+      const raw=await detailRequest;
       detailVersions.set(id,raw.card.version);
       const previous=get().details[id];
       const detail:CardDetail={...raw,card:writes.project(raw.card),progress:previous?.progress,progressError:previous?.progressError??false,progressLoading:!previous?.progress};
@@ -107,6 +108,7 @@ export const useCardStore = create<CardState>((set,get) => ({
       if(currentCard&&currentCard.version>detail.card.version) {
         const latestDetail=currentDetail?.card===currentCard?currentDetail:{...(currentDetail??detail),card:currentCard};
         if(!currentDetail)set(s=>({details:{...s.details,[id]:latestDetail},errors:{...s.errors,[id]:""}}));
+        if(currentDetail&&!currentDetail.progressLoading)return latestDetail;
       } else {
         markRow(id);
         set(s=>{
