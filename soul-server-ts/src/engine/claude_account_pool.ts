@@ -9,6 +9,11 @@ import type {
   ClaudeAccountSelectionResult,
 } from "../claude_accounts/types.js";
 import type { RateLimitStopInfo } from "./claude_sdk_rate_limit_stop_failure.js";
+import {
+  forgetCentralCredentialsFile,
+  rememberCentralCredentialsFile,
+  writeCentralCredentialsFile,
+} from "../claude_accounts/central_credentials_file.js";
 
 /**
  * 격리 러너는 선택 응답에 접근 토큰을 받는다. 이 값은 엔진 안에서만 쓰고
@@ -99,8 +104,24 @@ export function buildClaudeAccountPoolEnvironment(
   const env = { ...(baseEnv ?? {}) };
   for (const key of CREDENTIAL_ENV_KEYS) delete env[key];
   env.CLAUDE_CONFIG_DIR = turn.config_dir;
-  if (turn.credential) {
-    env.CLAUDE_CODE_OAUTH_TOKEN = turn.credential.access_token;
+  if (turn.source === "central" && turn.credential) {
+    // 중앙 토큰은 env가 아니라 config_dir의 자격 파일로 준다. CLI는 요청마다
+    // 이 파일을 다시 읽으므로, 노드가 동기화로 새 토큰을 받으면 도는 CLI도 따라온다.
+    writeCentralCredentialsFile({
+      configDir: turn.config_dir,
+      accessToken: turn.credential.access_token,
+      expiresAt: turn.credential.expires_at,
+    });
+    rememberCentralCredentialsFile(
+      turn.config_dir,
+      turn.account_id,
+      turn.credential.access_token,
+    );
+  } else {
+    forgetCentralCredentialsFile(turn.config_dir);
+    if (turn.credential) {
+      env.CLAUDE_CODE_OAUTH_TOKEN = turn.credential.access_token;
+    }
   }
   return env;
 }

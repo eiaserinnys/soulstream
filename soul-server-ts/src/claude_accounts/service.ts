@@ -17,6 +17,7 @@ import {
 } from "./selector.js";
 import { resolveRestrictedAccessToken } from "./restricted_credentials.js";
 import { IsolationAuthUnavailableError } from "../runner/session_filesystem_errors.js";
+import { syncCentralCredentialsFiles } from "./central_credentials_file.js";
 import { ClaudeAccountStore } from "./store.js";
 import { ClaudeAccountSessionActivity } from "./session_activity.js";
 import {
@@ -166,6 +167,12 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
       revision: payload.revision,
       receive: payload.receive,
       accounts: this.centralAccounts,
+    });
+    syncCentralCredentialsFiles(this.centralAccounts, (err, configDir) => {
+      this.logger?.warn(
+        { err, configDir },
+        "Failed to rewrite a central Claude credentials file",
+      );
     });
     const present = new Set(this.centralAccounts.map((account) => account.id));
     for (const accountId of [...this.centralExclusions.keys()]) {
@@ -544,6 +551,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
         credential: {
           kind: "access-token",
           access_token: centralTokens.get(chosen.id)!,
+          expires_at: chosenCentral.expires_at,
         },
       };
     }

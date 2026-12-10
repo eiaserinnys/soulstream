@@ -194,7 +194,7 @@ export class ClaudeSdkClient implements ClaudeClient {
     let persistentSession = this.persistentSession;
     // 설정 경로가 같아도 계정 자격이 바뀌면 이전 토큰을 실은 CLI를 계속 쓰게
     // 된다. 경로와 자격이 모두 같을 때만 지속 Query를 다시 쓴다.
-    const nextIdentity = claudePersistentQueryIdentity(options.env);
+    const nextIdentity = claudePersistentQueryIdentity(options.env, options.account);
     if (
       options.trackChildExit
       &&
