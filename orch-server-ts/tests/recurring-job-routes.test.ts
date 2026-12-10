@@ -67,6 +67,43 @@ describe("recurring job routes", () => {
     }
   });
 
+  it("keeps an explicit camelCase modelPreset null, as the installer sends for the daily review job", async () => {
+    const service = fakeService();
+    const app = createApp({ config, recurringJobRoutes: { service, resolveActor: async () => browserActor } });
+    try {
+      const created = await app.inject({
+        method: "POST",
+        url: "/api/recurring-jobs",
+        payload: {
+          idempotencyKey: "clean-install-daily-review",
+          name: "일간 정리",
+          prompt: "daily review",
+          timezone: "UTC",
+          scheduleExpressions: ["0 9 * * *"],
+          nodeId: "local",
+          agentId: "seosoyoung",
+          modelPreset: null,
+          folderId: "folder-a",
+          enabled: false,
+        },
+      });
+      const updated = await app.inject({
+        method: "PATCH",
+        url: "/api/recurring-jobs/job-1",
+        payload: { expectedVersion: 1, modelPreset: null },
+      });
+      expect(created.statusCode).toBe(201);
+      expect(service.create).toHaveBeenCalledWith(
+        browserActor,
+        expect.objectContaining({ idempotencyKey: "clean-install-daily-review", modelPreset: null, enabled: false }),
+      );
+      expect(updated.statusCode).toBe(200);
+      expect(service.update).toHaveBeenCalledWith(browserActor, "job-1", expect.objectContaining({ modelPreset: null }));
+    } finally {
+      await app.close();
+    }
+  });
+
   it("parses once create and update timestamps through both HTTP boundaries and serializes them", async () => {
     const service = fakeService();
     const createdRunAt = "2099-09-22T09:00:00+09:00";
