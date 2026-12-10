@@ -226,6 +226,42 @@ describe("live execute proxy provider", () => {
     expect(await resultBody(result)).toContain('"node_id":"node-b"');
   });
 
+  it("keeps a PAS on its numbered preset when the saved default names the family of that preset", async () => {
+    const { updated, sent, harness } = familyResumeHarness({
+      row: { status: "completed", termination_reason: null },
+      defaultModel: "family-next",
+      fallbackModels: [],
+    });
+
+    await resultBody(await harness.provider.executeResume({
+      agent_session_id: "sess-family", prompt: "continue", source: "execute-proxy",
+    }));
+
+    expect(sent[0]).toMatchObject({ type: "intervene", agentSessionId: "sess-family" });
+    expect(updated).toEqual([]);
+  });
+
+  it("does not reselect a limit-hit preset through its family name and stores the next numbered id", async () => {
+    const { updated, harness } = familyResumeHarness({
+      row: { status: "error", termination_reason: "limit_hit" },
+      defaultModel: "codex-next",
+      fallbackModels: ["family-next", "family-third"],
+    });
+
+    await resultBody(await harness.provider.executeResume({
+      agent_session_id: "sess-family", prompt: "continue", source: "execute-proxy",
+    }));
+
+    expect(updated).toHaveLength(1);
+    expect(updated[0]).toMatchObject({
+      modelPreset: "codex-third",
+      metadata: expect.arrayContaining([expect.objectContaining({
+        type: "persistent_generation",
+        value: expect.objectContaining({ pending: expect.objectContaining({ target_model_preset: "codex-third" }) }),
+      })]),
+    });
+  });
+
   it("auto-retries a limit_hit when resume starts on the already-selected first candidate", async () => {
     const row: Record<string, unknown> = {
       session_id: "sess-same-candidate", agent_id: "agent", node_id: "node-b",
@@ -1119,6 +1155,63 @@ describe("live execute proxy provider", () => {
     });
   });
 });
+
+/** A resting PAS on `codex-next`; `family-next` and `family-third` are advertised family names. */
+function familyResumeHarness(options: {
+  row: { status: string; termination_reason: string | null };
+  defaultModel: string;
+  fallbackModels: string[];
+}) {
+  const preset = (id: string, alias_of?: string) => ({
+    id, label: id, backend: "codex" as const, available: true, usage_provider: "codex" as const,
+    model: `gpt-${alias_of ?? id}`, ...(alias_of === undefined ? {} : { alias_of }),
+  });
+  const presets = [
+    preset("family-next", "codex-next"), preset("family-third", "codex-third"),
+    preset("codex-next"), preset("codex-third"),
+  ];
+  const updated: unknown[] = [];
+  const harness = createHarness({
+    modelPresetAvailability: {
+      requireAvailable: vi.fn(),
+      resolveStaticForNode: vi.fn((_nodeId: string, id: string) => presets.find((entry) => entry.id === id)!),
+    },
+    persistentResume: {
+      getSession: async () => ({
+        session_id: "sess-family", agent_id: "agent", node_id: "node-b", ...options.row,
+        model_preset: "codex-next", model: "gpt-codex-next", reasoning_effort: "high",
+        claude_session_id: "native-family",
+        metadata: [
+          { type: "persistent_session", value: { enabled: true } },
+          { type: "persistent_settings", value: {
+            default_model: { model_preset: options.defaultModel, reasoning_effort: "high" },
+            fallback_models: options.fallbackModels.map((model_preset) => ({ model_preset, reasoning_effort: "high" })),
+          } },
+        ],
+      }),
+      updateSession: async (input) => { updated.push(input); },
+      listAgentProfiles: async () => ({ agent: {} }),
+    },
+  });
+  const connectionId = harness.registerNode({
+    nodeId: "node-b", agents: [{ id: "agent", backend: "codex" }], supportedBackends: ["codex"],
+    modelPresets: presets,
+  });
+  harness.registry.sessionCache.upsertFromSessionCreated({
+    nodeId: "node-b", connectionId,
+    message: { type: "session_created", session: { agent_session_id: "sess-family", status: "completed" } },
+    nowMs: 1_700_000_000_000,
+  });
+  const sent = harness.attachTransport("node-b", connectionId, (message) => {
+    harness.receive("node-b", connectionId, {
+      type: "intervene_ack", requestId: message.requestId, status: "ok", outcome: "queued",
+    });
+    harness.receive("node-b", connectionId, {
+      type: "event", agentSessionId: "sess-family", payload: { type: "complete", result: "done" }, eventId: 1,
+    });
+  });
+  return { updated, sent, harness };
+}
 
 function createHarness(options: {
   admitAttachmentInput?: ExecuteAttachmentAdmission;
