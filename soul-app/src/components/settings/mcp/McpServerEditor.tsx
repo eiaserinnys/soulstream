@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Text, View, type TextInput } from 'react-native';
 import type { McpConfig } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
@@ -7,10 +7,13 @@ import { focusElement, useIdentifierStyle } from '../agents/agentParts';
 import { WrappedText } from '../context/contextText';
 import { SettingsSaveResult } from '../SettingsAdminStates';
 import { SettingsCheckRow } from '../SettingsCheckRow';
-import { SettingsAction, SettingsFormGroup, SettingsInput, SettingsListRow, SettingsValueLine, settingsPanelPage, useSettingsFormStyles } from '../SettingsFormParts';
+import { SettingsAction, SettingsFormGroup, SettingsInput, SettingsListRow, settingsPanelPage, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsPageScroll } from '../SettingsPageScroll';
 import { SettingsSection } from '../SettingsSection';
 import { useSettingsWorkspace, type SettingsMcpDestination } from '../SettingsWorkspaceContext';
+import { McpAddProfiles } from './McpAddProfiles';
+import { McpServerOverrides } from './McpServerOverrides';
+import { McpServerTest } from './McpServerTest';
 import { McpHistorySheet } from './McpHistorySheet';
 import { McpIcon } from './McpIcon';
 import { McpServerDefinition } from './McpServerDefinition';
@@ -25,6 +28,9 @@ export function McpServerEditor(props: {
   serverId: string | undefined;
   setDestination(next: SettingsMcpDestination): void;
   onDeleted(): void;
+  onCreated(id: string): void;
+  created: string | null;
+  dismissCreated(): void;
 }) {
   const { serverUrl, config } = props;
   const { t: translate } = useTranslation();
@@ -32,11 +38,15 @@ export function McpServerEditor(props: {
   const styles = useSettingsFormStyles();
   const identifier = useIdentifierStyle();
   const workspace = useSettingsWorkspace();
-  const referenceInputs = useRef<(TextInput | null)[]>([]);
+  const referenceInputs = useRef<Record<string, (TextInput | null)[]>>({});
+  const nameInput = useRef<TextInput>(null);
+  const successLine = useRef<View>(null);
+  const [added, setAdded] = useState(false);
+  useEffect(() => { if (added) setTimeout(() => focusElement(successLine), 0); }, [added]);
   const editor = useMcpServerEditor({
     ...props,
-    focusReference: index => {
-      const input = referenceInputs.current[index];
+    focusReference: (index, node) => {
+      const input = referenceInputs.current[node ?? "base"]?.[index];
       if (!input) return;
       input.focus();
       if (Platform.OS === 'web') (input as unknown as { scrollIntoView?(options: { block: string }): void }).scrollIntoView?.({ block: 'center' });
@@ -45,8 +55,9 @@ export function McpServerEditor(props: {
   const deleteButton = useRef<View>(null);
   const [history, setHistory] = useState(false);
   const { base, isNew, value, idProblem } = editor;
+  useEffect(() => { if (editor.dirty) setAdded(false); }, [editor.dirty, value]);
   const profiles = base ? config.profiles.filter(profile => profile.mcp_servers.includes(base.id)) : [];
-  const overrides = Object.keys(value.nodeOverrides);
+
 
   return <SettingsPageScroll {...settingsPanelPage(t, false)} testID="settings-mcp-server-scroll">
     <View testID="mcp-server-view" style={{ gap: t.spacing.md }}>
@@ -60,6 +71,10 @@ export function McpServerEditor(props: {
           {base ? <Text style={styles.help}>{translate('mcp:serverVersion', { transport: base.type, revision: base.version })}</Text> : null}
         </View>
       </View>
+      {props.created && config.profiles.length ? <McpAddProfiles serverId={props.created} serverUrl={serverUrl} config={config} setting={props.setting}
+        onLater={() => { props.dismissCreated(); setTimeout(() => focusElement(nameInput), 0); }}
+        onSuccess={() => { props.dismissCreated(); setAdded(true); }}/> : null}
+      {added ? <View ref={successLine} tabIndex={-1} accessible accessibilityRole="text" testID="mcp-added-profiles"><Text style={styles.help}>{translate('mcp:addedToProfiles')}</Text></View> : null}
       <SettingsSection id="mcp-server-fields" title="" flattened fullWidthChildIndexes={[0, 1, 2]}>
         <SettingsFormGroup>
           <View>
@@ -67,21 +82,21 @@ export function McpServerEditor(props: {
               value={value.id} locked={!isNew} onChangeText={id => editor.change({ id })}/>
             {idProblem ? <WrappedText accessibilityRole="alert" style={styles.errorHelp}>{idProblem}</WrappedText> : null}
           </View>
-          <SettingsInput label={translate('mcp:transportName')} testID="mcp-server-name" value={value.name} onChangeText={name => editor.change({ name })}/>
+          <SettingsInput label={translate('mcp:transportName')} testID="mcp-server-name" inputRef={nameInput} value={value.name} onChangeText={name => { setAdded(false); editor.change({ name }); }}/>
         </SettingsFormGroup>
         <View>
           <McpServerDefinition value={value} secretNames={config.secrets.map(secret => secret.name)} problemOf={editor.unitProblem}
-            onChange={editor.change} onAdd={editor.addUnit} onUpdateUnit={editor.updateUnit} onRemoveUnit={editor.removeUnit}
-            onReferenceRef={(index, input) => { referenceInputs.current[index] = input; }}/>
+            onChange={next => { setAdded(false); editor.change(next); }} onAdd={editor.addUnit} onUpdateUnit={editor.updateUnit} onRemoveUnit={editor.removeUnit}
+            onReferenceRef={(index, input) => { (referenceInputs.current.base ??= [])[index] = input; }}/>
         </View>
         <SettingsFormGroup title={translate('mcp:nodesAndOverrides')}>
           <View>{config.managed_nodes.map((node, index) => <SettingsCheckRow key={node.node_id} testID={`mcp-server-node-${node.node_id}`}
             label={node.node_id} identifierLabel checked={value.nodeScope.includes(node.node_id)}
             divider={index < config.managed_nodes.length - 1} onPress={() => editor.toggleNode(node.node_id)}/>)}</View>
-          {overrides.length ? <View testID="mcp-server-overrides">
-            <Text style={styles.label}>{translate('mcp:nodeOverrides')}</Text>
-            <SettingsValueLine values={overrides} identifier selectable/>
-          </View> : null}
+          <McpServerOverrides value={value} secretNames={config.secrets.map(secret => secret.name)} toggle={editor.toggleOverride}
+            change={editor.changeOverride} problemOf={editor.unitProblem}
+            onReferenceRef={(node, index, input) => { (referenceInputs.current[node] ??= [])[index] = input; }}/>
+          <McpServerTest serverUrl={serverUrl} config={config} value={value} isNew={isNew} dirty={editor.dirty} validate={editor.validate} serializedOverrides={editor.serializedOverrides}/>
           {base ? <View>
             <Text style={styles.label}>{translate('mcp:usingProfiles')}</Text>
             {profiles.length ? profiles.map((profile, index) => <SettingsListRow key={profile.id} testID={`mcp-server-profile-${profile.id}`}

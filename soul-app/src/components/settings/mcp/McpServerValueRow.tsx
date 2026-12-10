@@ -10,7 +10,8 @@ import { SettingsField, SettingsInput, useSettingsFormStyles } from '../Settings
 import { SettingsSegmentedControl } from '../SettingsSegmentedControl';
 
 /** 값 행 하나: 이름, 참조 종류(secret 또는 env), 참조 이름. 값 자체는 앱이 받지도 보내지도 않는다. */
-export function McpServerValueRow({ unit, index, secretNames, problem, onChange, onRemove, removeRef, referenceRef }: {
+export function McpServerValueRow({ unit, index, secretNames, problem, onChange, onRemove, removeRef, referenceRef, prefix = "mcp-server" }: {
+  prefix?: string;
   unit: Unit;
   index: number;
   secretNames: string[];
@@ -36,27 +37,27 @@ export function McpServerValueRow({ unit, index, secretNames, problem, onChange,
   };
   const nameLabel = unit.kind === 'header' ? translate('mcp:headerName') : unit.kind === 'query' ? translate('mcp:queryName') : translate('mcp:envName');
 
-  return <View testID={`mcp-server-unit-${index}`} style={sheet.row}>
+  return <View testID={`${prefix}-unit-${index}`} style={sheet.row}>
     <SettingsField label={nameLabel} trailing={
       <View ref={removeRef}>
-        <GlassButton testID={`mcp-server-unit-remove-${index}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
+        <GlassButton testID={`${prefix}-unit-remove-${index}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
           accessibilityLabel={translate('mcp:removeRow')} onPress={onRemove}>
           {({ contentColor }) => <Ionicons name="trash-outline" size={t.iconSize.standard} color={contentColor}/>}
         </GlassButton>
       </View>
     }>
-      <SettingsInput label="" testID={`mcp-server-unit-name-${index}`} value={unit.name} onChangeText={name => onChange({ ...unit, name })}/>
+      <SettingsInput label="" testID={`${prefix}-unit-name-${index}`} value={unit.name} onChangeText={name => onChange({ ...unit, name })}/>
     </SettingsField>
-    <SettingsSegmentedControl id={`mcp-server-unit-kind-${index}`} intrinsicOptions value={kind}
+    <SettingsSegmentedControl id={`${prefix}-unit-kind-${index}`} intrinsicOptions value={kind}
       onChange={next => updateReference(next, ref.name)} options={[
         { value: 'secret', label: translate('mcp:secretReference') },
         { value: 'env', label: translate('mcp:environmentVariable') },
       ]}/>
-    <SettingsInput variant="code" label={translate('mcp:referenceName')} testID={`mcp-server-unit-reference-${index}`} inputRef={referenceRef}
+    <SettingsInput variant="code" label={translate('mcp:referenceName')} testID={`${prefix}-unit-reference-${index}`} inputRef={referenceRef}
       value={ref.name} onChangeText={name => updateReference(kind, name)}/>
-    {kind === 'secret' && !problem ? <Text testID={`mcp-server-unit-state-${index}`} style={styles.help}>
+    {kind === 'secret' && !problem ? <Text testID={`${prefix}-unit-state-${index}`} style={styles.help}>
       {translate(secretNames.includes(ref.name) ? 'mcp:storedInDb' : 'mcp:missingFromDb')}
     </Text> : null}
-    {problem ? <WrappedText testID={`mcp-server-unit-error-${index}`} accessibilityRole="alert" selectable style={styles.errorHelp}>{problem}</WrappedText> : null}
+    {problem ? <WrappedText testID={`${prefix}-unit-error-${index}`} accessibilityRole="alert" selectable style={styles.errorHelp}>{problem}</WrappedText> : null}
   </View>;
 }

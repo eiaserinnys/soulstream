@@ -68,6 +68,7 @@ export const mcpSettingsReviewApi = {
   putMcpProfile: async (profileId: string, input: McpProfileInput) => {
     const sent = window as Window & { __reviewMcpPuts?: McpProfileInput[] };
     (sent.__reviewMcpPuts ??= []).push(input);
+    if (state() === 'mcp-profile-partial' && profileId === 'public-mcp-b') throw failure(409, { code: 'MCP_PROFILE_VERSION_CONFLICT', message: '공개 예시 판 충돌' });
     if (state() === 'mcp-conflict') throw failure(409, { code: 'MCP_PROFILE_VERSION_CONFLICT', message: '공개 예시 판 충돌' });
     const previous = config.profiles.find(item => item.id === profileId);
     const saved: McpProfile = {
@@ -81,6 +82,14 @@ export const mcpSettingsReviewApi = {
     if (config.bindings.some(item => item.mcp_profile_id === profileId)) throw failure(409, { code: 'MCP_PROFILE_INUSE', message: '공개 예시 사용 중' });
     config = { ...config, profiles: config.profiles.filter(item => item.id !== profileId) };
     return { current_revision: bump() };
+  },
+  testMcpServer: async () => {
+    if (state() === 'mcp-test-portable') throw failure(403, { code: 'MCP_PORTABLE_NODE', message: '공개 예시 노드' });
+    if (state() === 'mcp-test-unavailable') throw failure(503, { message: 'unavailable' });
+    if (state() === 'mcp-test-fail') return { ok: false as const, latency_ms: 20, error_stage: 'connect' as const, error_message: '공개 예시 연결 실패: 긴 오류 설명이 좁은 화면에서도 자연스럽게 줄을 바꾸며 원인을 알려 줍니다.' };
+    if (state() === 'mcp-test-slow') return new Promise<never>(() => {});
+    return { ok: true as const, latency_ms: 42, server_info: { name: '공개 예시 서버', version: '1' }, tool_count: 12,
+      tools: Array.from({ length: 12 }, (_, index) => index === 11 ? 'public-tool-with-a-very-long-identifier-for-wrapping-on-narrow-screens' : `public-tool-${index + 1}`) };
   },
   putMcpServer: async (serverId: string, input: McpServerInput) => {
     const sent = window as Window & { __reviewMcpServerPuts?: McpServerInput[] };
