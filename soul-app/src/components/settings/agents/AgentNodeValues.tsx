@@ -65,22 +65,28 @@ export function AgentNodeValues({ nodeId, scopes, assembly }: { nodeId: string; 
 
   const meta = t.foundation.typography.meta;
   const colors = { muted: t.colors.textMuted, error: t.colors.errorText };
-  const fit = { flexShrink: 1, maxWidth: '100%' as const };
-  const layout = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, alignItems: 'center' as const, columnGap: t.spacing.sm, minHeight: t.hitTarget.min, paddingVertical: t.spacing.xxs };
+  const layout = { flexDirection: 'row' as const, alignItems: 'center' as const, minHeight: t.hitTarget.min, paddingVertical: t.spacing.xxs };
+  const rows = [...fields, ...mcp(), assemblyValue()];
+  const sources = [...new Set(rows.flatMap(row => row.source ? [row.source] : []))];
+  const sourceText = (source: 'default' | 'node') => translate(source === 'node' ? 'agents:matrix.nodeOnly' : 'agents:matrix.fromDefault');
+  const badge = (source: 'default' | 'node') => [meta, { color: source === 'node' ? t.colors.textPrimary : t.colors.textMuted,
+    paddingHorizontal: t.spacing.xs, borderRadius: t.radius.capsule, backgroundColor: source === 'node' ? t.colors.accentTint : t.colors.surfaceMuted }];
 
   return <View>
     <Text style={[meta, { color: t.colors.textMuted, marginTop: t.spacing.sm }]}>{translate('agents:matrix.effective')}</Text>
-    {[...fields, ...mcp(), assemblyValue()].map(row => {
+    {rows.map(row => {
       const testID = `agent-node-value-${nodeId}-${row.key}`;
-      const content = <>
-        <WrappedText testID={`${testID}-label`} style={[t.foundation.typography.body, fit, { flexGrow: 1, color: t.colors.textSecondary }]}>{row.label}</WrappedText>
-        <WrappedText testID={`${testID}-value`} style={[row.identifier ? identifier : t.foundation.typography.body, fit,
-          { color: row.tone ? colors[row.tone] : t.colors.textPrimary, fontWeight: row.source === 'node' ? '700' : undefined }]}>{row.value}</WrappedText>
-        {row.source ? <Text testID={`${testID}-source`} style={[meta, { color: row.source === 'node' ? t.colors.textPrimary : t.colors.textMuted,
-          paddingHorizontal: t.spacing.xs, borderRadius: t.radius.capsule, backgroundColor: row.source === 'node' ? t.colors.accentTint : t.colors.surfaceMuted }]}>
-          {translate(row.source === 'node' ? 'agents:matrix.nodeOnly' : 'agents:matrix.fromDefault')}
-        </Text> : null}
-      </>;
+      const valueStyle = row.identifier ? identifier : t.foundation.typography.body;
+      const content = <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', columnGap: t.spacing.sm }}>
+        <WrappedText testID={`${testID}-label`} style={[t.foundation.typography.body, { flex: 1, minWidth: 0, color: t.colors.textSecondary }]}>{row.label}</WrappedText>
+        <WrappedText testID={`${testID}-value`} style={[valueStyle, { maxWidth: row.source ? '40%' : '60%', textAlign: 'right',
+          color: row.tone ? colors[row.tone] : t.colors.textPrimary, fontWeight: row.source === 'node' ? '700' : undefined }]}>{row.value}</WrappedText>
+        {row.source ? <View style={{ height: valueStyle.lineHeight, justifyContent: 'center', alignItems: 'flex-end' }}>
+          {sources.filter(source => source !== row.source).map(source => <Text key={source} aria-hidden accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants" numberOfLines={1} style={[badge(source), { height: 0, opacity: 0 }]}>{sourceText(source)}</Text>)}
+          <Text testID={`${testID}-source`} numberOfLines={1} style={badge(row.source)}>{sourceText(row.source)}</Text>
+        </View> : null}
+      </View>;
       return row.open
         ? <TouchableOpacity key={row.key} testID={testID} accessibilityRole="button" accessibilityLabel={`${nodeId} ${row.label}: ${row.value}`} onPress={row.open} style={[layout, { minHeight: t.hitTarget.min, flexDirection: 'row' }]}>{content}</TouchableOpacity>
         : <View key={row.key} testID={testID} style={layout}>{content}</View>;

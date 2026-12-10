@@ -8,8 +8,12 @@ import { useSettingsFormStyles } from '../SettingsFormParts';
 import { AgentNodeDots, useIdentifierStyle } from './agentParts';
 
 /** 노드 한 줄: 연결 점, 노드 이름, 요약, 컨트롤, 펼침. MCP 탭과 노드 탭이 같이 쓴다. */
-export function AgentNodeRow({ testID, headRef, nodeId, label, connected, summary, control, note, action, expanded, onToggle, children }: {
+export function AgentNodeRow({ testID, rootRef, headRef, variant, nodeId, label, connected, summary, control, note, action, expanded, onToggle, children }: {
   testID?: string;
+  /** 줄 전체. 건너온 줄을 보이게 할 때 잰다. */
+  rootRef?: Ref<View>;
+  /** 칸 아래 노드별 줄. 이름은 누르는 것이 아니라 제 컨트롤의 이름표다. */
+  variant?: 'field';
   /** 펼침 단추. */
   headRef?: Ref<View>;
   nodeId: string;
@@ -41,11 +45,13 @@ export function AgentNodeRow({ testID, headRef, nodeId, label, connected, summar
     {onToggle ? <DisclosureIcon expanded={!!expanded}/> : null}
   </>;
   const headLayout = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: t.spacing.sm };
-  return <View style={{ gap: t.spacing.sm }}>
+  const field = variant === 'field';
+  const underName = Math.floor((t.hitTarget.min - identifier.lineHeight) / 2);
+  return <View ref={rootRef} collapsable={false} style={{ gap: field ? underName : t.spacing.sm }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm }}>
       {onToggle
         ? <TouchableOpacity ref={headRef} testID={testID} accessibilityRole="button" accessibilityLabel={nodeId} accessibilityState={{ expanded: !!expanded }} aria-expanded={!!expanded} style={{ flex: 1, minWidth: 0, minHeight: t.hitTarget.min, ...headLayout }} onPress={onToggle}>{head}</TouchableOpacity>
-        : <View testID={testID} style={{ flex: 1, minWidth: 0, minHeight: t.hitTarget.min, ...headLayout }}>{head}</View>}
+        : <View testID={testID} style={{ flex: 1, minWidth: 0, minHeight: field ? undefined : t.hitTarget.min, ...headLayout }}>{head}</View>}
       {action}
     </View>
     {control}

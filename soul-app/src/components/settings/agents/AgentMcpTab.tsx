@@ -35,6 +35,17 @@ export function AgentMcpTab({ mcp, placedNodeIds, focusNodeId, onFocusHandled }:
   const focusLater = (field: Record<string, View | null>, nodeId: string) => setTimeout(() => focusElement({ current: field[nodeId] ?? null }), 100);
 
   const reveal = useSettingsReveal();
+  const rows = useRef<Record<string, View | null>>({});
+  const read = useRef(new Set<string>());
+  /** 건너온 줄은 미리보기를 읽고 나면 한 번 더 보인다. */
+  const following = useRef('');
+  const show = (nodeId: string) => { const row = rows.current[nodeId]; if (row) reveal(row); };
+  const previewRead = (nodeId: string) => {
+    read.current.add(nodeId);
+    if (following.current !== nodeId) return;
+    following.current = '';
+    setTimeout(() => show(nodeId), 60);
+  };
 
   useEffect(() => {
     if (!focusNodeId || !config) return undefined;
@@ -42,7 +53,8 @@ export function AgentMcpTab({ mcp, placedNodeIds, focusNodeId, onFocusHandled }:
       onFocusHandled();
       const field = profileFields.current[focusNodeId];
       if (!field) return;
-      reveal(field);
+      if (!read.current.has(focusNodeId)) following.current = focusNodeId;
+      show(focusNodeId);
       focusElement({ current: field });
     }, 60);
     return () => clearTimeout(timer);
@@ -88,7 +100,7 @@ export function AgentMcpTab({ mcp, placedNodeIds, focusNodeId, onFocusHandled }:
             const others = profileId ? config.bindings.filter(item => item.mcp_profile_id === profileId && item.agent_id !== mcp.agentId) : [];
             return <View key={nodeId} style={{ gap: t.spacing.md }}>
               {index > 0 ? <SettingsDivider/> : null}
-              <AgentNodeRow testID={`agent-mcp-node-${nodeId}`} nodeId={nodeId} connected={connected} expanded={expanded.has(nodeId)} onToggle={() => toggle(nodeId)}
+              <AgentNodeRow testID={`agent-mcp-node-${nodeId}`} rootRef={row => { rows.current[nodeId] = row; }} nodeId={nodeId} connected={connected} expanded={expanded.has(nodeId)} onToggle={() => toggle(nodeId)}
                 control={<AgentPickField testID={`agent-mcp-profile-${nodeId}`} triggerRef={field => { profileFields.current[nodeId] = field; }} label={text('agents:mcpTab.nodeProfile', { node: nodeId })} selected={profileId}
                   selectedLabel={profileId ? mcpProfileName(config, profileId) : text('mcp:noConnection')}
                   options={[{ id: '', label: text('mcp:noConnection') }, ...config.profiles.map(item => ({ id: item.id, label: mcpProfileName(config, item.id) }))]}
@@ -103,7 +115,7 @@ export function AgentMcpTab({ mcp, placedNodeIds, focusNodeId, onFocusHandled }:
                   </View>
                   {mcp.changeCount > 0 ? <Text style={styles.help}>{text('agents:mcpTab.forkAfterSave')}</Text> : null}
                 </View> : null}>
-                <AgentMcpPreview mcp={mcp} nodeId={nodeId}/>
+                <AgentMcpPreview mcp={mcp} nodeId={nodeId} onRead={() => previewRead(nodeId)}/>
               </AgentNodeRow>
             </View>;
           })}

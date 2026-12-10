@@ -1,6 +1,9 @@
 """card2294_app_overrides_probe.py가 쓰는 알약, 노드 줄, 비교 값 줄 단언."""
 from __future__ import annotations
 
+from io import BytesIO
+
+from PIL import Image
 from playwright.sync_api import expect
 
 from card2294_app_agents_helpers import WRITER, assert_layout, detail, open_agent, words
@@ -113,6 +116,113 @@ def in_view(page, locator):
     box = locator.bounding_box()
     area = detail(page).bounding_box()
     return box['y'] >= area['y'] - 1 and box['y'] + min(box['height'], area['height']) <= area['y'] + area['height'] + 1
+
+
+NODE_VALUES_JS = """(node) => {
+  const by = id => document.querySelector(`[data-testid="${id}"]`);
+  const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+  const lines = el => { const range = document.createRange(); range.selectNodeContents(el);
+    return [...range.getClientRects()].filter(r => r.width > 0).map(r => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })); };
+  const input = by(`agent-node-section-${node}`).querySelector('input');
+  const prefix = `agent-node-value-${node}-`;
+  const rows = [...document.querySelectorAll(`[data-testid^="${prefix}"]`)].map(el => el.dataset.testid)
+    .filter(id => !/-(label|value|source)$/.test(id)).map(id => ({ key: id.slice(prefix.length),
+      label: lines(by(`${id}-label`)), value: lines(by(`${id}-value`)), badge: by(`${id}-source`) ? box(by(`${id}-source`)) : null }));
+  return { inputRight: box(input).right, rows }; }"""
+
+
+def check_columns(page, node, lang):
+    """노드 값 줄은 이름표, 값, 출처 세 칸이다. 어긴 것을 모두 모아 돌려준다."""
+    got = page.evaluate(NODE_VALUES_JS, node)
+    bad = []
+    ends = []
+    for entry in got['rows']:
+        name = f'{lang} {node} {entry["key"]}'
+        label, value, badge = entry['label'], entry['value'], entry['badge']
+        label_left = min(line['left'] for line in label)
+        if min(line['left'] for line in value) <= label_left + 1:
+            bad.append(f'{name} 값이 이름표 시작선에서 시작한다')
+        if not badge:
+            continue
+        ends.append((entry['key'], round(max(line['right'] for line in value), 1)))
+        if badge['left'] <= label_left + 1:
+            bad.append(f'{name} 배지가 이름표 시작선에서 시작한다')
+        if badge['left'] < max(line['right'] for line in label) - 0.5:
+            bad.append(f'{name} 배지가 이름표 오른쪽 끝보다 왼쪽에 있다')
+        if abs(badge['right'] - got['inputRight']) > 1:
+            bad.append(f'{name} 배지 오른쪽 끝 {badge["right"]:.1f} 이 작업 폴더 칸 끝 {got["inputRight"]:.1f} 과 다르다')
+        middle = (value[0]['top'] + value[0]['bottom']) / 2
+        if abs((badge['top'] + badge['bottom']) / 2 - middle) > 1:
+            bad.append(f'{name} 배지 세로 가운데가 값 첫 줄과 다르다 {(badge["top"] + badge["bottom"]) / 2:.1f} {middle:.1f}')
+    if ends and max(end for _, end in ends) - min(end for _, end in ends) > 1:
+        bad.append(f'{lang} {node} 값 오른쪽 끝이 줄마다 다르다 {ends}')
+    return bad
+
+
+LABEL_JS = """(field) => { const frame = document.querySelector(`[data-testid="agent-scope-field-${field}"]`);
+  const pill = frame.querySelector(`[data-testid="agent-scope-${field}"]`);
+  const label = pill.parentElement.firstElementChild;
+  label.scrollIntoView({ block: 'center' });
+  const range = document.createRange(); range.selectNodeContents(label);
+  const text = range.getClientRects()[0];
+  const control = [...frame.querySelectorAll('input, [data-testid$="-track"], [role="button"], button')].find(el => el !== pill);
+  return { text: { x: text.x, y: text.y, width: text.width, height: text.height }, controlTop: control.getBoundingClientRect().top }; }"""
+ROW_JS = """([field, node]) => { const row = document.querySelector(`[data-testid="agent-scope-row-${field}-${node}"]`);
+  row.scrollIntoView({ block: 'center' });
+  const [divider, root] = row.children;
+  const walker = document.createTreeWalker(root.children[0], NodeFilter.SHOW_TEXT);
+  const range = document.createRange(); range.selectNodeContents(walker.nextNode());
+  const text = range.getClientRects()[0];
+  const control = root.children[1];
+  const face = control.matches('input') ? control : control.querySelector('input, [data-testid$="-track"], [role="button"], button') || control;
+  const previous = row.previousElementSibling;
+  const above = previous ? previous.children[1].children[1] : row.parentElement.previousElementSibling;
+  return { text: { x: text.x, y: text.y, width: text.width, height: text.height }, controlTop: face.getBoundingClientRect().top,
+    dividerTop: divider.getBoundingClientRect().top, dividerBottom: divider.getBoundingClientRect().bottom,
+    previousBottom: above.getBoundingClientRect().bottom }; }"""
+
+
+def ink(page, rect):
+    """글 줄 상자 안에서 실제로 칠해진 글자의 위와 아래."""
+    shot = Image.open(BytesIO(page.screenshot(clip=rect, scale='css'))).convert('RGB')
+    ground = shot.getpixel((shot.width - 1, 0))
+    painted = [y for y in range(shot.height)
+               if any(max(abs(a - b) for a, b in zip(shot.getpixel((x, y)), ground)) > 40 for x in range(shot.width))]
+    return rect['y'] + painted[0], rect['y'] + painted[-1] + 1
+
+
+def check_field_rows(page, field):
+    """펼친 노드별 줄의 세로 간격. (잰 값, 어긴 것) 을 돌려준다."""
+    label = page.evaluate(LABEL_JS, field)
+    page.wait_for_timeout(100)
+    reference = label['controlTop'] - ink(page, label['text'])[1]
+    seen, bad = [], []
+    for node in PLACED:
+        got = page.evaluate(ROW_JS, [field, node])
+        page.wait_for_timeout(100)
+        top, bottom = ink(page, got['text'])
+        values = {'node': node, 'label_gap': round(reference, 1), 'name_gap': round(got['controlTop'] - bottom, 1),
+                  'above': round(got['dividerTop'] - got['previousBottom'], 1), 'below': round(top - got['dividerBottom'], 1),
+                  'to_name': round(top - got['previousBottom'], 1)}
+        seen.append(values)
+        if abs(values['name_gap'] - values['label_gap']) > 2:
+            bad.append(f'{field} {node} 이름에서 컨트롤까지 {values["name_gap"]} 가 이름표 간격 {values["label_gap"]} 와 다르다')
+        if abs(values['above'] - values['below']) > 2:
+            bad.append(f'{field} {node} 구분선 위 {values["above"]} 아래 {values["below"]} 여백이 다르다')
+        if values['to_name'] <= values['name_gap']:
+            bad.append(f'{field} {node} 이름이 앞 컨트롤에 더 가깝다 {values}')
+    return seen, bad
+
+
+def clear_save_line(page):
+    """감사는 저장 줄 경계에 반쯤 걸린 값 줄 없이 한다. 걸린 줄이 있으면 그만큼만 올린다."""
+    detail(page).evaluate("""frame => { const edge = frame.getBoundingClientRect().bottom;
+      const cut = [...frame.querySelectorAll('[data-testid^="agent-node-value-"][role="button"]')]
+        .map(el => el.getBoundingClientRect()).find(box => box.top < edge && box.bottom > edge);
+      if (!cut) return;
+      for (let node = frame; node; node = node.parentElement)
+        if (node.scrollHeight > node.clientHeight) { node.scrollTop += cut.bottom - edge; return; } }""")
+    page.wait_for_timeout(400)
 
 
 def model_options(page):

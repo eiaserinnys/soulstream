@@ -53,18 +53,32 @@ export function AgentAssemblyNode({ nodeId, connected, target, initialBackend, s
   latest.current = target;
   const reveal = useSettingsReveal();
   const head = useRef<View>(null);
+  const root = useRef<View>(null);
+  const status = useRef(preview.status);
+  status.current = preview.status;
+  /** 건너온 줄은 조립 결과를 읽고 나면 한 번 더 보인다. */
+  const following = useRef(false);
 
   useEffect(() => {
     if (!focused) return undefined;
     if (connected) { setExpanded(true); setOpened(true); }
     const timer = setTimeout(() => {
       onFocusHandled();
-      if (!head.current) return;
-      reveal(head.current);
+      following.current = connected && status.current === 'loading';
+      if (root.current) reveal(root.current);
       focusElement(head);
     }, 60);
     return () => clearTimeout(timer);
   }, [focused]);
+
+  useEffect(() => {
+    if (preview.status === 'loading' || !following.current) return undefined;
+    const timer = setTimeout(() => {
+      following.current = false;
+      if (root.current) reveal(root.current);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [preview.status]);
 
   useEffect(() => {
     if (!opened || !connected) return undefined;
@@ -97,7 +111,7 @@ export function AgentAssemblyNode({ nodeId, connected, target, initialBackend, s
     <WrappedText accessibilityRole="alert" style={styles.errorHelp}>{preview.message}</WrappedText>
     <View style={styles.actions}><SettingsAction testID={`agent-assembly-retry-${nodeId}`} label={text('agents:retry')} onPress={() => setAttempt(value => value + 1)}/></View>
   </View> : null;
-  return <AgentNodeRow testID={`agent-assembly-node-${nodeId}`} headRef={head} nodeId={nodeId} connected={connected} summary={summary}
+  return <AgentNodeRow testID={`agent-assembly-node-${nodeId}`} rootRef={root} headRef={head} nodeId={nodeId} connected={connected} summary={summary}
     expanded={connected && expanded} onToggle={connected ? toggle : undefined}
     note={connected && !expanded && preview.status === 'error' && opened ? failureBlock : null}>
     <View style={{ gap: t.spacing.md }}>

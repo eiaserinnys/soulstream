@@ -34,11 +34,11 @@ export function AgentOverrideRows({ field, label, scopes }: { field: OverrideFie
   const styles = useSettingsFormStyles();
   const draft = scopes.editor.draft!;
   const nodeIds = placedNodeIds(draft.node_bindings);
-  return <View testID={`agent-scope-rows-${field}`} accessibilityLabel={translate('agents:scope.rows', { field: label })} style={{ gap: t.spacing.sm, paddingBottom: t.spacing.md }}>
+  return <View testID={`agent-scope-rows-${field}`} accessibilityLabel={translate('agents:scope.rows', { field: label })} style={{ gap: t.spacing.md, paddingTop: t.uiSpacing.xs, paddingBottom: t.spacing.md }}>
     {nodeIds.length === 0 ? <Text style={styles.help}>{translate('agents:assembly.noPlacedNodes')}</Text>
       : nodeIds.map(nodeId => <View key={`${draft.agent_id}:${nodeId}`} testID={`agent-scope-row-${field}-${nodeId}`} style={{ gap: t.spacing.sm }}>
         <SettingsDivider/>
-        <AgentNodeRow nodeId={nodeId} connected={scopes.connectedNodeIds.includes(nodeId)}
+        <AgentNodeRow variant="field" nodeId={nodeId} connected={scopes.connectedNodeIds.includes(nodeId)}
           control={<NodeControl field={field} nodeId={nodeId} name={translate('agents:scope.nodeField', { node: nodeId, field: label })} scopes={scopes}/>}/>
       </View>)}
   </View>;
@@ -64,8 +64,8 @@ function NodeControl({ field, nodeId, name, scopes }: { field: OverrideField; no
     const union = connected && presets.failedNodeIds.includes(nodeId)
       ? { ...nodeUnion(presets, nodeId, false, presetId), failedNodeIds: [nodeId] }
       : nodeUnion(presets, nodeId, connected, presetId);
-    return <AgentModelField single testID={`agent-scope-model-${nodeId}`} label={name} value={presetId} emptyLabel={follow}
-      presets={union} onChange={next => set(next || undefined)}/>;
+    return <View style={{ paddingTop: t.spacing.xs }}><AgentModelField single testID={`agent-scope-model-${nodeId}`} label={name} value={presetId} emptyLabel={follow}
+      presets={union} onChange={next => set(next || undefined)}/></View>;
   }
   if (field === 'max_turns') {
     return <SettingsInput label="" accessibilityLabel={name} keyboardType="number-pad" inputStyle={{ minHeight: pickerHeight }} placeholder={follow} value={value === undefined ? '' : String(value)}

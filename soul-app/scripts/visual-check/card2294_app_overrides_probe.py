@@ -21,14 +21,14 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from card2294_app_agents_helpers import WRITER, enter, png, row, save_button, tab, words  # noqa: E402
+from card2294_app_agents_helpers import WRITER, detail, enter, png, row, save_button, tab, words  # noqa: E402
 from card2294_app_git_helpers import LANGS, WIDTHS, scroll_to, shot  # noqa: E402
 from card2294_app_instructions_helpers import FIRST_TITLE_JS, active, finish  # noqa: E402
 from card2294_app_nav_probe import ALLOW, ROOT, THEMES, WIDE_FROM, modal, save  # noqa: E402
 from card2294_app_tools_mcp_helpers import go_tab  # noqa: E402
 from card2294_app_overrides_helpers import (  # noqa: E402
-    EXECUTION, PLACED, TOOLS, check_number_and_picker, check_pills, check_screen, check_values, expand_field, in_view,
-    model_options, open_tab, picker, pill, scope_row, segment, value_row,
+    EXECUTION, PLACED, TOOLS, check_columns, check_field_rows, clear_save_line, check_number_and_picker, check_pills, check_screen, check_values,
+    expand_field, in_view, model_options, open_tab, picker, pill, scope_row, segment, value_row,
 )
 
 NODES_STATE = 'agents-ovr-nodes'
@@ -41,6 +41,7 @@ def langs(ctx):
 
 def execution(page, ctx):
     seen = {}
+    bad = []
     for lang in langs(ctx):
         open_tab(page, ctx, 'execution', lang=lang)
         seen[lang] = check_pills(page, EXECUTION, lang)
@@ -55,11 +56,16 @@ def execution(page, ctx):
         for field in ('default_preset', 'backend', 'max_turns', 'claude_auto_memory_enabled'):
             scroll_to(page, scope_row(page, field, PLACED[1]))
             shot(page, ctx, f'{lang}-{field}')
-    save(ctx, seen)
+            if lang == 'ko':
+                seen[f'rows-{field}'], found = check_field_rows(page, field)
+                bad += found
+    save(ctx, {**seen, 'bad': bad})
+    assert not bad, bad
     return finish(page)
 
 
 def tools(page, ctx):
+    seen, bad = {}, []
     for lang in langs(ctx):
         open_tab(page, ctx, 'tools', lang=lang)
         check_pills(page, TOOLS, lang)
@@ -75,6 +81,12 @@ def tools(page, ctx):
             shot(page, ctx, f'{lang}-{field}')
         scroll_to(page, scope_row(page, 'allowed_tools', PLACED[2]))
         shot(page, ctx, f'{lang}-allowed-end')
+        if lang == 'ko':
+            for field in ('claude_permission_mode', 'allowed_tools'):
+                seen[f'rows-{field}'], found = check_field_rows(page, field)
+                bad += found
+    save(ctx, {**seen, 'bad': bad})
+    assert not bad, bad
     return finish(page)
 
 
@@ -102,6 +114,7 @@ def model_sheet(page, ctx):
 
 
 def nodes_screen(page, ctx, state, mcp, languages):
+    bad = []
     for lang in languages:
         open_tab(page, ctx, 'nodes', state, lang)
         expect(value_row(page, PLACED[0], 'assembly')).to_contain_text(re.compile(r'\d'))
@@ -110,6 +123,8 @@ def nodes_screen(page, ctx, state, mcp, languages):
         expect(page.get_by_test_id(f'agent-node-place-{PLACED[1]}')).to_be_visible()
         check_screen(page, ctx, lang)
         check_values(page, lang)
+        for node in (PLACED[0], PLACED[2]):
+            bad += check_columns(page, node, lang)
         shot(page, ctx, f'{lang}-top')
         scroll_to(page, value_row(page, PLACED[0], 'assembly'))
         shot(page, ctx, f'{lang}-values')
@@ -117,11 +132,15 @@ def nodes_screen(page, ctx, state, mcp, languages):
         shot(page, ctx, f'{lang}-disconnected')
         scroll_to(page, page.get_by_test_id(f'agent-node-place-{PLACED[1]}'))
         shot(page, ctx, f'{lang}-unplaced')
-    return finish(page)
+    save(ctx, {'bad': bad})
+    assert not bad, bad
+    shown = finish(page)
+    clear_save_line(page)
+    return shown
 
 
 def nodes(page, ctx):
-    return nodes_screen(page, ctx, NODES_STATE, True, langs(ctx))
+    return nodes_screen(page, ctx, NODES_STATE, True, LANGS)
 
 
 def nodes_no_mcp(page, ctx):
@@ -135,6 +154,8 @@ def assembly_state(page, ctx, state, key):
     expect(entry).to_contain_text(expected)
     check_screen(page, ctx, 'ko')
     check_values(page, 'ko')
+    bad = check_columns(page, PLACED[0], 'ko')
+    assert not bad, bad
     scroll_to(page, entry)
     shot(page, ctx, 'row')
     return finish(page)
@@ -219,6 +240,15 @@ def focus_after_press(page, ctx):
     page.wait_for_timeout(900)
     found['after_mcp'] = active(page)
     shot(page, ctx, 'to-mcp')
+    bad = []
+    area = detail(page).bounding_box()
+    head = page.get_by_test_id(f'agent-mcp-node-{PLACED[0]}').bounding_box()
+    choice = page.get_by_test_id(f'agent-mcp-profile-{PLACED[0]}').bounding_box()
+    found['mcp_boxes'] = {'area': area, 'head': head, 'choice': choice}
+    if head['y'] < area['y'] - 1:
+        bad.append(f'MCP 노드 머리가 머리 바 밑에 있다 {head["y"]} < {area["y"]}')
+    if choice['y'] < area['y'] - 1 or choice['y'] + choice['height'] > area['y'] + area['height'] + 1:
+        bad.append(f'MCP 초점 칸이 스크롤 틀 밖이다 {choice}')
     go_tab(page, 'nodes')
     entry = value_row(page, PLACED[0], 'assembly')
     scroll_to(page, entry)
@@ -229,7 +259,17 @@ def focus_after_press(page, ctx):
     found['after_assembly'] = active(page)
     assert in_view(page, page.get_by_test_id(f'agent-assembly-node-{PLACED[0]}')), '조립 줄이 화면 밖이다'
     shot(page, ctx, 'to-assembly')
-    save(ctx, found)
+    area = detail(page).bounding_box()
+    head = page.get_by_test_id(f'agent-assembly-node-{PLACED[0]}').bounding_box()
+    source = page.locator(f'[aria-label^="{words("agents", "assembly.callerSource")}"]').first.bounding_box()
+    margin = 16 if ctx['width'] >= 834 else 12
+    found['assembly_boxes'] = {'area': area, 'head': head, 'source': source}
+    if head['y'] < area['y'] - 1:
+        bad.append(f'조립 노드 머리가 스크롤 틀 위로 넘어갔다 {head["y"]} < {area["y"]}')
+    if source['y'] + source['height'] > area['y'] + area['height'] - margin + 1:
+        bad.append(f'조립 첫 본문 칸이 저장 줄에 가린다 {source["y"] + source["height"]} > {area["y"] + area["height"] - margin}')
+    save(ctx, {**found, 'bad': bad})
+    assert not bad, bad
     return finish(page)
 
 
