@@ -1,5 +1,6 @@
 """MCP 아이콘 선택의 화면과 조작을 검사한다."""
 from pathlib import Path
+import os
 import sys
 
 from playwright.sync_api import expect
@@ -8,9 +9,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from card2294_app_agents_helpers import png, words
 from card2294_app_git_helpers import LANGS, WIDTHS, shot
 from card2294_app_instructions_helpers import active
-from card2294_app_mcp_helpers import SERVER, pick
+from card2294_app_mcp_helpers import SERVER, finish, pick
 from card2294_app_mcp_servers_helpers import ALLOWED, open_new, open_server, save_button
 from card2294_app_nav_probe import ROOT, THEMES, no_overflow
+
+sys.path.insert(0, str(Path(os.environ['AGENT_COMMON_FILES_DIR']) / 'skills/screen-probe'))
+from screen_probe import audit
+
+
+def sheet_contrast(page):
+    findings = audit(page, page.screenshot(full_page=True))
+    inside = [item for item in findings if item['rule'] == 'contrast' and page.evaluate(
+        "selector => { const node = document.querySelector(selector); return !!node?.closest('[data-testid=\"mcp-icon-sheet\"]'); }", item['selector'])]
+    assert not inside, f'시트 안 대비 실패: {inside}'
+
+
+def close_sheet(page):
+    pick(page, 'mcp-icon-close').click()
+    expect(pick(page, 'mcp-icon-sheet')).to_have_count(0)
+    page.wait_for_timeout(800)
+    return finish(page)
 
 
 def sheet(page, ctx, state='mcp', lang='ko', server=SERVER):
@@ -35,7 +53,9 @@ def bounds(page):
 
 def op14(page, ctx):
     sheet(page, ctx)
-    assert active(page)['id'] == 'settings-segment-mcp-icon-mode-symbol', active(page)
+    focus = active(page)
+    focus['inModal'] = pick(page, 'mcp-icon-sheet').evaluate('(sheet) => sheet.contains(document.activeElement)')
+    assert focus['id'] == 'settings-segment-mcp-icon-mode-symbol' and focus['inModal'], focus
     page.keyboard.press('Escape')
     page.wait_for_timeout(300)
     assert active(page)['id'] == 'mcp-choose-icon', active(page)
@@ -68,6 +88,7 @@ def op16(page, ctx):
         assert abs((track['top'] - preview['bottom']) - (search['y'] - track['bottom'])) <= 1, (search, layout)
         print(f'LAYOUT {lang} {ctx["width"]} {ctx["theme"]}: {layout}, search={search}, action={action}', flush=True)
         shot(page, ctx, f'{lang}-brand')
+        sheet_contrast(page)
         pick(page, 'mcp-brand-search').fill('브랜드' if lang == 'ko' else 'public')
         no_overflow(page, ctx['width'])
         box = bounds(page)
@@ -83,7 +104,9 @@ def op16(page, ctx):
         expect(pick(page, 'mcp-icon-color-node-tool')).to_have_attribute('aria-pressed', 'true')
         no_overflow(page, ctx['width'])
         shot(page, ctx, f'{lang}-symbol')
-    return pick(page, 'mcp-icon-sheet')
+        sheet_contrast(page)
+        close_sheet(page)
+    return finish(page)
 
 
 def op17(page, ctx):
@@ -91,12 +114,15 @@ def op17(page, ctx):
     mode(page, 'brand')
     expect(pick(page, 'mcp-icon-sheet')).to_contain_text(words('mcp', 'brandLoadFailed'))
     shot(page, ctx, 'brand-error')
+    sheet_contrast(page)
+    close_sheet(page)
     sheet(page, ctx, state='mcp-icon-upload-fail')
     mode(page, 'upload')
     pick(page, 'mcp-icon-upload').click()
     expect(pick(page, 'mcp-icon-upload-error')).to_contain_text(words('mcp', 'uploadFailed'))
     shot(page, ctx, 'upload-error')
-    return pick(page, 'mcp-icon-sheet')
+    sheet_contrast(page)
+    return close_sheet(page)
 
 
 def op18(page, ctx):
@@ -109,7 +135,8 @@ def op18(page, ctx):
         expect(pick(page, 'mcp-brand-search')).to_have_value('public')
         no_overflow(page, width)
         shot(page, ctx, f'resize-{width}')
-    return pick(page, 'mcp-icon-sheet')
+        sheet_contrast(page)
+    return close_sheet(page)
 
 
 def upload(page, ctx):
@@ -120,11 +147,15 @@ def upload(page, ctx):
     expect(pick(page, 'mcp-icon-upload')).to_have_attribute('aria-busy', 'true')
     assert active(page)['id'] == 'mcp-icon-upload', active(page)
     shot(page, ctx, 'upload-busy')
+    sheet_contrast(page)
+    close_sheet(page)
     sheet(page, ctx, state='mcp-icon-upload-gif')
     mode(page, 'upload')
     pick(page, 'mcp-icon-upload').click()
     expect(pick(page, 'mcp-icon-upload-error')).to_contain_text(words('mcp', 'imageLimits'))
     shot(page, ctx, 'upload-rejected')
+    sheet_contrast(page)
+    close_sheet(page)
     sheet(page, ctx, state='mcp')
     mode(page, 'upload')
     pick(page, 'mcp-icon-upload').click()
@@ -139,7 +170,8 @@ def loading(page, ctx):
     mode(page, 'brand')
     expect(pick(page, 'mcp-icon-sheet')).to_contain_text(words('mcp', 'loading'))
     shot(page, ctx, 'brand-loading')
-    return pick(page, 'mcp-icon-sheet')
+    sheet_contrast(page)
+    return close_sheet(page)
 
 
 def headers(page, ctx):

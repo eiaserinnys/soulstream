@@ -118,6 +118,10 @@ test('브랜드 목록 실패 후에도 기호를 저장한다', async () => {
   const screen = await open();
   await mode(screen, 'brand');
   expect(screen.getByText(words.mcp.brandLoadFailed)).toBeTruthy();
+  await press(screen, 'mcp-icon-close');
+  await press(screen, 'mcp-choose-icon');
+  await mode(screen, 'brand');
+  expect(requests.filter(item => item.path === '/brand-icons/index.json')).toHaveLength(2);
   await mode(screen, 'symbol');
   await press(screen, 'mcp-icon-symbol-database');
   await save(screen);

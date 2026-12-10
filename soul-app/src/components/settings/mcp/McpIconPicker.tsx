@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { McpServerIcon } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
 import { searchBrands, suggestBrands, type Brand } from '../../../../../packages/wire-schema/src/agent_profile_mcp_icons';
 import { createApiClient } from '../../../api/client';
 import { ImagePicker } from '../../../hooks/attachmentPickers';
-import { useTokens } from '../../../theme';
+import { useTokens, type DesignTokens } from '../../../theme';
 import { FrameLoading } from '../../FrameLoading';
 import { GroupedGlassRow, GroupedGlassSheet } from '../../planner/GroupedGlassSheet';
 import { WrappedText } from '../context/contextText';
@@ -20,7 +20,10 @@ const brandRequests = new Map<string, Promise<Brand[]>>();
 function brandsFor(serverUrl: string) {
   let request = brandRequests.get(serverUrl);
   if (!request) {
-    request = createApiClient(serverUrl).getMcpBrandIcons();
+    request = createApiClient(serverUrl).getMcpBrandIcons().catch(error => {
+      brandRequests.delete(serverUrl);
+      throw error;
+    });
     brandRequests.set(serverUrl, request);
   }
   return request;
@@ -34,6 +37,8 @@ export function McpIconPicker({ serverUrl, id, name, url, value, onChange, onClo
   const { t: tr } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
+  const layout = useMemo(() => makeLayout(t), [t]);
+  const selectedMode = useRef<View>(null);
   const [mode, setMode] = useState<Mode>(value?.kind ?? 'brand');
   const [brands, setBrands] = useState<Brand[] | null>(null);
   const [brandError, setBrandError] = useState(false);
@@ -68,13 +73,13 @@ export function McpIconPicker({ serverUrl, id, name, url, value, onChange, onClo
     catch { setError(tr('mcp:uploadFailed')); }
     finally { setBusy(false); }
   };
-  return <SettingsPickerSheet title={tr('mcp:chooseIcon')} onClose={onClose} testID="mcp-icon-sheet" closeTestID="mcp-icon-close">
+  return <SettingsPickerSheet title={tr('mcp:chooseIcon')} onClose={onClose} testID="mcp-icon-sheet" closeTestID="mcp-icon-close" initialFocus={selectedMode}>
     <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: t.spacing.md }}>
-      <View testID="mcp-icon-preview-row" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.spacing.sm }}>
+      <View testID="mcp-icon-preview-row" style={layout.preview}>
         <McpIcon server={{ id: id || 'M', icon: value }} serverUrl={serverUrl}/>
         <SettingsAction testID="mcp-icon-initial" label={tr('mcp:useInitial')} onPress={() => onChange(null)}/>
       </View>
-      <SettingsSegmentedControl<Mode> id="mcp-icon-mode" intrinsicOptions wrap focusSelectedOnMount value={mode} onChange={setMode} options={[
+      <SettingsSegmentedControl<Mode> id="mcp-icon-mode" intrinsicOptions wrap selectedRef={selectedMode} value={mode} onChange={setMode} options={[
         { value: 'brand', label: tr('mcp:searchBrands') },
         { value: 'symbol', label: tr('mcp:chooseSymbol') },
         { value: 'upload', label: tr('mcp:uploadImage') },
@@ -89,7 +94,7 @@ export function McpIconPicker({ serverUrl, id, name, url, value, onChange, onClo
               {found.length ? <GroupedGlassSheet>{found.map(item => <GroupedGlassRow key={item.slug}
                 testID={`mcp-icon-brand-${item.slug}`} selected={value?.kind === 'brand' && value.slug === item.slug}
                 accessibilityLabel={item.title} onPress={() => onChange({ kind: 'brand', slug: item.slug, hex: `#${item.hex}` })}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, padding: t.cardLayout.padding }}>
+                style={layout.brandRow}>
                 <McpIcon server={{ id: item.slug, icon: { kind: 'brand', slug: item.slug, hex: `#${item.hex}` } }} serverUrl={serverUrl}/>
                 <WrappedText style={[styles.body, { flex: 1 }]}>{item.title}</WrappedText>
               </GroupedGlassRow>)}</GroupedGlassSheet> : null}
@@ -103,4 +108,11 @@ export function McpIconPicker({ serverUrl, id, name, url, value, onChange, onClo
       </View> : null}
     </ScrollView>
   </SettingsPickerSheet>;
+}
+
+function makeLayout(t: DesignTokens) {
+  return StyleSheet.create({
+    preview: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.spacing.sm },
+    brandRow: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm },
+  });
 }
