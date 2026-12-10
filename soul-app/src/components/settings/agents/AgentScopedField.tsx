@@ -41,7 +41,7 @@ export function AgentScopedField({ field, scopes, children }: {
   return <View ref={frame} testID={`agent-scope-field-${field}`} collapsable={false} style={{ gap: t.spacing.sm }}>
     {children(<TouchableOpacity ref={pill} testID={`agent-scope-${field}`} accessibilityRole="button" accessibilityLabel={`${label}: ${state}`}
       accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => scopes.toggle(field)}
-      style={{ minHeight: t.hitTarget.min, justifyContent: 'center', flexShrink: 0 }}>
+      style={{ minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, justifyContent: 'center', flexShrink: 0 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs, paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.xxs,
         borderRadius: t.radius.capsule, borderWidth: StyleSheet.hairlineWidth,
         borderColor: count ? t.colors.accent : t.colors.border, backgroundColor: count ? t.colors.accentTint : t.colors.surfaceMuted }}>

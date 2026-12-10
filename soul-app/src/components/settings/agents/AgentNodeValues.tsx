@@ -82,7 +82,7 @@ export function AgentNodeValues({ nodeId, scopes, assembly }: { nodeId: string; 
         </Text> : null}
       </>;
       return row.open
-        ? <TouchableOpacity key={row.key} testID={testID} accessibilityRole="button" accessibilityLabel={`${nodeId} ${row.label}: ${row.value}`} onPress={row.open} style={layout}>{content}</TouchableOpacity>
+        ? <TouchableOpacity key={row.key} testID={testID} accessibilityRole="button" accessibilityLabel={`${nodeId} ${row.label}: ${row.value}`} onPress={row.open} style={[layout, { minHeight: t.hitTarget.min, flexDirection: 'row' }]}>{content}</TouchableOpacity>
         : <View key={row.key} testID={testID} style={layout}>{content}</View>;
     })}
   </View>;
