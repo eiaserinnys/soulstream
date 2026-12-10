@@ -10,6 +10,7 @@ import {
   assertClaudeAccountPoolOverrides,
   type ClaudeAccountPoolTurn,
 } from "../../src/engine/claude_account_pool.js";
+import { CENTRAL_ACCOUNT_MARKER_FILENAME } from "../../src/claude_accounts/central_credentials_file.js";
 import {
   ClaudeEngineAdapter,
   type ClaudeClient,
@@ -58,6 +59,9 @@ describe("Claude account pool environment", () => {
       expect(oauth.scopes).toContain("user:inference");
       expect(oauth).not.toHaveProperty("refreshToken");
       expect(fs.statSync(credentialsPath).mode & 0o777).toBe(0o600);
+      const markerPath = path.join(configDir, CENTRAL_ACCOUNT_MARKER_FILENAME);
+      expect(fs.readFileSync(markerPath, "utf8").trim()).toBe("account-b");
+      expect(fs.statSync(markerPath).mode & 0o777).toBe(0o600);
     } finally {
       fs.rmSync(configDir, { recursive: true, force: true });
     }
@@ -66,6 +70,8 @@ describe("Claude account pool environment", () => {
   it("hands a local restricted turn only the selected account's access token", () => {
     const configDir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-pool-local-"));
     try {
+      const markerPath = path.join(configDir, CENTRAL_ACCOUNT_MARKER_FILENAME);
+      fs.writeFileSync(markerPath, "account-a\n", { mode: 0o600 });
       const env = buildClaudeAccountPoolEnvironment({
         ANTHROPIC_API_KEY: "inherited-key",
         CLAUDE_CODE_OAUTH_TOKEN: "inherited-oauth",
@@ -85,6 +91,7 @@ describe("Claude account pool environment", () => {
         CLAUDE_CODE_OAUTH_TOKEN: "selected-token-b",
       });
       expect(fs.existsSync(path.join(configDir, ".credentials.json"))).toBe(false);
+      expect(fs.existsSync(markerPath)).toBe(false);
     } finally {
       fs.rmSync(configDir, { recursive: true, force: true });
     }

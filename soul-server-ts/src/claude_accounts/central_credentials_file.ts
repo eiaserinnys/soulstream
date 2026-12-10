@@ -5,19 +5,19 @@ import * as path from "node:path";
 import { renameWithTransientRetrySync } from "@soulstream/atomic-file-rename";
 import type { ClaudeCentralPoolAccount } from "@soulstream/wire-schema";
 
-interface CentralCredentialsEntry {
-  accountId: string;
-  accessToken: string;
-}
-
 /**
- * 이 프로세스가 중앙 계정 턴으로 쓴 config_dir별 (계정, 마지막으로 쓴 토큰).
- * 오케스트레이터 동기화가 그 계정의 새 토큰을 주면 폴더의 자격 파일을 다시 쓴다.
+ * 중앙 계정 턴으로 쓴 설정 폴더에 남기는 표지. 안에는 중앙 계정 id 한 줄만 둔다.
+ * 빌더는 러너 자식 프로세스에서 돌고 동기화는 호스트에서 돌므로, 호스트는
+ * 파일만 보고 어느 계정의 자격을 다시 써야 하는지 판별한다.
  */
-const registry = new Map<string, CentralCredentialsEntry>();
+export const CENTRAL_ACCOUNT_MARKER_FILENAME = ".soul-central-account";
 
 export function centralCredentialsFilePath(configDir: string): string {
   return path.join(path.resolve(configDir), ".credentials.json");
+}
+
+export function centralAccountMarkerPath(configDir: string): string {
+  return path.join(path.resolve(configDir), CENTRAL_ACCOUNT_MARKER_FILENAME);
 }
 
 function serializeCentralCredentials(
@@ -35,27 +35,18 @@ function serializeCentralCredentials(
 }
 
 /** 같은 폴더의 임시 파일(0600)을 rename으로 갈아 끼운다. 링크 대상은 건드리지 않는다. */
-export function writeCentralCredentialsFile(params: {
-  configDir: string;
-  accessToken: string;
-  expiresAt?: string | null;
-}): void {
-  const targetPath = centralCredentialsFilePath(params.configDir);
-  const parentDir = path.dirname(targetPath);
+function writeFileAtomic0600(filePath: string, body: string): void {
+  const parentDir = path.dirname(filePath);
   const suffix = `${process.pid}-${Date.now()}-${randomBytes(6).toString("hex")}`;
-  const tmpPath = path.join(parentDir, `.credentials.json.${suffix}.tmp`);
+  const tmpPath = path.join(parentDir, `${path.basename(filePath)}.${suffix}.tmp`);
   try {
-    fs.writeFileSync(
-      tmpPath,
-      serializeCentralCredentials(params.accessToken, params.expiresAt),
-      { encoding: "utf8", mode: 0o600, flag: "wx" },
-    );
+    fs.writeFileSync(tmpPath, body, { encoding: "utf8", mode: 0o600, flag: "wx" });
     try {
       fs.chmodSync(tmpPath, 0o600);
     } catch {
       // Ignore chmod errors on platforms that do not support POSIX permissions
     }
-    renameWithTransientRetrySync(tmpPath, targetPath);
+    renameWithTransientRetrySync(tmpPath, filePath);
   } catch (err) {
     try {
       if (fs.existsSync(tmpPath)) {
@@ -68,51 +59,119 @@ export function writeCentralCredentialsFile(params: {
   }
 }
 
-export function rememberCentralCredentialsFile(
-  configDir: string,
-  accountId: string,
-  accessToken: string,
-): void {
-  registry.set(path.resolve(configDir), { accountId, accessToken });
+export function writeCentralCredentialsFile(params: {
+  configDir: string;
+  accessToken: string;
+  expiresAt?: string | null;
+}): void {
+  writeFileAtomic0600(
+    centralCredentialsFilePath(params.configDir),
+    serializeCentralCredentials(params.accessToken, params.expiresAt),
+  );
 }
 
-export function forgetCentralCredentialsFile(configDir: string): void {
-  registry.delete(path.resolve(configDir));
+export function writeCentralAccountMarker(configDir: string, accountId: string): void {
+  writeFileAtomic0600(centralAccountMarkerPath(configDir), `${accountId}\n`);
 }
 
-/**
- * 중앙 동기화 뒤 등록된 폴더를 훑어, 계정의 토큰이 마지막으로 쓴 것과 다르면
- * 같은 방식으로 다시 쓴다. 폴더가 사라진 항목은 다시 만들지 않고 내린다.
- * 쓰기 실패는 onError로만 알리고 나머지 항목과 동기화를 막지 않는다.
- */
-export function syncCentralCredentialsFiles(
-  accounts: ClaudeCentralPoolAccount[],
-  onError?: (error: unknown, configDir: string) => void,
-): void {
-  const accountsById = new Map(accounts.map((account) => [account.id, account]));
-  for (const [configDir, entry] of [...registry]) {
-    if (!fs.existsSync(configDir)) {
-      registry.delete(configDir);
-      continue;
-    }
-    const account = accountsById.get(entry.accountId);
-    if (!account) continue;
-    const token = account.access_token;
-    if (typeof token !== "string" || token.length === 0) continue;
-    if (token === entry.accessToken) continue;
-    try {
-      writeCentralCredentialsFile({
-        configDir,
-        accessToken: token,
-        expiresAt: account.expires_at,
-      });
-      registry.set(configDir, { accountId: entry.accountId, accessToken: token });
-    } catch (err) {
-      onError?.(err, configDir);
-    }
+/** 로컬 계정 턴이 같은 폴더를 쓰면 중앙 표지를 내린다. 없으면 아무것도 하지 않는다. */
+export function removeCentralAccountMarker(configDir: string): void {
+  try {
+    fs.unlinkSync(centralAccountMarkerPath(configDir));
+  } catch {
+    // 표지는 알림용이라 지우지 못해도 턴을 막지 않는다.
   }
 }
 
-export function resetCentralCredentialsFileRegistryForTests(): void {
-  registry.clear();
+function readCentralAccountMarker(configDir: string): string | null {
+  try {
+    const raw = fs.readFileSync(centralAccountMarkerPath(configDir), "utf8").trim();
+    return raw.length > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function readCredentialsAccessToken(configDir: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(
+      fs.readFileSync(centralCredentialsFilePath(configDir), "utf8"),
+    );
+    const token = (parsed as { claudeAiOauth?: { accessToken?: unknown } } | null)
+      ?.claudeAiOauth?.accessToken;
+    return typeof token === "string" ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+function listSubdirectories(
+  parentDir: string,
+  onError: ((error: unknown, dir: string) => void) | undefined,
+): string[] {
+  try {
+    return fs
+      .readdirSync(parentDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => path.join(parentDir, entry.name));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    onError?.(err, parentDir);
+    return [];
+  }
+}
+
+function syncConfigDir(
+  configDir: string,
+  accountsById: Map<string, ClaudeCentralPoolAccount>,
+  onError: ((error: unknown, dir: string) => void) | undefined,
+): void {
+  const accountId = readCentralAccountMarker(configDir);
+  if (accountId === null) return;
+  const account = accountsById.get(accountId);
+  if (!account) return;
+  const accessToken = account.access_token;
+  if (typeof accessToken !== "string" || accessToken.length === 0) return;
+  if (readCredentialsAccessToken(configDir) === accessToken) return;
+  try {
+    writeCentralCredentialsFile({
+      configDir,
+      accessToken,
+      expiresAt: account.expires_at,
+    });
+  } catch (err) {
+    onError?.(err, configDir);
+  }
+}
+
+export interface CentralCredentialsSyncOptions {
+  accountsDir: string;
+  runnerStateDir?: string | null;
+  accounts: ClaudeCentralPoolAccount[];
+  onError?: (error: unknown, dir: string) => void;
+}
+
+/**
+ * 중앙 동기화를 받을 때마다 중앙 프로필 폴더와 러너 sandbox claude-config를
+ * 훑어, 표지가 가리키는 계정의 현재 토큰과 파일이 다르면 원자 교체한다.
+ * 빌더와 동기화가 엇갈려 옛 토큰이 남아도 다음 동기화에서 맞춰진다.
+ * 폴더가 사라진 경우는 만들지 않고, 오류는 onError로만 알린다.
+ */
+export function syncCentralCredentialsFiles(options: CentralCredentialsSyncOptions): void {
+  const accountsById = new Map(
+    options.accounts.map((account) => [account.id, account]),
+  );
+  const centralProfilesDir = path.join(options.accountsDir, "central", "profiles");
+  for (const configDir of listSubdirectories(centralProfilesDir, options.onError)) {
+    syncConfigDir(configDir, accountsById, options.onError);
+  }
+  if (!options.runnerStateDir) return;
+  for (const sessionDir of listSubdirectories(options.runnerStateDir, options.onError)) {
+    if (path.basename(sessionDir).startsWith("_")) continue;
+    syncConfigDir(
+      path.join(sessionDir, "sandbox", "claude-config"),
+      accountsById,
+      options.onError,
+    );
+  }
 }

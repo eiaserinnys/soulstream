@@ -5,9 +5,9 @@ import * as path from "node:path";
 import type { ClaudeCentralPoolAccount } from "@soulstream/wire-schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { CENTRAL_ACCOUNT_MARKER_FILENAME } from "../../src/claude_accounts/central_credentials_file.js";
 import { ClaudeAccountService } from "../../src/claude_accounts/service.js";
 import type { ClaudeCentralPoolSyncPayload } from "../../src/claude_accounts/types.js";
-import { buildClaudeAccountPoolEnvironment } from "../../src/engine/claude_account_pool.js";
 
 const ACCOUNT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ACCOUNT_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -17,11 +17,13 @@ describe("central credentials file sync", () => {
   let root: string;
   let accountsDir: string;
   let homeDir: string;
+  let runnerStateDir: string;
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-central-credentials-"));
     accountsDir = path.join(root, "accounts");
     homeDir = path.join(root, "home");
+    runnerStateDir = path.join(root, "runner-state");
     fs.mkdirSync(homeDir, { recursive: true, mode: 0o700 });
   });
 
@@ -29,11 +31,13 @@ describe("central credentials file sync", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  const createService = (): ClaudeAccountService => new ClaudeAccountService({
-    accountsDir,
-    homeDir,
-    now: () => NOW_MS,
-  });
+  const createService = (options: { runnerStateDir?: string } = {}): ClaudeAccountService =>
+    new ClaudeAccountService({
+      accountsDir,
+      homeDir,
+      now: () => NOW_MS,
+      ...options,
+    });
 
   const centralAccount = (
     overrides: Partial<ClaudeCentralPoolAccount> & Pick<ClaudeCentralPoolAccount, "id">,
@@ -56,62 +60,78 @@ describe("central credentials file sync", () => {
     accounts: ClaudeCentralPoolAccount[],
   ): ClaudeCentralPoolSyncPayload => ({ revision, receive: true, accounts });
 
-  const writeCentralTurn = (
+  // 빌더를 거치지 않고 러너 자식이 남긴 상태를 파일로만 재현한다.
+  const seedConfigDir = (
     configDir: string,
-    accountId: string,
+    markerAccountId: string | null,
     accessToken: string,
+    expiresAtMs = 1,
   ): void => {
-    buildClaudeAccountPoolEnvironment({}, {
-      account_id: accountId,
-      config_dir: configDir,
-      available_count: 1,
-      source: "central",
-      credential: { kind: "access-token", access_token: accessToken },
-    });
+    fs.mkdirSync(configDir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(
+      path.join(configDir, ".credentials.json"),
+      JSON.stringify({
+        claudeAiOauth: { accessToken, refreshToken: "old-refresh", expiresAt: expiresAtMs },
+      }),
+      { mode: 0o600 },
+    );
+    if (markerAccountId !== null) {
+      fs.writeFileSync(
+        path.join(configDir, CENTRAL_ACCOUNT_MARKER_FILENAME),
+        `${markerAccountId}\n`,
+        { mode: 0o600 },
+      );
+    }
   };
 
-  const credentialsToken = (configDir: string): string =>
-    JSON.parse(
-      fs.readFileSync(path.join(configDir, ".credentials.json"), "utf8"),
-    ).claudeAiOauth.accessToken;
+  const readOauth = (configDir: string): Record<string, unknown> =>
+    JSON.parse(fs.readFileSync(path.join(configDir, ".credentials.json"), "utf8"))
+      .claudeAiOauth;
 
-  it("rewrites only the files of accounts whose synced token changed", () => {
-    const svc = createService();
-    const dirA = fs.mkdtempSync(path.join(root, "profile-a-"));
-    const dirB = fs.mkdtempSync(path.join(root, "profile-b-"));
-    writeCentralTurn(dirA, ACCOUNT_A, "token-a1");
-    writeCentralTurn(dirB, ACCOUNT_B, "token-b1");
+  it("rewrites the credentials of marked profile and sandbox folders on every sync", () => {
+    const profileA = path.join(accountsDir, "central", "profiles", ACCOUNT_A);
+    const profileB = path.join(accountsDir, "central", "profiles", ACCOUNT_B);
+    const sandboxA = path.join(runnerStateDir, "sess-a", "sandbox", "claude-config");
+    const internal = path.join(runnerStateDir, "_control", "sandbox", "claude-config");
+    const markerless = path.join(runnerStateDir, "sess-b", "sandbox", "claude-config");
+    seedConfigDir(profileA, ACCOUNT_A, "token-a1");
+    seedConfigDir(profileB, ACCOUNT_B, "token-b1");
+    seedConfigDir(sandboxA, ACCOUNT_A, "token-a1");
+    seedConfigDir(internal, ACCOUNT_A, "token-a1");
+    seedConfigDir(markerless, null, "keep-token");
 
+    const svc = createService({ runnerStateDir });
     svc.applyCentralPoolSync(syncPayload(1, [
-      centralAccount({ id: ACCOUNT_A, access_token: "token-a2" }),
-      centralAccount({ id: ACCOUNT_B, access_token: "token-b1" }),
+      centralAccount({
+        id: ACCOUNT_A,
+        access_token: "token-a2",
+        expires_at: "2026-12-11T05:00:00.000Z",
+      }),
+      centralAccount({
+        id: ACCOUNT_B,
+        access_token: "token-b2",
+        expires_at: "2026-12-11T06:00:00.000Z",
+      }),
     ]));
-    expect(credentialsToken(dirA)).toBe("token-a2");
-    expect(credentialsToken(dirB)).toBe("token-b1");
 
-    // 같은 폴더를 다른 계정으로 다시 쓰면 그 계정을 따른다.
-    writeCentralTurn(dirA, ACCOUNT_B, "token-b1");
-    // A의 토큰이 또 바뀌어도 B로 쓰인 폴더는 건드리지 않는다.
-    svc.applyCentralPoolSync(syncPayload(2, [
+    for (const configDir of [profileA, sandboxA]) {
+      const oauth = readOauth(configDir);
+      expect(oauth.accessToken).toBe("token-a2");
+      expect(oauth.expiresAt).toBe(Date.parse("2026-12-11T05:00:00.000Z"));
+      expect(oauth).not.toHaveProperty("refreshToken");
+    }
+    expect(readOauth(profileB).accessToken).toBe("token-b2");
+    expect(readOauth(profileB).expiresAt).toBe(Date.parse("2026-12-11T06:00:00.000Z"));
+    expect(readOauth(internal).accessToken).toBe("token-a1");
+    expect(readOauth(markerless).accessToken).toBe("keep-token");
+
+    // 상태 폴더가 없으면 sandbox 뿌리는 건너뛰고 프로필 뿌리만 훑는다.
+    const hostOnly = createService();
+    hostOnly.applyCentralPoolSync(syncPayload(2, [
       centralAccount({ id: ACCOUNT_A, access_token: "token-a3" }),
-      centralAccount({ id: ACCOUNT_B, access_token: "token-b1" }),
-    ]));
-    expect(credentialsToken(dirA)).toBe("token-b1");
-    expect(credentialsToken(dirB)).toBe("token-b1");
-
-    // 폴더가 사라진 항목은 다시 만들지 않고 등록부에서 내린다.
-    fs.rmSync(dirB, { recursive: true, force: true });
-    svc.applyCentralPoolSync(syncPayload(3, [
-      centralAccount({ id: ACCOUNT_A, access_token: "token-a4" }),
       centralAccount({ id: ACCOUNT_B, access_token: "token-b2" }),
     ]));
-    expect(fs.existsSync(dirB)).toBe(false);
-    expect(credentialsToken(dirA)).toBe("token-b2");
-
-    svc.applyCentralPoolSync(syncPayload(4, [
-      centralAccount({ id: ACCOUNT_B, access_token: "token-b3" }),
-    ]));
-    expect(fs.existsSync(dirB)).toBe(false);
-    expect(credentialsToken(dirA)).toBe("token-b3");
+    expect(readOauth(profileA).accessToken).toBe("token-a3");
+    expect(readOauth(sandboxA).accessToken).toBe("token-a2");
   });
 });

@@ -10,8 +10,8 @@ import type {
 } from "../claude_accounts/types.js";
 import type { RateLimitStopInfo } from "./claude_sdk_rate_limit_stop_failure.js";
 import {
-  forgetCentralCredentialsFile,
-  rememberCentralCredentialsFile,
+  removeCentralAccountMarker,
+  writeCentralAccountMarker,
   writeCentralCredentialsFile,
 } from "../claude_accounts/central_credentials_file.js";
 
@@ -112,13 +112,11 @@ export function buildClaudeAccountPoolEnvironment(
       accessToken: turn.credential.access_token,
       expiresAt: turn.credential.expires_at,
     });
-    rememberCentralCredentialsFile(
-      turn.config_dir,
-      turn.account_id,
-      turn.credential.access_token,
-    );
+    // 호스트 동기화는 다른 프로세스에 있으므로, 어느 계정으로 쓴 폴더인지
+    // 파일로 남겨 호스트가 표지를 보고 자격을 다시 쓰게 한다.
+    writeCentralAccountMarker(turn.config_dir, turn.account_id);
   } else {
-    forgetCentralCredentialsFile(turn.config_dir);
+    removeCentralAccountMarker(turn.config_dir);
     if (turn.credential) {
       env.CLAUDE_CODE_OAUTH_TOKEN = turn.credential.access_token;
     }
