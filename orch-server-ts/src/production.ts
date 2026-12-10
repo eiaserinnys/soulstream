@@ -657,7 +657,7 @@ export async function createLiveProductionApplication(
       ...eventIngressCommitter,
       registerDeferredMessage: async (event) => {
         const repositories = await persistenceRepositoryProvider();
-        return await registerDeferredAgentMessage(event, repositories.deliveries, repositories.sessionReads);
+        return await registerDeferredAgentMessage(event, repositories.deliveries, repositories.sessionReads, eventIngressWarn);
       },
     },
     onCommittedProviderEvent: (input) => usageSummaryService!.observeProviderExecution(input),

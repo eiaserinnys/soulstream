@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
 import { SessionReadRepository } from "../src/control_plane/repositories/session_read_repository.js";
 import type { EventIngressEnvelope } from "../src/node/event_ingress_types.js";
@@ -13,6 +13,8 @@ it("registers replayed messages once and rejects a restricted sender", async () 
     const deliveries = new SessionDeliveryRepository(db.sql);
     const sessions = new SessionReadRepository(db.sql);
     const deliveryId = randomUUID();
+    const rejectedId = randomUUID();
+    const warn = vi.fn();
     const event: EventIngressEnvelope = {
       stream_id: randomUUID(),
       source_seq: 1,
@@ -29,16 +31,19 @@ it("registers replayed messages once and rejects a restricted sender", async () 
       session_effect: null,
       payload_hash: "a".repeat(64),
     };
-    expect(await registerDeferredAgentMessage(event, deliveries, sessions)).toBe("registered");
-    expect(await registerDeferredAgentMessage(event, deliveries, sessions)).toBe("registered");
+    expect(await registerDeferredAgentMessage(event, deliveries, sessions, warn)).toBe("registered");
+    expect(await registerDeferredAgentMessage(event, deliveries, sessions, warn)).toBe("registered");
     expect(await registerDeferredAgentMessage({
       ...event,
       payload: {
-        delivery_id: randomUUID(),
+        delivery_id: rejectedId,
         text: "forbidden",
         caller_info: { source: "agent", caller_session_id: "sender", restricted_messaging: true },
       },
-    }, deliveries, sessions)).toBe("rejected");
+    }, deliveries, sessions, warn)).toBe("rejected");
+    expect(warn.mock.calls).toEqual([
+      [{ delivery_id: rejectedId, reason: "recipient_denied" }, "Deferred agent message rejected"],
+    ]);
     expect(await db.sql`SELECT delivery_id, state FROM session_deliveries`).toEqual([
       { delivery_id: deliveryId, state: "pending" },
     ]);
