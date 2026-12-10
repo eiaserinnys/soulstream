@@ -13,7 +13,7 @@ import { defaultFolderIdForSessionType } from "../folders/folder_defaults.js";
 import { ConversationRepository } from "./conversation_repository.js";
 import { ConversationCatalog, type ConversationModel } from "./conversation_catalog.js";
 import { ConversationExecutions } from "./conversation_execution.js";
-import { ConversationError, type AdoptableCandidate, type Binding, type ConversationNoticeContent, type EnsureRequest, type Execution, type ExecutionRequest, type PatchRequest, type Thread } from "./conversation_types.js";
+import { ConversationError, type AdoptableCandidate, type Binding, type ConversationNoticeContent, type ConversationPhase, type EnsureRequest, type Execution, type ExecutionRequest, type PatchRequest, type Thread } from "./conversation_types.js";
 
 type Caller = FastifyRequest;
 type Deps = {
@@ -190,7 +190,7 @@ export class ConversationService {
     const id = execution?.session_id ?? binding.session_id;
     const body = execution?.request ?? binding.creation_request;
     if (execution) binding = { ...binding, selected_model: execution.selected_model!, phase: execution.phase, notices: execution.notices, instruction_id: execution.instruction_id };
-    const phase = (value: string) => execution ? this.repo.executionPhase(id, value) : this.repo.phase(id, value);
+    const phase = (value: ConversationPhase) => execution ? this.repo.executionPhase(id, value) : this.repo.phase(id, value);
     if (!body) throw new ConversationError(503, "unavailable", "Creation data is missing");
     let row = await (await this.deps.reads()).getSession(id);
     let selectedNodeId = this.deps.catalog.resolve(binding.selected_model)?.nodeId ?? this.deps.catalog.defaultNodeId;

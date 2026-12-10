@@ -6,7 +6,7 @@ import { assignmentChangedCardNow } from '../../cards/card_item_rules.js';
 import { randomUUID } from "node:crypto";
 import type { SqlClient } from "../control_plane_types.js";
 import type { RepositorySql, CardRow } from "../../cards/control_plane/card_types.js";
-import { patchCardTx } from "../../cards/control_plane/card_patch.js";
+import { patchDecidedCardTx } from "../../cards/control_plane/card_patch.js";
 import { appendFolderOperation } from "../../folders/folder_operation_store.js";
 
 export async function applySessionCardReplacement(sql:SqlClient,sessionId:string):Promise<void> {
@@ -36,8 +36,8 @@ export async function applySessionCardReplacement(sql:SqlClient,sessionId:string
   const at=new Date();
   const writes=decodeCardDecision(decision,{card,command,actor:{kind:'agent',sessionId:row.actor_session_id,userId:row.actor_user_id},now:at,eventId:null,
     values:{'command.control':{node_id:row.payload_json.target.nodeId,model_preset:row.payload_json.target.modelPreset}},
-    lazy:{'formatted.replacement':()=>repositorySql.json(assignmentChangedCardNow(at.toISOString(),row.actor_session_id))}});
-  for(const write of writes)await patchCardTx(repositorySql,card,write.fields,actor,null);
+    lazy:{'formatted.replacement':()=>assignmentChangedCardNow(at.toISOString(),row.actor_session_id)}});
+  for(const write of writes.filter(write=>write.kind==='card'))await patchDecidedCardTx(repositorySql,card,write,actor,null);
   const reassignedChildren=await sql<Array<{session_id:string}>>`
     UPDATE sessions SET caller_session_id=${sessionId} WHERE card_id=${row.card_id}
       AND caller_session_id=${oldId} AND session_id<>${sessionId}

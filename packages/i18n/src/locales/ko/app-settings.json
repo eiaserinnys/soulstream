@@ -23,6 +23,7 @@
     "chooseASettingToChange": "변경할 항목을 선택하세요.",
     "working": "처리 중…",
     "backToAgents": "에이전트 이전 화면으로 돌아가기",
+    "backToContextBundles": "컨텍스트 번들 이전 화면으로 돌아가기",
     "backToUsers": "사용자 이전 화면으로 돌아가기",
     "backToAccessLinks": "접속 링크 이전 화면으로 돌아가기",
     "backToWebhooks": "웹훅 이전 화면으로 돌아가기"
@@ -448,5 +449,10 @@
   },
   "accessLinksSettings": {
     "qrLabel": "접속 링크 QR 코드"
+  },
+  "contextBundles": {
+    "duplicateId": "이미 있는 번들 ID입니다.",
+    "deleteTitle": "번들 {{bundleId}}을(를) 삭제할까요?",
+    "deleteDetail": "삭제한 번들은 되돌릴 수 없습니다."
   }
 }

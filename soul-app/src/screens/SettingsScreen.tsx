@@ -59,6 +59,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
   const [destinations, setDestinations] = useState<SettingsDestinations>(() => ({
     accessLinks: savedWorkspace?.accessLinks ?? SETTINGS_LIST_DESTINATIONS.accessLinks,
     agents: savedWorkspace?.agents ?? SETTINGS_LIST_DESTINATIONS.agents,
+    contextBundles: savedWorkspace?.contextBundles ?? SETTINGS_LIST_DESTINATIONS.contextBundles,
     jobs: savedWorkspace?.jobs ?? SETTINGS_LIST_DESTINATIONS.jobs,
     persistent: initialPersistentDestination ?? savedWorkspace?.persistent ?? SETTINGS_LIST_DESTINATIONS.persistent,
     skills: savedWorkspace?.skills ?? SETTINGS_LIST_DESTINATIONS.skills,
@@ -111,7 +112,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     return () => subscription.remove();
   }, [category, hasNestedDestination, connectionOnly, back]);
   const title = connectionOnly ? translate('app-settings:settingsScreen.connectToAServer') : entry ? translate(entry.labelKey) : translate('settings:title');
-  const scope = entry && (!destination || split || destination.kind === 'editor') ? scopes[entry.id] : null;
+  const scope = entry && (!destination || (split && destination.kind !== 'overview') || destination.kind === 'editor') ? scopes[entry.id] : null;
   const changeConnection = useCallback((action: () => void) => {
     const dirty = SETTINGS_CATEGORIES.find(item => item.id !== 'connection' && scopes[item.id]?.dirty);
     if (dirty) confirmSettingsDiscard(() => { Object.entries(scopes).forEach(([id, scope]) => { if (id !== 'connection') scope?.discard(); }); action(); }, () => setCategory(dirty.id));

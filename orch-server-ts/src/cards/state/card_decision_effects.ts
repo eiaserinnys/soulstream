@@ -5,7 +5,7 @@ import { and, or, not } from 'xstate';
 import { CARD_DECISION_SOURCES, CARD_COMMAND_ENTRANCES, CARD_COMMAND_CALLERS } from './card_decision_inventory.js';
 import { CARD_FACT_VALUES, TARGETS, type CardDecisionCommand } from './card_decision_facts.js';
 import { permitted, inside, any, fact } from './card_decision_guards.js';
-export const COMMAND_LABELS:Record<CardDecisionCommand,string>={CREATE:'카드를 만든다',SET_STATUS:'상태를 옮긴다',REQUEST_REVIEW:'검수를 요청한다',HUMAN_INPUT:'사용자가 담당에게 말한다',ASK_QUESTION:'질문을 올린다',ANSWER_QUESTION:'질문에 답한다',WITHDRAW_QUESTION:'질문을 철회한다',ADD_COMMENT:'커멘트를 남긴다',START_WORK:'작업 착수를 확인한다',CONFIRM_EXECUTION:'서버가 실행을 확인한다',DISPATCH:'서버가 실행을 배정한다',BLOCK_FOR_LIMIT:'현재 담당의 한도 종료를 기록한다',RESUME_SHORT_LIMIT:'짧은 한도 시각이 되어 잇는다',RESUME_LONG_LIMIT:'시각 없는 한도 예약을 잇는다',RESUME_VERIFICATION:'검증 시각이 되어 잇는다',NOTE_MISSING:'담당 에이전트 없음을 적는다',BULK_SET_STATUS:'여러 카드의 상태를 옮긴다',MERGE_SOURCE:'시작 전 카드를 합쳐 닫는다',UPDATE_UNSTARTED:'시작 전 카드를 고친다',SAVE_EXECUTION_SETTINGS:'실행 설정을 저장한다',PATCH_CARD_CONTROL:'담당과 보관을 고친다',REGISTER_REPLACEMENT:'등록된 새 담당으로 바꾼다'};
+export const COMMAND_LABELS:Record<CardDecisionCommand,string>={CREATE:'카드를 만든다',SET_STATUS:'상태를 옮긴다',REQUEST_REVIEW:'검수를 요청한다',HUMAN_INPUT:'사용자가 담당에게 말한다',ASK_QUESTION:'질문을 올린다',ANSWER_QUESTION:'질문에 답한다',WITHDRAW_QUESTION:'질문을 철회한다',ADD_COMMENT:'커멘트를 남긴다',START_WORK:'작업 착수를 확인한다',CONFIRM_EXECUTION:'서버가 실행을 확인한다',DISPATCH:'서버가 실행을 배정한다',BLOCK_FOR_LIMIT:'현재 담당의 한도 종료를 기록한다',RESUME_SHORT_LIMIT:'짧은 한도 시각이 되어 잇는다',RESUME_LONG_LIMIT:'시각 없는 한도 예약을 잇는다',RESUME_VERIFICATION:'검증 시각이 되어 잇는다',NOTE_MISSING:'담당 에이전트 없음을 적는다',BULK_SET_STATUS:'여러 카드의 상태를 옮긴다',MERGE_SOURCE:'시작 전 카드를 합쳐 닫는다',UPDATE_UNSTARTED:'시작 전 카드를 고친다',SAVE_EXECUTION_SETTINGS:'실행 설정을 저장한다',PATCH_CARD_CONTROL:'담당과 보관을 고친다',REGISTER_REPLACEMENT:'등록된 새 담당으로 바꾼다',RELEASE_RESERVATION:'지워지는 세션의 한도 예약을 푼다'};
 export const COMMAND_RULES:Partial<Record<CardDecisionCommand,string>>={
  CREATE:'queue 입력에 따라 todo 또는 queued로 만들고 전달한 담당을 기록한다. 새 카드는 활성 상태이며 queued이면 새 대기열 순서 키를 쓴다.',
  REQUEST_REVIEW:'항목이 있으면 ask가 필요하며, agent는 현재 담당이거나 담당 확보 후보여야 한다. review로 옮기고 완료 정보, 대기열 순서와 예약을 지우며 옛 상황판을 지우고 ask가 있으면 text를 빈 문자열로 두고 사용자 차례와 ask만 남긴다.',
@@ -28,6 +28,7 @@ export const COMMAND_RULES:Partial<Record<CardDecisionCommand,string>>={
  RESUME_LONG_LIMIT:'시각 없는 예약의 현재 담당만 재개한다. 정책 설정과 admission 확인을 함께 적용한다.',
  RESUME_VERIFICATION:'기록한 검증 시각과 담당이 일치하면 예약을 지우고 재개한다. 도래 선별과 실제 깨우기는 호출부가 한다.',
  PATCH_CARD_CONTROL:'명시한 담당과 보관만 바꾼다. 담당 교체와 보관 또는 한도 탈출은 한도 예약을 함께 지운다. 명시적 status 쓰기가 없으면 검증 예약은 보존한다.',
+ RELEASE_RESERVATION:'한도 재개 예약을 지우고 지금 한 줄에 담당 교체 안내를 남긴다. 상태, 막힘 종류, 담당, 보관과 검증 예약은 바꾸지 않는다.',
  CONFIRM_EXECUTION:'요청 세션을 담당으로 연결한다. 요청 이후 상태가 바뀐 뒤늦은 확인은 상태와 완료 정보를 보존한다.',
 };
 export const effects:Record<string,Record<string,any[]>>=Object.fromEntries(['status','question','reservation','assignee','archive'].map(r=>[r,{}]));
@@ -101,6 +102,10 @@ for(const archived of [true,false])put('archive','PATCH_CARD_CONTROL',archived?'
 // Assignment-only control writes still select the replacement notice below.
 put('archive','PATCH_CARD_CONTROL',undefined,[not(fact('hasArchiveInput'))]);
 for(const short of [true,false])put('reservation','BLOCK_FOR_LIMIT',short?'r_limit':'r_longLimit',[fact('short',short)],[write({limit_resume_session_id:bind('command.sessionId'),limit_resume_at:short?bind('evidence.resumeAt'):literal(null)})]);
+// 세션 삭제는 예약 칸만 비운다. cards_limit_resume_check 때문에 세션을 지우기 전에 예약을 먼저 지워야 한다.
+put('reservation','RELEASE_RESERVATION','r_none',[not(inside('r_verify'))],[mark('clearLimit')]);
+put('reservation','RELEASE_RESERVATION',undefined,[inside('r_verify')],[mark('clearLimit')]);
+put('archive','RELEASE_RESERVATION',undefined,[],[write({now:bind('formatted.replacement')})]);
 for(const c of ['PATCH_CARD_CONTROL','SAVE_EXECUTION_SETTINGS','REGISTER_REPLACEMENT','NOTE_MISSING','UPDATE_UNSTARTED'] as const){
  const changed=c==='REGISTER_REPLACEMENT'?()=>true:fact('assignmentChanged');
  const clean=[or([not(inside('s_limit')),inside('arch_archived'),...(c==='PATCH_CARD_CONTROL'?[fact('nextArchived')]:[]),changed])];

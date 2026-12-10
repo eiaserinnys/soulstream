@@ -11,6 +11,7 @@ import { nodeGitFixtures } from './node-git-fixtures';
 import { agentSettingsReviewApi, reviewingAgents, reviewingScopes } from './agent-settings-review-fixtures';
 import { agentInstructionsReviewApi } from './agent-instructions-review-fixtures';
 import { agentMcpReviewApi } from './agent-mcp-review-fixtures';
+import { contextBundleReviewApi } from './context-bundle-review-fixtures';
 import { modelCatalogFixtures } from './model-catalog-fixtures';
 import { skillGuidesFixtures } from './skill-guides-fixtures';
 import { recordsSettingsFixtures } from './records-settings-fixtures';
@@ -139,7 +140,7 @@ const persistentSessionFixtures = {
     return { session: created, creation: 'started' as const, warnings: [] };
   },
 };
-export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi, ...nodeGitFixtures, ...modelCatalogFixtures, ...skillGuidesFixtures, ...agentSettingsReviewApi, ...agentMcpReviewApi, ...agentInstructionsReviewApi, ...recordsSettingsFixtures, ...accessLinksFixtures, ...webhooksFixtures,
+export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi, ...nodeGitFixtures, ...modelCatalogFixtures, ...skillGuidesFixtures, ...agentSettingsReviewApi, ...agentMcpReviewApi, ...agentInstructionsReviewApi, ...contextBundleReviewApi, ...recordsSettingsFixtures, ...accessLinksFixtures, ...webhooksFixtures,
   getSessionStory: async (sessionId: string) => {
     if (state() === 'pas-story-error') throw new Error('공개 예시 스토리 조회 실패');
     if (state() === 'pas-story-empty') return null;

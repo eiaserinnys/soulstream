@@ -143,9 +143,9 @@ test('renders one provider-neutral row per configured provider in a fixed order'
   const screen = render(<NodeProviderSections nodeId="node-a" serverUrl="https://soul.test" apiClient={api} />);
 
   expect(await screen.findByTestId('provider-row-claude')).toBeTruthy();
-  expect(screen.getByTestId('provider-row-opencode_go')).toBeTruthy();
-  expect(screen.getByTestId('provider-row-codex')).toBeTruthy();
-  expect(screen.getByTestId('provider-row-antigravity')).toBeTruthy();
+  expect(await screen.findByTestId('provider-row-opencode_go')).toBeTruthy();
+  expect(await screen.findByTestId('provider-row-codex')).toBeTruthy();
+  expect(await screen.findByTestId('provider-row-antigravity')).toBeTruthy();
   expect(screen.getAllByTestId(/^provider-row-/).map(row => row.props.testID)).toEqual([
     'provider-row-claude',
     'provider-row-opencode_go',

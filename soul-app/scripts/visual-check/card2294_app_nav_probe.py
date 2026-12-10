@@ -26,11 +26,11 @@ BACK_INDEX = '모든 설정으로 돌아가기'
 ITEMS = {
     'personal': ['display', 'owned-agents', 'access-links', 'webhooks', 'connection'],
     'sessions': ['persistent', 'persistent-defaults', 'summaries', 'card-dispatch', 'recurring-jobs'],
-    'agents': ['agents', 'skill-catalog', 'model-catalog'],
+    'agents': ['agents', 'context-bundles', 'skill-catalog', 'model-catalog'],
     'nodes': ['nodes', 'node-placement', 'backends', 'git-repos'],
     'records': ['usage-stats', 'usage-log', 'review-policy', 'users', 'file-storage', 'diagnostics'],
 }
-ADMIN_ONLY = {'agents', 'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'git-repos', 'review-policy', 'skill-catalog', 'model-catalog', 'users', 'file-storage'}
+ADMIN_ONLY = {'agents', 'context-bundles', 'persistent-defaults', 'summaries', 'card-dispatch', 'node-placement', 'git-repos', 'review-policy', 'skill-catalog', 'model-catalog', 'users', 'file-storage'}
 LABELS = {
     'display': ('settings', 'tabs.appearance.label'),
     'owned-agents': ('settings', 'tabs.owned_agents.label'),
@@ -38,6 +38,7 @@ LABELS = {
     'webhooks': ('settings', 'tabs.webhooks.label'),
     'connection': ('app-settings', 'settingsCategories.serverConnection'),
     'agents': ('settings', 'tabs.agents.label'),
+    'context-bundles': ('settings', 'tabs.context_bundles.label'),
     'persistent': ('settings', 'tabs.persistent.label'),
     'persistent-defaults': ('settings', 'tabs.persistent_defaults.label'),
     'summaries': ('settings', 'tabs.summaries.label'),

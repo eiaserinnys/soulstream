@@ -23,6 +23,7 @@
     "chooseASettingToChange": "変更する項目を選択してください。",
     "working": "処理中…",
     "backToAgents": "エージェントの前の画面に戻る",
+    "backToContextBundles": "コンテキストバンドルの前の画面に戻る",
     "backToUsers": "ユーザーの前の画面に戻る",
     "backToAccessLinks": "接続リンクの前の画面に戻る",
     "backToWebhooks": "Webhookの前の画面に戻る"
@@ -448,5 +449,10 @@
   },
   "accessLinksSettings": {
     "qrLabel": "接続リンクのQRコード"
+  },
+  "contextBundles": {
+    "duplicateId": "このバンドルIDはすでに使われています。",
+    "deleteTitle": "バンドル{{bundleId}}を削除しますか?",
+    "deleteDetail": "削除したバンドルは元に戻せません。"
   }
 }

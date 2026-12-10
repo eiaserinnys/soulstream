@@ -8,9 +8,10 @@ import { FrameLoading } from '../../FrameLoading';
 import { GroupedGlassRow, GroupedGlassSheet } from '../../planner/GroupedGlassSheet';
 import { ConditionChips } from '../context/ConditionChips';
 import { WrappedText } from '../context/contextText';
-import { SettingsAction, SettingsFormGroup, useSettingsFormStyles } from '../SettingsFormParts';
+import { SettingsAction, SettingsFormGroup, SettingsListRow, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsPickerSheet } from '../SettingsOptionRow';
 import { moveItem, SettingsOrderList } from '../SettingsOrderList';
+import { useSettingsWorkspace } from '../SettingsWorkspaceContext';
 import { useIdentifierStyle } from './agentParts';
 import type { ContextBundles } from './useContextBundles';
 
@@ -21,6 +22,12 @@ export function AgentBundleSection({ draft, list, onChange }: { draft: ProfileDr
   const styles = useSettingsFormStyles();
   const [sheet, setSheet] = useState(false);
   const ids = draft.context_bundles;
+  const workspace = useSettingsWorkspace();
+  // 에이전트 초안과 번들 초안이 각각 바뀌어 있으면 차례로 버림 확인을 거친다.
+  const manage = () => workspace?.guard('agents', () => workspace.guard('context-bundles', () => {
+    workspace.setDestination('contextBundles', { kind: 'list' });
+    workspace.select('context-bundles');
+  }));
 
   const rows = ids.map(bundleId => {
     const bundle = list.bundles?.find(candidate => candidate.bundle_id === bundleId);
@@ -39,6 +46,7 @@ export function AgentBundleSection({ draft, list, onChange }: { draft: ProfileDr
     {ids.length === 0 ? <Text style={styles.help}>{translate('agents:bundle.noReferences')}</Text> : null}
     <SettingsOrderList rows={rows} layout="stacked" disabled={false} addBlocked={!list.bundles} addLabel={translate('agents:bundle.add')} addTestID="agent-bundle-add"
       onAdd={() => setSheet(true)} onMove={(index, delta) => onChange(moveItem(ids, index, delta))} onRemove={index => onChange(ids.filter((_, at) => at !== index))}/>
+    <SettingsListRow testID="agent-bundle-manage" title={translate('agents:bundle.manage')} divider={false} onPress={manage}/>
     {list.failed ? <View style={{ gap: t.spacing.sm }}>
       <Text accessibilityRole="alert" style={styles.errorHelp}>{translate('agents:bundle.loadError')}</Text>
       <View style={styles.actions}><SettingsAction testID="agent-bundle-retry" label={translate('agents:retry')} onPress={() => void list.reload()}/></View>
