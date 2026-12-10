@@ -13,15 +13,17 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from card2294_app_agents_helpers import CLIPPED_JS, EMPTY_LINES_JS, WRITER, alert_choice, open_agent, png, split, tab, words  # noqa: E402
+from card2294_app_agents_helpers import CLIPPED_JS, WRITER, alert_choice, open_agent, png, split, tab, words  # noqa: E402
 from card2294_app_git_helpers import LANGS, WIDTHS, scroll_to, shot  # noqa: E402
-from card2294_app_instructions_helpers import MONO, MONO_JS, WORDS_JS, active  # noqa: E402
-from card2294_app_nav_probe import ALLOW, ROOT, THEMES, modal, no_overflow, open_settings, save  # noqa: E402
+from card2294_app_instructions_helpers import WORDS_JS, active  # noqa: E402
+from card2294_app_mcp_helpers import (  # noqa: E402
+    DOCS, LONG_SERVER, PROFILE_A, PROFILE_B, SERVER, assert_panel, assert_read_only, editor, finish, is_mono,
+    open_history, open_mcp, open_profile, open_tab, pick,
+)
+from card2294_app_mcp_review_states import REVIEW_STATES  # noqa: E402
+from card2294_app_nav_probe import ALLOW, ROOT, THEMES, no_overflow, open_settings, save  # noqa: E402
 from card2294_app_tools_mcp_helpers import go_tab  # noqa: E402
 
-PROFILE_A, PROFILE_B = 'public-mcp-a', 'public-mcp-b'
-SERVER, DOCS = 'public-search', 'public-docs'
-LONG_SERVER = 'public-server-with-a-very-long-identifier-for-wrapping-on-narrow-screens'
 HEAD_Y_JS = """([pane, text]) => { const el = [...document.querySelectorAll(`[data-testid="${pane}"] div[dir], [data-testid="${pane}"] h1, [data-testid="${pane}"] h2, [data-testid="${pane}"] h3`)].find(d => d.textContent === text);
   return el ? el.getBoundingClientRect().y : null; }"""
 
@@ -37,63 +39,6 @@ def sheet_alert_choice(page, index):
     """검수 창의 확인 창 대역은 시트보다 아래에 쌓이므로(기기의 확인 창은 위에 뜬다) 누름 이벤트를 단추에 직접 보낸다."""
     page.get_by_test_id(f'entry-shell-os-menu-{index}').dispatch_event('click')
     expect(page.get_by_test_id('entry-shell-os-alert-harness')).to_have_count(0)
-
-
-def pick(page, name):
-    return page.get_by_test_id(name)
-
-
-def editor(page):
-    return pick(page, 'settings-mcp-profile-scroll')
-
-
-def open_mcp(page, ctx, state='mcp', lang='ko'):
-    open_settings(page, ctx, state, lang)
-    pick(page, 'settings-category-mcp').click()
-    expect(pick(page, 'mcp-panel')).to_be_visible()
-    expect(pick(page, 'settings-modal-header')).to_contain_text(words('settings', 'tabs.mcp.label', lang))
-    page.wait_for_timeout(500)
-
-
-def open_tab(page, ctx, name, state='mcp', lang='ko'):
-    open_mcp(page, ctx, state, lang)
-    pick(page, f'settings-segment-mcp-tab-{name}').click()
-    page.wait_for_timeout(300)
-
-
-def open_profile(page, ctx, profile_id=PROFILE_A, state='mcp', lang='ko'):
-    open_tab(page, ctx, 'profiles', state, lang)
-    pick(page, f'mcp-profile-row-{profile_id}').click()
-    expect(pick(page, 'mcp-profile-id')).to_have_value(profile_id)
-    page.wait_for_timeout(400)
-
-
-def is_mono(locator):
-    info = locator.evaluate(MONO_JS)
-    return any(name in info['family'].lower() for name in MONO)
-
-
-def assert_panel(page, ctx, lang='ko'):
-    no_overflow(page, ctx['width'])
-    panel = pick(page, 'mcp-panel')
-    clipped = panel.evaluate(CLIPPED_JS)
-    assert not clipped, f'{lang} 글이나 입력이 잘리거나 넘친다 {clipped}'
-    assert panel.evaluate(EMPTY_LINES_JS) == 0, f'{lang} 빈 글 줄이 있다'
-    bad = panel.evaluate(WORDS_JS)
-    assert not bad, f'{lang} 낱말 가운데서 줄이 바뀐 글이 있다 {bad}'
-
-
-def assert_read_only(page, root):
-    expect(pick(page, root).locator('input, textarea')).to_have_count(0)
-    expect(pick(page, 'settings-scope-save')).to_have_count(0)
-
-
-def finish(page):
-    """감사는 머리 줄 아래에 반쯤 걸린 글 없이 맨 위에서 한다."""
-    page.evaluate("""() => { for (const el of document.querySelectorAll('[data-testid="settings-modal"] *')) if (el.scrollTop > 0) el.scrollTop = 0; }""")
-    page.mouse.move(0, 0)
-    page.wait_for_timeout(800)
-    return modal(page)
 
 
 def toc(page, ctx):
@@ -157,10 +102,9 @@ def loading(page, ctx):
 
 def load_error(page, ctx):
     open_mcp(page, ctx, 'mcp-error')
-    expect(pick(page, 'mcp-retry')).to_be_visible()
     expect(pick(page, 'mcp-panel')).to_contain_text(words('mcp', 'loadFailed'))
-    pick(page, 'mcp-retry').click()
-    expect(pick(page, 'mcp-retry')).to_be_visible()
+    pick(page, 'mcp-head-reload').click()
+    expect(pick(page, 'mcp-panel')).to_contain_text(words('mcp', 'loadFailed'))
     assert_panel(page, ctx)
     return finish(page)
 
@@ -290,14 +234,6 @@ def delete(page, ctx):
     assert_panel(page, ctx)
     shot(page, ctx, 'deleted')
     return finish(page)
-
-
-def open_history(page):
-    row = pick(page, 'mcp-profile-history')
-    scroll_to(page, row)
-    row.click()
-    expect(pick(page, 'mcp-history-row-12')).to_be_visible()
-    page.wait_for_timeout(600)
 
 
 def history(page, ctx):
@@ -439,3 +375,5 @@ def scenario(probe):
     ))
     for name, run in STATES:
         probe.state(name, run, widths=WIDTHS, themes=THEMES, allow=ALLOWED)
+    for name, run, widths in REVIEW_STATES:
+        probe.state(name, run, widths=widths, themes=['light'], allow=ALLOWED)

@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { mcpStringReference, type McpConfig, type McpServer } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
@@ -42,8 +43,8 @@ export function McpServerView({ server, config }: { server: McpServer; config: M
   const address = String((stdio ? server.config.command : server.config.url) ?? '').split(stdio ? '\u0000' : /[?#]/)[0]!;
   const rows = valueRows(server);
   const profiles = config.profiles.filter(profile => profile.mcp_servers.includes(server.id));
-  const kinds: Record<ValueKind, string> = {
-    header: translate('mcp:header'), bearer: 'Bearer', query: translate('mcp:query'), env: translate('mcp:environmentVariable'),
+  const kinds: Record<ValueKind, string | null> = {
+    header: translate('mcp:header'), bearer: 'Bearer', query: translate('mcp:query'), env: null,
   };
 
   return <SettingsPageScroll {...settingsPanelPage(t, false)} testID="settings-mcp-server-scroll">
@@ -65,7 +66,7 @@ export function McpServerView({ server, config }: { server: McpServer; config: M
         <SettingsFormGroup>
           <View>
             <Text style={styles.label}>{translate('app-settings:mcpSettings.targetNodes')}</Text>
-            <Text selectable style={[styles.body, server.node_scope.length ? identifier : undefined]}>{server.node_scope.join(', ') || translate('mcp:noTargetNodes')}</Text>
+            <Text selectable style={[styles.body, server.node_scope.length ? identifier : undefined]}>{server.node_scope.join(', ') || translate('mcp:none')}</Text>
           </View>
           <View>
             <Text style={styles.label}>{translate('mcp:usingProfiles')}</Text>
@@ -78,22 +79,22 @@ export function McpServerView({ server, config }: { server: McpServer; config: M
   </SettingsPageScroll>;
 }
 
-function ValueLine({ row, kind, config }: { row: ValueRow; kind: string; config: McpConfig }) {
+function ValueLine({ row, kind, config }: { row: ValueRow; kind: string | null; config: McpConfig }) {
   const { t: translate } = useTranslation();
-  const t = useTokens();
   const styles = useSettingsFormStyles();
   const identifier = useIdentifierStyle();
   const env = asRecord(row.value)?.env;
   const reference = typeof env === 'string' ? { kind: 'env' as const, name: env } : mcpStringReference(String(row.value));
+  const pieces: { text: string; code?: boolean }[] = kind ? [{ text: kind }] : [];
+  if (!reference) pieces.push({ text: String(row.value), code: true });
+  else {
+    pieces.push({ text: translate(reference.kind === 'secret' ? 'mcp:secretReference' : 'mcp:environmentVariable') }, { text: reference.name, code: true });
+    if (reference.kind === 'secret') pieces.push({ text: translate(config.secrets.some(item => item.name === reference.name) ? 'mcp:storedInDb' : 'mcp:missingFromDb') });
+  }
   return <View>
     <Text selectable style={[styles.body, identifier]}>{row.name}</Text>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: t.spacing.sm }}>
-      <Text style={styles.help}>{kind}</Text>
-      {reference ? <>
-        <Text style={styles.help}>{translate(reference.kind === 'secret' ? 'mcp:secretReference' : 'mcp:environmentVariable')}</Text>
-        <Text selectable style={[styles.help, identifier]}>{reference.name}</Text>
-        {reference.kind === 'secret' ? <Text style={styles.help}>{translate(config.secrets.some(item => item.name === reference.name) ? 'mcp:storedInDb' : 'mcp:missingFromDb')}</Text> : null}
-      </> : <Text selectable style={[styles.help, identifier]}>{String(row.value)}</Text>}
-    </View>
+    <WrappedText selectable style={styles.help}>{pieces.map((piece, index) => <Fragment key={index}>
+      {index ? ' · ' : ''}{piece.code ? <Text style={identifier}>{piece.text}</Text> : piece.text}
+    </Fragment>)}</WrappedText>
   </View>;
 }

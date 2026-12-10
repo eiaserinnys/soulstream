@@ -44,6 +44,21 @@ let config: McpConfig = {
   managed_nodes: [node('public-node', true, 7), node('public-node-1', true, 5, { revision: 6 }), node('public-node-3', false, 7)],
 };
 
+// 서버 셋을 저장한 프로필(껐다 켜기)과 프로필 하나뿐인 목록(지운 뒤 빈 목록)의 견본.
+const variants: Record<string, (base: McpConfig) => McpConfig> = {
+  'mcp-three': base => ({
+    ...base,
+    servers: [...base.servers, server('public-extra', '공개 예시 추가 서버', 'stdio', { command: 'public-extra-server' }, ['public-node'])],
+    profiles: base.profiles.map(item => item.id === 'public-mcp-a' ? { ...item, mcp_servers: [...item.mcp_servers, LONG_ID] } : item),
+  }),
+  'mcp-single': base => ({ ...base, profiles: base.profiles.filter(item => item.id === 'public-mcp-b') }),
+};
+let seeded = false;
+const seed = () => {
+  if (!seeded) config = variants[state() ?? '']?.(config) ?? config;
+  seeded = true;
+};
+
 const bump = () => {
   config = { ...config, current_revision: config.current_revision + 1 };
   return config.current_revision;
@@ -55,9 +70,12 @@ export const mcpSettingsReviewApi = {
   getMcpConfig: async () => {
     if (!reviewingMcp()) return agentMcpReviewApi.getMcpConfig();
     if (state() === 'mcp-error') throw failure(500, { message: '' });
+    seed();
     return held('mcp-slow', () => config);
   },
   putMcpProfile: async (profileId: string, input: McpProfileInput) => {
+    const sent = window as Window & { __reviewMcpPuts?: McpProfileInput[] };
+    (sent.__reviewMcpPuts ??= []).push(input);
     if (state() === 'mcp-conflict') throw failure(409, { code: 'MCP_PROFILE_VERSION_CONFLICT', message: '공개 예시 판 충돌' });
     const previous = config.profiles.find(item => item.id === profileId);
     const saved: McpProfile = {

@@ -21,12 +21,13 @@ const withProfile = (profiles: McpProfile[], saved: McpProfile) => profiles.some
  * 서버 확정값은 읽은 config, 내 편집은 고른 프로필 하나의 초안이다.
  * 초안이 없으면(edit null) 확정값을 그리므로 다시 읽어도 바뀐 초안만 남는다.
  */
-export function useMcpProfileEditor({ serverUrl, setting, config, profileId, setDestination }: {
+export function useMcpProfileEditor({ serverUrl, setting, config, profileId, setDestination, onDeleted }: {
   serverUrl: string;
   setting: McpConfigSetting;
   config: McpConfig;
   profileId: string | undefined;
   setDestination(next: SettingsMcpDestination): void;
+  onDeleted(): void;
 }) {
   const target = profileId ?? '';
   const [state, setState] = useState(() => fresh(target));
@@ -47,6 +48,11 @@ export function useMcpProfileEditor({ serverUrl, setting, config, profileId, set
   const change = (next: Partial<McpProfileDraft>) => {
     const edit = { ...value, ...next };
     setState({ ...state, edit: JSON.stringify(edit) === JSON.stringify(draftOf(base)) ? null : edit, errors: [], saved: false });
+  };
+  const toggleServer = (id: string) => {
+    const stored = base?.mcp_servers ?? [];
+    const chosen = value.mcp_servers.includes(id) ? value.mcp_servers.filter(item => item !== id) : [...value.mcp_servers, id];
+    change({ mcp_servers: [...stored.filter(item => chosen.includes(item)), ...chosen.filter(item => !stored.includes(item))] });
   };
   const reread = async () => {
     if (!await setting.refresh()) setState(current => ({ ...current, errors: [translate('mcp:refreshFailed')] }));
@@ -96,7 +102,10 @@ export function useMcpProfileEditor({ serverUrl, setting, config, profileId, set
     setState(current => ({ ...current, errors: [], saved: false }));
     try {
       const response = await createApiClient(serverUrl).deleteMcpProfile(id, version);
-      if (shownTarget.current === target) setDestination({ kind: 'list', tab: 'profiles' });
+      if (shownTarget.current === target) {
+        setDestination({ kind: 'list', tab: 'profiles' });
+        onDeleted();
+      }
       setting.amend(current => ({ ...current, current_revision: response.current_revision, profiles: current.profiles.filter(item => item.id !== id) }));
       await setting.refresh();
     } catch (cause) {
@@ -119,7 +128,7 @@ export function useMcpProfileEditor({ serverUrl, setting, config, profileId, set
   return {
     base, isNew, value, idProblem, idInput, busy,
     errors: state.errors, conflict: state.conflict, saved: state.saved,
-    change, reread, confirmDelete,
+    change, toggleServer, reread, confirmDelete,
     /** 되돌리기가 서버 값을 바꿨으므로 초안을 버리고 다시 읽는다. */
     async restored() {
       setState(fresh(target));

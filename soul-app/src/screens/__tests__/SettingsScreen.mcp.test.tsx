@@ -41,8 +41,9 @@ const initialConfig = () => ({
   servers: [
     server('sample-one', '견본 서버 하나', 'stdio', { command: 'sample-command', args: ['--sample'] }),
     server('sample-two', '견본 서버 둘', 'streamable_http', { url: 'https://example.invalid/mcp', headers: { Authorization: 'Bearer {{secret:sample-token}}' } }),
+    server('sample-three', '견본 서버 셋', 'stdio', { command: 'sample-command' }),
   ],
-  profiles: [profile('sample-base', '견본 기본', 3, ['sample-one'], hostedTools), profile('sample-free', '견본 여분', 2, [])],
+  profiles: [profile('sample-base', '견본 기본', 3, ['sample-one', 'sample-two'], hostedTools), profile('sample-free', '견본 여분', 2, [])],
   secrets: [{ name: 'sample-token', updated_at: '2026-01-01T00:00:00Z', servers: ['sample-two'], profiles: [] }],
   bindings: [{ agent_id: 'sample-writer', node_id: 'alpha-node', mcp_profile_id: 'sample-base', version: 1 }],
   managed_nodes: [node('alpha-node', true, 5), node('beta-node', true, 2, { revision: 3 }), node('gamma-node', false, 5)],
@@ -165,12 +166,20 @@ test('기존 프로필: 읽은 version과 hosted_tools를 되보내고, 판 충�
   routes['PUT /api/mcp/profiles/sample-base'] = () => ({ status: 409, body: { code: 'MCP_PROFILE_VERSION_CONFLICT', message: 'profile version does not match' } });
   const screen = await openProfile('sample-base');
   expect(screen.getByTestId('mcp-profile-id').props.editable).toBe(false);
+  const discard = () => screen.queryByLabelText(words.settings.discard);
+  await press(screen, 'mcp-profile-server-sample-one');
+  expect(discard()).toBeTruthy();
+  await press(screen, 'mcp-profile-server-sample-one');
+  expect(discard()).toBeNull();
+  await press(screen, 'mcp-profile-server-sample-three');
+  await press(screen, 'mcp-profile-server-sample-one');
+  await press(screen, 'mcp-profile-server-sample-one');
   fireEvent.changeText(screen.getByTestId('mcp-profile-name'), '고친 이름');
   await press(screen, 'settings-scope-save');
 
   expect(writes()).toEqual([{
     method: 'PUT', path: '/api/mcp/profiles/sample-base',
-    body: { name: '고친 이름', description: '견본 기본 설명', mcp_servers: ['sample-one'], hosted_tools: hostedTools, expected_version: 3 },
+    body: { name: '고친 이름', description: '견본 기본 설명', mcp_servers: ['sample-one', 'sample-two', 'sample-three'], hosted_tools: hostedTools, expected_version: 3 },
   }]);
   expect(screen.getByText(words.mcp.saveConflict)).toBeTruthy();
   expect(value(screen, 'mcp-profile-name')).toBe('고친 이름');

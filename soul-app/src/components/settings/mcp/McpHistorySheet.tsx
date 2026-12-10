@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { isMcpVersionConflict, type McpConfig } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
 import type { McpRevision } from '../../../api/agentMcpEndpoints';
 import { createApiClient } from '../../../api/client';
 import { formatAppDateTime } from '../../../i18n/appI18n';
 import { useTokens } from '../../../theme';
 import { FrameLoading } from '../../FrameLoading';
+import { GroupedGlassSheet } from '../../planner/GroupedGlassSheet';
 import { focusElement } from '../agents/agentParts';
 import { WrappedText } from '../context/contextText';
 import { SettingsAction, useSettingsFormStyles } from '../SettingsFormParts';
@@ -82,12 +83,16 @@ export function McpHistorySheet({ serverUrl, config, profileId, onClose, onRerea
         {failure.conflict || !revisions ? <View style={styles.actions}><SettingsAction testID="mcp-history-reload" label={translate('mcp:reload')} onPress={() => void reread()}/></View> : null}
       </View> : null}
       {!revisions ? failure ? null : <FrameLoading testID="mcp-history-loading" inline text={translate('mcp:loading')}/>
-        : revisions.length ? revisions.map(revision => <View key={revision.id} testID={`mcp-history-row-${revision.id}`}
-          style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: t.spacing.sm }}>
-          <Text style={styles.body}>{`${translate('mcp:revision', { revision: revision.id })} · ${formatAppDateTime(new Date(revision.created_at))}`}</Text>
-          <SettingsAction actionRef={button => { buttons.current[revision.id] = button; }} testID={`mcp-history-restore-${revision.id}`}
-            label={translate('mcp:restoreRevision')} blocked={busy} onPress={() => confirm(revision.id)}/>
-        </View>) : <WrappedText style={styles.help}>{translate('mcp:noRevisions')}</WrappedText>}
+        : revisions.length ? <GroupedGlassSheet>{revisions.map(revision => <View key={revision.id} testID={`mcp-history-row-${revision.id}`}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, padding: t.cardLayout.padding }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <WrappedText style={styles.body}>{`${translate('mcp:revision', { revision: revision.id })} · ${formatAppDateTime(new Date(revision.created_at))}`}</WrappedText>
+          </View>
+          <View style={{ flexShrink: 0 }}>
+            <SettingsAction actionRef={button => { buttons.current[revision.id] = button; }} testID={`mcp-history-restore-${revision.id}`}
+              label={translate('mcp:restoreRevision')} blocked={busy} onPress={() => confirm(revision.id)}/>
+          </View>
+        </View>)}</GroupedGlassSheet> : <WrappedText style={styles.help}>{translate('mcp:noRevisions')}</WrappedText>}
     </ScrollView>
   </SettingsPickerSheet>;
 }

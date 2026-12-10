@@ -23,6 +23,7 @@ export function McpProfileEditor(props: {
   config: McpConfig;
   profileId: string | undefined;
   setDestination(next: SettingsMcpDestination): void;
+  onDeleted(): void;
 }) {
   const { serverUrl, config, profileId } = props;
   const { t: translate } = useTranslation();
@@ -40,9 +41,6 @@ export function McpProfileEditor(props: {
     workspace.setDestination('agents', { kind: 'editor', agentId, tab: 'mcp' });
     workspace.select('agents');
   }));
-  const toggle = (id: string) => editor.change({
-    mcp_servers: value.mcp_servers.includes(id) ? value.mcp_servers.filter(item => item !== id) : [...value.mcp_servers, id],
-  });
 
   return <SettingsPageScroll {...settingsPanelPage(t, false)} testID="settings-mcp-profile-scroll">
     <View style={{ justifyContent: 'center', minHeight: t.hitTarget.min }}>
@@ -64,13 +62,13 @@ export function McpProfileEditor(props: {
       <SettingsFormGroup title={translate('mcp:server')}>
         {config.servers.length ? <View>{config.servers.map((server, index) => <SettingsCheckRow key={server.id} testID={`mcp-profile-server-${server.id}`}
           label={server.name || server.id} identifierLabel={!server.name} checked={value.mcp_servers.includes(server.id)}
-          divider={index < config.servers.length - 1} onPress={() => toggle(server.id)}/>)}</View>
+          divider={index < config.servers.length - 1} onPress={() => editor.toggleServer(server.id)}/>)}</View>
           : <WrappedText style={styles.help}>{translate('mcp:emptyList')}</WrappedText>}
       </SettingsFormGroup>
       {base ? <SettingsFormGroup title={translate('mcp:membership')}>
         {base.node_scope.length
           ? <IdentifierSentence textKey="mcp:memberNodesValue" slot="nodes" value={base.node_scope.join(', ')} style={styles.help}/>
-          : <WrappedText style={styles.help}>{translate('mcp:memberNodesValue', { nodes: translate('mcp:noMemberNodes') })}</WrappedText>}
+          : <WrappedText style={styles.help}>{translate('mcp:memberNodesValue', { nodes: translate('mcp:none') })}</WrappedText>}
         <View>
           <WrappedText style={styles.help}>{bindings.length ? translate('mcp:boundAgents') : `${translate('mcp:boundAgents')} ${translate('mcp:none')}`}</WrappedText>
           {bindings.map((binding, index) => <SettingsListRow key={`${binding.agent_id}:${binding.node_id}`} testID={`mcp-profile-binding-${binding.agent_id}-${binding.node_id}`}

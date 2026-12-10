@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { McpConfig } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
 import { useTokens } from '../../../theme';
@@ -36,6 +36,7 @@ function McpWorkspace({ serverUrl, active, workspace }: Props & { workspace: Set
   const config = setting.payload;
   const tab = mcpTabOf(destination);
   const split = workspace.columns;
+  const [focusList, setFocusList] = useState(false);
   const items = config ? itemsOf(config, tab) : [];
   const selected = itemId(destination);
   const first = items[0] && itemId(items[0]);
@@ -57,7 +58,7 @@ function McpWorkspace({ serverUrl, active, workspace }: Props & { workspace: Set
   const detail = () => {
     if (!config) return null;
     if (destination.kind === 'profile') {
-      return <McpProfileEditor serverUrl={serverUrl} setting={setting} config={config} profileId={destination.profileId} setDestination={setDestination}/>;
+      return <McpProfileEditor serverUrl={serverUrl} setting={setting} config={config} profileId={destination.profileId} setDestination={setDestination} onDeleted={() => setFocusList(true)}/>;
     }
     const server = destination.kind === 'server' ? config.servers.find(item => item.id === destination.serverId) : undefined;
     if (server) return <McpServerView key={server.id} server={server} config={config}/>;
@@ -70,7 +71,8 @@ function McpWorkspace({ serverUrl, active, workspace }: Props & { workspace: Set
     <View testID="mcp-list-pane" style={split
       ? { width: t.tabletShell.folderPane.minWidth, borderRightWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border }
       : { flex: listHidden ? 0 : 1, minHeight: 0 }}>
-      <McpList serverUrl={serverUrl} setting={setting} tab={tab} hidden={listHidden} selectedId={split ? selected : undefined} onTab={selectTab} onSelect={select}/>
+      <McpList serverUrl={serverUrl} setting={setting} tab={tab} hidden={listHidden} selectedId={split ? selected : undefined} onTab={selectTab} onSelect={select}
+        focusRequested={focusList} onFocused={() => setFocusList(false)}/>
     </View>
     {destination.kind !== 'list' ? <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>{detail()}</View>
       : split ? <View style={{ flex: 1 }}/> : null}
