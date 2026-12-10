@@ -172,7 +172,7 @@ function buildStateSection(
   budget: PersistentCheckpointBudget,
 ): string {
   const heading = "## 현재 상태";
-  const counts = `실행 중 ${cards.counts.running} · 막힘 ${cards.counts.blocked} · 검수 대기 ${cards.counts.review} · 대기 ${cards.counts.queued} · 드래프트 ${cards.counts.todo}`;
+  const counts = `실행 중 ${cards.counts.running} · 막힘 ${cards.counts.blocked} · 감독 검수 ${cards.counts.supervisor_review ?? 0} · 검수 대기 ${cards.counts.review} · 대기 ${cards.counts.queued} · 드래프트 ${cards.counts.todo}`;
   const stateParts = [heading, counts];
   const remainingAfterCounts = Math.max(0, budget.stateTokens - estimateClaudeTextTokens(joinSections(stateParts)));
   const childSection = buildChildSessionSection(
@@ -253,7 +253,7 @@ function buildCardSection(
   tokenLimit: number,
 ): string {
   const heading = "감독 카드";
-  const renderedByStatus = { running: 0, blocked: 0, review: 0, queued: 0 };
+  const renderedByStatus = { running: 0, blocked: 0, supervisor_review: 0, review: 0, queued: 0 };
   const lines: string[] = [];
   for (const card of snapshot.cards) {
     const candidateLines = [...lines, formatSupervisedCard(card, ownSessionId)];
@@ -275,25 +275,27 @@ function buildCardSection(
 
 function getOmittedCardCounts(
   totals: SupervisedCardSnapshot["counts"],
-  rendered: { running: number; blocked: number; review: number; queued: number },
+  rendered: { running: number; blocked: number; supervisor_review: number; review: number; queued: number },
 ) {
   return {
     running: Math.max(0, totals.running - rendered.running),
     blocked: Math.max(0, totals.blocked - rendered.blocked),
+    supervisor_review: Math.max(0, (totals.supervisor_review ?? 0) - rendered.supervisor_review),
     review: Math.max(0, totals.review - rendered.review),
     queued: Math.max(0, totals.queued - rendered.queued),
   };
 }
 
-function formatOmittedCards(omitted: { running: number; blocked: number; review: number; queued: number }): string {
+function formatOmittedCards(omitted: { running: number; blocked: number; supervisor_review: number; review: number; queued: number }): string {
   const labels = [
     ["실행 중", omitted.running],
     ["막힘", omitted.blocked],
+    ["감독 검수", omitted.supervisor_review],
     ["검수 대기", omitted.review],
     ["대기", omitted.queued],
   ] as const;
   const details = labels.filter(([, count]) => count > 0).map(([label, count]) => `${label} ${count}`);
-  const total = omitted.running + omitted.blocked + omitted.review + omitted.queued;
+  const total = omitted.running + omitted.blocked + omitted.supervisor_review + omitted.review + omitted.queued;
   return total > 0 ? `외 ${total}장 생략(${details.join(", ")})` : "";
 }
 
@@ -306,7 +308,7 @@ function formatSupervisedCard(
   const status = card.status === "blocked"
     ? `막힘(${blockedReason(card.blockedKind)})`
     : card.status === "running" ? "실행 중"
-      : card.status === "review" ? "검수 대기" : "대기";
+      : card.status === "supervisor_review" ? "감독 검수" : card.status === "review" ? "검수 대기" : "대기";
   return `- ${id} 「${title}」 ${status} · 담당 ${formatAssignee(card.assignee, ownSessionId)}`;
 }
 

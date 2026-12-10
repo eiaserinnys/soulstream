@@ -2,7 +2,7 @@ import type { StateValue } from 'xstate';
 export const STATUS_PATHS = {
   uncreated: 'uncreated', todo: {on:{ready:'todo'}}, queued: {on:{ready:{queued:'normal'}}}, missing: {on:{ready:{queued:'missing'}}},
   running:{on:'running'}, question:{on:{talk:'question'}}, noReport:{on:{talk:'noReport'}}, other:{on:{talk:'other'}},
-  verification:{on:{talk:'verification'}}, limit:{on:{silent:'limit'}}, review:{on:{silent:'review'}},
+  verification:{on:{talk:'verification'}}, limit:{on:{silent:'limit'}}, review:{on:{silent:'review'}}, supervisor_review:{on:{silent:'supervisor_review'}},
   hold:{off:'hold'}, done:{off:'done'}, cancelled:{off:'cancelled'},
 } as const;
 export type StatusLeaf = keyof typeof STATUS_PATHS;

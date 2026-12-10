@@ -217,6 +217,7 @@
     "running": "실행 중",
     "blocked": "막힘",
     "awaiting_verification": "검증 대기",
+    "supervisor_review": "감독 검수",
     "review": "검수 대기",
     "on_hold": "보류",
     "done": "완료",

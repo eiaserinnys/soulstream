@@ -217,6 +217,7 @@
     "running": "执行中",
     "blocked": "受阻",
     "awaiting_verification": "待验证",
+    "supervisor_review": "Supervisor review",
     "review": "待审核",
     "on_hold": "暂缓",
     "done": "已完成",

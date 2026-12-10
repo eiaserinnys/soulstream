@@ -35,10 +35,30 @@ it('changes question and status together in one pure transition', () => {
   expect(result.actions.some((a: any) => a.type === 'writeStatus')).toBe(true);
 });
 it('round trips every persisted state dimension', () => {
-  for (const status of ['todo', 'queued', 'running', 'blocked', 'review', 'awaiting_verification', 'on_hold', 'done', 'cancelled']) {
+  for (const status of ['todo', 'queued', 'running', 'blocked', 'supervisor_review', 'review', 'awaiting_verification', 'on_hold', 'done', 'cancelled']) {
     const r = { ...row, status };
     expect(stateValueToColumns(rowToStateValue(r, [])).status).toBe(status);
   }
+});
+
+it('permits only the supervisor to promote and the assignee to reopen supervisor review', () => {
+  const card = { ...row, status: 'supervisor_review', now: { text: '', turn: 'outside', ask: '결과 확인', updatedAt: '2026-01-01', sessionId: 'owner' } };
+  const command = { type: 'SET_STATUS' as const, status: 'review' as const };
+  const actor = { kind: 'agent', sessionId: 'pas' };
+  const allowed = decideCardTransition(card, [], { supervises: true }, command, actor, 0);
+  expect(allowed.kind).toBe('apply');
+  const promoted = { ...card.now, turn: 'user' };
+  const writes = decodeCardDecision(allowed, { card, command, actor, now: new Date(0), eventId: null, values: { 'formatted.promotion': promoted } });
+  expect(writes[0]!.fields).toMatchObject({ status: 'review', now: promoted });
+  expect(decideCardTransition(card, [], { supervises: false }, command, actor, 0).kind).toBe('reject');
+  expect(decideCardTransition(card, [], {}, { type: 'SET_STATUS', status: 'running' }, { kind: 'agent', sessionId: 'owner' }, 0).kind).toBe('apply');
+  expect(decideCardTransition({ ...card, status: 'review' }, [], { supervises: true }, { type: 'SET_STATUS', status: 'supervisor_review' }, actor, 0).kind).toBe('reject');
+  const owner={kind:'agent',sessionId:'owner'};
+  const enter={type:'SET_STATUS' as const,status:'supervisor_review' as const};
+  const fromReview={...card,status:'review'};
+  const entered=decideCardTransition(fromReview, [], {}, enter, owner, 0);
+  const outside={...card.now,turn:'outside'};
+  expect(decodeCardDecision(entered,{card:fromReview,command:enter,actor:owner,now:new Date(0),eventId:null,values:{'formatted.supervisorReview':outside}})[0]!.fields.now).toEqual(outside);
 });
 
 it('preserves verification reservations for assignment-only writes',()=>{

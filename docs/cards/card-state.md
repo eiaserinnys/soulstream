@@ -6,7 +6,7 @@
 
 저장 영역은 status, question, reservation, assignee, archive다. verdict는 목표 없는 전이로 허용, 무변경, 거절을 고른다. 담당 세션 생존과 감독 PAS와 다른 장 수는 검증 세계의 환경이다. 원래 담당과 교체 담당의 생존 상태, 질문 작성자 관계, limitedOwner는 저장 상태 그림에서 제거했다. 작성자와 담당 관계는 사건 사실로, 생존은 환경으로 옮겼으며 예약 담당 불일치는 DB CHECK가 금지한다.
 
-도달 세계 3348개. 유한 사실은 명령별 값 목록을 전부 열거하고 사실 일관성만 걸러 BFS로 탐색한다. 권한 표는 도달 세계에서 실제 선택한 verdict와 거절 가드 결과다. 같은 결정 값과 환경 담당 상태의 판정은 재사용한다.
+도달 세계 3604개. 유한 사실은 명령별 값 목록을 전부 열거하고 사실 일관성만 걸러 BFS로 탐색한다. 권한 표는 도달 세계에서 실제 선택한 verdict와 거절 가드 결과다. 같은 결정 값과 환경 담당 상태의 판정은 재사용한다.
 
 ## 저장한 상태와 나란한 영역
 
@@ -74,6 +74,7 @@ state "카드 상태" as cardDecision_status {
                 state "담당이 바뀐 한도 막힘 *" as hole_holeChangedLimitOwner
             }
             state "검수 대기" as s_review
+            state "감독 검수" as s_supervisor_review
         }
         state "판에 올라야 하는데 카드 장이 없음 *" as hole_holeCardMissing
         state "질문은 열렸는데 판에 장이 없음 *" as hole_holeQuestionMissing
@@ -93,6 +94,7 @@ cardDecision_status --> s_noReport: 상태를 옮긴다
 cardDecision_status --> s_other: 상태를 옮긴다
 cardDecision_status --> s_limit: 상태를 옮긴다
 cardDecision_status --> s_verification: 상태를 옮긴다
+cardDecision_status --> s_supervisor_review: 상태를 옮긴다
 cardDecision_status --> s_review: 상태를 옮긴다
 cardDecision_status --> s_hold: 상태를 옮긴다
 cardDecision_status --> s_done: 상태를 옮긴다
@@ -100,6 +102,7 @@ cardDecision_status --> s_cancelled: 상태를 옮긴다
 cardDecision_status --> s_todo: 카드를 만든다
 cardDecision_status --> s_queued: 카드를 만든다
 cardDecision_status --> s_review: 검수를 요청한다
+cardDecision_status --> s_supervisor_review: 검수를 요청한다
 cardDecision_status --> s_question: 질문을 올린다
 cardDecision_status --> s_limit: 현재 담당의 한도 종료를 기록한다
 cardDecision_status --> s_running: 검증 시각이 되어 잇는다
@@ -108,7 +111,7 @@ class hole_holeQuestionMissing hole
 class hole_holeChangedLimitOwner hole
 ```
 
-전이 화살표 18개. 이 보기의 명령은 CREATE, SET_STATUS, ASK_QUESTION, REQUEST_REVIEW, BLOCK_FOR_LIMIT, RESUME_VERIFICATION다. 다른 명령은 이 그림에서 모두 숨기고 아래 출처 표에 적었다. 빨강은 약속 6을 어기는 세계가 있는 상태이며, 점선 구멍은 도달하지 않는 구성을 뜻한다.
+전이 화살표 20개. 이 보기의 명령은 CREATE, SET_STATUS, ASK_QUESTION, REQUEST_REVIEW, BLOCK_FOR_LIMIT, RESUME_VERIFICATION다. 다른 명령은 이 그림에서 모두 숨기고 아래 출처 표에 적었다. 빨강은 약속 6을 어기는 세계가 있는 상태이며, 점선 구멍은 도달하지 않는 구성을 뜻한다.
 
 ## 열린 질문의 기억
 
@@ -280,6 +283,7 @@ state "명령 판정" as cardDecision_verdict {
 | verification | awaiting_verification | null |
 | limit | blocked | limit |
 | review | review | null |
+| supervisor_review | supervisor_review | null |
 | hold | on_hold | null |
 | done | done | null |
 | cancelled | cancelled | null |
@@ -468,6 +472,22 @@ writeStatus 액션이 있을 때만 status와 blocked_kind를 쓴다. 같은 상
 | review | archived | open | room | 없음 |
 | review | archived | open | one | 없음 |
 | review | archived | open | full | 없음 |
+| supervisor_review | active | none | none | 없음 |
+| supervisor_review | active | none | room | 없음 |
+| supervisor_review | active | none | one | 없음 |
+| supervisor_review | active | none | full | 없음 |
+| supervisor_review | active | open | none | 없음 |
+| supervisor_review | active | open | room | question |
+| supervisor_review | active | open | one | question |
+| supervisor_review | active | open | full | question |
+| supervisor_review | archived | none | none | 없음 |
+| supervisor_review | archived | none | room | 없음 |
+| supervisor_review | archived | none | one | 없음 |
+| supervisor_review | archived | none | full | 없음 |
+| supervisor_review | archived | open | none | 없음 |
+| supervisor_review | archived | open | room | 없음 |
+| supervisor_review | archived | open | one | 없음 |
+| supervisor_review | archived | open | full | 없음 |
 | hold | active | none | none | 없음 |
 | hold | active | none | room | 없음 |
 | hold | active | none | one | 없음 |
@@ -722,7 +742,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | :-- | :-- | :-- |
 | CREATE | queue 입력에 따라 todo 또는 queued로 만들고 전달한 담당을 기록한다. 새 카드는 활성 상태이며 queued이면 새 대기열 순서 키를 쓴다. | cards/card_control_plane_service.ts#createCard<br>cards/card_control_plane_service.ts#createCardTx<br>cards/card_control_plane_service.ts#createCardMutation |
 | SET_STATUS | agent는 현재 담당이거나 담당 확보 후보이면 상태를 바꿀 수 있고, 담당 종류가 사람이나 세션이 아닌 카드는 다른 agent 세션도 todo, queued, on_hold, cancelled로 옮길 수 있다. 담당 확보 후보는 담당 세션 없이 에이전트로만 배정된 카드에 연결된 같은 에이전트의 세션이며, 같은 카드에 연결된 호출자 세션이 없어야 한다. 검증 대기는 담당 세션과 유효한 wake_at과 waiting_for가 필요하다. 검수 대기 카드는 그 카드를 감독하는 영구 세션도 완료로 옮길 수 있다. 완료, 취소, 보류로 옮기면 상황판을 지운다. 같은 done 재지정도 완료 정보를 다시 쓰고 같은 queued 재지정도 새 대기열 순서 키를 요청한다. | cards/card_control_plane_service.ts#setCardStatus<br>session/session_deletion_repository.ts#deleteSession |
-| REQUEST_REVIEW | 항목이 있으면 ask가 필요하며, agent는 현재 담당이거나 담당 확보 후보여야 한다. review로 옮기고 완료 정보, 대기열 순서와 예약을 지우며 옛 상황판을 지우고 ask가 있으면 text를 빈 문자열로 두고 사용자 차례와 ask만 남긴다. | cards/card_control_plane_service.ts#requestCardReview |
+| REQUEST_REVIEW | 항목이 있으면 ask가 필요하며, agent는 현재 담당이거나 담당 확보 후보여야 한다. reviewer에 따라 review 또는 supervisor_review로 옮기고 완료 정보, 대기열 순서와 예약을 지우며 ask를 보존한다. | cards/card_control_plane_service.ts#requestCardReview |
 | HUMAN_INPUT | 보관되지 않은 세션 담당의 검증 대기 또는 한도 아닌 막힘을 재개하고 열린 질문을 모두 닫는다. | cards/card_control_plane_service.ts#resumeBlockedCardOnHumanInput |
 | ASK_QUESTION | 다른 세션 담당 여부를 확인한다. 새 질문이면 질문 행을 추가하고 질문 막힘으로 옮기며 완료 정보와 대기열 순서를 지운다. question_id가 있으면 같은 카드의 열린 질문만 제자리에서 고치고 카드 상태와 예약은 바꾸지 않는다. | cards/card_control_plane_service.ts#askQuestion |
 | ANSWER_QUESTION | 사람만 열린 질문에 답한다. 마지막 열린 질문이고 질문 막힘일 때만 실행 중으로 옮긴다. 완료 뒤 늦은 답은 상태를 보존한다. | cards/card_control_plane_service.ts#answerQuestion |

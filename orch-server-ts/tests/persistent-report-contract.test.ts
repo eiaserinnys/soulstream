@@ -34,7 +34,7 @@ describe("persistent report shared contract", () => {
     expect(collapseReportTimeline([a1, b1, a2], access)).toEqual([a2, b1]);
     expect(REPORT_TIMELINE_STATUS_LABEL).toEqual({
       todo: "할 일", queued: "대기", running: "실행 중", awaiting_verification: "검증 대기",
-      review: "검수 대기", blocked: "막힘", question: "질문", done: "완료",
+      supervisor_review: "감독 검수", review: "검수 대기", blocked: "막힘", question: "질문", done: "완료",
       cancelled: "취소", on_hold: "보류", report: "보고", answered: "답함", withdrawn: "철회",
     });
     expect([a1, other, a2]).toEqual([a1, other, a2]);

@@ -85,7 +85,7 @@ const sections = [
 ];
 
 const reportTimelineSampleStatuses = exhaustiveList<ReportTimelineRowStatus>()([
-  "todo", "queued", "running", "awaiting_verification", "review", "blocked", "question",
+  "todo", "queued", "running", "awaiting_verification", "supervisor_review", "review", "blocked", "question",
   "done", "cancelled", "on_hold", "report", "answered", "withdrawn",
 ]);
 

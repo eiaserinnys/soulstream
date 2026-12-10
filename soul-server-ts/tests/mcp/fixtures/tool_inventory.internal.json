@@ -2727,6 +2727,7 @@
             "blocked",
             "running",
             "awaiting_verification",
+            "supervisor_review",
             "review",
             "on_hold",
             "done",
@@ -4462,6 +4463,13 @@
         "report": {
           "description": "일을 마친 결과 보고. 카드 커멘트로 남는다. 2000자까지",
           "type": "string"
+        },
+        "reviewer": {
+          "enum": [
+            "user",
+            "supervisor"
+          ],
+          "type": "string"
         }
       },
       "required": [
@@ -4732,6 +4740,7 @@
             "blocked",
             "running",
             "awaiting_verification",
+            "supervisor_review",
             "review",
             "on_hold",
             "done",
@@ -5151,6 +5160,7 @@
             "blocked",
             "running",
             "awaiting_verification",
+            "supervisor_review",
             "review",
             "on_hold",
             "done",

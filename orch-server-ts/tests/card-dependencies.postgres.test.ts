@@ -62,6 +62,11 @@ describe("card dependencies", () => {
       idempotencyKey: key(), dependsOn })).operation.target_id;
     const first = await make("검수 선행");
     const second = await make("검수 뒤", [first]);
+    await h.sql`UPDATE cards SET status='supervisor_review' WHERE id=${first}`;
+    await h.sql`UPDATE system_settings SET value=value || '{"reviewMeetsDependency":true}'::jsonb WHERE setting_key='card_dispatch'`;
+    expect((await queue.queued()).map(card => card.id)).not.toContain(second);
+    expect((await cards.mcpRead.listCards({status:"review"}, null)).cards.map(card=>card.id)).not.toContain(first);
+    await h.sql`UPDATE system_settings SET value=value - 'reviewMeetsDependency' WHERE setting_key='card_dispatch'`;
     await cards.setCardStatus({ actorKind: "user", actorSessionId: null, cardId: first, status: "review" });
     expect((await queue.queued()).map(card => card.id)).not.toContain(second);
     await h.sql`UPDATE system_settings SET value=value || '{"reviewMeetsDependency":true}'::jsonb WHERE setting_key='card_dispatch'`;
