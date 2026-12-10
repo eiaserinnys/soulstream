@@ -38,6 +38,13 @@ export function antigravityGatewayServerName(agentId: string): string {
   return `p-${prefix}-${hash}`;
 }
 
+export function antigravityInternalServerName(agentId: string): string {
+  const slug = agentId.toLowerCase().replace(/[^a-z0-9-]/g, "-");
+  const prefix = slug.slice(0, 7).replace(/-+$/, "");
+  const hash = createHash("sha256").update(slug).digest("hex").slice(0, 6);
+  return `s-${prefix}-${hash}`;
+}
+
 export function parseAntigravityMcpGatewayConfig(raw: string): AntigravityMcpGatewayUpstream[] {
   let parsed: unknown;
   try { parsed = JSON.parse(raw) as unknown; } catch { throw new Error("Invalid Antigravity MCP gateway configuration"); }

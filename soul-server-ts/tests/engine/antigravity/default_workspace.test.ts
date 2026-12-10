@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AntigravityEngineAdapter } from "../../../src/engine/antigravity/adapter.js";
 import { antigravityDefinitionName } from "../../../src/engine/antigravity/agent_definition.js";
 import { antigravityWorkspacePaths } from "../../../src/engine/antigravity/default_workspace.js";
+import { antigravityInternalServerName } from "../../../src/engine/antigravity/mcp_gateway.js";
 import { makeTempDirSync } from "../../helpers/temp_dir.js";
 import { AGENT_U_ALLOWED, AGENT_U_DENIED } from "./agent_u_policy_fixture.js";
 
@@ -111,7 +112,7 @@ describe("Antigravity default workspace", () => {
   it("writes equivalent MCP servers and removes them when MCP is disabled", async () => {
     const f = fixture(); await run(f.engine);
     const servers = config(f.overlay, "mcp_config.json").mcpServers;
-    expect(servers.soulstream).toEqual({ serverUrl: "http://localhost:1234/mcp/internal", headers: { Authorization: "Bearer test", "x-soulstream-agent-session-id": sessionId } });
+    expect(servers[antigravityInternalServerName("agent-u")]).toEqual({ serverUrl: "http://localhost:1234/mcp/internal", headers: { Authorization: "Bearer test", "x-soulstream-agent-session-id": sessionId } });
     expect(servers["profile-agent-u"]).toMatchObject({ command: process.execPath,
       args: expect.arrayContaining(["--antigravity-mcp-gateway"]),
       env: { SOULSTREAM_ANTIGRAVITY_MCP_GATEWAY_CONFIG: join(f.state, "antigravity-mcp-gateway.json") } });

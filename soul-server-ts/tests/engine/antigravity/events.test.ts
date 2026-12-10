@@ -52,6 +52,16 @@ describe("AntigravityEventMapper", () => {
       { type: "tool_result", tool_name: "mcp/beta/ping", result: "ok" },
     ]);
   });
+  it("shows the internal server alias under its original name", () => {
+    const mapper = new AntigravityEventMapper("turn", false, undefined, undefined, undefined,
+      { alias: "s-fixture-abc123", name: "soulstream" });
+    const event = step(1, { step_type: "tool", tool_info: { name: "call_mcp_tool",
+      parameters: { ServerName: "s-fixture-abc123", ToolName: "set_card_status", Arguments: {} }, output: "ok" } });
+    expect(mapper.accept(event)).toMatchObject([
+      { type: "tool_start", tool_name: "mcp/soulstream/set_card_status" },
+      { type: "tool_result", tool_name: "mcp/soulstream/set_card_status", result: "ok" },
+    ]);
+  });
   it("emits one error result, preferring output and falling back to the error message", () => {
     const mapper = new AntigravityEventMapper("turn");
     const failed = (index: number, tool_info: object) => step(index, { state: "ERROR", step_type: "tool", tool_info });

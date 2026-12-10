@@ -85,6 +85,7 @@ export class AntigravityEventMapper {
     private readonly gatewayServerName?: string,
     private readonly getModelCatalog?: () => ModelCatalogConfig,
     private readonly resumeSessionId?: string,
+    private readonly internalServer?: { alias: string; name: string },
   ) {}
 
   accept(raw: AntigravityEvent): SSEEventPayload[] {
@@ -154,7 +155,10 @@ export class AntigravityEventMapper {
       const gatewayTool = mcp && this.gatewayServerName && typeof serverName === "string"
         && (serverName === this.gatewayServerName || serverName.startsWith("profile-")) && typeof parameters?.ToolName === "string"
         ? splitAntigravityGatewayToolName(parameters.ToolName) : undefined;
+      const internalServer = mcp && this.internalServer !== undefined && serverName === this.internalServer.alias
+        ? this.internalServer : undefined;
       const tool_name = gatewayTool ? `mcp/${gatewayTool.server}/${gatewayTool.tool}`
+        : internalServer ? `mcp/${internalServer.name}/${parameters?.ToolName}`
         : mcp ? `mcp/${parameters?.ServerName}/${parameters?.ToolName}` : info.name;
       const tool_use_id = `${step.conversation_id}:${this.turnId}:${index}`;
       if (!this.calls.has(index)) {

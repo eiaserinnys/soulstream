@@ -6,6 +6,7 @@ import {
   antigravityMcpServers, antigravitySubagentSection, readClaudeSubagentDefinitions, type DefinitionOptions,
 } from "./agent_definition.js";
 import { ANTIGRAVITY_TOOL_GATE_SOURCE, antigravitySubagentTools, computeAntigravityToolPolicy } from "./tool_policy.js";
+import { isSoulstreamInternalMcpServer } from "../soulstream_internal_mcp.js";
 
 interface WorkspaceOptions extends DefinitionOptions {
   directory: string;
@@ -102,8 +103,12 @@ export async function writeAntigravityDefaultWorkspace(options: WorkspaceOptions
   await mkdir(agentsDir, { recursive: true, mode: 0o700 });
   await mkdir(chunksDir, { recursive: true, mode: 0o700 });
 
+  const internalServerName = (options.resolvedMcpServers ?? []).find(
+    server => isSoulstreamInternalMcpServer({ name: server.name, type: server.type }),
+  )?.name;
   const policy = options.allowedTools && computeAntigravityToolPolicy({
     allowedTools: options.allowedTools, disallowedTools: options.disallowedTools, agentId: options.agentId,
+    internalServerName,
   });
   const deniedAgents = new Set((options.disallowedTools ?? []).flatMap(item => {
     const match = /^Agent\(([^)]+)\)$/.exec(item.trim());
