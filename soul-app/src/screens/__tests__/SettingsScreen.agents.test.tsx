@@ -47,7 +47,7 @@ const savedBody = (overrides: Record<string, unknown> = {}) => ({
   allowed_tools: ['SampleRead'], disallowed_tools: null, always_load_tools: [], claude_permission_mode: 'plan',
   backend: 'claude', max_turns: 30, context_scope: 'focused', dedicated_purpose: null,
   claude_auto_memory_enabled: true, requires_trusted_execution: false,
-  node_bindings: [{ node_id: 'alpha-node', workspace_dir: '/sample/alpha' }],
+  node_bindings: [{ node_id: 'alpha-node', workspace_dir: '/sample/alpha', overrides: {} }],
   expected_version: 7,
   ...overrides,
 });

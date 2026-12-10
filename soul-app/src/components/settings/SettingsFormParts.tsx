@@ -103,9 +103,15 @@ export function SettingsValueLine({ values, identifier = false, selectable, test
   </View>;
 }
 
-export function SettingsField({ label, children }: { label: string; children: React.ReactNode }) {
+export function SettingsField({ label, trailing, children }: { label: string; /** 이름표 줄 오른쪽 끝에 서는 것. */ trailing?: React.ReactNode; children: React.ReactNode }) {
   const styles = useSettingsFormStyles();
-  return <View><Text style={styles.label}>{label}</Text>{children}</View>;
+  return <View>{trailing ? <SettingsLabelRow label={label} trailing={trailing}/> : <Text style={styles.label}>{label}</Text>}{children}</View>;
+}
+
+/** 이름표 줄. 긴 이름표는 어절 단위로 줄바꿈하고 오른쪽 것을 밀거나 덮지 않는다. */
+export function SettingsLabelRow({ label, trailing }: { label: string; trailing: React.ReactNode }) {
+  const styles = useSettingsFormStyles();
+  return <View style={styles.labelRow}><WrappedText style={[styles.label, styles.labelRowText]}>{label}</WrappedText>{trailing}</View>;
 }
 
 /** A value the user can read but not edit. */
@@ -189,6 +195,8 @@ function makeStyles(t: DesignTokens) {
     shrink: { flexShrink: 1, minWidth: 0 },
     heading: { ...t.foundation.typography.body, fontWeight: '700', color: t.colors.textPrimary },
     label: { ...t.foundation.typography.body, color: t.colors.textSecondary, marginBottom: t.spacing.xs },
+    labelRow: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm },
+    labelRowText: { flex: 1, minWidth: 0, marginBottom: 0 },
     help: { ...t.foundation.typography.body, color: t.colors.textMuted },
     meta: { ...t.foundation.typography.meta, color: t.colors.textSecondary },
     errorHelp: { ...t.foundation.typography.body, color: t.colors.errorText },

@@ -49,7 +49,8 @@
     "./skill-guides": "./src/skill_guides.ts",
     "./agent-profile": "./src/agent_profile.ts",
     "./agent-profile-mcp": "./src/agent_profile_mcp.ts",
-    "./agent-profile-context": "./src/agent_profile_context.ts"
+    "./agent-profile-context": "./src/agent_profile_context.ts",
+    "./agent-profile-overrides": "./src/agent_profile_overrides.ts"
   },
   "scripts": {
     "generate": "bash scripts/generate.sh",

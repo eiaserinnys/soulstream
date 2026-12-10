@@ -36,7 +36,7 @@ const preview = (): AgentMcpPreview => ({
 
 export const agentMcpReviewApi = {
   getMcpConfig: async () => {
-    if (state() === 'agents-mcp-403') throw failure(403, { message: '공개 예시: 관리자만 볼 수 있습니다.' });
+    if (state() === 'agents-mcp-403' || state() === 'agents-ovr-403') throw failure(403, { message: '공개 예시: 관리자만 볼 수 있습니다.' });
     if (state() === 'agents-mcp-error') throw failure(500, { message: '' });
     return held('agents-mcp-slow', () => config);
   },

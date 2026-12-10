@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, Text, View } from 'react-native';
 import { describePresetNodes, type UnionPreset } from '../../../../../packages/wire-schema/src/agent_profile';
@@ -8,17 +8,20 @@ import { FrameLoading } from '../../FrameLoading';
 import { GroupedGlassRow, GroupedGlassSheet } from '../../planner/GroupedGlassSheet';
 import { formatModelPresetMeta } from '../../sheets/newSessionSelection';
 import { resolveSessionModelLabel } from '../../sessionCardDisplay';
-import { SettingsAction, useSettingsFormStyles } from '../SettingsFormParts';
+import { SettingsAction, SettingsLabelRow, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsPickerSheet, SettingsPickerTrigger } from '../SettingsOptionRow';
 import { AgentNodeDots, useIdentifierStyle } from './agentParts';
 import type { AgentModelPresets } from './useAgentModelPresets';
 
-export function AgentModelField({ testID, label, value, emptyLabel, presets, onChange }: {
+export function AgentModelField({ testID, label, value, emptyLabel, presets, trailing, single = false, onChange }: {
   testID: string;
   label: string;
   value: string;
   emptyLabel: string;
   presets: AgentModelPresets;
+  trailing?: ReactNode;
+  /** 노드 한 줄의 칸. 이름표와 점 설명 없이, 고른 프리셋은 막힌 까닭만 보인다. */
+  single?: boolean;
   onChange(presetId: string): void;
 }) {
   const { t: translate } = useTranslation();
@@ -36,7 +39,7 @@ export function AgentModelField({ testID, label, value, emptyLabel, presets, onC
   });
   const all = presets.groups.flatMap(group => group.presets);
   const selected = all.find(preset => preset.id === value);
-  const status = selected ? describe.summary(selected)
+  const status = selected ? single ? describe.reason(selected) : describe.summary(selected)
     : value && !presets.loading && presets.nodeIds.length > 0 ? translate('agents:editor.model.missing') : null;
   const needle = query.trim().toLocaleLowerCase();
   const groups = presets.groups
@@ -61,7 +64,7 @@ export function AgentModelField({ testID, label, value, emptyLabel, presets, onC
   };
 
   return <View style={{ gap: t.spacing.xs }}>
-    <Text style={[styles.label, { marginBottom: 0 }]}>{label}</Text>
+    {single ? null : trailing ? <SettingsLabelRow label={label} trailing={trailing}/> : <Text style={[styles.label, { marginBottom: 0 }]}>{label}</Text>}
     <SettingsPickerTrigger testID={testID} accessibilityLabel={`${label}: ${value || emptyLabel}`} onPress={() => { setQuery(''); setOpen(true); }} chevronStyle={styles.body}>
       <Text numberOfLines={1} style={[value ? [identifier, { color: t.colors.textPrimary }] : styles.body, { flexShrink: 1 }]}>{value || emptyLabel}</Text>
     </SettingsPickerTrigger>
@@ -79,14 +82,14 @@ export function AgentModelField({ testID, label, value, emptyLabel, presets, onC
           <GroupedGlassSheet>{group.presets.map(option)}</GroupedGlassSheet>
         </View>)}
         {presets.loading ? <FrameLoading inline text={translate('accounts:common.loading')}/> : null}
-        {!presets.loading && groups.length === 0 && (needle || presets.failedNodeIds.length === 0)
+        {!presets.loading && groups.length === 0 && (needle || (presets.failedNodeIds.length === 0 && !(single && presets.nodeIds.length === 0)))
           ? <Text style={styles.help}>{translate(presets.nodeIds.length === 0 ? 'agents:assignment.noNodes' : 'agents:editor.noMatch')}</Text> : null}
       </ScrollView>
       {presets.failedNodeIds.length > 0 ? <View style={{ gap: t.spacing.sm }}>
         <Text accessibilityRole="alert" style={styles.errorHelp}>{translate('agents:editor.model.loadFailed', { nodes: presets.failedNodeIds.join(', ') })}</Text>
         <View style={styles.actions}><SettingsAction testID="agent-model-retry" label={translate('agents:editor.retry')} onPress={presets.retry}/></View>
       </View> : null}
-      {presets.nodeIds.length > 0 ? <Text style={styles.help}>{translate('agents:editor.model.legend', { nodes: presets.nodeIds.join(' · ') })}</Text> : null}
+      {!single && presets.nodeIds.length > 0 ? <Text style={styles.help}>{translate('agents:editor.model.legend', { nodes: presets.nodeIds.join(' · ') })}</Text> : null}
     </SettingsPickerSheet> : null}
   </View>;
 }

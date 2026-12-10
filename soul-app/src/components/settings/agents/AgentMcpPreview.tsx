@@ -13,7 +13,7 @@ import type { AgentMcp } from './useAgentMcp';
 type Variant = 'normal' | 'restricted';
 
 /** 펼친 노드 줄의 실행 미리보기. 펼친 줄만 읽는다. */
-export function AgentMcpPreview({ mcp, nodeId }: { mcp: AgentMcp; nodeId: string }) {
+export function AgentMcpPreview({ mcp, nodeId, onRead }: { mcp: AgentMcp; nodeId: string; onRead?(): void }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
@@ -27,6 +27,10 @@ export function AgentMcpPreview({ mcp, nodeId }: { mcp: AgentMcp; nodeId: string
   const saved = mcp.savedProfile(nodeId);
   const disconnecting = !profileId && !!saved;
   const override = profileId && profileId !== saved ? profileId : undefined;
+
+  useEffect(() => {
+    if (!reading) onRead?.();
+  }, [reading]);
 
   useEffect(() => {
     if (disconnecting) return;

@@ -42,7 +42,7 @@ const savedBody = (overrides: Record<string, unknown> = {}) => ({
   allowed_tools: null, disallowed_tools: null, always_load_tools: [], claude_permission_mode: 'plan',
   backend: null, max_turns: null, context_scope: null, dedicated_purpose: null,
   claude_auto_memory_enabled: null, requires_trusted_execution: null,
-  node_bindings: [{ node_id: 'alpha-node', workspace_dir: '/sample/alpha' }],
+  node_bindings: [{ node_id: 'alpha-node', workspace_dir: '/sample/alpha', overrides: {} }],
   expected_version: 7,
   ...overrides,
 });
@@ -214,22 +214,21 @@ test('MCP 줄을 펼치면 서버별 포함과 제외 까닭이 보이고, 미�
   expect(denied.queryByTestId('agent-mcp-node-alpha-node')).toBeNull();
 });
 
-test('노드: 바인딩을 더하고 작업 폴더를 비운 채 저장하면 요청 없이 노드 탭에 오류가 보이고, 채워 저장하면 PUT node_bindings에 그 줄이 overrides 키 없이 실린다', async () => {
+test('노드: 노드를 배치하고 작업 폴더를 비운 채 저장하면 요청 없이 노드 탭에 오류가 보이고, 채워 저장하면 PUT node_bindings에 그 줄이 실린다', async () => {
   const screen = await openAgent('nodes');
-  await press(screen, 'agent-binding-add');
-  await press(screen, 'agent-binding-node-2');
-  expect(screen.queryByTestId('agent-binding-node-2-option-alpha-node')).toBeTruthy();
-  await press(screen, 'agent-binding-node-2-option-beta-node');
+  const saves = () => writes().filter(request => request.method === 'PUT');
+  await press(screen, 'agent-node-place-beta-node');
+  expect(screen.queryByTestId('agent-node-place-alpha-node')).toBeNull();
   await press(screen, 'settings-segment-agent-tab-overview');
   await press(screen, 'settings-scope-save');
-  expect(writes()).toEqual([]);
+  expect(saves()).toEqual([]);
   expect(screen.getByText(words.agents.profile.binding.workspaceRequired)).toBeTruthy();
 
-  fireEvent.changeText(screen.getByLabelText('작업 폴더 2'), '/sample/beta');
+  fireEvent.changeText(screen.getByLabelText('beta-node 작업 폴더'), '/sample/beta');
   await press(screen, 'settings-scope-save');
-  expect(writes()).toEqual([{
+  expect(saves()).toEqual([{
     method: 'PUT', path: PROFILE_PATH,
-    body: savedBody({ node_bindings: [{ node_id: 'alpha-node', workspace_dir: '/sample/alpha' }, { node_id: 'beta-node', workspace_dir: '/sample/beta' }] }),
+    body: savedBody({ node_bindings: [{ node_id: 'alpha-node', workspace_dir: '/sample/alpha', overrides: {} }, { node_id: 'beta-node', workspace_dir: '/sample/beta', overrides: {} }] }),
   }]);
 });
 
