@@ -273,6 +273,7 @@
   "loadedAndTotal": "{{total, number}}개 중 {{loaded, number}}개 불러옴 · {{count, number}}개 표시",
   "loadedAndShown": "{{loaded, number}}개 불러옴 · {{count, number}}개 표시",
   "widgetGroup": {
+    "supervisor_review": "감독 검수",
     "attention": "검수 대기",
     "running": "실행 중",
     "verification": "검증 대기",

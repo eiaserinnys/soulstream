@@ -19,7 +19,7 @@ const virtualLaneStyle:CSSProperties={display:"flex",flexDirection:"column",gap:
 
 export const boardColumns = exhaustiveList<CardStatus>()([
   "todo", "queued", "running", "blocked", "awaiting_verification", "supervisor_review", "review", "on_hold", "done", "cancelled",
-]).filter(status => status !== "supervisor_review").map(status => ({ status }));
+]).map(status => ({ status }));
 
 /** Existing active lanes and a viewport-sized completed lane share card mutations. */
 export function CardBoard({cards, renderCard, completion, draftAction,completed,hideEmptyLanes=false,completedGridSnapshot,onCompletedGridSnapshotChange}: {

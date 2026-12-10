@@ -1,6 +1,6 @@
 import { sortByStatusChange, sortCardsInStatus, type OrderedCard } from "./card-order";
 
-export const TASK_STATUSES = ["running", "blocked", "awaiting_verification", "review", "queued", "todo"] as const;
+export const TASK_STATUSES = ["running", "blocked", "awaiting_verification", "supervisor_review", "review", "queued", "todo"] as const;
 export type TaskStatus = typeof TASK_STATUSES[number];
 export type CardRailGroupKey = TaskStatus | "archived";
 export interface CardRailGroupCard extends OrderedCard { blockedKind?: string | null; snoozedUntil?: string | null }

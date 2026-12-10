@@ -273,6 +273,7 @@
   "loadedAndTotal": "{{total, number}}件中{{loaded, number}}件を読み込み、{{count, number}}件を表示",
   "loadedAndShown": "{{loaded, number}}件を読み込み、{{count, number}}件を表示",
   "widgetGroup": {
+    "supervisor_review": "Supervisor review",
     "attention": "レビュー待ち",
     "running": "実行中",
     "verification": "検証待ち",

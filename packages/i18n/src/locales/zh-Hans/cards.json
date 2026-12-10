@@ -273,6 +273,7 @@
   "loadedAndTotal": "已加载 {{loaded, number}} / {{total, number}} 张 · 显示 {{count, number}} 张",
   "loadedAndShown": "已加载 {{loaded, number}} 张 · 显示 {{count, number}} 张",
   "widgetGroup": {
+    "supervisor_review": "Supervisor review",
     "attention": "待审核",
     "running": "执行中",
     "verification": "待验证",

@@ -16,6 +16,7 @@
       "blocked": "Blocked",
       "running": "Running",
       "awaiting_verification": "Awaiting verification",
+      "supervisor_review": "Supervisor review",
       "review": "Awaiting review",
       "on_hold": "On hold",
       "done": "Done",

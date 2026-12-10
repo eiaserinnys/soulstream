@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { cardRailNotice, groupCardRail, nextAttentionCardId } from "./card-rail-groups";
+import { attentionCardIds, cardRailNotice, groupCardRail, nextAttentionCardId } from "./card-rail-groups";
 
 const now = Date.parse("2026-12-03T12:00:00.000Z");
 const hoursAgo = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
@@ -16,6 +16,7 @@ it("sorts cards into status rail groups", () => {
     card("limit", "blocked", { blockedKind: "limit", statusChangedAt: hoursAgo(1) }),
     card("running", "running", { statusChangedAt: hoursAgo(2) }),
     card("verifying", "awaiting_verification", { statusChangedAt: hoursAgo(3) }),
+    card("supervisor", "supervisor_review"),
     card("queued", "queued", { statusChangedAt: hoursAgo(1) }),
     card("todo", "todo", { statusChangedAt: hoursAgo(2) }),
     card("snoozed", "review", { snoozedUntil: hoursAgo(-5), statusChangedAt: hoursAgo(1) }),
@@ -27,11 +28,18 @@ it("sorts cards into status rail groups", () => {
     running: ["running"],
     blocked: ["limit", "question", "silent"],
     awaiting_verification: ["verifying"],
+    supervisor_review: ["supervisor"],
     review: ["snoozed", "review"],
     queued: ["queued"],
     todo: ["todo"],
     archived: ["cancelled", "hold"],
   });
+});
+
+it("lists supervisor reviews without adding them to owner attention", () => {
+  const cards = [card("supervisor", "supervisor_review"), card("review", "review")];
+  expect(ids(cards)).toEqual({ supervisor_review: ["supervisor"], review: ["review"] });
+  expect(attentionCardIds(cards, now)).toEqual(["review"]);
 });
 
 it("orders a group by the latest status change and falls back to the update time", () => {

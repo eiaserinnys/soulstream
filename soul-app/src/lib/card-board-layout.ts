@@ -6,7 +6,7 @@ import { exhaustiveList } from '../../../packages/soul-ui/src/shared/exhaustive'
 
 const BOARD_STATUSES = exhaustiveList<CardStatus>()([
   'todo', 'queued', 'running', 'blocked', 'awaiting_verification', 'supervisor_review', 'review', 'on_hold', 'done', 'cancelled',
-]).filter(status => status !== 'supervisor_review');
+]);
 export function boardColumns(): (readonly [CardStatus, string])[] {
   return BOARD_STATUSES.map((status) => [status, cardBoardStatusLabel(status, translateShared)] as const);
 }

@@ -1,11 +1,16 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createI18n } from "@soulstream/i18n";
-import { CardApiError, cardRequest } from "./card-api";
+import { CardApiError, cardRequest, groupCards } from "./card-api";
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 const json = (cards: string[]) => new Response(JSON.stringify({ cards }), { status: 200 });
+
+it("keeps supervisor review out of owner attention", () => {
+  const cards = ["supervisor_review", "review"].map(status => ({ id: status, status, updatedAt: "2026-12-10T00:00:00Z" }));
+  expect(groupCards(cards).attention.map(card => card.id)).toEqual(["review"]);
+});
 
 it("카드 목록 읽기는 호출 뒤에 시작한 요청 하나로 합쳐지고 abort와 실패와 다른 URL은 따로 간다", async () => {
   const pending: { url: string; respond(response: Response): void }[] = [];

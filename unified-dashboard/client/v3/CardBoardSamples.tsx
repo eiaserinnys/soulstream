@@ -81,7 +81,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
       ...(status==="awaiting_verification"?{now:{...reviewNow,text:"배포 뒤 실제 사용 확인, 14:30에 다시 확인",turn:"agent" as const,ask:null}}:{}),
     }))).map(seed=>({...seed,...sampleDetails[seed.id]?.card,completedAt:seed.completedAt}));
     return seeds.filter(card=>(scenario!=="none"||card.status!=="done")
-      &&(scenario!=="mixed"||card.status==="todo"||card.status==="running"||card.status==="awaiting_verification"||card.status==="review"||card.status==="on_hold"||card.status==="done"))
+      &&(scenario!=="mixed"||card.status==="todo"||card.status==="running"||card.status==="awaiting_verification"||card.status==="supervisor_review"||card.status==="review"||card.status==="on_hold"||card.status==="done"))
       .map(card=>({...card,status:statuses[card.id]??card.status}));
   },[scenario,statuses,assignmentScenario,settings,sampleDetails,checkScenario,systemNow]);
   const loader=useCallback<CompletedPageLoader>(async params=>{
