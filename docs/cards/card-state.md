@@ -825,5 +825,5 @@ needsEvidence는 허용이나 거절이 아니다. 단계 증거가 없으면 �
 ## 다시 만들기
 
 ```bash
-corepack pnpm@10.32.1 --dir orch-server-ts exec tsx scripts/card-state-charts.ts docs/cards/generated
+corepack pnpm@10.32.1 --dir orch-server-ts exec tsx scripts/card-state-charts.ts ../docs/cards/generated
 ```
