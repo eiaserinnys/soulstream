@@ -109,7 +109,7 @@ export function InboundReactionRules({ serverUrl, id, onGone }: { serverUrl: str
   const emptyHeight = 2 * fieldHeight + t.hitTarget.min + t.foundation.typography.body.lineHeight * fontScale + 3 * t.spacing.sm;
 
   return <View testID="inbound-rules" style={{ gap: t.spacing.sm }}>
-    <View style={[form.headerRow, { minHeight: t.hitTarget.min }]}>
+    <View style={[form.headerRow, { flexWrap: 'nowrap', minHeight: t.hitTarget.min }]}>
       <Text testID="inbound-rules-title" style={form.heading}>{translate('webhooks:inbound.rulesTitle')}</Text>
     </View>
     {loadFailed ? <View style={{ gap: t.spacing.sm }}>
