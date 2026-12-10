@@ -1,3 +1,9 @@
+import { createServer } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { EventOutbox, type EventOutboxBatch } from "../../src/upstream/event_outbox.js";
+import { EventOutboxPump } from "../../src/upstream/event_outbox_pump.js";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
@@ -568,44 +574,110 @@ describe("sendMessageToSession cross-node exact-once", () => {
     });
   });
 
-  it("retries a temporary relay failure with the same delivery identity", async () => {
-    const clock = new FakeClock();
-    const ledger = new SharedDeliveryLedger(clock);
-    const owner = makeOwnerNode(ledger);
-    const relay = relayFetch(owner);
-    const identities: string[] = [];
-    let attempts = 0;
+  it("keeps a refused send on disk and delivers it once after restart", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "agent-message-outbox-"));
+    const listener = createServer();
+    await new Promise<void>(resolve => listener.listen(0, "127.0.0.1", resolve));
+    const address = listener.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP address");
+    await new Promise<void>(resolve => listener.close(() => resolve()));
 
+    const outbox = await EventOutbox.open(directory);
+    const ledger = new SharedDeliveryLedger(new FakeClock());
+    const owner = makeOwnerNode(ledger);
+    const pump = new EventOutboxPump(outbox, error => { throw error; });
+    const recovered = createServer(async (request, response) => {
+      try {
+        let body = "";
+        for await (const chunk of request) body += String(chunk);
+        const batch = JSON.parse(body) as EventOutboxBatch;
+        const events = [];
+        for (const record of batch.events) {
+          const { delivery_id: id, text } = record.payload as { delivery_id: string; text: string };
+          if (!ledger.rows.has(id)) {
+            await owner.route.addIntervention({
+              agentSessionId: record.session_id,
+              user: "agent",
+              text,
+              source: "user_message",
+              deliveryId: id,
+              deliveryIntent: "human_live_steer",
+              completionId: `message:${id}`,
+              relationKey: `user_message:${record.session_id}:${id}`,
+            }, owner.onResume);
+          }
+          events.push({ source_seq: record.source_seq, message_registration: "registered" });
+        }
+        response.end(JSON.stringify({
+          type: "event_append_ack", stream_id: batch.stream_id,
+          acked_through: events.at(-1)!.source_seq, events,
+        }));
+      } catch (error) {
+        response.statusCode = 500;
+        response.end(String(error));
+      }
+    });
+    try {
+      const result = await sendMessageToSession({
+        taskManager: { addIntervention: vi.fn() },
+        nodeId: "local-node",
+        ownerLookup: { getSessionOwnerNode: async () => { throw new Error("orchestrator unavailable"); } },
+        onResume: () => {},
+        logger: silentLogger(),
+        orch: { baseUrl: `http://127.0.0.1:${address.port}`, headers: {} },
+        outbox,
+      }, { targetSessionId: TARGET_SESSION_ID, message: "saved during restart" });
+
+      expect(result).toMatchObject({ ok: true, detail: { waiting_for_server: true, delivery_id: expect.any(String) } });
+      if (!result.ok || !("waiting_for_server" in result.detail)) throw new Error("Expected durable acceptance");
+      const id = result.detail.delivery_id;
+      await expect((await EventOutbox.open(directory)).readBatch()).resolves.toMatchObject({
+        events: [{ payload: { delivery_id: id, text: "saved during restart" } }],
+      });
+
+      await new Promise<void>(resolve => recovered.listen(address.port, "127.0.0.1", resolve));
+      await pump.connect(async batch => {
+        const response = await fetch(`http://127.0.0.1:${address.port}`, {
+          method: "POST",
+          body: JSON.stringify(batch),
+        });
+        const ack: unknown = await response.json();
+        if (!pump.isAck(ack)) throw new Error("Expected registration acknowledgement");
+        await pump.handleAck(ack);
+      });
+      await vi.waitFor(() => expect(outbox.ackedSeq).toBe(1));
+      expect([...ledger.rows.keys()]).toEqual([id]);
+      expect(owner.execution.executions).toBe(1);
+    } finally {
+      pump.disconnect();
+      recovered.closeAllConnections();
+      await new Promise<void>(resolve => recovered.close(() => resolve()));
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["ECONNRESET", "ETIMEDOUT"])("does not resend an ambiguous relay failure (%s)", async (code) => {
+    const append = vi.fn();
+    const fetchImpl = vi.fn(async () => {
+      throw new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
+    });
     const result = await sendMessageToSession({
-      taskManager: {
-        addIntervention: async () => {
-          throw new Error("remote owner must not receive a local admission");
-        },
-      },
+      taskManager: { addIntervention: vi.fn() },
       nodeId: "local-node",
       ownerLookup: { getSessionOwnerNode: async () => ({ node_id: "owner-node" }) },
       onResume: () => {},
       logger: silentLogger(),
       orch: { baseUrl: "http://orch.test", headers: {} },
-      fetchImpl: async (url, init) => {
-        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        identities.push(String(body.delivery_id));
-        attempts += 1;
-        if (attempts === 1) throw new Error("temporary connection reset");
-        return relay(url, init);
-      },
+      fetchImpl,
+      outbox: { append },
     }, {
       targetSessionId: TARGET_SESSION_ID,
-      message: "retry logical message",
+      message: "possibly received",
     });
 
-    expect(result).toMatchObject({ ok: true, detail: { relayed: true } });
-    expect(identities).toHaveLength(2);
-    expect(new Set(identities).size).toBe(1);
-    expect(ledger.rows.size).toBe(1);
-    expect(ledger.admissions.get("local-node") ?? 0).toBe(0);
-    expect(ledger.admissions.get("owner-node") ?? 0).toBe(1);
-    expect(owner.execution.executions).toBe(1);
+    expect(result.ok).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(append).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -203,6 +203,7 @@ import { sessionDeliveryInterventionPayload } from
   "./session/session_delivery_intervention_payload.js";
 import { PersistentSessionSettingsService } from "./session/persistent_session_settings_service.js";
 import { executeCreateSessionRoute } from "./session/session_command_routes.js";
+import { registerDeferredAgentMessage } from "./session/deferred_agent_message.js";
 import {
   executeSessionIntervention,
   type SessionActionInlineAttachmentUpload,
@@ -652,7 +653,13 @@ export async function createLiveProductionApplication(
     registry,
     nodeCredentials: nodeCredentialStore,
     ...(config.install_language === undefined ? {} : { installLanguage: config.install_language }),
-    eventIngress: eventIngressCommitter,
+    eventIngress: {
+      ...eventIngressCommitter,
+      registerDeferredMessage: async (event) => {
+        const repositories = await persistenceRepositoryProvider();
+        return await registerDeferredAgentMessage(event, repositories.deliveries, repositories.sessionReads);
+      },
+    },
     onCommittedProviderEvent: (input) => usageSummaryService!.observeProviderExecution(input),
     releaseActivationReceipts: new ReleaseActivationReceiptRepository(sqlResolver),
     findSessionOwnerNodeId: dbCatalogRepository.findSessionOwnerNodeId,

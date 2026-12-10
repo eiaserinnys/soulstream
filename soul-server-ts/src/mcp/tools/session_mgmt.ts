@@ -236,6 +236,7 @@ export function registerSessionMgmtTools(
           ownerLookup: runtime.db,
           logger: runtime.logger,
           orch: runtime.orch,
+          outbox: runtime.messageOutbox,
           onResume: runtime.onResume,
         },
         {

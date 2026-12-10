@@ -62,6 +62,7 @@ export interface McpRuntime {
   logger: Logger;
   /** 미설정 시 multi-node 도구는 등록되되 호출 시 `{error: ...}` 반환. */
   orch?: OrchProxyConfig;
+  messageOutbox?: Pick<import("../upstream/event_outbox.js").EventOutbox, "append">;
   /** Present only when WORKTREE_MCP_ENABLED and startup validation succeeded. */
   worktreeService?: WorktreeService;
   /** Durable event publisher used by the internal publish_chat_ui tool. */

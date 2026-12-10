@@ -1909,6 +1909,10 @@ export interface EventAppendAck {
     (
       | {
           source_seq: number;
+          message_registration: "registered" | "rejected";
+        }
+      | {
+          source_seq: number;
           event_id: number;
           effect_application?: EventSessionEffectApplication;
         }
@@ -1922,6 +1926,10 @@ export interface EventAppendAck {
         }
     ),
     ...(
+      | {
+          source_seq: number;
+          message_registration: "registered" | "rejected";
+        }
       | {
           source_seq: number;
           event_id: number;
