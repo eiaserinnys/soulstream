@@ -20,7 +20,7 @@ from card2294_app_mcp_helpers import (  # noqa: E402
     DOCS, LONG_SERVER, PROFILE_A, PROFILE_B, SERVER, assert_panel, assert_read_only, editor, finish, is_mono,
     open_history, open_mcp, open_profile, open_tab, pick,
 )
-from card2294_app_mcp_review_states import REVIEW_STATES  # noqa: E402
+from card2294_app_mcp_review_states import REVIEW_STATES, assert_history_rows  # noqa: E402
 from card2294_app_nav_probe import ALLOW, ROOT, THEMES, no_overflow, open_settings, save  # noqa: E402
 from card2294_app_tools_mcp_helpers import go_tab  # noqa: E402
 
@@ -243,6 +243,7 @@ def history(page, ctx):
         sheet = pick(page, 'mcp-history-sheet')
         assert not sheet.evaluate(CLIPPED_JS), f'{lang} 시트 글이 넘친다'
         assert not sheet.evaluate(WORDS_JS), f'{lang} 시트 낱말이 끊긴다'
+        assert_history_rows(sheet, lang)
         shot(page, ctx, lang)
     open_profile(page, ctx)
     open_history(page)

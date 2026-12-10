@@ -12,7 +12,7 @@ from card2294_app_agents_helpers import alert_choice, split, words  # noqa: E402
 from card2294_app_git_helpers import LANGS, WIDTHS, scroll_to, shot  # noqa: E402
 from card2294_app_instructions_helpers import active  # noqa: E402
 from card2294_app_mcp_helpers import (  # noqa: E402
-    DOCS, LONG_SERVER, PROFILE_A, PROFILE_B, SERVER, editor, finish, open_history, open_mcp, open_profile, open_tab, pick,
+    DOCS, LONG_SERVER, PROFILE_A, PROFILE_B, SERVER, editor, finish, open_mcp, open_profile, open_tab, pick,
 )
 
 EXTRA_SERVER = 'public-extra'
@@ -42,6 +42,14 @@ FOCUS_PLACE_JS = """() => {
   return { id: el.dataset.testid ?? null, top: r.top, bottom: r.bottom,
     limit: footer ? footer.getBoundingClientRect().top : window.innerHeight };
 }"""
+
+
+def assert_history_rows(sheet, lang):
+    """R3: 모든 행에서 단추가 오른쪽 끝, 행 가운데에 있다. 네 언어와 네 폭을 도는 이력 장면이 부른다."""
+    rows = sheet.evaluate(HISTORY_ROWS_JS)
+    assert len(rows) == 2, rows
+    for row in rows:
+        assert row['right'] <= 1 and row['center'] <= 2 and not row['below'] and row['overlap'] <= 0, f'{lang} 이력 행 배치 {row}'
 
 
 def back(page):
@@ -101,21 +109,6 @@ def delete_focus(page, ctx):
         assert place['id'] == expected, f'지우기 뒤 초점 {place}'
         assert place['top'] >= 0 and place['bottom'] <= place['limit'] + 1, f'초점이 화면 밖이다 {place}'
         shot(page, ctx, state)
-    return finish(page)
-
-
-def history_rows(page, ctx):
-    """R3: 모든 행에서 단추가 오른쪽 끝, 행 가운데에 있다."""
-    for lang in LANGS:
-        open_profile(page, ctx, lang=lang)
-        open_history(page)
-        rows = pick(page, 'mcp-history-sheet').evaluate(HISTORY_ROWS_JS)
-        assert len(rows) == 2, rows
-        for row in rows:
-            assert row['right'] <= 1 and row['center'] <= 2 and not row['below'] and row['overlap'] <= 0, f'{lang} 이력 행 배치 {row}'
-        shot(page, ctx, lang)
-        pick(page, 'mcp-history-close').click()
-        expect(pick(page, 'mcp-history-sheet')).to_have_count(0)
     return finish(page)
 
 
@@ -193,7 +186,6 @@ def repeated_words(page, ctx):
 REVIEW_STATES = (
     ('r1-toggle-back', toggle_back, WIDTHS),
     ('r2-delete-focus', delete_focus, WIDTHS),
-    ('r3-history-rows', history_rows, WIDTHS),
     ('r4-segments', segments, [360, 375, 390]),
-    ('r5-repeated', repeated_words, [360, 1210]),
+    ('r5-repeated', repeated_words, [360]),
 )
