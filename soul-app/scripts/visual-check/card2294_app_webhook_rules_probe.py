@@ -116,7 +116,7 @@ def before_heads(page):
 
 
 def after_heads(page):
-    request = by(page, 'inbound-request-req_01HZSAMPLE000000000000001').locator('div[dir]').first
+    request = by(page, 'inbound-request-req_01HZSAMPLE000000000000001')
     title, label, recent, first = (target.bounding_box() for target in (
         by(page, 'inbound-rules-title'), by(page, SECTION).get_by_text(hook('inbound.ruleField', number=1), exact=True),
         recent_title(page), request))
@@ -187,7 +187,7 @@ def lines(page, ctx):
     if ctx['width'] <= 390:
         assert any(item['lines'] > 1 for item in measured['ko-rules-long']), '긴 값 라벨이 여러 줄 장면이 아니다'
     save(ctx, measured)
-    return modal(page)
+    return at_end(page)
 
 
 def empty(page, ctx):
