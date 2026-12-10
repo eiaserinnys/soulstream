@@ -1,4 +1,4 @@
-import { Alert, Text, TextInput } from 'react-native';
+import { Alert, TextInput } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
 import { appDictionaries } from '../../../../packages/i18n/src/app';
@@ -31,7 +31,6 @@ const reply = ({ status = 200, body }: Reply) => ({
 const node = (node_id: string, connected: boolean, applied_revision: number, ack: { revision: number } | null = null) =>
   ({ node_id, connected, central_sync_supported: true, applied_revision, ack });
 const icon = { kind: 'symbol', name: 'search', color: '#336699' };
-const onlyOverride = { type: 'sse', config: { url: 'https://example.invalid/only' } };
 const betaOverride = { type: 'sse', config: { url: 'https://example.invalid/beta' } };
 const server = (id: string, name: string, type: string, config: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   ({ id, name, type, config, node_scope: ['alpha-node'], node_overrides: {}, icon: null, version: 1, ...extra });

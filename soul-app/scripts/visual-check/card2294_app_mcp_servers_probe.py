@@ -23,8 +23,8 @@ from card2294_app_nav_probe import ROOT, THEMES, open_settings, save  # noqa: E4
 from card2294_app_agents_helpers import png  # noqa: E402
 
 from card2294_app_mcp_servers_helpers import (  # noqa: E402
-    ALLOWED, FOCUS_JS, HEAD_Y_JS, assert_no_secret_entry, assert_value_rows, choose_type, load_error, loading, open_new,
-    open_server, puts, save_button, save_error, sheet_alert_choice,
+    ALLOWED, FOCUS_JS, HEAD_Y_JS, add_buttons, assert_no_secret_entry, assert_value_rows, choose_type, load_error,
+    loading, open_new, open_server, puts, save_button, save_error, sheet_alert_choice,
 )
 
 
