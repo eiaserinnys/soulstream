@@ -2082,6 +2082,7 @@ describe("ClaudeSdkClient", () => {
     expect(events[1]).toEqual({
       type: "progress",
       text: "API 요청 재시도 중 (1/3, HTTP 429, 30초 후)",
+      apiRetryStatus: 429,
     });
     expect(events.at(-1)).toMatchObject({ type: "complete", result: "done" });
   });
