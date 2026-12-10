@@ -13,6 +13,7 @@ import { ConnectionRecord } from '../connections/ConnectionRow';
 import { ConnectionValue, connectionValueIds } from '../connections/ConnectionValue';
 import { formatClock } from '../connections/connectionsText';
 import { focusNode, focusSoon } from '../connections/focus';
+import { InboundReactionRules } from './InboundReactionRules';
 import { RefreshButton } from './RefreshButton';
 import { useRecordList } from './useRecordList';
 import { inboundDescription, requestStatusLabel } from './webhooksText';
@@ -61,6 +62,7 @@ export function InboundDetail({ flattened, serverUrl, item, onRemoved }: { flatt
         <SettingsNotice text={inboundDescription(item)} />
         {item.state === 'active' ? <ConnectionValue grouped ids={connectionValueIds('inbound-detail-url')} name={translate('webhooks:common.address')} value={item.url} copyRef={addressCopy}
           copyAccessibilityLabel={translate('webhooks:common.copyAddress')} copyErrorText={translate('webhooks:common.copyValueError')} /> : null}
+        {item.state === 'active' ? <InboundReactionRules key={item.id} serverUrl={serverUrl} id={item.id} onGone={onRemoved} /> : null}
         <View style={{ gap: t.spacing.sm }}>
           <View style={[form.headerRow, { flexWrap: 'nowrap', justifyContent: 'space-between' }]}>
             <Text style={form.heading}>{translate('webhooks:inbound.recentRequests')}</Text>

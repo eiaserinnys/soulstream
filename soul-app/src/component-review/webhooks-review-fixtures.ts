@@ -1,6 +1,6 @@
 import type {
   DeliveryDto, InboundRequestDto, InboundWebhookDto, InboundWebhookIssue, InboundWebhookIssuedDto, OutboundSubscriptionDto,
-  OutboundWebhookCreatedDto, OutboundWebhookInput, RedeliverOutcomeDto,
+  OutboundWebhookCreatedDto, OutboundWebhookInput, ReactionChangeDto, ReactionRulesDto, RedeliverOutcomeDto,
 } from '../api/webhooksEndpoints';
 import { ApiHttpError } from '../api/clientCore';
 
@@ -92,7 +92,54 @@ const requestStore = (): InboundRequestDto[] => [
   { request_id: 'req_01HZSAMPLE000000000000007', status: 'filtered', session: { state: 'idle' }, received_at: ago(401 * day) },
 ];
 
+const longValue = '공개 예시 값이 아주 길어지면 여러 줄로 어절 단위 줄바꿈이 되어야 하는 조합입니다';
+const initialRules = (): ReactionRulesDto => {
+  if (is('rules-long')) return {
+    keys: ['sample_event.repository.owner.display_name_that_goes_on', 'action'], new_rows_enabled: true,
+    rows: [
+      { values: [longValue, 'sample_identifier_without_any_space_0123456789AbCdEfGhIjKlMnOpQrStUvWxYz'], enabled: true, last_seen_at: ago(400 * day) },
+      { values: [longValue, 3], enabled: false, last_seen_at: null },
+    ],
+  };
+  if (['rules', 'rules-error', 'rules-slow', 'rules-save-error', 'rules-limit', 'rules-write-slow'].some(is)) return {
+    keys: ['event', 'action'], new_rows_enabled: true,
+    rows: [
+      { values: ['sample.created', 'opened'], enabled: true, last_seen_at: ago(5 * minute) },
+      { values: [42, 'closed'], enabled: false, last_seen_at: ago(3 * day) },
+      { values: ['sample.deleted', true], enabled: true, last_seen_at: null },
+    ],
+  };
+  return { keys: [], new_rows_enabled: true, rows: [] };
+};
+let rulesStore: ReactionRulesDto | null = null;
+const currentRules = () => { rulesStore ??= initialRules(); return rulesStore; };
+const applyReaction = (rules: ReactionRulesDto, change: ReactionChangeDto): ReactionRulesDto => {
+  if (!('values' in change)) {
+    const same = JSON.stringify(rules.keys) === JSON.stringify(change.keys);
+    return { keys: change.keys, new_rows_enabled: change.new_rows_enabled, rows: same ? rules.rows : [] };
+  }
+  const at = rules.rows.findIndex(row => JSON.stringify(row.values) === JSON.stringify(change.values));
+  const rows = at < 0 ? [...rules.rows, { values: change.values, enabled: change.enabled, last_seen_at: null }]
+    : rules.rows.map((row, index) => index === at && !change.create_only ? { ...row, enabled: change.enabled } : row);
+  return { ...rules, rows };
+};
+
 export const webhooksFixtures = {
+  getReactionRules: async (): Promise<ReactionRulesDto> => {
+    if (is('rules-loading')) return never();
+    if (is('rules-slow')) await later();
+    if (is('rules-error') && once('rules')) throw failure(503, { detail: 'unavailable' });
+    return currentRules();
+  },
+  changeReactionRules: async (_id: string, change: ReactionChangeDto): Promise<ReactionRulesDto> => {
+    const probe = window as unknown as { __reactionWrites?: ReactionChangeDto[] };
+    probe.__reactionWrites = [...(probe.__reactionWrites ?? []), change];
+    if (is('rules-write-slow')) await later();
+    if (is('rules-save-error')) throw failure(500, { detail: 'unavailable' });
+    if (is('rules-limit')) throw failure(409, { error: 'reaction_rule_limit' });
+    rulesStore = applyReaction(currentRules(), change);
+    return rulesStore;
+  },
   listInboundWebhooks: async (): Promise<InboundWebhookDto[]> => {
     if (is('loading')) return never();
     if (is('slow')) await later();

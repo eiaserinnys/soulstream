@@ -16,7 +16,7 @@ export function useSettingsFormStyles() {
   return useMemo(() => makeStyles(t), [t]);
 }
 
-export function SettingsInput({ label, variant, presentation = 'default', locked = false, trailing, inputRef, inputStyle, ...props }: { label: string; inputStyle?: StyleProp<TextStyle>; variant?: 'chat' | 'code'; presentation?: 'default' | 'manuscript'; inputRef?: React.Ref<TextInput>;
+export function SettingsInput({ label, labelStyle, variant, presentation = 'default', locked = false, trailing, inputRef, inputStyle, ...props }: { label: string; labelStyle?: StyleProp<TextStyle>; inputStyle?: StyleProp<TextStyle>; variant?: 'chat' | 'code'; presentation?: 'default' | 'manuscript'; inputRef?: React.Ref<TextInput>;
   /** 지금은 고칠 수 없는 칸. 모양은 그대로 두고 바탕과 글만 흐리게 한다. */ locked?: boolean;
   /** 칸 안 오른쪽 끝의 행 조작. 칸의 폭은 다른 칸과 같다. */ trailing?: React.ReactNode } & React.ComponentProps<typeof TextInput>) {
   const t = useTokens(); const styles = useSettingsFormStyles();
@@ -45,7 +45,7 @@ export function SettingsInput({ label, variant, presentation = 'default', locked
     scrollEnabled={props.multiline ? false : undefined} onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }}
     style={[styles.input, chatTypography, codeTypography, variant === 'chat' && presentation === 'manuscript' && { borderColor: t.persistentSession.line }, variant === 'chat' && Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : undefined, props.multiline && { height, paddingVertical: expanded ? t.spacing.sm : (singleLine - lineHeight - styles.input.borderWidth * 2) / 2, textAlignVertical: expanded ? 'top' : 'center' }, focused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }, locked && styles.inputLocked, trailing ? { paddingRight: t.hitTarget.min } : undefined, inputStyle]}
     placeholderTextColor={t.colors.textPlaceholder} />;
-  return <View>{showLabel ? <Text style={[styles.label, chatTypography]}>{label}</Text> : null}
+  return <View>{showLabel ? <Text style={[styles.label, chatTypography, labelStyle]}>{label}</Text> : null}
     {trailing ? <View>{input}<View style={styles.inputTrailing}>{trailing}</View></View> : input}
   </View>;
 }
@@ -126,7 +126,7 @@ export function SettingsFormGroup({ title, children, inset = true, testID }: { t
   return <View testID={testID} style={[styles.group, !inset && { padding: 0 }]}>{title ? <Text style={styles.heading}>{title}</Text> : null}{children}</View>;
 }
 
-export function SettingsToggleRow({ label, value, onValueChange, disabled, testID, help, error, divider = true, accessibilityLabel = label }: {
+export function SettingsToggleRow({ label, value, onValueChange, disabled, testID, help, meta, error, divider = true, accessibilityLabel = label, firstLine, identifierLabel, blocked }: {
   label: string;
   accessibilityLabel?: string;
   value: boolean;
@@ -134,12 +134,31 @@ export function SettingsToggleRow({ label, value, onValueChange, disabled, testI
   disabled?: boolean;
   testID?: string;
   help?: string;
+  /** 이름 아래에 서는 시각 같은 보조 줄. 안내보다 작은 meta 꼴이다. */
+  meta?: string;
   /** 이름 아래에 서는 오류 글. 읽기 실패의 오류 글과 같은 색·꼴이다. */
   error?: string;
   divider?: boolean;
+  /** 이름과 안내가 여러 줄로 넘어가는 행. 어절 단위로 줄바꿈하고 스위치는 이름 첫 줄의 가운데에 선다. */
+  firstLine?: boolean;
+  /** 이름이 식별자 값이면 고정폭으로 쓴다. */
+  identifierLabel?: boolean;
+  /** 다른 쓰기가 진행 중. 누름을 무시하고 흐리게 하되 초점은 남긴다. */
+  blocked?: boolean;
 }) {
-  return <SettingsControlRow label={label} help={help} error={error} divider={divider}>
-    <Switch accessibilityLabel={accessibilityLabel} testID={testID} value={value} disabled={disabled} onValueChange={onValueChange} />
+  const styles = useSettingsFormStyles();
+  const input = useRef<Switch>(null);
+  // react-native-web의 Switch는 accessibilityState를 안의 입력에 전하지 않고, disabled는 초점을 잃게 한다.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = input.current as unknown as Element | null;
+    if (blocked) node?.setAttribute('aria-disabled', 'true'); else node?.removeAttribute('aria-disabled');
+  }, [blocked]);
+  return <SettingsControlRow label={label} help={help} meta={meta} error={error} divider={divider} firstLine={firstLine} identifierLabel={identifierLabel}>
+    <View style={blocked ? styles.disabled : undefined}>
+      <Switch ref={input} accessibilityLabel={accessibilityLabel} accessibilityState={blocked ? { disabled: true } : undefined} testID={testID} value={value} disabled={disabled}
+        onValueChange={blocked ? () => undefined : onValueChange} />
+    </View>
   </SettingsControlRow>;
 }
 
@@ -152,18 +171,25 @@ export function SettingsNumberRow({ label, ...input }: { label: string; accessib
 }
 
 /** The name on the left, its control at the row's end. */
-function SettingsControlRow({ label, labelLines, help, error, divider, children }: { label: string; labelLines?: number; help?: string; error?: string; divider: boolean; children: React.ReactNode }) {
+function SettingsControlRow({ label, labelLines, help, meta, error, divider, firstLine, identifierLabel, children }: { label: string; labelLines?: number; help?: string; meta?: string; error?: string; divider: boolean; firstLine?: boolean; identifierLabel?: boolean; children: React.ReactNode }) {
+  const t = useTokens();
   const styles = useSettingsFormStyles();
-  return <View style={[styles.listRow, divider === false && styles.listRowNoDivider]}>
+  const { fontScale } = useWindowDimensions();
+  const lineHeight = t.foundation.typography.body.lineHeight * fontScale;
+  const words = firstLine ? { lineBreakStrategyIOS: 'hangul-word' as const } : undefined;
+  return <View style={[styles.listRow, divider === false && styles.listRowNoDivider, firstLine && { alignItems: 'flex-start', paddingVertical: Math.max(t.spacing.sm, (t.hitTarget.min - lineHeight) / 2) }]}>
     <View style={styles.grow}>
-      <Text numberOfLines={labelLines} style={styles.body}>{label}</Text>
-      {help ? <Text style={styles.help}>{help}</Text> : null}
+      <Text {...words} numberOfLines={labelLines} style={[styles.body, identifierLabel && styles.identifier, firstLine && keepWords]}>{label}</Text>
+      {help ? <Text {...words} style={[styles.help, firstLine && keepWords]}>{help}</Text> : null}
+      {meta ? <Text {...words} style={[styles.meta, firstLine && keepWords]}>{meta}</Text> : null}
       {error ? <Text accessibilityRole="alert" lineBreakStrategyIOS="hangul-word"
         style={[styles.errorHelp, Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as TextStyle) : undefined]}>{error}</Text> : null}
     </View>
-    {children}
+    {firstLine ? <View style={{ height: lineHeight, justifyContent: 'center' }}>{children}</View> : children}
   </View>;
 }
+
+const keepWords = Platform.OS === 'web' ? ({ wordBreak: 'keep-all', overflowWrap: 'anywhere' } as TextStyle) : undefined;
 
 /** Two fields side by side beside the settings sidebar, stacked on a phone. */
 export function SettingsFieldPair({ sideBySide, children }: { sideBySide: boolean; children: [React.ReactNode, React.ReactNode] }) {
