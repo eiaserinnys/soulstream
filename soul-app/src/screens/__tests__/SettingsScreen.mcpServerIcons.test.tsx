@@ -75,7 +75,10 @@ async function open(id = 'sampleone') {
   await press(screen, 'mcp-choose-icon');
   return screen;
 }
-const mode = (screen: Screen, value: string) => press(screen, `settings-segment-mcp-icon-mode-${value}`);
+async function mode(screen: Screen, value: string) {
+  await press(screen, `settings-segment-mcp-icon-mode-${value}`);
+  if (value === 'symbol') fireEvent(screen.getByTestId('mcp-icon-grid-container'), 'layout', { nativeEvent: { layout: { width: 328, height: 0, x: 0, y: 0 } } });
+}
 const savedIcon = () => requests.find(item => item.method === 'PUT')?.body.icon;
 const uploads = () => requests.filter(item => item.path === '/api/mcp/server-icons');
 async function save(screen: Screen) { await press(screen, 'mcp-icon-close'); await press(screen, 'settings-scope-save'); }

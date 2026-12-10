@@ -136,6 +136,11 @@ def op18(page, ctx):
         no_overflow(page, width)
         shot(page, ctx, f'resize-{width}')
         sheet_contrast(page)
+    mode(page, 'symbol')
+    for width in WIDTHS:
+        page.set_viewport_size({'width': width, 'height': 1000})
+        page.wait_for_timeout(300)
+        grid_check(pick(page, 'mcp-icon-sheet').evaluate(GRID_JS), width)
     return close_sheet(page)
 
 
@@ -330,6 +335,45 @@ def sel_retry(page, ctx):
     expect(pick(page, 'mcp-icon-sheet').get_by_text(words('mcp', 'brandLoadFailed'), exact=True)).to_have_count(0)
     return close_sheet(page)
 
+
+FRAME_SAMPLE = """() => {
+  window.__iconFrames = [];
+  const start = performance.now();
+  const tick = time => {
+    const grid = document.querySelector('[data-testid="mcp-icon-symbols"]');
+    const colors = document.querySelector('[data-testid="mcp-icon-colors"]');
+    if (grid && colors) {
+      const r = grid.getBoundingClientRect(), c = colors.getBoundingClientRect();
+      const tops = [...grid.children].map(child => Math.round(child.getBoundingClientRect().top));
+      window.__iconFrames.push({w: Math.round(r.width), rows: new Set(tops).size, colorOffset: Math.round(c.top - r.top)});
+    }
+    if (time - start < 1500) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}"""
+
+
+def first_frames(page, ctx):
+    open_server(page, ctx, SERVER, state='mcp')
+    expected_rows = {360: 4, 390: 3, 834: 2, 1210: 2}[ctx['width']]
+    measurements = {}
+    for phase in ('opened', 'switched'):
+        if phase == 'switched':
+            mode(page, 'brand')
+        page.evaluate(FRAME_SAMPLE)
+        pick(page, 'mcp-choose-icon' if phase == 'opened' else 'settings-segment-mcp-icon-mode-symbol').click()
+        expect(pick(page, 'mcp-icon-sheet')).to_be_visible()
+        page.wait_for_timeout(1600)
+        frames = page.evaluate('window.__iconFrames')
+        pairs = sorted({(frame['w'], frame['rows']) for frame in frames})
+        colors = sorted({frame['colorOffset'] for frame in frames})
+        measurements[phase] = {'frames': len(frames), 'pairs': pairs, 'colorOffsets': colors}
+        print(f'I5 {ctx["width"]} {ctx["theme"]} {phase}: {measurements[phase]}', flush=True)
+        assert frames and len(pairs) == 1 and pairs[0][1] == expected_rows, measurements
+        assert len(colors) == 1, measurements
+    shot(page, ctx, 'I5-frames')
+    return close_sheet(page)
+
 def scenario(probe):
     probe.serve(ROOT / 'unified-dashboard/dist')
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
@@ -345,6 +389,7 @@ def scenario(probe):
     probe.state('op18-resize', op18, widths=[1210], themes=['light'], allow=ALLOWED)
     probe.state('brand-loading', loading, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
     probe.state('upload', upload, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
+    probe.state('first-frames', first_frames, widths=WIDTHS, themes=THEMES, allow=ALLOWED)
     probe.state('sel-layout', sel_layout, widths=WIDTHS, themes=THEMES, allow=ALLOWED)
     probe.state('sel-keys2', sel_keys2, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
     probe.state('sel-retry', sel_retry, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
