@@ -85,11 +85,12 @@ export const mcpSettingsReviewApi = {
   },
   getMcpBrandIcons: async () => {
     if (state() === 'mcp-brand-fail') throw failure(500, { message: '' });
-    if (state() === 'mcp-brand-slow') return new Promise<never>(() => {});
-    return [
+    const brands = [
       { slug: 'publicsearch', title: '공개 예시 검색 서비스', hex: '336699' },
       { slug: 'public-brand', title: '아주 긴 공개 예시 브랜드 이름을 좁은 화면에서 살펴봅니다', hex: 'df7020' },
     ];
+    if (state() === 'mcp-brand-slow') return new Promise<typeof brands>(resolve => setTimeout(() => resolve(brands), 2000));
+    return brands;
   },
   uploadMcpServerIcon: async () => {
     if (state() === 'mcp-icon-upload-fail') throw failure(400, { message: '' });

@@ -152,9 +152,15 @@ def upload(page, ctx):
     sheet(page, ctx, state='mcp-icon-upload-gif')
     mode(page, 'upload')
     pick(page, 'mcp-icon-upload').click()
-    expect(pick(page, 'mcp-icon-upload-error')).to_contain_text(words('mcp', 'imageLimits'))
+    expect(pick(page, 'mcp-icon-upload-limits')).to_contain_text(words('mcp', 'imageLimits'))
+    expect(pick(page, 'mcp-icon-sheet').get_by_text(words('mcp', 'imageLimits'), exact=True)).to_have_count(1)
+    expect(pick(page, 'mcp-icon-upload-limits')).to_have_attribute('role', 'alert')
     shot(page, ctx, 'upload-rejected')
     sheet_contrast(page)
+    page.evaluate("() => { const q = new URLSearchParams(location.search); q.set('state', 'mcp'); history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash); }")
+    pick(page, 'mcp-icon-upload').click()
+    expect(pick(page, 'mcp-icon-upload-limits')).not_to_have_attribute('role', 'alert')
+    expect(pick(page, 'mcp-icon-sheet').get_by_text(words('mcp', 'imageLimits'), exact=True)).to_have_count(1)
     close_sheet(page)
     sheet(page, ctx, state='mcp')
     mode(page, 'upload')
@@ -168,8 +174,12 @@ def upload(page, ctx):
 def loading(page, ctx):
     sheet(page, ctx, state='mcp-brand-slow')
     mode(page, 'brand')
-    expect(pick(page, 'mcp-icon-sheet')).to_contain_text(words('mcp', 'loading'))
+    expect(pick(page, 'mcp-brand-loading')).to_be_visible()
+    search = pick(page, 'mcp-brand-search').bounding_box()
+    expect(pick(page, 'mcp-icon-sheet').get_by_text(words('mcp', 'loading'), exact=True)).to_have_count(0)
     shot(page, ctx, 'brand-loading')
+    expect(pick(page, 'mcp-icon-brand-publicsearch')).to_be_visible()
+    assert pick(page, 'mcp-brand-search').bounding_box() == search
     sheet_contrast(page)
     return close_sheet(page)
 
@@ -186,6 +196,140 @@ def headers(page, ctx):
     return pick(page, 'mcp-panel')
 
 
+
+ROW_JS = """root => {
+  const rows = [...root.querySelectorAll('[data-testid^="mcp-icon-brand-"]')];
+  const dividers = [...root.querySelectorAll('[data-testid="grouped-glass-divider"]')];
+  return rows.map((row, i) => {
+    const r = row.getBoundingClientRect(), tile = row.firstElementChild.getBoundingClientRect();
+    const text = [...row.querySelectorAll('div[dir]')].pop().getBoundingClientRect();
+    const style = getComputedStyle(row), divider = i ? dividers[i - 1].getBoundingClientRect() : null;
+    return {id: row.dataset.testid, left: tile.left - r.left, right: r.right - text.right,
+      top: text.top - r.top, bottom: r.bottom - text.bottom,
+      center: Math.abs((tile.top + tile.bottom - text.top - text.bottom) / 2),
+      padding: parseFloat(style.paddingLeft), divider: divider && Math.abs(divider.left - tile.left), height: text.height};
+  });
+}"""
+
+GRID_JS = """root => {
+  const track = root.querySelector('[data-testid="settings-segment-mcp-icon-mode-track"]').getBoundingClientRect();
+  const read = prefix => [...root.querySelectorAll('[data-testid^="' + prefix + '"]')].map(el => {
+    const r = el.getBoundingClientRect();
+    const ring = [el, ...el.querySelectorAll('*')].map(node => ({node, style: getComputedStyle(node)}))
+      .find(x => parseFloat(x.style.borderTopWidth) > 0);
+    const rr = ring?.node.getBoundingClientRect();
+    return {id: el.dataset.testid, x: r.x, y: r.y, right: r.right, width: r.width, height: r.height,
+      pressed: el.getAttribute('aria-pressed'), ring: rr && {width: rr.width, height: rr.height, radius: ring.style.borderTopLeftRadius}};
+  });
+  return {left: track.left, right: track.right, symbols: read('mcp-icon-symbol-'), colors: read('mcp-icon-color-')};
+}"""
+
+
+def grid_check(data, width):
+    expected = {360: 6, 390: 8, 834: 12, 1210: 12}[width]
+    for key, columns in [('symbols', expected), ('colors', 8 if width >= 390 else 4)]:
+        cells = data[key]
+        assert len(cells) == (24 if key == 'symbols' else 8), (key, cells)
+        rows = {}
+        for cell in cells:
+            rows.setdefault(round(cell['y']), []).append(cell)
+            assert cell['width'] >= 44 and abs(cell['width'] - cell['height']) <= 1, cell
+            assert cell['x'] >= data['left'] - 1 and cell['right'] <= data['right'] + 1, cell
+        assert all(len(row) == columns for row in rows.values()), (key, rows)
+        xs = [[round(cell['x'], 1) for cell in row] for row in rows.values()]
+        assert all(abs(x - xs[0][index]) <= 1 for row in xs for index, x in enumerate(row)), xs
+    assert abs(data['symbols'][0]['x'] - data['left']) <= 1, data
+
+
+def select_cell(page, name, key=None):
+    button = pick(page, name)
+    if key:
+        button.focus()
+        page.keyboard.press(key)
+    else:
+        button.click()
+    page.wait_for_timeout(150)
+    assert active(page)['id'] == name, active(page)
+    expect(button).to_have_attribute('aria-pressed', 'true')
+    focus = button.evaluate("el => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return { color: s.borderTopColor, border: parseFloat(s.borderTopWidth), radius: parseFloat(s.borderTopLeftRadius), width: r.width, height: r.height }; }")
+    assert focus['border'] > 0 and focus['color'] not in ('transparent', 'rgba(0, 0, 0, 0)') and focus['radius'] >= min(focus['width'], focus['height']) / 2 and abs(focus['width'] - focus['height']) <= 1, focus
+    return button
+
+
+def sel_layout(page, ctx):
+    sheet(page, ctx)
+    mode(page, 'brand')
+    search = pick(page, 'mcp-brand-search')
+    initial = search.bounding_box()
+    search.fill('공개')
+    expect(pick(page, 'mcp-icon-brand-public-brand')).to_be_visible()
+    rows = pick(page, 'mcp-icon-sheet').evaluate(ROW_JS)
+    assert len(rows) == 2, rows
+    for row in rows:
+        assert abs(row['padding'] - 16) <= 1 and abs(row['left'] - 16) <= 1 and abs(row['right'] - 16) <= 1, row
+        assert abs(row['top'] - row['bottom']) <= 1 and row['center'] <= 1, row
+        assert row['divider'] is None or row['divider'] <= 1, row
+    print(f'I1 {ctx["width"]} {ctx["theme"]} {rows}', flush=True)
+    search.fill('zzzz')
+    expect(pick(page, 'mcp-icon-sheet').get_by_text(words('app-settings', 'settingsOptionRow.noSearchResults'), exact=True)).to_have_count(1)
+    assert search.bounding_box() == initial
+    search.fill('')
+    expect(pick(page, 'mcp-icon-brand-publicsearch')).to_be_visible()
+    assert search.bounding_box() == initial
+    mode(page, 'symbol')
+    before = pick(page, 'mcp-icon-sheet').evaluate(GRID_JS)
+    grid_check(before, ctx['width'])
+    select_cell(page, 'mcp-icon-symbol-database')
+    select_cell(page, 'mcp-icon-color-node-tool')
+    after = pick(page, 'mcp-icon-sheet').evaluate(GRID_JS)
+    grid_check(after, ctx['width'])
+    for group in ('symbols', 'colors'):
+        for first, last in zip(before[group], after[group]):
+            assert all(abs(first[key] - last[key]) <= 1 for key in ('x', 'y', 'width', 'height')), (first, last)
+        selected = next(item for item in after[group] if item['pressed'] == 'true')
+        ring = selected['ring']
+        assert ring and abs(ring['width'] - ring['height']) <= 1, selected
+    print(f'I2 {ctx["width"]} {ctx["theme"]} {after}', flush=True)
+    shot(page, ctx, 'I1-I2')
+    sheet_contrast(page)
+    return close_sheet(page)
+
+
+def sel_keys2(page, ctx):
+    sheet(page, ctx)
+    select_cell(page, 'mcp-icon-symbol-globe', 'Enter')
+    select_cell(page, 'mcp-icon-symbol-mail', 'Space')
+    select_cell(page, 'mcp-icon-symbol-search')
+    select_cell(page, 'mcp-icon-color-node-plan', 'Enter')
+    select_cell(page, 'mcp-icon-color-node-tool', 'Space')
+    select_cell(page, 'mcp-icon-color-node-user')
+    shot(page, ctx, 'I2-keyboard')
+    return close_sheet(page)
+
+
+def sel_retry(page, ctx):
+    sheet(page, ctx, state='mcp-brand-fail')
+    mode(page, 'brand')
+    expect(pick(page, 'mcp-icon-sheet')).to_contain_text(words('mcp', 'brandLoadFailed'))
+    pick(page, 'mcp-brand-retry').click()
+    expect(pick(page, 'mcp-icon-sheet')).to_contain_text(words('mcp', 'brandLoadFailed'))
+    page.evaluate("() => { const q = new URLSearchParams(location.search); q.set('state', 'mcp-brand-slow'); history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash); }")
+    pick(page, 'mcp-brand-retry').click()
+    expect(pick(page, 'mcp-brand-loading')).to_be_visible()
+    expect(pick(page, 'mcp-icon-brand-publicsearch')).to_be_visible()
+    expect(pick(page, 'mcp-icon-sheet').get_by_text(words('mcp', 'brandLoadFailed'), exact=True)).to_have_count(0)
+    shot(page, ctx, 'I3-retry')
+    close_sheet(page)
+    sheet(page, ctx, state='mcp-brand-fail')
+    mode(page, 'brand')
+    expect(pick(page, 'mcp-icon-sheet')).to_contain_text(words('mcp', 'brandLoadFailed'))
+    page.evaluate("() => { const q = new URLSearchParams(location.search); q.set('state', 'mcp'); history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash); }")
+    mode(page, 'symbol')
+    mode(page, 'brand')
+    expect(pick(page, 'mcp-icon-brand-publicsearch')).to_be_visible()
+    expect(pick(page, 'mcp-icon-sheet').get_by_text(words('mcp', 'brandLoadFailed'), exact=True)).to_have_count(0)
+    return close_sheet(page)
+
 def scenario(probe):
     probe.serve(ROOT / 'unified-dashboard/dist')
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
@@ -201,4 +345,7 @@ def scenario(probe):
     probe.state('op18-resize', op18, widths=[1210], themes=['light'], allow=ALLOWED)
     probe.state('brand-loading', loading, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
     probe.state('upload', upload, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
+    probe.state('sel-layout', sel_layout, widths=WIDTHS, themes=THEMES, allow=ALLOWED)
+    probe.state('sel-keys2', sel_keys2, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
+    probe.state('sel-retry', sel_retry, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
     probe.state('headers', headers, widths=WIDTHS, themes=THEMES, allow=ALLOWED)

@@ -122,6 +122,11 @@ test('브랜드 목록 실패 후에도 기호를 저장한다', async () => {
   await press(screen, 'mcp-choose-icon');
   await mode(screen, 'brand');
   expect(requests.filter(item => item.path === '/brand-icons/index.json')).toHaveLength(2);
+  brandFail = false;
+  await press(screen, 'mcp-brand-retry');
+  expect(requests.filter(item => item.path === '/brand-icons/index.json')).toHaveLength(3);
+  expect(screen.queryByText(words.mcp.brandLoadFailed)).toBeNull();
+  expect(screen.getByTestId('mcp-icon-brand-sampleone')).toBeTruthy();
   await mode(screen, 'symbol');
   await press(screen, 'mcp-icon-symbol-database');
   await save(screen);
@@ -150,7 +155,7 @@ test('PNG를 올려 응답을 저장하고 크기 초과와 GIF는 요청 전에
   for (const base64 of [png + 'A'.repeat(350000), 'R0lGODdh']) {
     mockPick.mockResolvedValueOnce({ canceled: false, assets: [{ uri: 'sample', base64 }] });
     await press(next, 'mcp-icon-upload');
-    expect(next.getByTestId('mcp-icon-upload-error')).toHaveTextContent(words.mcp.imageLimits);
+    expect(next.getAllByText(words.mcp.imageLimits)).toHaveLength(1);
   }
   expect(uploads()).toHaveLength(0);
 });

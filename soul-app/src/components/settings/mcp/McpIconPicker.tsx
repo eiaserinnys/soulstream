@@ -42,20 +42,23 @@ export function McpIconPicker({ serverUrl, id, name, url, value, onChange, onClo
   const [mode, setMode] = useState<Mode>(value?.kind ?? 'brand');
   const [brands, setBrands] = useState<Brand[] | null>(null);
   const [brandError, setBrandError] = useState(false);
+  const [brandAttempt, setBrandAttempt] = useState(0);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<'limits' | 'upload' | null>(null);
   useEffect(() => {
     if (mode !== 'brand') return;
     let active = true;
-    brandsFor(serverUrl).then(items => { if (active) setBrands(items); }).catch(() => { if (active) setBrandError(true); });
+    setBrandError(false);
+    setBrands(null);
+    brandsFor(serverUrl).then(items => { if (active) { setBrands(items); setBrandError(false); } }).catch(() => { if (active) setBrandError(true); });
     return () => { active = false; };
-  }, [mode, serverUrl]);
+  }, [mode, serverUrl, brandAttempt]);
   const suggestions = suggestBrands(brands ?? [], id, name, url);
   const found = search.trim() ? searchBrands(brands ?? [], search) : suggestions;
   const pickImage = async () => {
     if (busy) return;
-    setError('');
+    setError(null);
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       Alert.alert(tr('app-settings:settingsContent.permissionRequired'), tr('app-settings:settingsContent.allowAccessToYourPhotoLibrary'));
@@ -66,11 +69,11 @@ export function McpIconPicker({ serverUrl, id, name, url, value, onChange, onClo
     const data = picked.assets[0].base64;
     const bytes = data ? data.length / 4 * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0) : 0;
     if (!data || !['image/png', 'image/jpeg', 'image/webp'].includes(portraitMime(data) ?? '') || bytes > 262144) {
-      setError(tr('mcp:imageLimits')); return;
+      setError('limits'); return;
     }
     setBusy(true);
     try { onChange({ kind: 'upload', ...await createApiClient(serverUrl).uploadMcpServerIcon(data) }); }
-    catch { setError(tr('mcp:uploadFailed')); }
+    catch { setError('upload'); }
     finally { setBusy(false); }
   };
   return <SettingsPickerSheet title={tr('mcp:chooseIcon')} onClose={onClose} testID="mcp-icon-sheet" closeTestID="mcp-icon-close" initialFocus={selectedMode}>
@@ -87,8 +90,10 @@ export function McpIconPicker({ serverUrl, id, name, url, value, onChange, onClo
       {mode === 'brand' ? <View style={{ gap: t.spacing.md }}>
         <SettingsInput label="" testID="mcp-brand-search" accessibilityLabel={tr('mcp:searchBrandNames')} placeholder={tr('mcp:searchBrandNames')}
           value={search} onChangeText={setSearch} autoCapitalize="none" autoCorrect={false}/>
-        {brandError ? <WrappedText accessibilityRole="alert" style={styles.errorHelp}>{tr('mcp:brandLoadFailed')}</WrappedText>
-          : !brands ? <FrameLoading inline text={tr('mcp:loading')}/>
+        {brandError ? <View style={layout.brandFailure}>
+          <WrappedText accessibilityRole="alert" style={[styles.errorHelp, styles.grow]}>{tr('mcp:brandLoadFailed')}</WrappedText>
+          <SettingsAction testID="mcp-brand-retry" label={tr('mcp:retry')} onPress={() => setBrandAttempt(attempt => attempt + 1)}/>
+        </View> : !brands ? <FrameLoading inline testID="mcp-brand-loading"/>
             : <>
               {!search && suggestions.length ? <Text style={styles.help}>{tr('mcp:suggestions')}</Text> : null}
               {found.length ? <GroupedGlassSheet>{found.map(item => <GroupedGlassRow key={item.slug}
@@ -97,14 +102,14 @@ export function McpIconPicker({ serverUrl, id, name, url, value, onChange, onClo
                 style={layout.brandRow}>
                 <McpIcon server={{ id: item.slug, icon: { kind: 'brand', slug: item.slug, hex: `#${item.hex}` } }} serverUrl={serverUrl}/>
                 <WrappedText style={[styles.body, { flex: 1 }]}>{item.title}</WrappedText>
-              </GroupedGlassRow>)}</GroupedGlassSheet> : null}
+              </GroupedGlassRow>)}</GroupedGlassSheet> : search.trim() ? <WrappedText style={styles.help}>{tr('app-settings:settingsOptionRow.noSearchResults')}</WrappedText> : null}
             </>}
       </View> : null}
       {mode === 'symbol' ? <McpIconSymbols value={value} onChange={onChange}/> : null}
       {mode === 'upload' ? <View style={{ gap: t.spacing.md }}>
-        <WrappedText style={styles.body}>{tr('mcp:imageLimits')}</WrappedText>
+        <WrappedText testID="mcp-icon-upload-limits" accessibilityRole={error === 'limits' ? 'alert' : undefined} style={error === 'limits' ? styles.errorHelp : styles.body}>{tr('mcp:imageLimits')}</WrappedText>
         <View style={styles.actions}><SettingsAction testID="mcp-icon-upload" label={tr('mcp:selectImage')} busy={busy} onPress={() => void pickImage()}/></View>
-        {error ? <WrappedText testID="mcp-icon-upload-error" accessibilityRole="alert" style={styles.errorHelp}>{error}</WrappedText> : null}
+        {error === 'upload' ? <WrappedText testID="mcp-icon-upload-error" accessibilityRole="alert" style={styles.errorHelp}>{tr('mcp:uploadFailed')}</WrappedText> : null}
       </View> : null}
     </ScrollView>
   </SettingsPickerSheet>;
@@ -113,6 +118,7 @@ export function McpIconPicker({ serverUrl, id, name, url, value, onChange, onClo
 function makeLayout(t: DesignTokens) {
   return StyleSheet.create({
     preview: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.spacing.sm },
-    brandRow: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm },
+    brandRow: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, padding: t.cardLayout.padding },
+    brandFailure: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm },
   });
 }
