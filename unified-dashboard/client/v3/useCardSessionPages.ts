@@ -1,6 +1,6 @@
 import {useMemo} from "react";
 import {useInfiniteQuery} from "@tanstack/react-query";
-import {useDashboardStore,type SessionSummary} from "@seosoyoung/soul-ui";
+import {useDashboardStore,toSessionSummary,type SessionSummary} from "@seosoyoung/soul-ui";
 import type {CardLinkedSession} from "@seosoyoung/soul-ui/cards/card-types";
 import {dedupeSessionSnapshots,mergeSessionAssignmentsFromSummaries} from "@seosoyoung/soul-ui/hooks/session-stream-helpers";
 import {orchestratorSessionProvider} from "../providers";
@@ -43,6 +43,7 @@ export function useCardSessionPages(sessionIds:readonly string[],linkedSessions:
   getNextPageParam:last=>last.nextOffset,
   enabled:orderedIds.length>0,
   staleTime:Infinity,
+  placeholderData:previous=>previous,
  });
  const sessions=useMemo(()=>dedupeSessionSnapshots(query.data?.pages.flatMap(page=>page.sessions)??[]),[query.data]);
  return {sessions,loading:query.isFetching,hasMore:query.hasNextPage,loadMore:query.fetchNextPage,error:query.error?.message};
@@ -52,7 +53,8 @@ export function useCardSessionPages(sessionIds:readonly string[],linkedSessions:
 export function projectCardSessionHistory(sessionIds:readonly string[],linkedSessions:readonly CardLinkedSession[],catalogSessions:readonly SessionSummary[],targeted:{sessions:readonly SessionSummary[];loading:boolean;hasMore?:boolean}) {
  const orderedIds=orderCardSessionIds(sessionIds,linkedSessions,catalogSessions);
  const catalogIds=new Set(catalogSessions.map(session=>session.agentSessionId));
- const resolved=resolveRunSessions({sessionIds:orderedIds,catalogSessions,targetedSessions:targeted.sessions.filter(session=>!catalogIds.has(session.agentSessionId)),targetedLoading:targeted.loading});
+ const fallbackSessions=linkedSessions.map(session=>toSessionSummary({...session,agentSessionId:session.sessionId}));
+ const resolved=resolveRunSessions({sessionIds:orderedIds,fallbackSessions,catalogSessions,targetedSessions:targeted.sessions.filter(session=>!catalogIds.has(session.agentSessionId)),targetedLoading:targeted.loading});
  const rank=new Map(orderedIds.map((id,index)=>[id,index]));
  const project=(nodes:RunTreeNode[],root:boolean):RunTreeNode[]=>nodes.map(node=>({...node,
   runNumber:root?orderedIds.length-rank.get(node.session.agentSessionId)!:null,

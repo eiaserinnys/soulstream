@@ -199,7 +199,7 @@ describe("card item confirmation",()=>{
   expect(useCardStore.getState().details.c).toBeUndefined();
   finishGet(new Response(JSON.stringify(incoming)));
   const result=await refresh;
-  expect(result).toEqual({...incoming,card:newer,progress:{cardId:"c",sessionIds:[],bundles:[]},progressError:false});
+  expect(result).toEqual({...incoming,card:newer,progress:{cardId:"c",sessionIds:[],bundles:[]},progressError:false,progressLoading:false});
   expect(transport.mock.calls.map(call=>call[0])).toEqual(["/api/cards/c","/api/cards/c/progress","/api/cards/c/items/1/confirm"]);
   expect(useCardStore.getState().details.c).toBe(result);
   expect(useCardStore.getState().byId.c).toEqual(newer);

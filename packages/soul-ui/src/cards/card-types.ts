@@ -8,7 +8,7 @@ import type { CardItemDisplay } from "@soulstream/wire-schema/card-item-display"
 import type { CardCheck, CardCloseWhen, CardVerdict } from "@soulstream/wire-schema/card-item-check";
 import type { CardDependency } from "@soulstream/wire-schema/card-dependency-display";
 import type { CardProgress } from "../lib/pas-report-thread-core";
-import type { LastActivity } from "@soulstream/wire-schema/session-feed-contract";
+import type { LastActivity, LastChatMessage } from "@soulstream/wire-schema/session-feed-contract";
 export interface CardActivity { kind: "instruction" | "report"; body: string; createdAt: string; format: "markdown" | "html" }
 export interface CardItemEvidence {
   type: "image" | "link";
@@ -71,7 +71,7 @@ export interface CardQuestion {
 }
 export interface CardLinkedSession { sessionId: string; cardId: string | null; displayName: string | null; nodeId: string; agentId: string; status: import("@soulstream/wire-schema").SessionStatus; createdAt: string; callerSessionId: string | null; updatedAt: string
   agentName?: string | null; agentPortraitUrl?: string | null; lastActivity?: LastActivity | null;
-  modelPreset?: string | null; modelLabel?: string | null; backend?: string | null }
+  modelPreset?: string | null; modelLabel?: string | null; backend?: string | null; lastMessage?: LastChatMessage | null; sessionType?: "claude" | "llm" | null }
 export interface CardComment { id: string; cardId: string; authorKind: "user" | "agent"; authorId: string; sessionId: string | null; kind: "comment" | "spoken" | "note"; itemId?: number | null; questionId?: string | null; body: string; createdAt: string }
-export interface CardDetail { card: CardRow; reports: CardReport[]; questions: CardQuestion[]; sessions: CardLinkedSession[]; descendantSessions?: CardLinkedSession[]; comments?: CardComment[]; notes?: CardComment[]; nowHistory?: CardNowHistoryEntry[]; statusHistory?: CardStatusHistoryEntry[]; progress?: CardProgress; progressError?: boolean }
+export interface CardDetail { card: CardRow; reports: CardReport[]; questions: CardQuestion[]; sessions: CardLinkedSession[]; descendantSessions?: CardLinkedSession[]; comments?: CardComment[]; notes?: CardComment[]; nowHistory?: CardNowHistoryEntry[]; statusHistory?: CardStatusHistoryEntry[]; progress?: CardProgress; progressError?: boolean; progressLoading?: boolean }
 export interface CardAssignment { folderId: string; nodeId: string; agentId: string; modelPreset: string }

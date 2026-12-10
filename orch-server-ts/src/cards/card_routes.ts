@@ -82,11 +82,10 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
   }
   app.get<{ Params: { id: string } }>("/api/cards/:id/progress", async (request, reply) => {
     try {
-      const allowedIds = await cardAllowedFolderIds(options, () => options.accessProvider.resolveAccess(request));
       const service = await options.cardServiceProvider!();
-      const detail = await service.getCard(request.params.id, allowedIds);
-      if (!detail) throw new CardNotFoundError();
-      await allowed(options, () => options.accessProvider.resolveAccess(request), detail.card.folder_id);
+      const meta = await service.getCardAccessMeta(request.params.id);
+      if (!meta) throw new CardNotFoundError();
+      await allowed(options, () => options.accessProvider.resolveAccess(request), meta.folder_id);
       return await service.getCardProgress(request.params.id);
     } catch (error) { const failure = cardRouteErrorResponse(error); return reply.code(failure.status).send(failure.body); }
   });

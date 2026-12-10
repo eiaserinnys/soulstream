@@ -471,7 +471,7 @@ export function createLiveOrchestratorProviderBundle(
           if (sessionIds.length === 0) return [];
           const sql = await dbSqlResolver.resolveSql();
           return await sql`
-            SELECT session_id, node_id, agent_id, model_preset, last_message
+            SELECT session_id, node_id, agent_id, model_preset, last_message, session_type
             FROM sessions
             WHERE session_id = ANY(${[...sessionIds]}::text[])
           `;

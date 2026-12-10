@@ -25,8 +25,8 @@ const card = {id:"a",folderId:"f",title:"담당 대화 카드",request:"요청",
 let container:HTMLDivElement, root:Root;
 const linked = (sessionId:string, cardId:string):CardDetail["sessions"][number] => ({sessionId,cardId,displayName:sessionId,
   nodeId:"node-m",agentId:"agent-q",status:"completed",createdAt:"2026-10-01",updatedAt:"2026-10-01",callerSessionId:"owner"});
-const put = (value=card) => {
-  const detail:CardDetail = {card:value,sessions:[linked("child",value.id),linked("sibling",value.id)],
+const put = (value=card, sessions=[linked("child",value.id),linked("sibling",value.id)]) => {
+  const detail:CardDetail = {card:value,sessions,
     comments:[],reports:[],questions:[]};
   useCardStore.setState(state=>({byId:{...state.byId,[value.id]:value},details:{...state.details,[value.id]:detail}}));
 };
@@ -76,6 +76,7 @@ it("does not open an assignee when navigating directly between cards",async()=>{
 
 it("selects the feed session before the card assignee, waits for delayed detail, and follows a second feed click",async()=>{
   useDashboardStore.setState({catalog:{sessionList:[owner]} as never});
+  put(card,[]);
   lookup.sessions=[];lookup.loading=true;
   const open=vi.fn();await render(open,"a","child");
   expect(open).not.toHaveBeenCalled();
@@ -88,4 +89,11 @@ it("selects the feed session before the card assignee, waits for delayed detail,
   await render(open,"a","sibling");
   expect(open).toHaveBeenCalledTimes(2);
   expect(open).toHaveBeenLastCalledWith(expect.objectContaining({agentSessionId:"sibling"}),{source:"automatic"});
+});
+
+it("opens an initial session from its card summary before the targeted lookup",async()=>{
+  lookup.sessions=[];lookup.loading=true;
+  const open=vi.fn();await render(open,"a","child");
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({agentSessionId:"child",nodeId:"node-m",agentId:"agent-q",callerSessionId:"owner"}),{source:"automatic"});
 });

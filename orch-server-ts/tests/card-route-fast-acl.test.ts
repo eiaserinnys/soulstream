@@ -98,3 +98,22 @@ describe("card mutation access check", () => {
     expect(h.resolveAccess).toHaveBeenCalledTimes(1);
   });
 });
+
+it("checks progress access with one-row metadata and rejects a hidden folder",async()=>{
+  const {default:Fastify}=await import("fastify");
+  const {registerCardRoutes}=await import("../src/cards/card_routes.js");
+  for(const restricted of [null,["folder-2"]] as const){
+    const h=harness({},restricted);
+    const getCardProgress=vi.fn(async()=>({cardId:"card-1",sessionIds:[],bundles:[]}));
+    Object.assign(h.service,{getCardProgress});
+    const app=Fastify();
+    registerCardRoutes(app,{...h.options,accessProvider:{resolveAccess:h.resolveAccess}} as never);
+    try{
+      const response=await app.inject("/api/cards/card-1/progress");
+      expect(response.statusCode).toBe(restricted?403:200);
+      expect(h.service.getCard).not.toHaveBeenCalled();
+      expect(h.service.getCardAccessMeta).toHaveBeenCalledWith("card-1");
+      expect(getCardProgress).toHaveBeenCalledTimes(restricted?0:1);
+    }finally{await app.close();}
+  }
+});
