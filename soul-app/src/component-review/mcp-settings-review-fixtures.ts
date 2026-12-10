@@ -1,33 +1,20 @@
-import type { McpProfileInput, McpRevision } from '../api/agentMcpEndpoints';
+import type { McpProfileInput, McpRevision, McpServerInput } from '../api/agentMcpEndpoints';
 import type { McpConfig, McpProfile, McpServer } from '../../../packages/wire-schema/src/agent_profile_mcp';
+import { LONG_SERVER_ID, reviewMcpServerVariant, reviewMcpServers, reviewServer, reviewServerRevisions } from './mcp-server-review-fixtures';
 import { agentMcpReviewApi } from './agent-mcp-review-fixtures';
 import { failure, held, state } from './agent-settings-review-fixtures';
 
 // 공개 예시 값만 쓴다. `?state=mcp*`가 아니면 앞선 견본을 그대로 돌려준다.
 const reviewingMcp = () => state()?.startsWith('mcp') === true;
 
-const server = (id: string, name: string | null, type: McpServer['type'], config: Record<string, unknown>, node_scope: string[], icon: McpServer['icon'] = null): McpServer =>
-  ({ id, name, type, config, node_scope, node_overrides: {}, icon, version: 1 });
 const profile = (id: string, name: string | null, mcp_servers: string[], node_scope: string[] = []): McpProfile =>
   ({ id, name, description: '공개 예시 프로필 설명입니다. 여러 노드의 에이전트가 함께 쓰는 서버를 모아 둡니다.', mcp_servers, hosted_tools: [], node_scope, version: 3 });
 const node = (node_id: string, connected: boolean, applied_revision: number, ack: { revision: number } | null = null) =>
   ({ node_id, connected, central_sync_supported: true, applied_revision, ack });
 
-const LONG_ID = 'public-server-with-a-very-long-identifier-for-wrapping-on-narrow-screens';
-const LONG_URL = 'https://example.invalid/public/sample/endpoint/with/a/very/long/path/for/wrapping/mcp';
-
 let config: McpConfig = {
   current_revision: 7,
-  servers: [
-    server('public-search', '공개 예시 검색 서버', 'streamable_http', {
-      url: `${LONG_URL}?workspace=public-sample&key={{secret:public-search-token}}`,
-      headers: { Authorization: 'Bearer {{secret:public-search-token}}', 'X-Public-Key': '{{secret:public-missing-token}}' },
-    }, ['public-node', 'public-node-1'], { kind: 'symbol', name: 'search', color: '#336699' }),
-    server('public-docs', '공개 예시 문서 서버', 'stdio', {
-      command: 'public-docs-server', args: ['--root', '/srv/public/documents'], env: { PUBLIC_TOKEN: '{{env:PUBLIC_DOCS_TOKEN}}', PUBLIC_MODE: 'sample' },
-    }, ['public-node']),
-    server(LONG_ID, null, 'sse', { url: LONG_URL }, []),
-  ],
+  servers: reviewMcpServers(),
   profiles: [
     profile('public-mcp-a', '공개 예시 프로필 A', ['public-search', 'public-docs'], ['public-node', 'public-node-1']),
     profile('public-mcp-b', '공개 예시 프로필 B', []),
@@ -48,14 +35,17 @@ let config: McpConfig = {
 const variants: Record<string, (base: McpConfig) => McpConfig> = {
   'mcp-three': base => ({
     ...base,
-    servers: [...base.servers, server('public-extra', '공개 예시 추가 서버', 'stdio', { command: 'public-extra-server' }, ['public-node'])],
-    profiles: base.profiles.map(item => item.id === 'public-mcp-a' ? { ...item, mcp_servers: [...item.mcp_servers, LONG_ID] } : item),
+    servers: [...base.servers, reviewServer('public-extra', '공개 예시 추가 서버', 'stdio', { command: 'public-extra-server' }, ['public-node'])],
+    profiles: base.profiles.map(item => item.id === 'public-mcp-a' ? { ...item, mcp_servers: [...item.mcp_servers, LONG_SERVER_ID] } : item),
   }),
   'mcp-single': base => ({ ...base, profiles: base.profiles.filter(item => item.id === 'public-mcp-b') }),
 };
 let seeded = false;
 const seed = () => {
-  if (!seeded) config = variants[state() ?? '']?.(config) ?? config;
+  if (!seeded) {
+    config = variants[state() ?? '']?.(config) ?? config;
+    config = reviewMcpServerVariant(state() ?? '', config);
+  }
   seeded = true;
 };
 
@@ -71,6 +61,8 @@ export const mcpSettingsReviewApi = {
     if (!reviewingMcp()) return agentMcpReviewApi.getMcpConfig();
     if (state() === 'mcp-error') throw failure(500, { message: '' });
     seed();
+    const reads = window as Window & { __reviewMcpConfigReads?: number };
+    reads.__reviewMcpConfigReads = (reads.__reviewMcpConfigReads ?? 0) + 1;
     return held('mcp-slow', () => config);
   },
   putMcpProfile: async (profileId: string, input: McpProfileInput) => {
@@ -90,9 +82,29 @@ export const mcpSettingsReviewApi = {
     config = { ...config, profiles: config.profiles.filter(item => item.id !== profileId) };
     return { current_revision: bump() };
   },
-  getMcpProfileRevisions: async (profileId: string) => ({ revisions: revisions(profileId) }),
+  putMcpServer: async (serverId: string, input: McpServerInput) => {
+    const sent = window as Window & { __reviewMcpServerPuts?: McpServerInput[] };
+    (sent.__reviewMcpServerPuts ??= []).push(input);
+    if (state() === 'mcp-server-conflict') throw failure(409, { code: 'MCP_SERVER_VERSION_CONFLICT', message: '공개 예시 서버 판 충돌' });
+    if (state() === 'mcp-server-duplicate') throw failure(409, { code: 'MCP_DUPLICATE_SERVER_NAME', message: '공개 예시 이름 중복' });
+    if (state() === 'mcp-server-save-error') throw failure(500, { message: '' });
+    const previous = config.servers.find(item => item.id === serverId);
+    const saved: McpServer = {
+      id: serverId, name: input.name ?? null, type: input.type, config: input.config,
+      node_scope: input.node_scope, node_overrides: input.node_overrides, icon: input.icon,
+      version: (previous?.version ?? 0) + 1,
+    };
+    config = { ...config, servers: previous ? config.servers.map(item => item.id === serverId ? saved : item) : [...config.servers, saved] };
+    return { current_revision: bump(), server: saved };
+  },
+  deleteMcpServer: async (serverId: string) => {
+    if (config.profiles.some(item => item.mcp_servers.includes(serverId))) throw failure(409, { code: 'MCP_SERVER_INUSE', message: '공개 예시 사용 중' });
+    config = { ...config, servers: config.servers.filter(item => item.id !== serverId) };
+    return { current_revision: bump() };
+  },
+  getMcpRevisions: async (target: 'server' | 'profile', targetId: string) => ({ revisions: target === 'server' ? reviewServerRevisions(targetId) : revisions(targetId) }),
   rollbackMcpRevision: async () => {
-    if (state() === 'mcp-rollback-fail') throw failure(409, { code: 'MCP_ROLLBACK_BROKEN_REFERENCE', message: '공개 예시 참조 없음' });
+    if (state() === 'mcp-rollback-fail' || state() === 'mcp-server-rollback-fail') throw failure(409, { code: 'MCP_ROLLBACK_BROKEN_REFERENCE', message: '공개 예시 참조 없음' });
     return { current_revision: bump() };
   },
 };

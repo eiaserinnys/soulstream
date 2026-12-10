@@ -458,6 +458,7 @@
   },
   "mcpSettings": {
     "secretReadOnly": "密钥值请在网页设置中修改",
+    "referenceNameInvalid": "引用名必须以字母或数字开头，只能包含字母、数字、点、下划线和连字符。",
     "history": "历史记录",
     "targetNodes": "适用节点",
     "serverCount_one": "{{count}} 个服务器",

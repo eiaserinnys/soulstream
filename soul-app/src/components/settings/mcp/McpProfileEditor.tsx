@@ -87,7 +87,7 @@ export function McpProfileEditor(props: {
           onPress={() => editor.confirmDelete(() => setTimeout(() => focusElement(deleteButton), 0))}/>
       </View>
     </> : null}
-    {history && base ? <McpHistorySheet serverUrl={serverUrl} config={config} profileId={base.id} onClose={() => setHistory(false)}
+    {history && base ? <McpHistorySheet serverUrl={serverUrl} config={config} target="profile" targetId={base.id} onClose={() => setHistory(false)}
       onReread={props.setting.refresh} onRestored={() => { setHistory(false); void editor.restored(); }}/> : null}
   </SettingsPageScroll>;
 }

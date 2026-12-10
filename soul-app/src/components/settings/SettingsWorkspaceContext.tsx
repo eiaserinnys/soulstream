@@ -18,7 +18,7 @@ export type SettingsPersistentDestination = { kind: 'list' } | { kind: 'editor';
 export type SettingsAgentsDestination = { kind: 'list' } | { kind: 'editor'; agentId?: string; nodeAgentId?: string; /** 이 탭으로 연다. */ tab?: ProfileTab };
 export type SettingsContextBundleDestination = { kind: 'list' } | { kind: 'editor'; bundleId?: string } | { kind: 'overview' };
 export type SettingsMcpTab = 'servers' | 'profiles' | 'secrets';
-export type SettingsMcpDestination = { kind: 'list'; tab?: SettingsMcpTab } | { kind: 'server'; serverId: string } | { kind: 'profile'; /** 없으면 새 프로필이다. */ profileId?: string } | { kind: 'secret'; name: string };
+export type SettingsMcpDestination = { kind: 'list'; tab?: SettingsMcpTab } | { kind: 'server'; /** 없으면 새 서버다. */ serverId?: string } | { kind: 'profile'; /** 없으면 새 프로필이다. */ profileId?: string } | { kind: 'secret'; name: string };
 const MCP_TABS = { server: 'servers', profile: 'profiles', secret: 'secrets' } as const;
 export const mcpTabOf = (destination: SettingsMcpDestination): SettingsMcpTab => destination.kind === 'list' ? destination.tab ?? 'servers' : MCP_TABS[destination.kind];
 export type SettingsSkillDestination = { kind: 'list' } | { kind: 'detail'; target: 'skill' | 'catalog'; name: string };

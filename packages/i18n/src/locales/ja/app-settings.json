@@ -458,6 +458,7 @@
   },
   "mcpSettings": {
     "secretReadOnly": "シークレット値はウェブの設定で変更します",
+    "referenceNameInvalid": "参照名は英数字で始まり、英数字・ピリオド・アンダースコア・ハイフンのみ使用できます。",
     "history": "履歴",
     "targetNodes": "適用ノード",
     "serverCount_one": "サーバー {{count}}件",
