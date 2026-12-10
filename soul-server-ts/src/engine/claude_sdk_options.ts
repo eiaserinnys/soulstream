@@ -1,5 +1,6 @@
 import type {
   Options as ClaudeSdkOptions,
+  Query,
   SpawnedProcess,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { Logger } from "pino";
@@ -15,6 +16,7 @@ import { buildMcpOptions } from "./claude_sdk_mcp_options.js";
 import { makeCacheableSystemPrompt } from "./claude_sdk_prompt.js";
 import type { ClaudeRuntimeState } from "./claude_sdk_runtime_state.js";
 import type { ClaudeSdkToolPermissionController } from "./claude_sdk_tool_permissions.js";
+import type { InternalMcpTarget } from "./internal_mcp_readiness.js";
 import { isolationError, launchIsolatedChild } from "./isolated_session_launch.js";
 import { spawnClaudeSessionEngine } from "./session_engine_oom_score.js";
 
@@ -63,6 +65,8 @@ interface BuildClaudeSdkOptionsParams {
   runtimeState: ClaudeRuntimeState;
   toolPermissionController: ClaudeSdkToolPermissionController;
   onChildProcessClosed?: (closed: Promise<void>) => void;
+  getQuery?: () => Query | null;
+  getInternalMcpTarget?: () => InternalMcpTarget | null;
 }
 
 export function buildClaudeSdkOptions({
@@ -75,6 +79,8 @@ export function buildClaudeSdkOptions({
   runtimeState,
   toolPermissionController,
   onChildProcessClosed,
+  getQuery,
+  getInternalMcpTarget,
 }: BuildClaudeSdkOptionsParams): ClaudeSdkOptions {
   const executablePath =
     options.env?.[CLAUDE_CODE_EXECPATH_ENV]?.trim()
@@ -142,6 +148,8 @@ export function buildClaudeSdkOptions({
       eventMapper,
       runtimeState,
       logger,
+      getQuery,
+      getInternalMcpTarget,
     }),
     ...(options.model ? { model: options.model } : {}),
     ...(options.effort ? { effort: options.effort } : {}),

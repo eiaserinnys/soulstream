@@ -49,14 +49,14 @@ export function internalSoulstreamMcpTarget(
 /**
  * 내부 MCP 리스너가 TCP 연결을 받을 때까지 기다린다. HTTP 응답은 읽지 않는다.
  * 첫 시도는 즉시 하므로 이미 열려 있으면 지연이 없고, 상한을 넘으면 warn
- * 한 줄을 남기고 그대로 진행한다.
+ * 한 줄을 남기고 그대로 진행한다. 열린 것을 확인했을 때만 true를 돌려준다.
  */
 export async function waitForInternalMcpListener(
   url: string,
   logger: Logger,
   options: InternalMcpWaitOptions = {},
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<boolean> {
   const target = new URL(url);
   const host = target.hostname.replace(/^\[|\]$/g, "");
   const port = Number(target.port || (target.protocol === "https:" ? 443 : 80));
@@ -74,7 +74,7 @@ export async function waitForInternalMcpListener(
           "waited for the soulstream internal MCP listener",
         );
       }
-      return;
+      return true;
     }
     const waitedMs = Date.now() - startedAt;
     if (waitedMs >= timeoutMs) {
@@ -82,9 +82,9 @@ export async function waitForInternalMcpListener(
         { url, waitedMs, timeoutMs },
         "soulstream internal MCP listener did not open before the timeout; continuing",
       );
-      return;
+      return false;
     }
-    if (signal?.aborted === true) return;
+    if (signal?.aborted === true) return false;
     await sleep(Math.min(intervalMs, timeoutMs - waitedMs));
   }
 }
@@ -156,7 +156,7 @@ export async function ensureInternalMcpConnected(
   return statusError;
 }
 
-function within<T>(request: Promise<T>, timeoutMs: number): Promise<T> {
+export function within<T>(request: Promise<T>, timeoutMs: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(
