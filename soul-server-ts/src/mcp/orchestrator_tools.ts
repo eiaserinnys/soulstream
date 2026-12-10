@@ -27,7 +27,7 @@ export function registerOrchestratorTools(
       try {
         const extra = await preprocessors[definition.name]?.(args);
         if (extra && "content" in extra) return extra;
-        return await forwardOrchestratorTool(runtime, definition, args, extra, request.signal);
+        return await forwardOrchestratorTool(runtime, definition, args, extra, request.signal, SESSION_START_RESTART_WINDOW);
       } catch (error) {
         return preprocessors[definition.name] ? errorResultFromError(error)
           : errorResult(error instanceof Error ? error.message : String(error));
@@ -51,6 +51,7 @@ export async function forwardOrchestratorTool(
   args: Record<string, unknown>,
   extra?: McpForwardContext,
   signal?: AbortSignal,
+  restartWindow?: Pick<typeof SESSION_START_RESTART_WINDOW, "totalBudgetMs" | "retryDelaysMs">,
 ): Promise<CallToolResult> {
   if (!runtime.orch) return errorResult("orchestrator is not configured");
   const body = {
@@ -62,8 +63,7 @@ export async function forwardOrchestratorTool(
       ...extra,
     },
   };
-  const { totalBudgetMs, retryDelaysMs } = SESSION_START_RESTART_WINDOW;
-  const deadline = Date.now() + totalBudgetMs;
+  const deadline = Date.now() + (restartWindow?.totalBudgetMs ?? 0);
   let retries = 0;
   let response: Response;
   for (;;) {
@@ -76,7 +76,8 @@ export async function forwardOrchestratorTool(
       });
       break;
     } catch (error) {
-      if (signal?.aborted || !isConnectionRefused(error)) throw error;
+      if (!restartWindow || signal?.aborted || !isConnectionRefused(error)) throw error;
+      const { retryDelaysMs } = restartWindow;
       const wait = retryDelaysMs[Math.min(retries, retryDelaysMs.length - 1)]!;
       if (Date.now() + wait >= deadline) throw error;
       await delay(wait, undefined, { signal });

@@ -1,7 +1,8 @@
 import { createServer, type Server, type RequestListener } from "node:http";
 import { sessionTools } from "@soulstream/mcp-contract";
 import { afterEach, expect, it } from "vitest";
-import { forwardOrchestratorTool } from "../../src/mcp/orchestrator_tools.js";
+import { registerOrchestratorTools } from "../../src/mcp/orchestrator_tools.js";
+import { callThroughMcpClient } from "../helpers/mcp_roundtrip_cases.js";
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 
 let server: Server;
@@ -26,7 +27,10 @@ function call(port: number) {
     nodeId: "test",
     orch: { baseUrl: `http://127.0.0.1:${port}`, headers: {} },
   } as McpRuntime;
-  return forwardOrchestratorTool(runtime, { ...sessionTools.get_session_name, timeoutMs: 500 }, {});
+  const definition = { ...sessionTools.get_session_name, timeoutMs: 500 };
+  return callThroughMcpClient(
+    server => registerOrchestratorTools(server, runtime, [definition]), {}, definition.name, { session_id: "test" },
+  );
 }
 
 it("retries a refused connection after the listener restarts", async () => {
@@ -52,6 +56,6 @@ it.each(["timeout", "mid-response drop"])("does not resend after %s", async fail
       setImmediate(() => response.destroy());
     }
   });
-  await expect(call(port)).rejects.toThrow();
+  await expect(call(port)).resolves.toMatchObject({ isError: true });
   expect(received).toBe(1);
 });
