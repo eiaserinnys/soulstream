@@ -198,7 +198,7 @@ def scenario(probe):
     probe.state('testing', testing, widths=[360, 1210], themes=['light'], allow=CHECK_ALLOW)
     probe.state('profile-partial', profile_partial, widths=[360, 1210], themes=['light'], allow=CHECK_ALLOW)
     probe.state('resize', resize, widths=[1210], themes=['light'], allow=CHECK_ALLOW)
-    probe.state('profile-success', profile_success, widths=[360, 1210], themes=['light'], allow=CHECK_ALLOW)
+    probe.state('profile-success', profile_success, widths=WIDTHS, themes=['light'], allow=CHECK_ALLOW)
 
     probe.state('T1-layout', layout, widths=WIDTHS, themes=THEMES, allow=CHECK_ALLOW)
     probe.state('T2-segments', segments, widths=[360, 390], themes=THEMES, allow=CHECK_ALLOW)

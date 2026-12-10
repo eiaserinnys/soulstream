@@ -10,7 +10,7 @@ import { useTokens } from '../../../theme';
 import { GroupedGlassRow, GroupedGlassSheet } from '../../planner/GroupedGlassSheet';
 import { useIdentifierStyle } from '../agents/agentParts';
 import { WrappedText } from '../context/contextText';
-import { SettingsAction, SettingsField, SettingsListRow, useSettingsFormStyles } from '../SettingsFormParts';
+import { SettingsAction, SettingsField, SettingsFormGroup, SettingsListRow, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsPickerSheet, SettingsPickerTrigger } from '../SettingsOptionRow';
 import { mcpRequestFailure } from './mcpFailure';
 import type { McpServerDraft } from './useMcpServerEditor';
@@ -49,8 +49,7 @@ export function McpServerTest({ serverUrl, config, value, isNew, dirty, validate
     config: 'mcp:testConfigError', connect: 'mcp:testConnectError', initialize: 'mcp:testInitializeError',
     list_tools: 'mcp:testListToolsError', timeout: 'mcp:testTimeout',
   }[result.error_stage] : null;
-  return <View testID="mcp-server-test-group" style={{ gap: tokens.spacing.md }}>
-    <Text style={styles.heading}>{t('mcp:testConnection')}</Text>
+  return <SettingsFormGroup testID="mcp-server-test-group" inset={false} title={t('mcp:testConnection')}>
     {nodes.length ? <SettingsField label={t('mcp:testNode')}>
       <SettingsPickerTrigger testID="mcp-server-test-node" accessibilityLabel={t('mcp:testNode')} onPress={() => setSheet(true)} chevronStyle={styles.body}>
         <Text style={[styles.body, identifier]}>{node}</Text>
@@ -81,5 +80,5 @@ export function McpServerTest({ serverUrl, config, value, isNew, dirty, validate
         <Text style={[styles.body, identifier]}>{item.node_id}</Text>
       </GroupedGlassRow>)}</GroupedGlassSheet>
     </SettingsPickerSheet> : null}
-  </View>;
+  </SettingsFormGroup>;
 }

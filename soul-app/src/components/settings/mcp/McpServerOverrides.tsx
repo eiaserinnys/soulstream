@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { Text, View, type TextInput } from 'react-native';
+import { View, type TextInput } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { newUnit, type DefinitionDraft, type Unit } from '../../../../../packages/wire-schema/src/agent_profile_mcp_definition';
 import { useTokens } from '../../../theme';
 import { SettingsCheckRow } from '../SettingsCheckRow';
-import { useSettingsFormStyles } from '../SettingsFormParts';
+import { SettingsFormGroup } from '../SettingsFormParts';
 import { McpServerDefinition } from './McpServerDefinition';
 import type { McpAddKind, McpServerDraft } from './useMcpServerEditor';
 
@@ -18,9 +18,7 @@ export function McpServerOverrides({ value, secretNames, toggle, change, problem
 }) {
   const { t } = useTranslation();
   const tokens = useTokens();
-  const styles = useSettingsFormStyles();
-  return <View testID="mcp-server-overrides" style={{ gap: tokens.spacing.md }}>
-    <Text style={styles.heading}>{t('mcp:nodeOverrides')}</Text>
+  return <SettingsFormGroup testID="mcp-server-overrides" inset={false} title={t('mcp:nodeOverrides')}>
     <View>{value.nodeScope.map((node, index) => {
       const draft = value.nodeOverrides[node];
       const setUnits = (units: Unit[]) => change(node, { units });
@@ -38,5 +36,5 @@ export function McpServerOverrides({ value, secretNames, toggle, change, problem
           onReferenceRef={(index, input) => onReferenceRef(node, index, input)}/></View> : null}
       </View>;
     })}</View>
-  </View>;
+  </SettingsFormGroup>;
 }

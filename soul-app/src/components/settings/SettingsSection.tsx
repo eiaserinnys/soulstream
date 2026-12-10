@@ -17,6 +17,7 @@ export function SettingsSection({
   children,
   contentStyle,
   fullWidthChildIndexes = [],
+  surfaceTestIDs = {},
 }: {
   id: string;
   title: string;
@@ -24,6 +25,7 @@ export function SettingsSection({
   children: React.ReactNode;
   contentStyle?: StyleProp<ViewStyle>;
   fullWidthChildIndexes?: readonly number[];
+  surfaceTestIDs?: Readonly<Record<number, string>>;
 }) {
   const workspace = useSettingsWorkspace();
   const t = useTokens();
@@ -36,7 +38,7 @@ export function SettingsSection({
       {workspace ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: t.spacing.md }}>
         {visibleChildren.map((child, index) => {
           const fullWidth = fullWidthChildIndexes.includes(index);
-          return <SettingsSurface key={isValidElement(child) ? child.key ?? index : index} flattened={flattened} role="glassSoft" style={[styles.surface, flattened && styles.flattenedSurface, { width: fullWidth ? '100%' : workspace.columns && visibleChildren.length > 1 ? '47%' : '100%', flexGrow: fullWidth ? 0 : 1 }, contentStyle]}>{child}</SettingsSurface>;
+          return <SettingsSurface testID={surfaceTestIDs[index]} key={isValidElement(child) ? child.key ?? index : index} flattened={flattened} role="glassSoft" style={[styles.surface, flattened && styles.flattenedSurface, { width: fullWidth ? '100%' : workspace.columns && visibleChildren.length > 1 ? '47%' : '100%', flexGrow: fullWidth ? 0 : 1 }, contentStyle]}>{child}</SettingsSurface>;
         })}
       </View> : <SettingsSurface flattened={flattened} role="glassSoft" style={[styles.surface, flattened && styles.flattenedSurface, contentStyle]}>{children}</SettingsSurface>}
 

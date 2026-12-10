@@ -121,9 +121,9 @@ export function SettingsReadOnlyField({ label, value, identifier = false }: { la
 }
 
 /** One editor group: a heading and its fields. */
-export function SettingsFormGroup({ title, children }: { title?: string; children: React.ReactNode }) {
+export function SettingsFormGroup({ title, children, inset = true, testID }: { title?: string; children: React.ReactNode; inset?: boolean; testID?: string }) {
   const styles = useSettingsFormStyles();
-  return <View style={styles.group}>{title ? <Text style={styles.heading}>{title}</Text> : null}{children}</View>;
+  return <View testID={testID} style={[styles.group, !inset && { padding: 0 }]}>{title ? <Text style={styles.heading}>{title}</Text> : null}{children}</View>;
 }
 
 export function SettingsToggleRow({ label, value, onValueChange, disabled, testID, help, error, divider = true, accessibilityLabel = label }: {

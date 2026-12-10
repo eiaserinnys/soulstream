@@ -71,11 +71,13 @@ export function McpServerEditor(props: {
           {base ? <Text style={styles.help}>{translate('mcp:serverVersion', { transport: base.type, revision: base.version })}</Text> : null}
         </View>
       </View>
-      {props.created && config.profiles.length ? <McpAddProfiles serverId={props.created} serverUrl={serverUrl} config={config} setting={props.setting}
-        onLater={() => { props.dismissCreated(); setTimeout(() => focusElement(nameInput), 0); }}
-        onSuccess={() => { props.dismissCreated(); setAdded(true); }}/> : null}
       {added ? <View ref={successLine} tabIndex={-1} accessible accessibilityRole="text" testID="mcp-added-profiles"><Text style={styles.help}>{translate('mcp:addedToProfiles')}</Text></View> : null}
-      <SettingsSection id="mcp-server-fields" title="" flattened fullWidthChildIndexes={[0, 1, 2]}>
+      <SettingsSection id="mcp-server-fields" title="" flattened
+        fullWidthChildIndexes={props.created && config.profiles.length ? [0, 1, 2, 3] : [0, 1, 2]}
+        surfaceTestIDs={props.created && config.profiles.length ? { 0: 'mcp-add-profiles-card' } : undefined}>
+        {props.created && config.profiles.length ? <McpAddProfiles serverId={props.created} serverUrl={serverUrl} config={config} setting={props.setting}
+          onLater={() => { props.dismissCreated(); setTimeout(() => focusElement(nameInput), 0); }}
+          onSuccess={() => { props.dismissCreated(); setAdded(true); }}/> : null}
         <SettingsFormGroup>
           <View>
             <SettingsInput variant="code" label={translate('mcp:serverId')} testID="mcp-server-id" inputRef={editor.idInput}
@@ -89,23 +91,24 @@ export function McpServerEditor(props: {
             onChange={next => { setAdded(false); editor.change(next); }} onAdd={editor.addUnit} onUpdateUnit={editor.updateUnit} onRemoveUnit={editor.removeUnit}
             onReferenceRef={(index, input) => { (referenceInputs.current.base ??= [])[index] = input; }}/>
         </View>
-        <View style={{ padding: t.cardLayout.padding, gap: t.spacing.xl }}>
-          <Text style={styles.heading}>{translate('mcp:nodesAndOverrides')}</Text>
-          <View testID="mcp-server-node-group">{config.managed_nodes.map((node, index) => <SettingsCheckRow key={node.node_id} testID={`mcp-server-node-${node.node_id}`}
-            label={node.node_id} identifierLabel checked={value.nodeScope.includes(node.node_id)}
-            divider={index < config.managed_nodes.length - 1} onPress={() => editor.toggleNode(node.node_id)}/>)}</View>
-          <McpServerOverrides value={value} secretNames={config.secrets.map(secret => secret.name)} toggle={editor.toggleOverride}
-            change={editor.changeOverride} problemOf={editor.unitProblem}
-            onReferenceRef={(node, index, input) => { (referenceInputs.current[node] ??= [])[index] = input; }}/>
-          <McpServerTest serverUrl={serverUrl} config={config} value={value} isNew={isNew} dirty={editor.dirty} validate={editor.validate} serializedOverrides={editor.serializedOverrides}/>
-          {base ? <View testID="mcp-server-profile-group">
-            <Text style={styles.label}>{translate('mcp:usingProfiles')}</Text>
-            {profiles.length ? profiles.map((profile, index) => <SettingsListRow key={profile.id} testID={`mcp-server-profile-${profile.id}`}
-              title={profile.name || profile.id} identifierTitle={!profile.name} divider={index < profiles.length - 1}
-              onPress={() => workspace?.guard('mcp', () => props.setDestination({ kind: 'profile', profileId: profile.id }))}/>)
-              : <WrappedText style={styles.help}>{translate('mcp:none')}</WrappedText>}
-          </View> : null}
-        </View>
+        <SettingsFormGroup title={translate('mcp:nodesAndOverrides')}>
+          <View style={{ gap: t.spacing.xl }}>
+            <View testID="mcp-server-node-group">{config.managed_nodes.map((node, index) => <SettingsCheckRow key={node.node_id} testID={`mcp-server-node-${node.node_id}`}
+              label={node.node_id} identifierLabel checked={value.nodeScope.includes(node.node_id)}
+              divider={index < config.managed_nodes.length - 1} onPress={() => editor.toggleNode(node.node_id)}/>)}</View>
+            <McpServerOverrides value={value} secretNames={config.secrets.map(secret => secret.name)} toggle={editor.toggleOverride}
+              change={editor.changeOverride} problemOf={editor.unitProblem}
+              onReferenceRef={(node, index, input) => { (referenceInputs.current[node] ??= [])[index] = input; }}/>
+            <McpServerTest serverUrl={serverUrl} config={config} value={value} isNew={isNew} dirty={editor.dirty} validate={editor.validate} serializedOverrides={editor.serializedOverrides}/>
+            {base ? <View testID="mcp-server-profile-group">
+              <Text style={styles.label}>{translate('mcp:usingProfiles')}</Text>
+              {profiles.length ? profiles.map((profile, index) => <SettingsListRow key={profile.id} testID={`mcp-server-profile-${profile.id}`}
+                title={profile.name || profile.id} identifierTitle={!profile.name} divider={index < profiles.length - 1}
+                onPress={() => workspace?.guard('mcp', () => props.setDestination({ kind: 'profile', profileId: profile.id }))}/>)
+                : <WrappedText style={styles.help}>{translate('mcp:none')}</WrappedText>}
+            </View> : null}
+          </View>
+        </SettingsFormGroup>
       </SettingsSection>
       <SettingsSaveResult testID="mcp-latest" savedText={translate('mcp:saved')} conflictText={editor.conflict ?? undefined} reloadLabel={translate('mcp:reload')}
         setting={{ errors: editor.errors, conflict: editor.conflict !== null, saved: editor.saved, reload: () => void editor.reread() }}/>

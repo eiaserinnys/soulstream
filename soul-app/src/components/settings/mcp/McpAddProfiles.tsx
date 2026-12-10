@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import type { McpConfig } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
 import { createApiClient } from '../../../api/client';
 import { useTokens } from '../../../theme';
@@ -44,8 +44,7 @@ export function McpAddProfiles({ serverId, serverUrl, config, setting, onLater, 
       setTimeout(() => focusElement(submit), 0);
     } finally { setBusy(false); }
   };
-  return <View testID="mcp-add-profiles-card" style={{ backgroundColor: tokens.colors.surfaceMuted, borderColor: tokens.colors.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: tokens.foundation.radius.root, overflow: 'hidden' }}>
-    <SettingsFormGroup title={t('mcp:chooseProfiles')}>
+  return <SettingsFormGroup title={t('mcp:chooseProfiles')}>
     {config.profiles.map((profile, index) => <View key={profile.id}>
       <SettingsCheckRow rowRef={index === 0 ? first : undefined} testID={`mcp-add-profile-${profile.id}`} label={profile.name || profile.id} multilineLabel
         checked={selected.includes(profile.id)} divider={false} onPress={() => setSelected(current => current.includes(profile.id)
@@ -59,6 +58,5 @@ export function McpAddProfiles({ serverId, serverUrl, config, setting, onLater, 
       <SettingsAction testID="mcp-add-profiles-later" label={t('mcp:later')} blocked={busy} onPress={onLater}/>
       <SettingsAction actionRef={submit} testID="mcp-add-selected-profiles" label={t('mcp:addToSelectedProfiles')} blocked={busy || !selected.length} onPress={() => void add()}/>
     </View>
-    </SettingsFormGroup>
-  </View>;
+  </SettingsFormGroup>;
 }

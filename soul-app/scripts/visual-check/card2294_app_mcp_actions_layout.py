@@ -33,10 +33,18 @@ def layout(page, ctx):
         target_next = box(pick(page, 'mcp-server-node-public-node-1'))
         toggle_first = box(pick(page, 'mcp-server-override-toggle-public-node'))
         assert abs((target_next['y'] - node['y']) - (toggle['y'] - toggle_first['y'])) <= 1, 'T1 노드 행 리듬'
+        main_heading = box(pick(page, 'mcp-server-view').get_by_text(words('mcp', 'nodesAndOverrides', lang), exact=True))
+        base_heading = box(pick(page, 'mcp-server-view').get_by_text(words('mcp', 'connectionAndAuth', lang), exact=True))
+        base_field = box(pick(page, 'mcp-server-view').get_by_text(words('mcp', 'transport', lang), exact=True).first)
+        main_gap = node['y'] - main_heading['y'] - main_heading['height']
+        base_gap = base_field['y'] - base_heading['y'] - base_heading['height']
+        assert abs(main_gap - base_gap) <= 1, f'T1b 제목 간격: 노드 {main_gap}, 기본 정의 {base_gap}'
         groups = [box(pick(page, name)) for name in ('mcp-server-node-group', 'mcp-server-overrides', 'mcp-server-test-group', 'mcp-server-profile-group')]
         gaps = [groups[i + 1]['y'] - groups[i]['y'] - groups[i]['height'] for i in range(3)]
         assert max(gaps) - min(gaps) <= 1, f'T1 묶음 간격: {gaps}'
-        (ctx['out'] / f"T1-metrics-{lang}-{ctx['width']}-{ctx['theme']}.json").write_text(json.dumps({'node': node, 'toggle': toggle, 'override': override, 'base': base, 'test': test, 'groups': groups, 'gaps': gaps}, ensure_ascii=False, indent=2))
+        (ctx['out'] / f"T1-metrics-{lang}-{ctx['width']}-{ctx['theme']}.json").write_text(json.dumps({'node': node, 'toggle': toggle, 'override': override, 'base': base, 'test': test, 'groups': groups, 'gaps': gaps, 'title_gap': main_gap, 'base_title_gap': base_gap}, ensure_ascii=False, indent=2))
+        scroll_to(page, pick(page, 'mcp-server-node-group'))
+        shot(page, ctx, f'{lang}-heading')
         toggle_control = pick(page, 'mcp-server-override-toggle-public-node')
         scroll_to(page, toggle_control)
         toggle_control.click()
@@ -153,8 +161,13 @@ def profile_box(page, ctx):
     save_button(page).click()
     first = pick(page, f'mcp-add-profile-{PROFILE_A}')
     expect(first).to_be_visible()
+    if ctx['width'] <= 390:
+        long_row = pick(page, 'mcp-add-profile-public-mcp-profile-with-a-very-long-identifier-for-wrapping')
+        lines = long_row.locator('div[dir]').last.evaluate("el => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map(box => Math.round(box.top))).size; }")
+        assert lines == 2, f'T7b 긴 이름 줄 수: {lines}'
     surface = pick(page, 'mcp-add-profiles-card')
     expect(surface).to_be_visible()
+    assert surface.evaluate("el => !!el.closest('[data-testid=\"settings-section-mcp-server-fields\"]')"), 'T7b 담기 상자가 서버 필드 구역 밖에 있음'
     metrics = page.evaluate('''() => {
       const rect = el => { const r = el.getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}; };
       const style = el => { const s = getComputedStyle(el); return {bg:s.backgroundColor,border:s.borderTopWidth,radius:s.borderTopLeftRadius}; };
