@@ -9,6 +9,7 @@ import { ContextBundlesSettingsSection } from './context-bundles/ContextBundlesS
 import { DiagnosticsSettingsSection } from './DiagnosticsSettingsSection';
 import { DisplaySettingsSection } from './DisplaySettingsSection';
 import { GitSettingsSection } from './git/GitSettingsSection';
+import { McpSettingsSection } from './mcp/McpSettingsSection';
 import { ModelCatalogSettingsSection } from './model-catalog/ModelCatalogSettingsSection';
 import { NodePlacementSettingsSection } from './NodePlacementSettingsSection';
 import { NodesSettingsSection } from './NodesSettingsSection';
@@ -34,6 +35,7 @@ export type SettingsCategory =
   | 'connection'
   | 'agents'
   | 'context-bundles'
+  | 'mcp'
   | 'nodes'
   | 'node-placement'
   | 'backends'
@@ -109,6 +111,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
   { id: 'context-bundles', group: 'agents', adminOnly: true, labelKey: 'settings:tabs.context_bundles.label', descriptionKey: 'settings:tabs.context_bundles.description', icon: 'albums-outline',
     screen: ({ serverUrl, active }) => <ContextBundlesSettingsSection serverUrl={serverUrl} active={active}/>,
     nested: { destination: 'contextBundles', backLabelKey: 'app-settings:settingsScreen.backToContextBundles', create: { id: 'bundle-add', labelKey: 'agents:bundle.new' }, sideBySide: true } },
+  { id: 'mcp', group: 'agents', adminOnly: true, labelKey: 'settings:tabs.mcp.label', descriptionKey: 'settings:tabs.mcp.description', icon: 'extension-puzzle-outline',
+    screen: ({ serverUrl, active }) => <McpSettingsSection serverUrl={serverUrl} active={active}/>,
+    nested: { destination: 'mcp', backLabelKey: 'app-settings:settingsScreen.backToMcp', sideBySide: true } },
   { id: 'persistent', group: 'sessions', labelKey: 'settings:tabs.persistent.label', descriptionKey: 'app-settings:persistentSessionViews.manageOngoingSessions', icon: 'infinite-outline',
     screen: ({ serverUrl }) => <PersistentSessionsSettingsSection serverUrl={serverUrl}/>,
     nested: { destination: 'persistent', backLabelKey: 'app-settings:settingsScreen.backToPersistentAgentSessions' } },

@@ -1,5 +1,5 @@
 import type { createI18n } from "@soulstream/i18n";
-import type { Definition, McpType } from "../../../../packages/wire-schema/src/agent_profile_mcp";
+import { mcpStringReference, type Definition, type McpType } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 
 export type Unit = {
   id: string;
@@ -54,10 +54,7 @@ export function reference(value: Unit["value"]): {
   name: string;
 } {
   if (typeof value !== "string") return { kind: "env", name: value.env };
-  const match = /\{\{(secret|env):([^}]*)\}\}/.exec(value);
-  return match
-    ? { kind: match[1] as "secret" | "env", name: match[2] }
-    : { kind: "literal", name: "" };
+  return mcpStringReference(value) ?? { kind: "literal", name: "" };
 }
 export function validateUnits(
   drafts: DefinitionDraft[],

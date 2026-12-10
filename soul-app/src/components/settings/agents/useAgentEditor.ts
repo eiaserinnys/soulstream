@@ -108,6 +108,10 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
     if (keyRef.current !== targetKey || (stale.current && !dirty && !saving)) open();
     stale.current = false;
   }, [visible, targetKey]);
+  // 탭을 지정해 연 목적지. 대상이 바뀌며 개요로 돌린 뒤에 적용해야 하므로 위 effect 다음에 둔다.
+  useEffect(() => {
+    if (destination.kind === 'editor' && destination.tab) setTab(destination.tab);
+  }, [destination]);
 
   const savePortrait = async (id: string, hinted: boolean): Promise<boolean | null> => {
     const api = createApiClient(serverUrl);

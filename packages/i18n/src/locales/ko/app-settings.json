@@ -26,7 +26,8 @@
     "backToContextBundles": "컨텍스트 번들 이전 화면으로 돌아가기",
     "backToUsers": "사용자 이전 화면으로 돌아가기",
     "backToAccessLinks": "접속 링크 이전 화면으로 돌아가기",
-    "backToWebhooks": "웹훅 이전 화면으로 돌아가기"
+    "backToWebhooks": "웹훅 이전 화면으로 돌아가기",
+    "backToMcp": "MCP로 돌아가기"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI 연결과 사용량",
@@ -454,5 +455,14 @@
     "duplicateId": "이미 있는 번들 ID입니다.",
     "deleteTitle": "번들 {{bundleId}}을(를) 삭제할까요?",
     "deleteDetail": "삭제한 번들은 되돌릴 수 없습니다."
+  },
+  "mcpSettings": {
+    "secretReadOnly": "비밀값은 웹 설정에서 고칩니다",
+    "history": "이력",
+    "targetNodes": "적용 노드",
+    "serverCount_one": "서버 {{count}}개",
+    "serverCount_other": "서버 {{count}}개",
+    "rollbackTitle": "판 {{revision}}으로 되돌릴까요?",
+    "rollbackDetail": "지금 값은 이 판의 값으로 바뀝니다."
   }
 }
