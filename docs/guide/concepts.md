@@ -71,7 +71,7 @@ The persistent assistant session (PAS) provides a dedicated, always-available co
 
 Key surfaces inside the persistent assistant view include:
 
-- **Card status notice and card desk**: on the web, `PersistentCardNotice` shows the latest card status change next to the assistant, and selecting it opens the card workspace beside the chat. On mobile, `PersistentReportSheet` shows the report board (지금의 보고).
+- **Card status notice and card desk**: on the web, `PersistentCardNotice` shows the latest card status change next to the assistant, and selecting it opens the card workspace beside the chat. The report board (지금의 보고) is context for the persistent assistant and the app has no sheet for it. A card entry on that board cannot be dismissed; it comes down when the card status changes.
 - **Task list and session controls**: `PersistentSessionTaskList` and task configuration controls track ongoing background work and session settings.
 - **Session monitoring**: `PersistentSessionMonitoring` displays the turn timeline and per-turn token usage.
 - **Weekly usage widget**: `PersistentSessionWeeklyUsage` displays remaining weekly provider quota percentages and reset countdowns for the session's node.

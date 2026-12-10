@@ -655,6 +655,55 @@ describe("ClaudeEngineAdapter options parity", () => {
     expect(state.clear).toHaveBeenCalledWith("p5-turn");
   });
 
+  it("blocks an account for about an hour when a limit rejection carries no resetsAt", async () => {
+    const reject = vi.fn(async (_input: Parameters<ClaudeAccountTurnPort["reject"]>[0]) => undefined);
+    const client: ClaudeClient = {
+      async *runPersistent(options, signal) {
+        options.onAccountQueryStarted?.();
+        await options.onAccountQueryClosed?.("account_switch");
+        await options.onAccountRateLimit!({
+          info: { rateLimitType: "five_hour" },
+          inputUuid: "no-reset-turn",
+          inputDelivery: "delivered",
+        }, signal);
+        yield makeStopFailureError({ rateLimitType: "five_hour" });
+      },
+      async close() {},
+    };
+    const engine = makeEngine({
+      processEnv: { PATH: "/usr/bin" },
+      claudeAccountPoolEnabled: true,
+      trackChildExit: true,
+      claudeAccountTurnPort: {
+        select: vi.fn(async () => ({
+          account_id: "account-a",
+          config_dir: "/accounts/account-a",
+          available_count: 1,
+          scope_key: "model-a",
+        })),
+        reject,
+        reportAuthFailure: vi.fn(async () => undefined),
+        release: vi.fn(async () => undefined),
+      } as unknown as ClaudeAccountTurnPort,
+      claudeAccountTurnState: memoryTurnState(),
+      persistentSessionRegistry: stubRegistry(client),
+    });
+    const before = Date.now();
+
+    await runFrames(engine, poolTurn({
+      agentSessionId: "account-session",
+      inputUuid: "no-reset-turn",
+      prompt: "hi",
+      model: "model-a",
+    }));
+
+    const resetsAt = reject.mock.calls[0]![0].resets_at;
+    expect(resetsAt).not.toBeNull();
+    const blockedFor = Date.parse(resetsAt!) - before;
+    expect(blockedFor).toBeGreaterThan(59 * 60_000);
+    expect(blockedFor).toBeLessThan(61 * 60_000);
+  });
+
   it("switches to a successor account with only its access token after a rate limit", async () => {
     const configDir = makeAccountConfigDir("claude-pool-switch-");
     const accounts = [
