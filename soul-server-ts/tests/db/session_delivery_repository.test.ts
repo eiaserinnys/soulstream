@@ -458,7 +458,7 @@ describe("session_deliveries canonical schema", () => {
     expect(schema).toContain("ADD COLUMN IF NOT EXISTS dispatching_at TIMESTAMPTZ");
     expect(schema).toContain("DROP CONSTRAINT IF EXISTS session_deliveries_state_check");
     expect(schema).toContain("'dispatching'");
-    expect(schema).not.toContain("supervisor_");
+    expect(schema.replaceAll("'supervisor_review'", "")).not.toContain("supervisor_");
     expect(schema).not.toContain("supervisor_epoch");
     expect(schema).not.toContain("supervisor_role");
     expect(schema).toContain("enqueue_sequence BIGINT GENERATED ALWAYS AS IDENTITY");

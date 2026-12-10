@@ -31,15 +31,33 @@ function listFiles(relativePath: string): string[] {
   });
 }
 
+function hasRetiredSupervisorIdentifier(line: string): boolean {
+  const withoutStatus = line.replace(/\b(?:s_)?supervisor_review\b|\bsupervisorReview\b/g, "");
+  const withoutReviewer = withoutStatus
+    .replace(/reviewer:z\.enum\(\["user","supervisor"\]\)/g, "reviewer")
+    .replace(/reviewer\?:\s*(['"])user\1\s*\|\s*(['"])supervisor\2/g, "reviewer")
+    .replace(/reviewer\s*===\s*(['"])supervisor\1/g, "reviewer");
+  return /supervisor/i.test(withoutReviewer);
+}
+
 function findSupervisorMatches(relativePath: string): string[] {
   return readFileSync(path.join(repositoryRoot, relativePath), "utf8")
     .split(/\r?\n/)
     .flatMap((line, index) =>
-      /supervisor/i.test(line) ? [`${relativePath}:${index + 1}:${line}`] : [],
+      hasRetiredSupervisorIdentifier(line) ? [`${relativePath}:${index + 1}:${line}`] : [],
     );
 }
 
 describe("retired runtime surface", () => {
+  it("only exempts the card review status and reviewer value", () => {
+    expect(hasRetiredSupervisorIdentifier("status = 'supervisor_review'")).toBe(false);
+    expect(hasRetiredSupervisorIdentifier("reviewer === 'supervisor'")).toBe(false);
+    expect(hasRetiredSupervisorIdentifier("supervisor_epoch")).toBe(true);
+    expect(hasRetiredSupervisorIdentifier("supervisor_review_cache")).toBe(true);
+    expect(hasRetiredSupervisorIdentifier("startSupervisor()")).toBe(true);
+    expect(hasRetiredSupervisorIdentifier("status = 'supervisor_review'; startSupervisor()")).toBe(true);
+    expect(hasRetiredSupervisorIdentifier("reviewer === 'supervisor'; legacy = 'supervisor'")).toBe(true);
+  });
   it("contains no supervisor subsystem identifiers", () => {
     const forbiddenMatches = retiredSurfaceRoots
       .flatMap(listFiles)
