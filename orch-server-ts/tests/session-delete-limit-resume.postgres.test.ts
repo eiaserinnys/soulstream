@@ -58,6 +58,21 @@ it("keeps a review card in review and clears only its assignee", async () => {
   expect(card).toMatchObject({ status: "review", assignee_kind: null, assignee_session_id: null, version: 4 });
 });
 
+it("keeps a supervisor review card in place when its assignee is deleted", async () => {
+  const sql = h.sql;
+  await sql`INSERT INTO sessions(session_id, status) VALUES ('supervisor-review-owner', 'interrupted')`;
+  await sql`
+    INSERT INTO cards(id, folder_id, position_key, title, assignee_kind, assignee_session_id, status, version)
+    VALUES ('supervisor-review-card', 'folder', 'ba', '감독 검수 카드', 'session', 'supervisor-review-owner', 'supervisor_review', 3)
+  `;
+
+  await repository.deleteSession({ sessionId: "supervisor-review-owner" });
+
+  expect(await sql`SELECT session_id FROM sessions WHERE session_id='supervisor-review-owner'`).toHaveLength(0);
+  const [card] = await sql`SELECT * FROM cards WHERE id='supervisor-review-card'`;
+  expect(card).toMatchObject({ status: "supervisor_review", blocked_kind: null, assignee_kind: null, assignee_session_id: null, version: 4 });
+});
+
 it("releases a limit reservation and blocks the card without an assignee", async () => {
   const sql = h.sql;
   await sql`INSERT INTO sessions(session_id, status) VALUES ('reserved-owner', 'interrupted')`;
