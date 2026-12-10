@@ -1,20 +1,43 @@
 import type { McpPreviewResult, McpPreviewVariant } from '../../../packages/wire-schema/generated/typescript/index';
-import type { McpBinding, McpBindingInput, McpConfig } from '../../../packages/wire-schema/src/agent_profile_mcp';
+import type { McpBinding, McpBindingInput, McpConfig, McpProfile } from '../../../packages/wire-schema/src/agent_profile_mcp';
 import type { ApiRequestContext } from './clientCore';
 
 type PreviewVariant = Omit<McpPreviewVariant, 'servers'> & { servers: (McpPreviewVariant['servers'][number] & { node_override?: boolean })[] };
 export type AgentMcpPreview = Omit<McpPreviewResult, 'normal' | 'restricted'> & { current_revision: number; normal: PreviewVariant; restricted: PreviewVariant };
 
+export type McpProfileInput = {
+  name: string;
+  description: string;
+  mcp_servers: string[];
+  hosted_tools: unknown[];
+  expected_version?: number;
+  expected_revision?: number;
+};
+export type McpRevision = { id: number; target: string; target_id: string; created_at: string };
+
 export function createAgentMcpEndpoints({ base, authFetch, readJson }: ApiRequestContext) {
   const agent = (agentId: string) => `${base}/api/mcp/agents/${encodeURIComponent(agentId)}`;
+  const profile = (profileId: string) => `${base}/api/mcp/profiles/${encodeURIComponent(profileId)}`;
+  const json = (method: string, body: unknown): RequestInit =>
+    ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return {
+    putMcpProfile: (profileId: string, input: McpProfileInput): Promise<{ current_revision: number; profile: McpProfile }> =>
+      authFetch(profile(profileId), json('PUT', input)).then((r) => readJson(r, 'putMcpProfile')),
+    deleteMcpProfile: (profileId: string, version: number): Promise<{ current_revision: number }> =>
+      authFetch(`${profile(profileId)}?expected_version=${version}`, { method: 'DELETE' }).then((r) => readJson(r, 'deleteMcpProfile')),
+    getMcpProfileRevisions: (profileId: string): Promise<{ revisions: McpRevision[] }> =>
+      authFetch(`${base}/api/mcp/revisions?target=profile&target_id=${encodeURIComponent(profileId)}`)
+        .then((r) => readJson(r, 'getMcpProfileRevisions')),
+    rollbackMcpRevision: (revisionId: number, currentRevision: number): Promise<{ current_revision: number }> =>
+      authFetch(`${base}/api/mcp/revisions/${revisionId}/rollback`, json('POST', { expected_revision: currentRevision }))
+        .then((r) => readJson(r, 'rollbackMcpRevision')),
     getMcpConfig: (): Promise<McpConfig> =>
       authFetch(`${base}/api/mcp/config`).then((r) => readJson(r, 'getMcpConfig')),
     previewAgentMcp: (agentId: string, nodeId: string, profileId?: string): Promise<AgentMcpPreview> =>
       authFetch(`${agent(agentId)}/preview?node_id=${encodeURIComponent(nodeId)}${profileId === undefined ? '' : `&mcp_profile_id=${encodeURIComponent(profileId)}`}`)
         .then((r) => readJson(r, 'previewAgentMcp')),
     putAgentMcpBinding: (agentId: string, input: McpBindingInput): Promise<{ current_revision: number; bindings: McpBinding[] }> =>
-      authFetch(agent(agentId), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
+      authFetch(agent(agentId), json('PUT', input))
         .then((r) => readJson(r, 'putAgentMcpBinding')),
   };
 }

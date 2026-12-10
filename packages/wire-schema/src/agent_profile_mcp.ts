@@ -65,6 +65,12 @@ export const mcpProfileName = (config: McpConfig, id: string) => {
   return config.profiles.filter((other) => other.name === profile.name).length > 1 ? id : profile.name;
 };
 
+/** 값 문자열 안의 `{{secret:이름}}`, `{{env:이름}}` 참조. 접두어(Bearer 등)가 붙어 있어도 찾는다. */
+export function mcpStringReference(value: string): { kind: "secret" | "env"; name: string } | null {
+  const match = /\{\{(secret|env):([^}]*)\}\}/.exec(value);
+  return match ? { kind: match[1] as "secret" | "env", name: match[2]! } : null;
+}
+
 export function isMcpVersionConflict(error: { code: string }): boolean {
   return error.code.endsWith("_VERSION_CONFLICT") || error.code === "MCP_REVISION_CONFLICT";
 }

@@ -26,7 +26,8 @@
     "backToContextBundles": "コンテキストバンドルの前の画面に戻る",
     "backToUsers": "ユーザーの前の画面に戻る",
     "backToAccessLinks": "接続リンクの前の画面に戻る",
-    "backToWebhooks": "Webhookの前の画面に戻る"
+    "backToWebhooks": "Webhookの前の画面に戻る",
+    "backToMcp": "MCPに戻る"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI 接続と使用量",
@@ -454,5 +455,14 @@
     "duplicateId": "このバンドルIDはすでに使われています。",
     "deleteTitle": "バンドル{{bundleId}}を削除しますか?",
     "deleteDetail": "削除したバンドルは元に戻せません。"
+  },
+  "mcpSettings": {
+    "secretReadOnly": "シークレット値はウェブの設定で変更します",
+    "history": "履歴",
+    "targetNodes": "適用ノード",
+    "serverCount_one": "サーバー {{count}}件",
+    "serverCount_other": "サーバー {{count}}件",
+    "rollbackTitle": "版 {{revision}} に戻しますか？",
+    "rollbackDetail": "現在の値はこの版の値に置き換わります。"
   }
 }

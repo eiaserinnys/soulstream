@@ -1,0 +1,98 @@
+import type { McpProfileInput, McpRevision } from '../api/agentMcpEndpoints';
+import type { McpConfig, McpProfile, McpServer } from '../../../packages/wire-schema/src/agent_profile_mcp';
+import { agentMcpReviewApi } from './agent-mcp-review-fixtures';
+import { failure, held, state } from './agent-settings-review-fixtures';
+
+// 공개 예시 값만 쓴다. `?state=mcp*`가 아니면 앞선 견본을 그대로 돌려준다.
+const reviewingMcp = () => state()?.startsWith('mcp') === true;
+
+const server = (id: string, name: string | null, type: McpServer['type'], config: Record<string, unknown>, node_scope: string[], icon: McpServer['icon'] = null): McpServer =>
+  ({ id, name, type, config, node_scope, node_overrides: {}, icon, version: 1 });
+const profile = (id: string, name: string | null, mcp_servers: string[], node_scope: string[] = []): McpProfile =>
+  ({ id, name, description: '공개 예시 프로필 설명입니다. 여러 노드의 에이전트가 함께 쓰는 서버를 모아 둡니다.', mcp_servers, hosted_tools: [], node_scope, version: 3 });
+const node = (node_id: string, connected: boolean, applied_revision: number, ack: { revision: number } | null = null) =>
+  ({ node_id, connected, central_sync_supported: true, applied_revision, ack });
+
+const LONG_ID = 'public-server-with-a-very-long-identifier-for-wrapping-on-narrow-screens';
+const LONG_URL = 'https://example.invalid/public/sample/endpoint/with/a/very/long/path/for/wrapping/mcp';
+
+let config: McpConfig = {
+  current_revision: 7,
+  servers: [
+    server('public-search', '공개 예시 검색 서버', 'streamable_http', {
+      url: `${LONG_URL}?workspace=public-sample&key={{secret:public-search-token}}`,
+      headers: { Authorization: 'Bearer {{secret:public-search-token}}', 'X-Public-Key': '{{secret:public-missing-token}}' },
+    }, ['public-node', 'public-node-1'], { kind: 'symbol', name: 'search', color: '#336699' }),
+    server('public-docs', '공개 예시 문서 서버', 'stdio', {
+      command: 'public-docs-server', args: ['--root', '/srv/public/documents'], env: { PUBLIC_TOKEN: '{{env:PUBLIC_DOCS_TOKEN}}', PUBLIC_MODE: 'sample' },
+    }, ['public-node']),
+    server(LONG_ID, null, 'sse', { url: LONG_URL }, []),
+  ],
+  profiles: [
+    profile('public-mcp-a', '공개 예시 프로필 A', ['public-search', 'public-docs'], ['public-node', 'public-node-1']),
+    profile('public-mcp-b', '공개 예시 프로필 B', []),
+    profile('public-mcp-profile-with-a-very-long-identifier-for-wrapping', null, ['public-docs']),
+  ],
+  secrets: [
+    { name: 'public-search-token', updated_at: '2026-10-04T01:00:00Z', servers: ['public-search'], profiles: ['public-mcp-a'] },
+    { name: 'public-unused-token', updated_at: null, servers: [], profiles: [] },
+  ],
+  bindings: [
+    { agent_id: 'public-writer', node_id: 'public-node', mcp_profile_id: 'public-mcp-a', version: 2 },
+    { agent_id: 'public-writer', node_id: 'public-node-1', mcp_profile_id: 'public-mcp-a', version: 1 },
+  ],
+  managed_nodes: [node('public-node', true, 7), node('public-node-1', true, 5, { revision: 6 }), node('public-node-3', false, 7)],
+};
+
+// 서버 셋을 저장한 프로필(껐다 켜기)과 프로필 하나뿐인 목록(지운 뒤 빈 목록)의 견본.
+const variants: Record<string, (base: McpConfig) => McpConfig> = {
+  'mcp-three': base => ({
+    ...base,
+    servers: [...base.servers, server('public-extra', '공개 예시 추가 서버', 'stdio', { command: 'public-extra-server' }, ['public-node'])],
+    profiles: base.profiles.map(item => item.id === 'public-mcp-a' ? { ...item, mcp_servers: [...item.mcp_servers, LONG_ID] } : item),
+  }),
+  'mcp-single': base => ({ ...base, profiles: base.profiles.filter(item => item.id === 'public-mcp-b') }),
+};
+let seeded = false;
+const seed = () => {
+  if (!seeded) config = variants[state() ?? '']?.(config) ?? config;
+  seeded = true;
+};
+
+const bump = () => {
+  config = { ...config, current_revision: config.current_revision + 1 };
+  return config.current_revision;
+};
+const revisions = (profileId: string): McpRevision[] => [12, 9].map((id, index) =>
+  ({ id, target: 'profile', target_id: profileId, created_at: `2026-10-0${4 - index}T01:00:00Z` }));
+
+export const mcpSettingsReviewApi = {
+  getMcpConfig: async () => {
+    if (!reviewingMcp()) return agentMcpReviewApi.getMcpConfig();
+    if (state() === 'mcp-error') throw failure(500, { message: '' });
+    seed();
+    return held('mcp-slow', () => config);
+  },
+  putMcpProfile: async (profileId: string, input: McpProfileInput) => {
+    const sent = window as Window & { __reviewMcpPuts?: McpProfileInput[] };
+    (sent.__reviewMcpPuts ??= []).push(input);
+    if (state() === 'mcp-conflict') throw failure(409, { code: 'MCP_PROFILE_VERSION_CONFLICT', message: '공개 예시 판 충돌' });
+    const previous = config.profiles.find(item => item.id === profileId);
+    const saved: McpProfile = {
+      id: profileId, name: input.name, description: input.description, mcp_servers: input.mcp_servers, hosted_tools: input.hosted_tools,
+      node_scope: previous?.node_scope ?? [], version: (previous?.version ?? 0) + 1,
+    };
+    config = { ...config, profiles: previous ? config.profiles.map(item => item.id === profileId ? saved : item) : [...config.profiles, saved] };
+    return { current_revision: bump(), profile: saved };
+  },
+  deleteMcpProfile: async (profileId: string) => {
+    if (config.bindings.some(item => item.mcp_profile_id === profileId)) throw failure(409, { code: 'MCP_PROFILE_INUSE', message: '공개 예시 사용 중' });
+    config = { ...config, profiles: config.profiles.filter(item => item.id !== profileId) };
+    return { current_revision: bump() };
+  },
+  getMcpProfileRevisions: async (profileId: string) => ({ revisions: revisions(profileId) }),
+  rollbackMcpRevision: async () => {
+    if (state() === 'mcp-rollback-fail') throw failure(409, { code: 'MCP_ROLLBACK_BROKEN_REFERENCE', message: '공개 예시 참조 없음' });
+    return { current_revision: bump() };
+  },
+};

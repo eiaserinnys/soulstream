@@ -1,6 +1,7 @@
 import { translate } from '../../i18n/appI18n';
 import { createContext, useContext, useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
+import type { ProfileTab } from '../../../../packages/wire-schema/src/agent_profile';
 import type { SettingsCategory } from './settingsCategories';
 
 export interface SettingsSaveScope {
@@ -14,8 +15,12 @@ export interface SettingsSaveScope {
 }
 export type SettingsJobDestination = { kind: 'list' } | { kind: 'editor'; jobId?: string } | { kind: 'history'; jobId: string };
 export type SettingsPersistentDestination = { kind: 'list' } | { kind: 'editor'; sessionId?: string };
-export type SettingsAgentsDestination = { kind: 'list' } | { kind: 'editor'; agentId?: string; nodeAgentId?: string };
+export type SettingsAgentsDestination = { kind: 'list' } | { kind: 'editor'; agentId?: string; nodeAgentId?: string; /** 이 탭으로 연다. */ tab?: ProfileTab };
 export type SettingsContextBundleDestination = { kind: 'list' } | { kind: 'editor'; bundleId?: string } | { kind: 'overview' };
+export type SettingsMcpTab = 'servers' | 'profiles' | 'secrets';
+export type SettingsMcpDestination = { kind: 'list'; tab?: SettingsMcpTab } | { kind: 'server'; serverId: string } | { kind: 'profile'; /** 없으면 새 프로필이다. */ profileId?: string } | { kind: 'secret'; name: string };
+const MCP_TABS = { server: 'servers', profile: 'profiles', secret: 'secrets' } as const;
+export const mcpTabOf = (destination: SettingsMcpDestination): SettingsMcpTab => destination.kind === 'list' ? destination.tab ?? 'servers' : MCP_TABS[destination.kind];
 export type SettingsSkillDestination = { kind: 'list' } | { kind: 'detail'; target: 'skill' | 'catalog'; name: string };
 export type SettingsUserDestination = { kind: 'list' } | { kind: 'editor'; email?: string };
 export type SettingsAccessLinkDestination = { kind: 'list' } | { kind: 'editor' };
@@ -25,13 +30,14 @@ export interface SettingsDestinations {
   agents: SettingsAgentsDestination;
   contextBundles: SettingsContextBundleDestination;
   jobs: SettingsJobDestination;
+  mcp: SettingsMcpDestination;
   persistent: SettingsPersistentDestination;
   skills: SettingsSkillDestination;
   users: SettingsUserDestination;
   webhooks: SettingsWebhookDestination;
 }
 export type SettingsDestinationKey = keyof SettingsDestinations;
-export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { accessLinks: { kind: 'list' }, agents: { kind: 'list' }, contextBundles: { kind: 'list' }, jobs: { kind: 'list' }, persistent: { kind: 'list' }, skills: { kind: 'list' }, users: { kind: 'list' }, webhooks: { kind: 'list' } };
+export const SETTINGS_LIST_DESTINATIONS: SettingsDestinations = { accessLinks: { kind: 'list' }, agents: { kind: 'list' }, contextBundles: { kind: 'list' }, jobs: { kind: 'list' }, mcp: { kind: 'list' }, persistent: { kind: 'list' }, skills: { kind: 'list' }, users: { kind: 'list' }, webhooks: { kind: 'list' } };
 export interface SettingsWorkspaceState {
   category: SettingsCategory | null;
   wide: boolean;

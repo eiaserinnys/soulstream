@@ -11,7 +11,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@seosoyoung/soul-ui";
-import type { McpErrorAction } from "./McpErrors";
+import type { McpErrorAction } from "../../../../packages/wire-schema/src/agent_profile_mcp_errors";
 import type { McpRevision } from "../../lib/mcp-api";
 import { SettingsAlert } from "../config/SettingsListDetail";
 

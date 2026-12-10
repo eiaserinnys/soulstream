@@ -5,7 +5,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTokens, type DesignTokens } from '../../theme';
 
 /** One choice of a multi-check list. The whole row toggles; a locked row keeps its value and stays focusable. */
-export function SettingsCheckRow({ label, help, checked, onPress, disabled = false, divider = true, testID }: {
+export function SettingsCheckRow({ label, help, checked, onPress, disabled = false, divider = true, testID, identifierLabel = false }: {
+  /** 라벨이 식별자 값이면 고정폭으로 쓴다. */ identifierLabel?: boolean;
   label: string; /** 라벨 아래 한 줄 설명. 없으면 라벨만 선다. */ help?: string; checked: boolean; onPress(): void; disabled?: boolean; divider?: boolean; testID?: string;
 }) {
   const t = useTokens();
@@ -33,7 +34,7 @@ export function SettingsCheckRow({ label, help, checked, onPress, disabled = fal
       {checked ? <Ionicons name="checkmark" size={t.foundation.typography.label.fontSize} color={t.colors.accentText} /> : null}
     </View>
     <View style={styles.text}>
-      <Text numberOfLines={1} style={styles.label}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.label, identifierLabel && styles.identifier]}>{label}</Text>
       {help ? <Text style={styles.help}>{help}</Text> : null}
     </View>
   </TouchableOpacity>;
@@ -50,5 +51,6 @@ function makeStyles(t: DesignTokens) {
     text: { flex: 1, minWidth: 0 },
     label: { ...t.foundation.typography.body, color: t.colors.textPrimary },
     help: { ...t.foundation.typography.body, color: t.colors.textMuted },
+    identifier: { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
   });
 }

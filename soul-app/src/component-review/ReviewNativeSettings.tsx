@@ -36,6 +36,6 @@ export function ReviewNativeSettings({ entry: requestedEntry, onClose }: { entry
         ? <SettingsModal visible={visible} onClose={close} category="persistent" initialPersistentDestination={{ kind: 'editor', sessionId: 'review-pas-2' }}/>
         : <SettingsModal visible={visible} onClose={close}/>}
     </PersistentSessionApiProvider>
-    {params.get('state') === 'language-error' || reviewingAgents() || params.get('state')?.startsWith('bundles') || (entry === 'modal' && (params.get('state')?.startsWith('users') || params.get('state')?.startsWith('revoke') || params.get('state')?.startsWith('hooks-'))) ? <EntryShellAlertHarness /> : null}
+    {params.get('state') === 'language-error' || reviewingAgents() || params.get('state')?.startsWith('bundles') || params.get('state')?.startsWith('mcp') || (entry === 'modal' && (params.get('state')?.startsWith('users') || params.get('state')?.startsWith('revoke') || params.get('state')?.startsWith('hooks-'))) ? <EntryShellAlertHarness /> : null}
   </View>;
 }

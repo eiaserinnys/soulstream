@@ -5,9 +5,10 @@ import { mcpProfileName } from '../../../../../packages/wire-schema/src/agent_pr
 import { translate } from '../../../i18n/appI18n';
 import { useTokens } from '../../../theme';
 import { FrameLoading } from '../../FrameLoading';
-import { SettingsAction, SettingsFormGroup, useSettingsFormStyles } from '../SettingsFormParts';
+import { SettingsAction, SettingsFormGroup, SettingsListRow, useSettingsFormStyles } from '../SettingsFormParts';
 import { useSettingsReveal } from '../SettingsPageScroll';
 import { SettingsDivider, SettingsSection } from '../SettingsSection';
+import { useSettingsWorkspace } from '../SettingsWorkspaceContext';
 import { AgentMcpPreview } from './AgentMcpPreview';
 import { isMcpForbidden, mcpRequestFailureText } from './agentMcpFailure';
 import { AgentNodeRow } from './AgentNodeRow';
@@ -32,6 +33,13 @@ export function AgentMcpTab({ mcp, placedNodeIds, focusNodeId, onFocusHandled }:
   const { config } = mcp;
   const profileFields = useRef<Record<string, View | null>>({});
   const forkButtons = useRef<Record<string, View | null>>({});
+  const workspace = useSettingsWorkspace();
+  // 에이전트 초안과 MCP 프로필 초안이 각각 바뀌어 있으면 차례로 버림 확인을 거친다. 버리면 저장된 연결이 고른 값이다.
+  const editInSettings = () => workspace?.guard('agents', () => workspace.guard('mcp', () => {
+    const profileId = config?.managed_nodes.map(node => mcp.savedProfile(node.node_id)).find(Boolean);
+    workspace.setDestination('mcp', profileId ? { kind: 'profile', profileId } : { kind: 'list', tab: 'profiles' });
+    workspace.select('mcp');
+  }));
   const focusLater = (field: Record<string, View | null>, nodeId: string) => setTimeout(() => focusElement({ current: field[nodeId] ?? null }), 100);
 
   const reveal = useSettingsReveal();
@@ -131,6 +139,7 @@ export function AgentMcpTab({ mcp, placedNodeIds, focusNodeId, onFocusHandled }:
     <SettingsFormGroup title={text('mcp:mcpProfile')}>
       <Text style={styles.help}>{text('agents:mcpTab.noDefault')}</Text>
       {body()}
+      <SettingsListRow testID="agent-mcp-edit-in-settings" title={text('agents:mcpTab.editInSettings')} divider={false} onPress={editInSettings}/>
     </SettingsFormGroup>
   </SettingsSection>;
 }
