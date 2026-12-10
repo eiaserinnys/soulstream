@@ -5,6 +5,7 @@ export type ClaudeClientEvent =
       type: "progress";
       text: string;
       foregroundToolUseId?: string;
+      apiRetryStatus?: number;
       timestamp?: number;
     }
   | { type: "text"; text: string; timestamp?: number }

@@ -69,6 +69,7 @@ export function mapClaudeSystemMessage(
       text: details.length > 0
         ? `API 요청 재시도 중 (${details.join(", ")})`
         : "API 요청 재시도 중",
+      ...(errorStatus !== undefined ? { apiRetryStatus: errorStatus } : {}),
     }];
   }
   if (subtype === "session_state_changed") {

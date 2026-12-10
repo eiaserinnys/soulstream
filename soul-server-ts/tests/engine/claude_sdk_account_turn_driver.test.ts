@@ -14,6 +14,12 @@ const AUTH_FAILURE_EVENT: ClaudeClientEvent = {
   errorType: "authentication_failed",
 };
 
+const API_RETRY_UNAUTHORIZED_EVENT: ClaudeClientEvent = {
+  type: "progress",
+  text: "API 요청 재시도 중 (1/3, HTTP 401, 30초 후)",
+  apiRetryStatus: 401,
+};
+
 function baseOptions(): ClaudeRunOptions {
   return { prompt: "hello", workspaceDir: "/tmp/claude-work" };
 }
@@ -186,5 +192,49 @@ describe("observeClaudeSdkPersistentAuthenticationFailureSwitch", () => {
       authFailureSwitchEnabled: false,
     })).toBe(false);
     expect(disabled.close).not.toHaveBeenCalled();
+  });
+
+  it("captures an api_retry 401 progress event and closes the query for an account switch", async () => {
+    const ctx = context();
+    const observed = await observeClaudeSdkPersistentAuthenticationFailureSwitch({
+      ...ctx,
+      event: API_RETRY_UNAUTHORIZED_EVENT,
+    });
+
+    expect(observed).toBe(true);
+    expect(ctx.setAccountAuthFailureSwitch).toHaveBeenCalledWith({
+      events: [API_RETRY_UNAUTHORIZED_EVENT],
+      sessionId: "sdk-session",
+      inputUuid: "turn-uuid",
+      inputDelivery: "delivered",
+    });
+    expect(ctx.close).toHaveBeenCalledWith("account_switch");
+  });
+
+  it("passes an api_retry 401 progress event through when switching is disabled", async () => {
+    const ctx = context();
+    const observed = await observeClaudeSdkPersistentAuthenticationFailureSwitch({
+      ...ctx,
+      event: API_RETRY_UNAUTHORIZED_EVENT,
+      authFailureSwitchEnabled: false,
+    });
+
+    expect(observed).toBe(false);
+    expect(ctx.setAccountAuthFailureSwitch).not.toHaveBeenCalled();
+    expect(ctx.close).not.toHaveBeenCalled();
+  });
+
+  it("does not switch on api_retry statuses other than 401", async () => {
+    for (const apiRetryStatus of [429, 529]) {
+      const ctx = context();
+      const observed = await observeClaudeSdkPersistentAuthenticationFailureSwitch({
+        ...ctx,
+        event: { type: "progress", text: "API 요청 재시도 중", apiRetryStatus },
+      });
+
+      expect(observed).toBe(false);
+      expect(ctx.setAccountAuthFailureSwitch).not.toHaveBeenCalled();
+      expect(ctx.close).not.toHaveBeenCalled();
+    }
   });
 });
