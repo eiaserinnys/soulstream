@@ -1,9 +1,8 @@
-import type { McpTestInput, McpTestResult } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, Input } from "@seosoyoung/soul-ui";
 import { mcpRequestErrorText, type McpIcon } from "../../lib/mcp-api";
-import type { Definition, McpConfig, McpProfile, McpServer } from "../../../../packages/wire-schema/src/agent_profile_mcp";
+import type { Definition, McpConfig, McpProfile, McpServer, McpTestInput, McpTestResult } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 import {
   SettingsAlert,
   SettingsDetailHeader,
