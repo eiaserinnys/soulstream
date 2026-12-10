@@ -465,6 +465,7 @@
     "serverCount_one": "{{count}} 个服务器",
     "serverCount_other": "{{count}} 个服务器",
     "rollbackTitle": "要恢复到版本 {{revision}} 吗？",
-    "rollbackDetail": "当前值将替换为该版本的值。"
+    "rollbackDetail": "当前值将替换为该版本的值。",
+    "hideTools": "收起工具名称"
   }
 }

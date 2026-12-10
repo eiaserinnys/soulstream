@@ -465,6 +465,7 @@
     "serverCount_one": "서버 {{count}}개",
     "serverCount_other": "서버 {{count}}개",
     "rollbackTitle": "판 {{revision}}으로 되돌릴까요?",
-    "rollbackDetail": "지금 값은 이 판의 값으로 바뀝니다."
+    "rollbackDetail": "지금 값은 이 판의 값으로 바뀝니다.",
+    "hideTools": "도구 이름 접기"
   }
 }

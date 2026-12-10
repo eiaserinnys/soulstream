@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { McpConfig } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
 import { createApiClient } from '../../../api/client';
 import { useTokens } from '../../../theme';
@@ -44,19 +44,21 @@ export function McpAddProfiles({ serverId, serverUrl, config, setting, onLater, 
       setTimeout(() => focusElement(submit), 0);
     } finally { setBusy(false); }
   };
-  return <SettingsFormGroup title={t('mcp:chooseProfiles')}>
+  return <View testID="mcp-add-profiles-card" style={{ backgroundColor: tokens.colors.surfaceMuted, borderColor: tokens.colors.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: tokens.foundation.radius.root, overflow: 'hidden' }}>
+    <SettingsFormGroup title={t('mcp:chooseProfiles')}>
     {config.profiles.map((profile, index) => <View key={profile.id}>
       <SettingsCheckRow rowRef={index === 0 ? first : undefined} testID={`mcp-add-profile-${profile.id}`} label={profile.name || profile.id} multilineLabel
         checked={selected.includes(profile.id)} divider={false} onPress={() => setSelected(current => current.includes(profile.id)
           ? current.filter(id => id !== profile.id) : [...current, profile.id])}/>
-      {profile.mcp_servers.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spacing.xs }}>
+      {profile.mcp_servers.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spacing.xs, marginLeft: tokens.iconSize.prominent + tokens.spacing.sm }}>
         {profile.mcp_servers.map(id => { const server = config.servers.find(item => item.id === id); return server ? <McpIcon key={id} server={server} serverUrl={serverUrl}/> : null; })}
       </View> : null}
     </View>)}
     {error ? <WrappedText accessibilityRole="alert" style={styles.errorHelp}>{error}</WrappedText> : null}
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spacing.sm }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spacing.sm, justifyContent: 'flex-end' }}>
       <SettingsAction testID="mcp-add-profiles-later" label={t('mcp:later')} blocked={busy} onPress={onLater}/>
       <SettingsAction actionRef={submit} testID="mcp-add-selected-profiles" label={t('mcp:addToSelectedProfiles')} blocked={busy || !selected.length} onPress={() => void add()}/>
     </View>
-  </SettingsFormGroup>;
+    </SettingsFormGroup>
+  </View>;
 }

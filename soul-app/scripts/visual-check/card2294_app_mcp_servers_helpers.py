@@ -21,12 +21,13 @@ FOCUS_JS = """() => { const el = document.activeElement, r = el.getBoundingClien
   return { id: el.dataset.testid ?? null, top: r.top, bottom: r.bottom,
     head: head ? head.getBoundingClientRect().bottom : 0,
     limit: footer ? footer.getBoundingClientRect().top : window.innerHeight }; }"""
-ROW_LAYOUT_JS = """root => { const rows = [...root.querySelectorAll('[data-testid]')].filter(el => /^mcp-server-unit-\\d+$/.test(el.dataset.testid));
+ROW_LAYOUT_JS = """(root, prefix) => { const start = `${prefix}-unit-`;
+  const rows = [...root.querySelectorAll('[data-testid]')].filter(el => el.dataset.testid.startsWith(start) && /^[0-9]+$/.test(el.dataset.testid.slice(start.length)));
   return rows.map((row, index) => {
     const frame = getComputedStyle(row), box = row.getBoundingClientRect();
     const field = row.firstElementChild.getBoundingClientRect();
     const label = row.firstElementChild.firstElementChild.getBoundingClientRect();
-    const remove = row.querySelector('[data-testid^="mcp-server-unit-remove-"]').getBoundingClientRect();
+    const remove = row.querySelector(`[data-testid^="${prefix}-unit-remove-"]`).getBoundingClientRect();
     const inputs = [...row.querySelectorAll('input, textarea')].map(el => el.getBoundingClientRect());
     const gaps = [...row.children].slice(1).map((el, at) => el.getBoundingClientRect().top - [...row.children][at].getBoundingClientRect().bottom);
     const next = index < rows.length - 1 ? rows[index + 1].getBoundingClientRect().top : null;
@@ -88,8 +89,8 @@ def choose_type(page, value):
     page.wait_for_timeout(300)
 
 
-def assert_value_rows(page, lang='ko'):
-    rows = pick(page, 'mcp-panel').evaluate(ROW_LAYOUT_JS)
+def assert_value_rows(page, lang='ko', prefix='mcp-server'):
+    rows = pick(page, 'mcp-panel').evaluate(ROW_LAYOUT_JS, prefix)
     assert rows, '값 행이 없다'
     for row in rows:
         assert row['rightGap'] <= 1, f"지우기 단추가 이름표 줄 오른쪽 끝이 아니다 {row}"

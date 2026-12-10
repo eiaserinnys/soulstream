@@ -88,6 +88,7 @@ export const mcpSettingsReviewApi = {
     if (state() === 'mcp-test-unavailable') throw failure(503, { message: 'unavailable' });
     if (state() === 'mcp-test-fail') return { ok: false as const, latency_ms: 20, error_stage: 'connect' as const, error_message: '공개 예시 연결 실패: 긴 오류 설명이 좁은 화면에서도 자연스럽게 줄을 바꾸며 원인을 알려 줍니다.' };
     if (state() === 'mcp-test-slow') return new Promise<never>(() => {});
+    if (state() === 'mcp-test-few') return { ok: true as const, latency_ms: 42, tool_count: 2, tools: ['public-one', 'public-two'] };
     return { ok: true as const, latency_ms: 42, server_info: { name: '공개 예시 서버', version: '1' }, tool_count: 12,
       tools: Array.from({ length: 12 }, (_, index) => index === 11 ? 'public-tool-with-a-very-long-identifier-for-wrapping-on-narrow-screens' : `public-tool-${index + 1}`) };
   },

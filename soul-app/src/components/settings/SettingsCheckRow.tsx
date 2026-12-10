@@ -5,10 +5,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTokens, type DesignTokens } from '../../theme';
 
 /** One choice of a multi-check list. The whole row toggles; a locked row keeps its value and stays focusable. */
-export function SettingsCheckRow({ label, help, checked, onPress, disabled = false, divider = true, testID, identifierLabel = false, identifierPart, multilineLabel = false, rowRef }: {
+export function SettingsCheckRow({ label, help, checked, onPress, disabled = false, divider = true, testID, identifierLabel = false, multilineLabel = false, rowRef, accessibilityLabel = label }: {
   rowRef?: Ref<View>;
   multilineLabel?: boolean;
-  identifierPart?: string;
+  accessibilityLabel?: string;
   /** 라벨이 식별자 값이면 고정폭으로 쓴다. */ identifierLabel?: boolean;
   label: string; /** 라벨 아래 한 줄 설명. 없으면 라벨만 선다. */ help?: string; checked: boolean; onPress(): void; disabled?: boolean; divider?: boolean; testID?: string;
 }) {
@@ -31,16 +31,14 @@ export function SettingsCheckRow({ label, help, checked, onPress, disabled = fal
       press?.();
     },
   } : {};
-  return <TouchableOpacity {...(webProps as object)} ref={node => { row.current = node; if (typeof rowRef === 'function') rowRef(node); else if (rowRef) rowRef.current = node; }} testID={testID} accessibilityRole="checkbox" accessibilityLabel={label}
+  return <TouchableOpacity {...(webProps as object)} ref={node => { row.current = node; if (typeof rowRef === 'function') rowRef(node); else if (rowRef) rowRef.current = node; }} testID={testID} accessibilityRole="checkbox" accessibilityLabel={accessibilityLabel}
     accessibilityState={{ checked, disabled }} onPress={press} style={[styles.row, help ? styles.helped : undefined, !divider && styles.last, disabled && styles.locked]}>
     <View style={[styles.box, checked && styles.checked]}>
       {checked ? <Ionicons name="checkmark" size={t.foundation.typography.label.fontSize} color={t.colors.accentText} /> : null}
     </View>
     <View style={styles.text}>
       <Text numberOfLines={multilineLabel ? undefined : 1} lineBreakStrategyIOS="hangul-word" style={[styles.label, identifierLabel && styles.identifier,
-        multilineLabel && Platform.OS === 'web' ? ({ wordBreak: 'keep-all', overflowWrap: 'anywhere' } as TextStyle) : undefined]}>{identifierPart && label.includes(identifierPart) ? <>
-        {label.split(identifierPart)[0]}<Text style={styles.identifier}>{identifierPart}</Text>{label.split(identifierPart).slice(1).join(identifierPart)}
-      </> : label}</Text>
+        multilineLabel && Platform.OS === 'web' ? ({ wordBreak: 'keep-all', overflowWrap: 'anywhere' } as TextStyle) : undefined]}>{label}</Text>
       {help ? <Text style={styles.help}>{help}</Text> : null}
     </View>
   </TouchableOpacity>;

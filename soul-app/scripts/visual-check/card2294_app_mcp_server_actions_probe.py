@@ -9,13 +9,18 @@ from card2294_app_agents_helpers import png, words
 from card2294_app_git_helpers import LANGS, WIDTHS, scroll_to, shot
 from card2294_app_instructions_helpers import active
 from card2294_app_mcp_helpers import SERVER, PROFILE_A, PROFILE_B, assert_panel, finish, is_mono, pick
-from card2294_app_mcp_servers_helpers import ALLOWED, assert_no_secret_entry, open_new, open_server, save_button
+from card2294_app_mcp_servers_helpers import ALLOWED, FOCUS_JS, assert_no_secret_entry, assert_value_rows, open_new, open_server, save_button
 from card2294_app_nav_probe import ROOT, THEMES
+from card2294_app_mcp_actions_layout import layout, segments, labels, buttons, disclosure, busy, profile_box, consumers
 
 CHECK_ALLOW = (*ALLOWED, {
     'rule': 'contrast',
     'selector': '[data-testid^="mcp-add-profile-"] > div:first-child > div',
     'why': '공용 SettingsCheckRow의 기존 선택 표시와 같은 accent 토큰이다.',
+}, {
+    'rule': 'contrast',
+    'selector': '[data-testid^="outbound-event-"] > div:first-child > div',
+    'why': '변경 밖 나가는 웹훅 화면에서 기존 공용 체크 표시의 accent 토큰이다.',
 })
 
 
@@ -44,7 +49,7 @@ def connection(page, ctx):
         scroll_to(page, button)
         button.click()
         expect(pick(page, 'mcp-server-view')).to_contain_text(words('mcp', 'showTools', lang))
-        pick(page, 'mcp-server-view').get_by_text(words('mcp', 'showTools', lang), exact=True).click()
+        pick(page, 'mcp-server-tools-disclosure').click()
         expect(pick(page, 'mcp-server-view')).to_contain_text('public-tool-with-a-very-long-identifier-for-wrapping-on-narrow-screens')
         assert_panel(page, ctx, lang)
         shot(page, ctx, f'{lang}-success')
@@ -127,10 +132,14 @@ def reference_and_picker(page, ctx):
     reference = pick(page, 'mcp-server-override-public-node-unit-reference-0')
     scroll_to(page, reference)
     reference.fill('public-absent-token')
+    assert_value_rows(page, prefix='mcp-server-override-public-node')
     save_button(page).click()
     expect(pick(page, 'mcp-server-override-public-node-unit-error-0')).to_be_visible()
     page.wait_for_timeout(300)
     assert active(page)['id'] == 'mcp-server-override-public-node-unit-reference-0'
+    focus = page.evaluate(FOCUS_JS)
+    error = pick(page, 'mcp-server-override-public-node-unit-error-0').bounding_box()
+    assert focus['top'] >= focus['head'] and error['y'] + error['height'] <= focus['limit'], f'참조 오류 위치 {focus} {error}'
     assert_no_secret_entry(page)
     shot(page, ctx, 'reference')
     return finish(page)
@@ -190,3 +199,12 @@ def scenario(probe):
     probe.state('profile-partial', profile_partial, widths=[360, 1210], themes=['light'], allow=CHECK_ALLOW)
     probe.state('resize', resize, widths=[1210], themes=['light'], allow=CHECK_ALLOW)
     probe.state('profile-success', profile_success, widths=[360, 1210], themes=['light'], allow=CHECK_ALLOW)
+
+    probe.state('T1-layout', layout, widths=WIDTHS, themes=THEMES, allow=CHECK_ALLOW)
+    probe.state('T2-segments', segments, widths=[360, 390], themes=THEMES, allow=CHECK_ALLOW)
+    probe.state('T3-labels', labels, widths=[360], themes=['light'], allow=CHECK_ALLOW)
+    probe.state('T4-buttons', buttons, widths=WIDTHS, themes=THEMES, allow=CHECK_ALLOW)
+    probe.state('T5-disclosure', disclosure, widths=[360, 1210], themes=['light'], allow=CHECK_ALLOW)
+    probe.state('T6-busy', busy, widths=[360, 1210], themes=['light'], allow=CHECK_ALLOW)
+    probe.state('T7-profile-box', profile_box, widths=WIDTHS, themes=['light'], allow=CHECK_ALLOW)
+    probe.state('T-shared-consumers', consumers, widths=[360, 1210], themes=THEMES, allow=CHECK_ALLOW)

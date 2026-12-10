@@ -14,7 +14,8 @@ import { McpServerValueRow } from './McpServerValueRow';
 import type { McpAddKind } from './useMcpServerEditor';
 
 /** 서버 정의: 전송 방식, 주소나 명령, 값 행, 타임아웃과 도구 목록 캐시. */
-export function McpServerDefinition({ value, secretNames, problemOf, onChange, onAdd, onUpdateUnit, onRemoveUnit, onReferenceRef, prefix = "mcp-server" }: {
+export function McpServerDefinition({ value, secretNames, problemOf, onChange, onAdd, onUpdateUnit, onRemoveUnit, onReferenceRef, prefix = "mcp-server", embedded = false }: {
+  embedded?: boolean;
   prefix?: string;
   value: DefinitionDraft;
   secretNames: string[];
@@ -52,7 +53,7 @@ export function McpServerDefinition({ value, secretNames, problemOf, onChange, o
   };
   const args = Array.isArray(value.config.args) ? value.config.args.map(String) : [];
 
-  return <SettingsFormGroup title={translate('mcp:connectionAndAuth')}>
+  const fields = <>
     <SettingsField label={translate('mcp:transport')}>
       <SettingsPickerTrigger testID={`${prefix}-type`} accessibilityLabel={translate('mcp:transport')}
         onPress={() => setTypeSheet(true)} chevronStyle={styles.body}>
@@ -99,5 +100,7 @@ export function McpServerDefinition({ value, secretNames, problemOf, onChange, o
         <Text style={styles.body}>{type}</Text>
       </GroupedGlassRow>)}</GroupedGlassSheet>
     </SettingsPickerSheet> : null}
-  </SettingsFormGroup>;
+  </>;
+  return embedded ? <View style={{ gap: t.spacing.md }}>{fields}</View>
+    : <SettingsFormGroup title={translate('mcp:connectionAndAuth')}>{fields}</SettingsFormGroup>;
 }
