@@ -3,7 +3,7 @@ import { basename, dirname, extname, join } from "node:path";
 
 import { parse } from "yaml";
 import { z } from "zod";
-import { resolveModelPreset, type ModelPreset } from "@soulstream/model-catalog";
+import { findModelPreset, resolveModelPreset, type ModelPreset } from "@soulstream/model-catalog";
 import { knownModelCatalog, type ModelCatalogSource } from "../model/model_catalog_source.js";
 import {
   isSelectableSummaryPreset,
@@ -195,7 +195,8 @@ function loadFileConfig(configPath: string, modelCatalog: ModelCatalogSource): L
   const catalog = knownModelCatalog(modelCatalog);
   const provider = overlay.provider ?? base.provider;
   const resolveTaskModel = (presetId: string | undefined, expectedBackend: typeof provider): string | undefined => {
-    const preset = catalog.presets.find((entry) => entry.id === presetId);
+    if (presetId === undefined) return undefined;
+    const preset = findModelPreset(catalog.presets, catalog.preset_aliases, presetId);
     if (preset === undefined) return undefined;
     if (preset.backend !== expectedBackend) {
       throw new Error(`Task model preset backend ${preset.backend} does not match provider ${expectedBackend}`);
@@ -277,7 +278,7 @@ export class TurnSummaryConfigService {
 export function resolveStages(catalog: Catalog, presetIds: readonly string[], logger?: TurnSummaryLogger, warnedPresets = new Set<string>()): TurnSummaryStage[] {
   const stages: TurnSummaryStage[] = [];
   for (const presetId of presetIds) {
-    const preset = catalog.presets.find((entry) => entry.id === presetId);
+    const preset = findModelPreset(catalog.presets, catalog.preset_aliases, presetId);
     if (preset === undefined || !isSelectableSummaryPreset(preset)) {
       if (!warnedPresets.has(presetId)) {
         warnedPresets.add(presetId);

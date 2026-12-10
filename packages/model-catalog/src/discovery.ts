@@ -13,7 +13,7 @@ export function mergeDiscoveredModels(
   catalog: ModelCatalogConfig,
   discovered: readonly DiscoveredModel[],
 ): ModelCatalogConfig {
-  const takenIds = new Set(["default", ...catalog.presets.map((preset) => preset.id)]);
+  const takenIds = new Set(["default", ...catalog.presets.map((preset) => preset.id), ...(catalog.preset_aliases ?? []).map((alias) => alias.id)]);
   const automatic: ModelPreset[] = [];
   for (const found of discovered) {
     if (found.backend === "claude" && found.model === "default") continue;

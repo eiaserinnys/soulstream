@@ -13,6 +13,7 @@ import {
   errorRows, isNewRow, readDocument, splitIssues, withoutFieldErrors, writeDocument,
   type CatalogForm, type CatalogView, type FieldErrors,
 } from "./model-catalog-document";
+import { ModelCatalogAliasesSection } from "./ModelCatalogAliasesSection";
 import { ModelCatalogDefaultsSection } from "./ModelCatalogDefaultsSection";
 import { ModelCatalogDiscoveredSection } from "./ModelCatalogDiscoveredSection";
 import { ModelCatalogPresetsSection } from "./ModelCatalogPresetsSection";
@@ -22,9 +23,10 @@ type SaveFailure = { syntax: string } | { fields: FieldErrors; lines: string[] }
 type FocusTarget = "editor" | "reload" | "invalid" | { selector: string };
 
 const noErrors: FieldErrors = new Map();
-const firstView: CatalogView = { preset: 0, model: 0, query: "" };
-const viewKey = { presets: "preset", models: "model" } as const;
-const sectionName = { presets: "presets", models: "prices" } as const;
+const firstView: CatalogView = { preset: 0, model: 0, alias: 0, query: "" };
+const viewKey = { presets: "preset", models: "model", preset_aliases: "alias" } as const;
+const sectionName = { presets: "presets", models: "prices", preset_aliases: "aliases" } as const;
+const newRowField = { presets: "id", models: "model", preset_aliases: "id" } as const;
 
 export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof fetch }) {
   const { t } = useTranslation();
@@ -120,7 +122,8 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
           setFailure(split);
           const [preset] = errorRows(split.fields, "presets");
           const [model] = errorRows(split.fields, "models");
-          setViewState(current => ({ preset: preset ?? current.preset, model: model ?? current.model, query: "" }));
+          const [alias] = errorRows(split.fields, "preset_aliases");
+          setViewState(current => ({ preset: preset ?? current.preset, model: model ?? current.model, alias: alias ?? current.alias, query: "" }));
           next = "invalid";
         } else {
           setFailure({ message: serverMessage(error, t("admin.modelCatalog.saveError")) });
@@ -162,7 +165,7 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
     rewrite(next => { next[name] = [...list(next[name]), row]; });
     setAdded(name, 1);
     setView({ [viewKey[name]]: index, query: "" });
-    setFocusTarget({ selector: `[id="model-catalog-${name}.${index}.${name === "presets" ? "id" : "model"}"]` });
+    setFocusTarget({ selector: `[id="model-catalog-${name}.${index}.${newRowField[name]}"]` });
   }
 
   function removeRow(name: CatalogList, index: number) {
@@ -202,6 +205,7 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
       {parsed ? null : <p role="status">{t("admin.modelCatalog.formLocked")}</p>}
       <fieldset disabled={!parsed} className="min-w-0 space-y-6">
         <ModelCatalogPresetsSection form={form} />
+        <ModelCatalogAliasesSection form={form} />
         <ModelCatalogDiscoveredSection form={form} models={discovered} failed={discoveredFailed} disabled={!parsed || pending || conflict} retry={loadDiscovered} />
         <ModelCatalogPricesSection form={form} />
         <ModelCatalogDefaultsSection form={form} />

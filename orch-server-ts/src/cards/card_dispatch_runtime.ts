@@ -18,6 +18,7 @@ import {
 import { AttachmentReadError, normalizeAttachmentLegacyPath } from "../attachments/attachment_read_service.js";
 import { createLiveAttachmentReadRepository } from "../runtime/live_attachment_read_repository.js";
 import { resolveCardSessionTarget } from "./card_session_target.js";
+import { resolveCardTarget } from "./card_target_resolution.js";
 import { cardChangeDeliveryRegistration, cardChangeIntervenePayload, sendCardChangeOnce } from "./card_change_delivery.js";
 import { registerSessionDelivery } from "../control_plane/repositories/session_delivery_relation_repository.js";
 import { SessionDeliveryRepository } from "../control_plane/repositories/session_delivery_repository.js";
@@ -61,7 +62,7 @@ import type { OrchestrationCandidate } from "@soulstream/wire-schema/card-orches
 import { CardWorkDispatchService, type DispatchWorkActor } from "./card_work_dispatch_service.js";
 import { canonicalWorkErrorDeliveryId, recordConfirmedErrorTx } from "./card_work_error_delivery.js";
 import type { RepositorySql } from "./control_plane/card_types.js";
-import { DEFAULT_EXECUTION_NODE_UNSET_MESSAGE, type DefaultExecutionNodeLookup } from "../settings/default_execution_node_settings.js";
+import type { DefaultExecutionNodeLookup } from "../settings/default_execution_node_settings.js";
 import type { PublishPersistentReports } from "../session/persistent_report_service.js";
 
 function systemCallerInfo(ownerEmail:string|null) {
@@ -220,41 +221,7 @@ export async function createCardDispatchRuntime(options: {
     },
     abandonDelivery: async (deliveryId, reason) => { await new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient).markUncertain(deliveryId, undefined, reason); },
     warn: options.warn,
-    resolveTarget: (card, modelPreset) => {
-      // Central agent identities have no default-node field; the configured card node wins, then the install default.
-      const nodeId = card.node_id ?? options.defaultExecutionNodeId();
-      const agentId = card.assignee_agent_id!;
-      const preset = modelPreset ?? card.model_preset;
-      if (!nodeId) {
-        options.warn(`card ${card.id} dispatch refused: ${DEFAULT_EXECUTION_NODE_UNSET_MESSAGE}`);
-        return { nodeId: "", agentId, modelPreset: preset ?? null, available: false, reason: DEFAULT_EXECUTION_NODE_UNSET_MESSAGE };
-      }
-      try {
-        const selection = options.router.selectNodeForCreate({
-          nodeId,
-          profileId: agentId,
-          ...(preset ? { modelPresetId: preset } : {}),
-        });
-        const availability = selection.modelPresetId
-          ? options.availability.resolveForNode(nodeId, selection.modelPresetId)
-          : null;
-        return {
-          nodeId,
-          agentId: selection.profileId,
-          modelPreset: selection.modelPresetId ?? null,
-          available: availability?.available ?? true,
-          reason: availability?.reason_label ?? availability?.reason ?? null,
-        };
-      } catch (error) {
-        return {
-          nodeId,
-          agentId,
-          modelPreset: preset ?? null,
-          available: false,
-          reason: String(error),
-        };
-      }
-    },
+    resolveTarget: (card, modelPreset) => resolveCardTarget(options, card, modelPreset),
     prepareAttachments: async (card, targetNodeId) => {
       await prepareCardInput(card.id, card.attachments ?? [], targetNodeId, card.assignee_session_id ?? undefined);
     },

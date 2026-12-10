@@ -414,16 +414,19 @@ async function choosePersistentCandidate(
   const worktreeBound = typeof row.worktree_id === "string" && row.worktree_id !== "";
   for (const candidate of candidates) {
     const nodeId = candidate.node_id ?? (typeof row.node_id === "string" ? row.node_id : "");
-    const key = `${nodeId}:${candidate.model_preset}`;
-    if (!nodeId || excluded.has(key) || !options.registry.getConnectedNode(nodeId)) continue;
+    if (!nodeId || !options.registry.getConnectedNode(nodeId)) continue;
     if (worktreeBound && nodeId !== row.node_id) continue;
     const profiles = await fallback.listAgentProfiles(nodeId);
     const agentId = typeof row.agent_id === "string" ? row.agent_id : "";
     if (!profiles || !agentId || !(agentId in profiles)) continue;
     try {
-      const preset = availability.resolveStaticForNode(nodeId, candidate.model_preset, { requireAvailable: true });
-      availability.requireAvailable(nodeId, candidate.model_preset);
-      return { candidate, nodeId, preset };
+      const advertised = availability.resolveStaticForNode(nodeId, candidate.model_preset, { requireAvailable: true });
+      // A saved family name becomes its numbered preset here, so session rows are compared and written by one id.
+      const presetId = advertised.alias_of ?? candidate.model_preset;
+      if (excluded.has(`${nodeId}:${presetId}`)) continue;
+      availability.requireAvailable(nodeId, presetId);
+      const preset = advertised.alias_of === undefined ? advertised : { ...advertised, id: presetId };
+      return { candidate: { ...candidate, model_preset: presetId }, nodeId, preset };
     } catch (error) {
       if (error instanceof ModelPresetAvailabilityError) continue;
       throw error;

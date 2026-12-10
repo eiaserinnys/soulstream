@@ -10,7 +10,7 @@ export function mergeKnownPresets(
   const known = new Map(documentPresets.map((preset) => [preset.id, preset]));
   for (const value of advertisedLists.flat()) {
     const advertised = parseStaticPreset(value);
-    if (advertised && !known.has(advertised.id)) known.set(advertised.id, toModelPreset(advertised));
+    if (advertised && advertised.alias_of === undefined && !known.has(advertised.id)) known.set(advertised.id, toModelPreset(advertised));
   }
   return [...known.values()];
 }

@@ -14,16 +14,16 @@ const taskLabels = {
 export function ModelCatalogDefaultsSection({ form }: { form: CatalogForm }) {
   const { t } = useTranslation();
   const { document: catalog, errors, disabled } = form;
-  const presetIds = unique(strings(rowsOf(catalog, "presets").map(row => row.id)));
+  const choices = unique(strings([...rowsOf(catalog, "preset_aliases"), ...rowsOf(catalog, "presets")].map(row => row.id)));
 
   return <section data-catalog-section="defaults" aria-label={t("admin.modelCatalog.defaults")} className="min-w-0">
     <SectionHeading title={t("admin.modelCatalog.defaults")} />
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <SelectField fieldKey="persistent_defaults.model_preset" errors={errors} disabled={disabled} optional label={t("admin.modelCatalog.persistentPreset")}
-        value={text(asRecord(catalog.persistent_defaults)?.model_preset)} options={presetIds}
+        value={text(asRecord(catalog.persistent_defaults)?.model_preset)} options={choices}
         onChange={value => form.change("persistent_defaults.model_preset", draft => setKey(childRecord(draft, "persistent_defaults"), "model_preset", value))} />
       {TASK_KEYS.map(task => <SelectField key={task} fieldKey={`task_defaults.${task}.model_preset`} errors={errors} disabled={disabled} optional label={t(taskLabels[task])}
-        value={text(asRecord(asRecord(catalog.task_defaults)?.[task])?.model_preset)} options={presetIds}
+        value={text(asRecord(asRecord(catalog.task_defaults)?.[task])?.model_preset)} options={choices}
         onChange={value => form.change(`task_defaults.${task}.model_preset`, draft => setKey(childRecord(childRecord(draft, "task_defaults"), task), "model_preset", value))} />)}
     </div>
   </section>;

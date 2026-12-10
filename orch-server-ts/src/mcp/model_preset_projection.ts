@@ -6,7 +6,7 @@ export interface ModelPresetProjection {
 }
 
 const COMPACT_FIELDS = [
-  "id", "label", "backend", "available", "reason", "reason_label",
+  "id", "label", "alias_of", "backend", "available", "reason", "reason_label",
   "resets_at", "usage_warning", "supported_efforts", "default_effort",
 ] as const;
 

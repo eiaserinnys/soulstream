@@ -735,6 +735,10 @@
             "properties": {
               "id": { "type": "string" },
               "label": { "type": "string" },
+              "alias_of": {
+                "type": "string",
+                "description": "패밀리 이름 항목일 때 가리키는 넘버링 preset id. 세션에는 이 id가 저장된다."
+              },
               "backend": {
                 "type": "string",
                 "enum": ["claude", "codex", "antigravity", "opencode"]

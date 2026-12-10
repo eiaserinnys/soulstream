@@ -24,6 +24,7 @@ def open_tab(page, ctx, query=""):
     fake = Fake(user_prefs={"wallpaper": {"mode": "bokeh"}, "uploaded": False})
     page.route("**/api/**", fake.handle)
     page.route("**/cogito/**", fake.handle)
+    page.route("**/api/bootstrap", lambda route: route.fulfill(json={}))
     page.add_init_script("""localStorage.setItem('soul-language', 'ko'); localStorage.setItem('ls.webglGlass', '0');
       Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
         addEventListener() {}, removeEventListener() {}, register: async () => ({ update: async () => {}, addEventListener() {} })
@@ -129,6 +130,7 @@ def aligned(tab):
     box = tab.bounding_box()
     right = box["x"] + box["width"]
     for item in (tab.locator('[data-catalog-section="presets"] > div:first-child > button'),
+                 tab.locator('[data-catalog-section="aliases"] > div:first-child > button'),
                  tab.locator('[data-catalog-section="prices"] > div:first-child > button'),
                  button(tab, "저장"), button(tab, "새 문서 만들기")):
         if item.count():
