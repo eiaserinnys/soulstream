@@ -1,6 +1,7 @@
 import {
   ANTIGRAVITY_GATEWAY_TOOL_SEPARATOR,
   antigravityGatewayServerName,
+  antigravityInternalServerName,
 } from "./mcp_gateway.js";
 import { SHELL_COMMAND_ALLOW_SOURCE } from "../shell_rules/command_allow_source.js";
 import { PROCESS_KILL_DENIAL_SOURCE } from "../shell_rules/process_kill_denial.js";
@@ -66,6 +67,7 @@ export interface AntigravityGateMcpPolicy {
   allow: string[];
   deny: string[];
   gatewayServer: string;
+  internalServers: Record<string, string>;
   toolSeparator: string;
 }
 
@@ -87,6 +89,7 @@ export interface AntigravityToolPolicyInput {
   allowedTools: readonly string[];
   disallowedTools?: readonly string[];
   agentId: string;
+  internalServerName?: string;
 }
 
 export function computeAntigravityToolPolicy(input: AntigravityToolPolicyInput): AntigravityToolPolicy {
@@ -98,6 +101,8 @@ export function computeAntigravityToolPolicy(input: AntigravityToolPolicyInput):
     allow: [],
     deny: [],
     gatewayServer: antigravityGatewayServerName(input.agentId),
+    internalServers: input.internalServerName === undefined
+      ? {} : { [antigravityInternalServerName(input.agentId)]: input.internalServerName },
     toolSeparator: ANTIGRAVITY_GATEWAY_TOOL_SEPARATOR,
   };
 
@@ -331,6 +336,8 @@ if (name === "call_mcp_tool") {
     server = tool.slice(0, index);
     tool = tool.slice(index + separator.length);
   }
+  const internalServers = policy.mcp.internalServers || {};
+  if (Object.prototype.hasOwnProperty.call(internalServers, server)) server = internalServers[server];
   const target = "mcp__" + server + separator + tool;
   for (const pattern of policy.mcp.deny) {
     if (wildcard(pattern, target)) deny("mcp tool denied");

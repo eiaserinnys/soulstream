@@ -11,7 +11,7 @@ import {
 } from "../soulstream_internal_mcp.js";
 import { ANTIGRAVITY_AGENT_TOOLS } from "./agent_tools.js";
 import { ANTIGRAVITY_MCP_GATEWAY_CONFIG_ENV, type AntigravityMcpProxyLaunch } from "./mcp_schema_proxy_launch.js";
-import { antigravityGatewayServerName, type AntigravityMcpGatewayUpstream } from "./mcp_gateway.js";
+import { antigravityGatewayServerName, antigravityInternalServerName, type AntigravityMcpGatewayUpstream } from "./mcp_gateway.js";
 
 export interface DefinitionOptions {
   agentId: string;
@@ -48,7 +48,7 @@ export function antigravityMcpServers(options: DefinitionOptions): AntigravityMc
     if (!name || !isSoulstreamInternalMcpServer({ name, type: server.type })) continue;
     if (!("url" in server) || !server.url) throw new Error(`Antigravity MCP server ${name} requires a URL`);
     if (!options.internalMcpUrl) throw new Error("Antigravity internal MCP URL is required");
-    servers.push({ name, url: normalizeSoulstreamInternalMcpUrl(options.internalMcpUrl),
+    servers.push({ name: antigravityInternalServerName(options.agentId), url: normalizeSoulstreamInternalMcpUrl(options.internalMcpUrl),
       headers: mergeSoulstreamAgentSessionHeader(server.headers, options.agentSessionId) });
   }
   const launch = options.mcpGatewayLaunch;

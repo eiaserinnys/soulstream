@@ -2,8 +2,9 @@ import { existsSync, readFileSync, statSync, chmodSync, writeFileSync } from "no
 import { join } from "node:path";
 import { parse } from "yaml";
 import { describe, expect, it, vi } from "vitest";
-import { antigravityMcpGatewayUpstreams, writeAntigravityAgentDefinition, writeAntigravityMcpGatewayConfig } from "../../../src/engine/antigravity/agent_definition.js";
+import { antigravityMcpGatewayUpstreams, antigravityMcpServers, writeAntigravityAgentDefinition, writeAntigravityMcpGatewayConfig } from "../../../src/engine/antigravity/agent_definition.js";
 import { ANTIGRAVITY_AGENT_TOOLS } from "../../../src/engine/antigravity/agent_tools.js";
+import { antigravityInternalServerName } from "../../../src/engine/antigravity/mcp_gateway.js";
 import { makeTempDirSync } from "../../helpers/temp_dir.js";
 
 const testHome = makeTempDirSync("agy-definition-home-");
@@ -27,12 +28,26 @@ describe("Antigravity gateway definition", () => {
     const parsed = frontmatter(file);
     expect(parsed.tools).toEqual([...ANTIGRAVITY_AGENT_TOOLS]);
     expect(parsed.mcpServers).toEqual([
-      { name: "soulstream", url: "http://127.0.0.1:4206/mcp/internal", headers: { Authorization: "fixture-secret", "x-soulstream-agent-session-id": "session-test" } },
+      { name: antigravityInternalServerName(base.agentId), url: "http://127.0.0.1:4206/mcp/internal", headers: { Authorization: "fixture-secret", "x-soulstream-agent-session-id": "session-test" } },
       { name: "p-test-ag-9bcb1d", ...launch, env: { SOULSTREAM_ANTIGRAVITY_MCP_GATEWAY_CONFIG: base.gatewayConfigPath } },
     ]);
     expect(statSync(file).mode & 0o777).toBe(0o600);
     await definition.remove();
     expect(existsSync(file)).toBe(false);
+  });
+  it("uses a distinct internal server name per profile", () => {
+    const internalName = (agentId: string) => antigravityMcpServers({
+      ...base, agentId, resolvedMcpServers: servers, internalMcpUrl: "http://127.0.0.1:4206/mcp",
+    }).find(server => server.url !== undefined)?.name;
+    const first = internalName("fixture-alpha");
+    const second = internalName("fixture-beta");
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    expect(first).not.toBe(second);
+    for (const name of [first!, second!]) {
+      expect(name.length).toBeLessThanOrEqual(16);
+      expect(name.startsWith("profile-")).toBe(false);
+    }
   });
   it("always reserves the gateway for enabled empty profiles and omits all MCP when disabled", async () => {
     const empty = await writeAntigravityAgentDefinition(base);
@@ -88,7 +103,7 @@ describe("Antigravity gateway definition", () => {
     const definition = await writeAntigravityAgentDefinition({ ...base, resolvedMcpServers: sseServers, internalMcpUrl: "http://127.0.0.1:4206/mcp" });
     const parsed = frontmatter(join(definition.directory, `${definition.name}.md`));
     expect(parsed.mcpServers).toEqual([
-      { name: " soulstream ", url: "http://127.0.0.1:4206/mcp/internal", headers: { Authorization: "fixture-secret", "x-soulstream-agent-session-id": "session-test" } },
+      { name: antigravityInternalServerName(base.agentId), url: "http://127.0.0.1:4206/mcp/internal", headers: { Authorization: "fixture-secret", "x-soulstream-agent-session-id": "session-test" } },
       { name: "p-test-ag-9bcb1d", ...launch, env: { SOULSTREAM_ANTIGRAVITY_MCP_GATEWAY_CONFIG: base.gatewayConfigPath } },
     ]);
     logger.warn.mockClear();

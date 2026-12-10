@@ -118,6 +118,31 @@ describe("Antigravity restricted tool policy", () => {
     }
   });
 
+  it("maps the internal server alias back to its original name in the gate", () => {
+    const directory = makeTempDirSync("agy-gate-internal-");
+    const gatePath = join(directory, "tool-gate.cjs");
+    const policyPath = join(directory, "policy.json");
+    const parentConversationFile = join(directory, "parent-conversation");
+    const { gate } = computeAntigravityToolPolicy({
+      allowedTools: ["mcp__soulstream__set_card_status"],
+      disallowedTools: ["mcp__soulstream__delete_session"],
+      agentId: "fixture-profile-a",
+      internalServerName: "soulstream",
+    });
+    writeFileSync(gatePath, ANTIGRAVITY_TOOL_GATE_SOURCE);
+    writeFileSync(parentConversationFile, "parent");
+    writeFileSync(policyPath, JSON.stringify({ ...gate, allowedTools: [], parentConversationFile }));
+    const alias = Object.keys(gate.mcp.internalServers)[0]!;
+    const decide = (ToolName: string) => JSON.parse(spawnSync(
+      process.execPath,
+      [gatePath, policyPath],
+      { input: JSON.stringify({ toolCall: { name: "call_mcp_tool", args: { ServerName: alias, ToolName, Arguments: {} } } }), encoding: "utf8" },
+    ).stdout) as { decision: string; reason?: string };
+
+    expect(decide("set_card_status")).toEqual({ decision: "allow" });
+    expect(decide("delete_session")).toEqual({ decision: "deny", reason: "mcp tool denied" });
+  });
+
   it("maps a Claude eye definition's tools for a subagent", () => {
     expect(antigravitySubagentTools(["Read", "Grep", "Glob", "Bash"])).toEqual([
       "view_file",
