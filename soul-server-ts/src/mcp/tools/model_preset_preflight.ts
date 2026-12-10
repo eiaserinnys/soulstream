@@ -5,6 +5,26 @@ import type { McpRuntime, OrchProxyConfig } from "../runtime.js";
 import { fetchOrchResponse } from "../../control_plane/persistence_host_transport.js";
 
 const MODEL_PRESET_PREFLIGHT_TIMEOUT_MS = 2_000;
+const MODEL_PRESET_REFRESH_TIMEOUT_MS = 15_000;
+
+/** 고른 preset의 까닭을 만드는 데 쓰는, 조회에서 알게 된 사실. */
+export interface PresetSelectionEvidence {
+  skipped?: { preset: string; reason: string }[];
+  unchecked?: true;
+  refreshed?: true;
+}
+
+export function describePresetSelection(
+  requestedPresetId: string | undefined,
+  { skipped, unchecked, refreshed }: PresetSelectionEvidence,
+) {
+  const unskippedKind = requestedPresetId === undefined ? "agent_default" : "requested";
+  return {
+    kind: unchecked ? "unchecked" : skipped ? "fallback" : unskippedKind,
+    ...(skipped ? { skipped } : {}),
+    ...(refreshed ? { refreshed } : {}),
+  };
+}
 
 type ModelPresetLookup = {
   nodeId: string;
@@ -16,6 +36,7 @@ type ModelPresetPreflightInput = ModelPresetLookup & {
   selectedPresetId: string | undefined;
   /** Whether this node's catalogue lists the preset under the Antigravity backend. */
   isAntigravityPreset?: (presetId: string) => boolean;
+  onSelection?: (evidence: PresetSelectionEvidence) => void;
 };
 
 type ModelPresetFallbackPreflightInput = ModelPresetLookup & {
@@ -23,6 +44,7 @@ type ModelPresetFallbackPreflightInput = ModelPresetLookup & {
   initialPresetId: string | undefined;
   fallbackPresetIds: readonly string[];
   isAntigravityPreset?: (presetId: string) => boolean;
+  onSelection?: (evidence: PresetSelectionEvidence) => void;
 };
 
 /** 선택 계산에 필요한 advertised preset의 정규화 형태. */
@@ -56,15 +78,16 @@ export function normalizeAdvertisedPresets(
 export async function loadAdvertisedPresets({
   nodeId,
   orch,
-}: ModelPresetLookup): Promise<unknown[] | null> {
+  refresh = false,
+}: ModelPresetLookup & { refresh?: boolean }): Promise<unknown[] | null> {
   if (!orch) return null;
   try {
     const response = await fetchOrchResponse(
       orch,
       "GET",
-      `/api/nodes/${encodeURIComponent(nodeId)}/model-presets`,
+      `/api/nodes/${encodeURIComponent(nodeId)}/model-presets${refresh ? "?refresh=1" : ""}`,
       undefined,
-      { timeoutMs: MODEL_PRESET_PREFLIGHT_TIMEOUT_MS },
+      { timeoutMs: refresh ? MODEL_PRESET_REFRESH_TIMEOUT_MS : MODEL_PRESET_PREFLIGHT_TIMEOUT_MS },
     );
     if (!response.ok) return null;
     const body: unknown = await response.json();
@@ -113,16 +136,69 @@ function limitRejectionMessage(
   return `Model preset '${presetId}' is unavailable on node ${nodeId}: ${reasonLabel}${resetLabel}`;
 }
 
+/** 한도 표시가 판정을 바꿨으면 orch에 표본 재조회를 청해 한 번 더 읽는다. */
+async function loadPresetsRefreshingLimits(
+  lookup: ModelPresetLookup,
+  isHeldByLimit: (presets: readonly unknown[]) => boolean,
+): Promise<{ presets: unknown[] | null; refreshed?: true }> {
+  const first = await loadAdvertisedPresets(lookup);
+  if (first === null || !isHeldByLimit(first)) return { presets: first };
+  const second = await loadAdvertisedPresets({ ...lookup, refresh: true });
+  return second === null ? { presets: first } : { presets: second, refreshed: true };
+}
+
+function findPreset(
+  presets: readonly unknown[],
+  presetId: string,
+): Record<string, unknown> | undefined {
+  return presets.filter(isRecord).find((candidate) => candidate.id === presetId);
+}
+
+/** 대체 순서의 첫 후보를 한도 까닭으로 거부했거나 건너뛰었는지. */
+function isFirstCandidateHeldByLimit(
+  nodeId: string,
+  candidateIds: readonly string[],
+  presets: readonly unknown[],
+): boolean {
+  const firstId = candidateIds[0]!;
+  const first = findPreset(presets, firstId);
+  if (first === undefined) return false;
+  if (chooseUsablePresetId(candidateIds, normalizeAdvertisedPresets(presets)) === firstId) {
+    return limitRejectionMessage(nodeId, firstId, first) !== null;
+  }
+  return first.available === true
+    || first.reason === "limit_rejected"
+    || first.reason === "quota_exhausted";
+}
+
+function skippedCandidates(
+  candidateIds: readonly string[],
+  chosenPresetId: string,
+  presets: readonly unknown[],
+): NonNullable<PresetSelectionEvidence["skipped"]> {
+  const candidates = [...new Set(candidateIds)];
+  return candidates.slice(0, candidates.indexOf(chosenPresetId)).map((presetId) => {
+    const preset = findPreset(presets, presetId);
+    if (preset?.available === true) return { preset: presetId, reason: "weekly_headroom_low" };
+    return {
+      preset: presetId,
+      reason: typeof preset?.reason === "string" ? preset.reason : "unavailable",
+    };
+  });
+}
+
 export async function preflightModelPreset({
   nodeId,
   orch,
   logger,
   selectedPresetId,
   isAntigravityPreset,
+  onSelection,
 }: ModelPresetPreflightInput): Promise<string | null> {
   if (selectedPresetId === undefined) return null;
 
   const warnAndContinue = (): null => {
+    onSelection?.({ unchecked: true });
     logger.warn(
       { nodeId, presetId: selectedPresetId },
       "Model preset preflight failed; allowing session creation",
@@ -130,17 +206,23 @@ export async function preflightModelPreset({
     return null;
   };
 
-  const presets = await loadAdvertisedPresets({ nodeId, orch });
+  const { presets, refreshed } = await loadPresetsRefreshingLimits(
+    { nodeId, orch },
+    (advertised) => {
+      const selected = findPreset(advertised, selectedPresetId);
+      return selected !== undefined
+        && limitRejectionMessage(nodeId, selectedPresetId, selected) !== null;
+    },
+  );
   if (presets === null) return warnAndContinue();
 
-  const preset = presets.find(
-    (candidate) => isRecord(candidate) && candidate.id === selectedPresetId,
-  );
+  const preset = findPreset(presets, selectedPresetId);
   if (preset === undefined && isAntigravityPreset?.(selectedPresetId)) {
     return antigravityDisabledMessage(nodeId, selectedPresetId);
   }
-  if (!isRecord(preset) || !isWellFormedPresetEntry(preset)) return warnAndContinue();
+  if (preset === undefined || !isWellFormedPresetEntry(preset)) return warnAndContinue();
 
+  onSelection?.({ refreshed });
   return limitRejectionMessage(nodeId, selectedPresetId, preset);
 }
 
@@ -156,6 +238,7 @@ export async function preflightModelPresetFallbacks({
   initialPresetId,
   fallbackPresetIds,
   isAntigravityPreset,
+  onSelection,
 }: ModelPresetFallbackPreflightInput): Promise<{
   chosenPresetId: string | undefined;
   error: string | null;
@@ -165,6 +248,7 @@ export async function preflightModelPresetFallbacks({
   }
 
   const warnAndUseInitial = () => {
+    onSelection?.({ unchecked: true });
     logger.warn(
       { nodeId, presetId: initialPresetId },
       "Model preset preflight failed; allowing session creation",
@@ -172,24 +256,24 @@ export async function preflightModelPresetFallbacks({
     return { chosenPresetId: initialPresetId, error: null };
   };
 
-  const presets = await loadAdvertisedPresets({ nodeId, orch });
+  const candidateIds = [initialPresetId, ...fallbackPresetIds];
+  const { presets, refreshed } = await loadPresetsRefreshingLimits(
+    { nodeId, orch },
+    (advertised) => isFirstCandidateHeldByLimit(nodeId, candidateIds, advertised),
+  );
   if (presets === null) return warnAndUseInitial();
 
-  const advertised = normalizeAdvertisedPresets(presets);
-  const chosenPresetId = chooseUsablePresetId(
-    [initialPresetId, ...fallbackPresetIds],
-    advertised,
-  );
+  const chosenPresetId = chooseUsablePresetId(candidateIds, normalizeAdvertisedPresets(presets));
 
-  const chosen = presets.find(
-    (candidate) => isRecord(candidate) && candidate.id === chosenPresetId,
-  );
+  const chosen = findPreset(presets, chosenPresetId);
   if (chosen === undefined && isAntigravityPreset?.(chosenPresetId)) {
     return { chosenPresetId, error: antigravityDisabledMessage(nodeId, chosenPresetId) };
   }
-  if (!isRecord(chosen) || !isWellFormedPresetEntry(chosen)) {
+  if (chosen === undefined || !isWellFormedPresetEntry(chosen)) {
     return warnAndUseInitial();
   }
+  const skipped = skippedCandidates(candidateIds, chosenPresetId, presets);
+  onSelection?.({ ...(skipped.length > 0 ? { skipped } : {}), refreshed });
   return {
     chosenPresetId,
     error: limitRejectionMessage(nodeId, chosenPresetId, chosen),

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createFakeAgentPortraits } from "./fake_agent_portraits.js";
 import {
@@ -170,6 +170,70 @@ describe("node agent/profile route harness", () => {
       ["listAgents", "node-a"],
       ["listAgents", "missing-node"],
     ]);
+
+    await app.close();
+  });
+
+  it("refreshes a stale usage sample once when refresh=1 meets a limit-held preset", async () => {
+    const { provider } = createProvider();
+    let observedAt = new Date(Date.now() - 61_000).toISOString();
+    let available = false;
+    const refreshNode = vi.fn(async () => {
+      available = true;
+      return usageSummary();
+    });
+    function usageSummary() {
+      return {
+        generatedAt: observedAt,
+        collectedAt: observedAt,
+        nodes: [{
+          nodeId: "node-a",
+          fetchedAt: observedAt,
+          stale: false,
+          staleSince: null,
+          providers: {
+            claude: null,
+            codex: { observedAt } as never,
+            antigravity: null,
+            opencode_go: null,
+          },
+        }],
+      };
+    }
+    const app = createApp({
+      config,
+      nodeAgentProfileRoutes: {
+        provider,
+        usageSample: { getSummary: usageSummary, refreshNode },
+        modelPresetProvider: {
+          listForNode: () => [{
+            id: "codex-max",
+            label: "Codex",
+            backend: "codex",
+            available,
+            reason: available ? null : "limit_rejected",
+            reason_label: null,
+            resets_at: null,
+            usage_warning: false,
+            weekly_headroom: null,
+          }],
+        },
+      },
+    });
+    const url = "/api/nodes/node-a/model-presets";
+
+    await app.inject({ method: "GET", url });
+    expect(refreshNode).not.toHaveBeenCalled();
+
+    const refreshed = await app.inject({ method: "GET", url: `${url}?refresh=1` });
+    expect(refreshNode).toHaveBeenCalledTimes(1);
+    expect(refreshNode).toHaveBeenCalledWith("node-a");
+    expect(refreshed.json().model_presets[0]).toMatchObject({ available: true, reason: null });
+
+    available = false;
+    observedAt = new Date().toISOString();
+    await app.inject({ method: "GET", url: `${url}?refresh=1` });
+    expect(refreshNode).toHaveBeenCalledTimes(1);
 
     await app.close();
   });

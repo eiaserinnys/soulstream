@@ -29,8 +29,10 @@ import { resolveMcpCallerAttribution } from "./caller_session.js";
 import { getCurrentMcpPrincipal } from "../request_context.js";
 import { appendModelPresetLookupHint } from "./model_preset_hint.js";
 import {
+  describePresetSelection,
   preflightModelPreset,
   preflightModelPresetFallbacks,
+  type PresetSelectionEvidence,
 } from "./model_preset_preflight.js";
 
 export function registerSessionMgmtTools(
@@ -71,7 +73,7 @@ export function registerSessionMgmtTools(
     "create_agent_session",
     {
       description:
-        "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID만 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다. card_id를 주면 그 카드에 연결된 첨부를 첫 턴에 받는다.",
+        "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID와 실제로 고른 모델 preset(model_preset), 고른 까닭(model_preset_reason)을 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다. card_id를 주면 그 카드에 연결된 첨부를 첫 턴에 받는다.",
       inputSchema: {
         agent_id: z.string().optional(),
         model_preset: z.string().min(1).optional(),
@@ -122,6 +124,8 @@ export function registerSessionMgmtTools(
       const selectedPresetId = model_preset ?? agent.default_preset;
       const fallbackPresetIds = model_preset_fallbacks ?? [];
       let chosenPresetId = selectedPresetId;
+      let selection: PresetSelectionEvidence = {};
+      const onSelection = (evidence: PresetSelectionEvidence) => { selection = evidence; };
       const isAntigravityPreset = (presetId: string) => runtime.modelCatalog?.snapshot().presets
         .some((preset) => preset.id === presetId && preset.backend === "antigravity") ?? false;
       if (fallbackPresetIds.length > 0) {
@@ -132,6 +136,7 @@ export function registerSessionMgmtTools(
           initialPresetId: selectedPresetId,
           fallbackPresetIds,
           isAntigravityPreset,
+          onSelection,
         });
         if (fallbackPreflight.error !== null) return errorResult(fallbackPreflight.error);
         chosenPresetId = fallbackPreflight.chosenPresetId;
@@ -142,6 +147,7 @@ export function registerSessionMgmtTools(
           logger: runtime.logger,
           selectedPresetId,
           isAntigravityPreset,
+          onSelection,
         });
         if (preflightError !== null) return errorResult(preflightError);
       }
@@ -209,6 +215,8 @@ export function registerSessionMgmtTools(
         return jsonResult({
           agent_session_id: task.agentSessionId,
           status: task.status,
+          model_preset: chosenPresetId ?? null,
+          model_preset_reason: describePresetSelection(model_preset, selection),
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);

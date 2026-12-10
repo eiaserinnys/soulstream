@@ -58,10 +58,12 @@ export function resolveWeeklyHeadroom(
     return unavailableWeeklyHeadroom(provider?.observedAt ?? null, null);
   }
 
+  const nowEpochSeconds = now.getTime() / 1_000;
   const candidates: Candidate[] = [];
   if (
     provider.weeklyRemainingPercent !== null
     && provider.weeklyResetAt !== null
+    && provider.weeklyResetAt >= nowEpochSeconds
     && Number.isFinite(provider.weeklyRemainingPercent)
     && Number.isFinite(provider.weeklyResetAt)
   ) {
@@ -78,6 +80,7 @@ export function resolveWeeklyHeadroom(
       || quota.resetAt === null
       || !Number.isFinite(quota.remainingPercent)
       || !Number.isFinite(quota.resetAt)
+      || quota.resetAt < nowEpochSeconds
     ) continue;
     candidates.push(makeCandidate(
       quota.remainingPercent,
