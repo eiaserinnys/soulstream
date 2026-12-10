@@ -340,6 +340,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     modelCatalog,
     logger,
     orch: orchProxyConfig,
+    messageOutbox: eventOutbox,
     chatUiPublisher: {
       publish: async (sessionId, event, registrationId) => {
         const { eventId } = await persistence.enqueueEventAndWaitForSessionAck(

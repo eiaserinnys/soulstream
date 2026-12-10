@@ -1362,6 +1362,15 @@
             "oneOf": [
               {
                 "type": "object",
+                "required": ["source_seq", "message_registration"],
+                "additionalProperties": false,
+                "properties": {
+                  "source_seq": { "type": "integer", "minimum": 1 },
+                  "message_registration": { "enum": ["registered", "rejected"] }
+                }
+              },
+              {
+                "type": "object",
                 "required": ["source_seq", "event_id"],
                 "additionalProperties": false,
                 "properties": {

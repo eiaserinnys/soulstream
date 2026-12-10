@@ -34,7 +34,7 @@ type EventAppendAckEvent = WireEventAppendAck["events"][number];
 export type EventAppendAck = Pick<
   WireEventAppendAck,
   "type" | "stream_id" | "acked_through"
-> & { events: Array<EventAppendAcknowledgement | EventAppendDeadLetterAcknowledgement> };
+> & { events: EventAppendAckEvent[] };
 
 export type EventAppendDeadLetterAcknowledgement =
   Extract<EventAppendAckEvent, { dead_letter: unknown }>;
@@ -113,7 +113,9 @@ export function isValidEventAppendAck(value: EventAppendAck): boolean {
     && Array.isArray(value.events) && value.events.length > 0
     && value.events.every((event) =>
       Number.isSafeInteger(event.source_seq) && event.source_seq > 0
-      && (isDeadLetterAcknowledgement(event)
+      && ("message_registration" in event
+        ? event.message_registration === "registered" || event.message_registration === "rejected"
+        : isDeadLetterAcknowledgement(event)
         ? typeof event.dead_letter.code === "string"
           && typeof event.dead_letter.reason === "string"
           && typeof event.dead_letter.rejected_at === "string"
@@ -122,7 +124,7 @@ export function isValidEventAppendAck(value: EventAppendAck): boolean {
 }
 
 export function isDeadLetterAcknowledgement(
-  value: EventAppendAcknowledgement | EventAppendDeadLetterAcknowledgement,
+  value: EventAppendAckEvent,
 ): value is EventAppendDeadLetterAcknowledgement {
   return "dead_letter" in value
     && Boolean(value.dead_letter && typeof value.dead_letter === "object");

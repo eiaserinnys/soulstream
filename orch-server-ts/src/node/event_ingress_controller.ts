@@ -14,6 +14,7 @@ import {
   parseEventAppendBatch,
   type EventAppendAck,
   type EventAppendBatch,
+  type EventIngressEnvelope,
   type EventSessionEffectResult,
 } from "./event_ingress_types.js";
 
@@ -21,7 +22,9 @@ const TRANSIENT_FAILURE_REJECTION_CODE: EventIngressRejectionCode =
   "EVENT_INGRESS_TRANSIENT_FAILURE";
 const INVALID_EVENT_REJECTION_CODE: EventIngressRejectionCode = "EVENT_INGRESS_INVALID";
 
-export type NodeEventIngressCommitter = Pick<EventIngressRepository, "commitBatch">;
+export type NodeEventIngressCommitter = Pick<EventIngressRepository, "commitBatch"> & {
+  registerDeferredMessage?(envelope: EventIngressEnvelope): Promise<"registered" | "rejected">;
+};
 
 export type NodeEventIngressControllerOptions = {
   nodeId: string;
@@ -112,7 +115,21 @@ export class NodeEventIngressController {
       throw error;
     }
 
-    const results = await this.options.committer.commitBatch(this.options.nodeId, batch);
+    const registrations: EventAppendAck["events"][number][] = [];
+    const regularEvents = batch.events.filter(event => event.event_type !== "deferred_agent_message");
+    for (const event of batch.events) {
+      if (event.event_type !== "deferred_agent_message") continue;
+      const register = this.options.committer.registerDeferredMessage;
+      if (!register) throw new Error("Deferred message registration is unavailable");
+      registrations.push({
+        source_seq: event.source_seq,
+        message_registration: await register(event),
+      });
+    }
+    const results = regularEvents.length === 0 ? [] : await this.options.committer.commitBatch(
+      this.options.nodeId,
+      { ...batch, first_seq: regularEvents[0]!.source_seq, events: regularEvents },
+    );
     for (const item of results) {
       if (item.outcome === "dead_lettered") {
         const staleRegistration = item.deadLetter.code === "STALE_REGISTRATION";
@@ -211,8 +228,8 @@ export class NodeEventIngressController {
     const ack: EventAppendAck = {
       type: "event_append_ack",
       stream_id: batch.stream_id,
-      acked_through: results.at(-1)!.envelope.source_seq,
-      events: results.map((item) => item.outcome === "dead_lettered"
+      acked_through: batch.events.at(-1)!.source_seq,
+      events: [...registrations, ...results.map((item): EventAppendAck["events"][number] => item.outcome === "dead_lettered"
         ? {
             source_seq: item.envelope.source_seq,
             dead_letter: {
@@ -250,7 +267,7 @@ export class NodeEventIngressController {
                   },
                 }
               : {}),
-          }),
+          })].sort((left, right) => left.source_seq - right.source_seq),
     };
     this.options.send(ack);
   }
