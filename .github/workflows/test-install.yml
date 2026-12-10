@@ -987,7 +987,7 @@ jobs:
           $soul = Join-Path $env:SOULSTREAM_TEST_ROOT "soulstream"
           $installed = git -C $soul rev-parse HEAD
           if ($installed -ne $env:INSTALL_REF) { throw "Installed $installed, expected $env:INSTALL_REF" }
-          $latest = (Get-ChildItem -LiteralPath .\packages\db-schema\sql\migrations -Filter "*.sql" | Sort-Object Name | Select-Object -Last 1).Name
+          $latest = (Get-ChildItem -LiteralPath (Join-Path $soul "packages\db-schema\sql\migrations") -Filter "*.sql" | Sort-Object Name | Select-Object -Last 1).Name
           $env:PGPASSWORD = (Get-Content -LiteralPath (Join-Path $env:SOULSTREAM_TEST_ROOT ".postgres-superuser-password") | Select-Object -First 1).Trim()
           $psql = "C:\Program Files\PostgreSQL\17\bin\psql.exe"
           foreach ($migration in @($env:UPGRADE_FIRST_PENDING, $latest)) {
@@ -997,7 +997,7 @@ jobs:
           $newest = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT migration_id FROM schema_migrations ORDER BY ordinal DESC LIMIT 1"
           if ("$newest".Trim() -ne $latest) { throw "The newest ledger entry is $newest, expected $latest." }
           $total = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT count(*) FROM schema_migrations"
-          $expected = @(Get-ChildItem -LiteralPath .\packages\db-schema\sql\migrations -Filter "*.sql").Count
+          $expected = @(Get-ChildItem -LiteralPath (Join-Path $soul "packages\db-schema\sql\migrations") -Filter "*.sql").Count
           if ("$total".Trim() -ne "$expected") { throw "The ledger has $total rows, expected $expected." }
           $dumps = @(Get-ChildItem -LiteralPath (Join-Path $soul ".local\backups") -Filter "soulstream-*.pgdump" -File -ErrorAction SilentlyContinue)
           if ($dumps.Count -lt 1) { throw "No database backup in $soul\.local\backups." }
