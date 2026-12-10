@@ -29,6 +29,9 @@ on:
       - 'scripts/check-source-guards.mjs'
       - 'scripts/check-source-guards.test.mjs'
       - 'scripts/source-guards.config.json'
+      - 'scripts/check-state-machines.mjs'
+      - 'scripts/check-state-machines.test.mjs'
+      - 'scripts/state-machines.registry.json'
       - 'scripts/check-ts-guards.mjs'
       - 'scripts/check-ts-guards.test.mjs'
       - 'scripts/test-affected.mjs'
@@ -70,6 +73,9 @@ on:
       - 'scripts/check-source-guards.mjs'
       - 'scripts/check-source-guards.test.mjs'
       - 'scripts/source-guards.config.json'
+      - 'scripts/check-state-machines.mjs'
+      - 'scripts/check-state-machines.test.mjs'
+      - 'scripts/state-machines.registry.json'
       - 'scripts/check-ts-guards.mjs'
       - 'scripts/check-ts-guards.test.mjs'
       - 'scripts/test-affected.mjs'
@@ -253,7 +259,7 @@ jobs:
           elif [[ "${{ matrix.package }}" == "packages/i18n" ]]; then
             corepack pnpm --dir packages/i18n test
           elif [[ "${{ matrix.package }}" == "scripts" ]]; then
-            node --test scripts/tests/verify_bundle_load.test.mjs scripts/verify-workspace-bundle.test.mjs scripts/check-ui-css.test.mjs scripts/check-i18n-literals.test.mjs scripts/check-source-guards.test.mjs scripts/check-ts-guards.test.mjs scripts/test-affected.test.mjs
+            node --test scripts/tests/verify_bundle_load.test.mjs scripts/verify-workspace-bundle.test.mjs scripts/check-ui-css.test.mjs scripts/check-i18n-literals.test.mjs scripts/check-source-guards.test.mjs scripts/check-state-machines.test.mjs scripts/check-ts-guards.test.mjs scripts/test-affected.test.mjs
           elif [[ "${{ matrix.kind }}" == "python" ]]; then
             python -m pytest deploy/haniel/test_build_core_darwin.py -q --timeout=60
           elif [[ "${{ matrix.package }}" == "packages/chat-ui" ]]; then
@@ -294,6 +300,9 @@ jobs:
 
       - name: Check source guards
         run: node scripts/check-source-guards.mjs
+
+      - name: Check state machine registry
+        run: node scripts/check-state-machines.mjs
 
       - name: Check TypeScript guards
         run: >-

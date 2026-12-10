@@ -4,6 +4,7 @@ import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTokens } from '../../theme';
 import { FrameLoading } from '../FrameLoading';
+import { WrappedText } from './context/contextText';
 import { SettingsAction, SettingsNotice, useSettingsFormStyles } from './SettingsFormParts';
 import { useSettingsReveal } from './SettingsPageScroll';
 import type { AdminSetting } from './useAdminSetting';
@@ -38,14 +39,14 @@ export function SettingsSaveResult({ setting, testID, savedText, conflictText, r
     reveal(box.current);
   }}>
     {conflict ? <>
-      <Text accessibilityRole="alert" selectable style={styles.errorHelp}>{conflictText ?? translate('jobs:common.conflict')}</Text>
+      <WrappedText accessibilityRole="alert" selectable style={styles.errorHelp}>{conflictText ?? translate('jobs:common.conflict')}</WrappedText>
       <View style={styles.actions}><SettingsAction testID={`${testID}-reload`} label={reloadText} accessibilityLabel={reloadText} onPress={setting.reload}/></View>
     </> : null}
     {secondConflict ? <>
-      <Text accessibilityRole="alert" selectable style={styles.errorHelp}>{secondConflict.text}</Text>
+      <WrappedText accessibilityRole="alert" selectable style={styles.errorHelp}>{secondConflict.text}</WrappedText>
       <View style={styles.actions}><SettingsAction testID={`${testID}-second-reload`} label={secondConflict.reloadLabel} accessibilityLabel={secondConflict.reloadLabel} onPress={secondConflict.reload}/></View>
     </> : null}
-    {errors.map(error => <Text key={error} accessibilityRole="alert" selectable style={styles.errorHelp}>{error}</Text>)}
+    {errors.map(error => <WrappedText key={error} accessibilityRole="alert" selectable style={styles.errorHelp}>{error}</WrappedText>)}
     {saved ? <SettingsNotice text={savedText ?? translate('jobs:common.saved')}/> : null}
   </View>;
 }

@@ -9,7 +9,7 @@ import { readAdminFailure } from './adminSettingsFailure';
  * One versioned admin setting: read on every entry, saved explicitly. An unsaved
  * draft survives leaving and re-entering, and a 409 blocks saving until reload.
  */
-export function useAdminSetting<Payload, Draft>({ serverUrl, active, read, write, toDraft, validate, describeLoadError, describeSaveError }: {
+export function useAdminSetting<Payload, Draft>({ serverUrl, active, read, write, toDraft, validate, describeLoadError, describeSaveError, isConflict }: {
   serverUrl: string;
   active: boolean;
   read(api: ApiClient): Promise<Payload>;
@@ -19,6 +19,8 @@ export function useAdminSetting<Payload, Draft>({ serverUrl, active, read, write
   validate?(draft: Draft): string | null;
   describeLoadError?(cause: unknown): string;
   describeSaveError?(cause: unknown): string[];
+  /** 409 가운데 판 충돌을 고른다. 없으면 모든 409가 판 충돌이다. */
+  isConflict?(cause: unknown): boolean;
 }) {
   const jwt = useAuthStore(state => state.jwt);
   const [payload, setPayload] = useState<Payload | null>(null);
@@ -87,7 +89,7 @@ export function useAdminSetting<Payload, Draft>({ serverUrl, active, read, write
       setPayload(next); setDraft(toDraft(next)); setSaved(true);
     } catch (cause) {
       if (request !== revision.current) return;
-      if (cause instanceof ApiHttpError && cause.status === 409) setConflict(true);
+      if (cause instanceof ApiHttpError && cause.status === 409 && (isConflict?.(cause) ?? true)) setConflict(true);
       else setErrors(describeSaveError?.(cause) ?? [readAdminFailure(cause).message]);
     } finally {
       savingNow.current = false;
@@ -98,6 +100,10 @@ export function useAdminSetting<Payload, Draft>({ serverUrl, active, read, write
   return {
     payload, draft, loading, saving, loadError, errors, conflict, saved, dirty, canSave, save, refresh,
     reload: () => { dirtyNow.current = false; void load(); },
+    /** 저장이 아닌 동작(지우기)이 서버에서 확정한 것을 다시 읽지 않고 반영한다. */
+    amend(update: (current: Payload) => Payload) {
+      setPayload(current => current === null ? current : update(current));
+    },
     change(update: (current: Draft) => Draft) {
       setErrors([]); setSaved(false);
       setDraft(current => current === null ? current : update(current));

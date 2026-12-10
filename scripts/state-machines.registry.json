@@ -1,0 +1,332 @@
+{
+  "sources": {
+    "pgSchema": "packages/db-schema/sql/schema.sql",
+    "codeRoots": [
+      "orch-server-ts/src",
+      "soul-server-ts/src"
+    ],
+    "sqliteRoots": [
+      "soul-server-ts/src"
+    ]
+  },
+  "machines": [
+    {
+      "id": "card-decision",
+      "kind": "xstate",
+      "store": "orch-server-ts/src/cards/state/card_decision_machine.ts"
+    },
+    {
+      "id": "session-decision",
+      "kind": "xstate",
+      "store": "orch-server-ts/src/session/state/session_decision_machine.ts"
+    },
+    {
+      "id": "runner-lifecycle",
+      "kind": "xstate",
+      "store": "soul-server-ts/src/runner/state/runner_lifecycle_machine.ts"
+    },
+    {
+      "id": "node-barrier",
+      "kind": "xstate",
+      "store": "soul-server-ts/src/task/state/node_barrier_machine.ts"
+    },
+    {
+      "id": "node-execution",
+      "kind": "xstate",
+      "store": "soul-server-ts/src/task/state/node_execution_machine.ts"
+    },
+    {
+      "id": "node-response",
+      "kind": "xstate",
+      "store": "soul-server-ts/src/task/state/node_response_machine.ts"
+    },
+    {
+      "id": "cards-status",
+      "kind": "sql",
+      "store": "pg:cards.status",
+      "values": "packages/wire-schema/generated/typescript/index.ts#CARD_STATUSES",
+      "writers": [
+        "orch-server-ts/src/cards/**"
+      ],
+      "guard": "orch-server-ts/tests/card-machine-inventory.test.ts"
+    },
+    {
+      "id": "folders-status",
+      "kind": "sql",
+      "store": "pg:folders.status",
+      "values": "packages/mcp-contract/src/folder_shared.ts#folderStatusSchema",
+      "writers": [
+        "orch-server-ts/src/cards/control_plane/**",
+        "orch-server-ts/src/folders/**"
+      ]
+    },
+    {
+      "id": "sessions-status",
+      "kind": "sql",
+      "store": "pg:sessions.status",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**",
+        "orch-server-ts/src/session/**"
+      ],
+      "guard": "orch-server-ts/tests/session-machine-inventory.test.ts"
+    },
+    {
+      "id": "sessions-review-state",
+      "kind": "sql",
+      "store": "pg:sessions.review_state",
+      "values": "orch-server-ts/src/session/state/session_state_value.ts#SESSION_REVIEW_STATES",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**",
+        "orch-server-ts/src/session/**"
+      ],
+      "guard": "orch-server-ts/tests/session-machine-inventory.test.ts"
+    },
+    {
+      "id": "session-deliveries-state",
+      "kind": "sql",
+      "store": "pg:session_deliveries.state",
+      "values": "packages/wire-schema/src/session_delivery.ts#DELIVERY_STATES",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**"
+      ]
+    },
+    {
+      "id": "session-deliveries-aggregate-state",
+      "kind": "sql",
+      "store": "pg:session_deliveries.aggregate_state",
+      "values": "packages/wire-schema/src/session_delivery.ts#DELIVERY_AGGREGATE_STATES",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**"
+      ]
+    },
+    {
+      "id": "delivery-notification-outbox-state",
+      "kind": "sql",
+      "store": "pg:session_delivery_notification_outbox.state",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**"
+      ]
+    },
+    {
+      "id": "delivery-notification-outbox-projection-state",
+      "kind": "sql",
+      "store": "pg:session_delivery_notification_outbox.projection_state",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**"
+      ]
+    },
+    {
+      "id": "claude-background-tasks-status",
+      "kind": "sql",
+      "store": "pg:claude_background_tasks.status",
+      "values": "packages/mcp-contract/src/persistence_host.ts#ClaudeBackgroundTaskStatus",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**"
+      ]
+    },
+    {
+      "id": "claude-background-task-generations-status",
+      "kind": "sql",
+      "store": "pg:claude_background_task_generations.status",
+      "values": "packages/mcp-contract/src/persistence_host.ts#ClaudeBackgroundTaskStatus",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**"
+      ]
+    },
+    {
+      "id": "claude-central-accounts-auth-state",
+      "kind": "sql",
+      "store": "pg:claude_central_accounts.auth_state",
+      "writers": [
+        "orch-server-ts/src/claude_central/**"
+      ]
+    },
+    {
+      "id": "soulstream-schedules-status",
+      "kind": "sql",
+      "store": "pg:soulstream_schedules.status",
+      "values": "packages/wire-schema/src/schedule.ts#SoulstreamScheduleStatus",
+      "writers": [
+        "orch-server-ts/src/schedule/**",
+        "orch-server-ts/src/conversation/conversation_execution.ts"
+      ]
+    },
+    {
+      "id": "session-page-bindings-page-state",
+      "kind": "sql",
+      "store": "pg:session_page_bindings.page_state",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**",
+        "orch-server-ts/src/page/**"
+      ]
+    },
+    {
+      "id": "session-page-bindings-legacy-state",
+      "kind": "sql",
+      "store": "pg:session_page_bindings.legacy_state",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**",
+        "orch-server-ts/src/page/**"
+      ]
+    },
+    {
+      "id": "worktrees-state",
+      "kind": "sql",
+      "store": "pg:worktrees.state",
+      "values": "soul-server-ts/src/worktree/worktree_types.ts#WorktreeState",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**"
+      ]
+    },
+    {
+      "id": "worktrees-setup-status",
+      "kind": "sql",
+      "store": "pg:worktrees.setup_status",
+      "values": "soul-server-ts/src/worktree/worktree_types.ts#WorktreeSetupStatus",
+      "writers": [
+        "orch-server-ts/src/control_plane/repositories/**"
+      ]
+    },
+    {
+      "id": "recurring-job-runs-state",
+      "kind": "sql",
+      "store": "pg:recurring_job_runs.state",
+      "values": "orch-server-ts/src/recurring-jobs/types.ts#RecurringJobRunState",
+      "writers": [
+        "orch-server-ts/src/recurring-jobs/**"
+      ]
+    },
+    {
+      "id": "card-orchestration-runs-state",
+      "kind": "sql",
+      "store": "pg:card_orchestration_runs.state",
+      "writers": [
+        "orch-server-ts/src/cards/**"
+      ]
+    },
+    {
+      "id": "card-orchestration-dispatches-state",
+      "kind": "sql",
+      "store": "pg:card_orchestration_dispatches.state",
+      "writers": [
+        "orch-server-ts/src/cards/**"
+      ],
+      "note": "dispatch의 running은 사실상 끝 값이다. finish()가 dispatch를 건드리지 않고, 용량 계산(card_capacity.ts)이 running을 끝난 것으로 읽는다"
+    },
+    {
+      "id": "card-execution-requests-state",
+      "kind": "sql",
+      "store": "pg:card_execution_requests.state",
+      "writers": [
+        "orch-server-ts/src/cards/**"
+      ]
+    },
+    {
+      "id": "conversation-bindings-phase",
+      "kind": "sql",
+      "store": "pg:conversation_bindings.phase",
+      "values": "orch-server-ts/src/conversation/conversation_types.ts#ConversationPhase",
+      "writers": [
+        "orch-server-ts/src/conversation/**"
+      ]
+    },
+    {
+      "id": "conversation-executions-phase",
+      "kind": "sql",
+      "store": "pg:conversation_executions.phase",
+      "values": "orch-server-ts/src/conversation/conversation_types.ts#ConversationPhase",
+      "writers": [
+        "orch-server-ts/src/conversation/**"
+      ]
+    },
+    {
+      "id": "conversation-message-receipts-status",
+      "kind": "sql",
+      "store": "pg:conversation_message_receipts.status",
+      "writers": [
+        "orch-server-ts/src/conversation/**"
+      ]
+    },
+    {
+      "id": "webhook-deliveries-state",
+      "kind": "sql",
+      "store": "pg:webhook_deliveries.state",
+      "values": "packages/mcp-contract/src/webhook_tools.ts#OUTBOUND_WEBHOOK_DELIVERY_STATES",
+      "writers": [
+        "orch-server-ts/src/webhooks/**"
+      ]
+    },
+    {
+      "id": "control-inbox-state",
+      "kind": "sql",
+      "store": "sqlite:control_inbox.state",
+      "values": "soul-server-ts/src/upstream/control_inbox_store.ts#ControlInboxState",
+      "writers": [
+        "soul-server-ts/src/upstream/**"
+      ]
+    },
+    {
+      "id": "runner-intervention-receipt-state",
+      "kind": "sql",
+      "store": "sqlite:runner_intervention_receipt.state",
+      "values": "soul-server-ts/src/runner/runner_intervention_receipt.ts#RunnerInterventionReceiptState",
+      "writers": [
+        "soul-server-ts/src/runner/**"
+      ]
+    },
+    {
+      "id": "runner-event-outbox-execution-state",
+      "kind": "sql",
+      "store": "sqlite:runner_event_outbox.execution_state",
+      "values": "soul-server-ts/src/runner/sqlite_event_outbox_schema.ts#RunnerExecutionState",
+      "writers": [
+        "soul-server-ts/src/runner/**"
+      ]
+    },
+    {
+      "id": "runner-prebootstrap-lifecycle-execution-state",
+      "kind": "sql",
+      "store": "sqlite:runner_prebootstrap_lifecycle.execution_state",
+      "values": "soul-server-ts/src/runner/sqlite_event_outbox_schema.ts#RunnerExecutionState",
+      "writers": [
+        "soul-server-ts/src/runner/**"
+      ]
+    },
+    {
+      "id": "card-orchestration-state-state",
+      "kind": "value",
+      "store": "pg:card_orchestration_state.state",
+      "note": "단일 행 설정 칸으로, 오케스트레이션의 마지막 결과 값을 덮어쓸 뿐 허용 전이를 두지 않는다"
+    },
+    {
+      "id": "card-execution-requests-previous-status",
+      "kind": "value",
+      "store": "pg:card_execution_requests.previous_status",
+      "note": "요청을 받을 때의 카드 상태를 적어 두는 기록 칸으로 이 표가 전이시키지 않는다"
+    },
+    {
+      "id": "card-execution-requests-result-state",
+      "kind": "value",
+      "store": "pg:card_execution_requests.result_state",
+      "note": "실행 요청의 결과를 알리는 글자 칸으로 state가 succeeded가 될 때 한 번 적힌다"
+    },
+    {
+      "id": "file-assets-upload-status",
+      "kind": "value",
+      "store": "pg:file_assets.upload_status",
+      "note": "첨부 올림 상태가 pending에서 committed로 한 번 바뀌는 두 값 표지다"
+    },
+    {
+      "id": "card-links-on-status",
+      "kind": "value",
+      "store": "pg:card_links.on_status",
+      "note": "카드 연결이 반응할 상대 카드 상태를 적는 설정 칸이라 이 표에는 전이가 없다"
+    },
+    {
+      "id": "runner-intervention-inbox-application-state",
+      "kind": "value",
+      "store": "sqlite:runner_intervention_inbox.application_state",
+      "note": "쓰기 코드를 지운 은퇴한 표이고 CHECK 값만 롤링 호환으로 남아 있다"
+    }
+  ]
+}
