@@ -20,7 +20,7 @@ from card2294_app_mcp_helpers import (  # noqa: E402
     DOCS, LONG_SERVER, PROFILE_A, PROFILE_B, SERVER, assert_panel, assert_read_only, editor, finish, is_mono,
     open_history, open_mcp, open_profile, open_tab, pick,
 )
-from card2294_app_mcp_review_states import REVIEW_STATES, assert_history_rows  # noqa: E402
+from card2294_app_mcp_review_states import REVIEW_STATES, assert_history_rows, assert_segments  # noqa: E402
 from card2294_app_nav_probe import ALLOW, ROOT, THEMES, no_overflow, open_settings, save  # noqa: E402
 from card2294_app_tools_mcp_helpers import go_tab  # noqa: E402
 
@@ -61,12 +61,14 @@ def lists(page, ctx):
         open_mcp(page, ctx, lang=lang)
         expect(pick(page, 'mcp-node-public-node-1')).to_contain_text(words('mcp', 'pendingRevision', lang, revision=6))
         expect(pick(page, 'mcp-node-public-node-3')).to_contain_text(words('mcp', 'offline', lang))
+        assert_segments(page, ctx, 'servers', lang)
         row = pick(page, f'mcp-server-row-{SERVER}')
         assert is_mono(row.get_by_text(SERVER, exact=True)), '서버 ID가 고정폭이 아니다'
         assert not is_mono(row.get_by_text('streamable_http')), '전송 이름 줄이 고정폭이다'
         assert_panel(page, ctx, lang)
         shot(page, ctx, f'{lang}-servers')
         pick(page, 'settings-segment-mcp-tab-profiles').click()
+        assert_segments(page, ctx, 'profiles', lang)
         row = pick(page, f'mcp-profile-row-{PROFILE_A}')
         assert is_mono(row.get_by_text(PROFILE_A, exact=True)), '프로필 ID가 고정폭이 아니다'
         assert not is_mono(row.get_by_text(words('app-settings', 'mcpSettings.serverCount_other', lang, count=2))), '서버 수가 고정폭이다'
@@ -74,6 +76,7 @@ def lists(page, ctx):
         assert_panel(page, ctx, lang)
         shot(page, ctx, f'{lang}-profiles')
         pick(page, 'settings-segment-mcp-tab-secrets').click()
+        assert_segments(page, ctx, 'secrets', lang)
         row = pick(page, 'mcp-secret-row-public-unused-token')
         expect(row).to_contain_text(words('mcp', 'unused', lang))
         assert not is_mono(row.get_by_text(words('mcp', 'unused', lang), exact=True)), '「사용 안 함」이 고정폭이다'
@@ -376,5 +379,5 @@ def scenario(probe):
     ))
     for name, run in STATES:
         probe.state(name, run, widths=WIDTHS, themes=THEMES, allow=ALLOWED)
-    for name, run, widths in REVIEW_STATES:
-        probe.state(name, run, widths=widths, themes=['light'], allow=ALLOWED)
+    for name, run, widths, themes in REVIEW_STATES:
+        probe.state(name, run, widths=widths, themes=themes, allow=ALLOWED)

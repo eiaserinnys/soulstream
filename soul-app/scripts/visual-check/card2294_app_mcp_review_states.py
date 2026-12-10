@@ -10,10 +10,10 @@ from playwright.sync_api import expect
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from card2294_app_agents_helpers import alert_choice, split, words  # noqa: E402
 from card2294_app_git_helpers import LANGS, WIDTHS, scroll_to, shot  # noqa: E402
-from card2294_app_instructions_helpers import active  # noqa: E402
 from card2294_app_mcp_helpers import (  # noqa: E402
     DOCS, LONG_SERVER, PROFILE_A, PROFILE_B, SERVER, editor, finish, open_mcp, open_profile, open_tab, pick,
 )
+from card2294_app_nav_probe import THEMES  # noqa: E402
 
 EXTRA_SERVER = 'public-extra'
 HISTORY_ROWS_JS = """root => [...root.querySelectorAll('[data-testid^="mcp-history-row-"]')].map(row => {
@@ -25,16 +25,33 @@ HISTORY_ROWS_JS = """root => [...root.querySelectorAll('[data-testid^="mcp-histo
     below: button.top >= text.bottom - 0.5, overlap: Math.max(0, text.right - button.left) };
 })"""
 SEGMENTS_JS = """() => {
+  const by = id => document.querySelector(`[data-testid="${id}"]`);
+  const track = by('settings-segment-mcp-tab-track'), tb = track.getBoundingClientRect();
+  const radius = Math.min(parseFloat(getComputedStyle(track).borderTopLeftRadius), tb.height / 2, tb.width / 2);
+  const corner = visual => {
+    const b = visual.getBoundingClientRect(), r = Math.min(parseFloat(getComputedStyle(visual).borderTopLeftRadius), b.height / 2);
+    let worst = 0;
+    for (let i = 0; i < 360; i += 3) {
+      const a = i * Math.PI / 180;
+      for (const [ox, oy] of [[b.left + r, b.top + r], [b.right - r, b.top + r], [b.left + r, b.bottom - r], [b.right - r, b.bottom - r]]) {
+        const x = ox + r * Math.cos(a), y = oy + r * Math.sin(a);
+        if (x < b.left - .5 || x > b.right + .5 || y < b.top - .5 || y > b.bottom + .5) continue;
+        const cx = Math.min(Math.max(x, tb.left + radius), tb.right - radius), cy = Math.min(Math.max(y, tb.top + radius), tb.bottom - radius);
+        worst = Math.max(worst, Math.hypot(x - cx, y - cy) - radius);
+      }
+    }
+    return worst;
+  };
   const items = ['servers', 'profiles', 'secrets'].map(value => {
-    const hit = document.querySelector(`[data-testid="settings-segment-mcp-tab-${value}"]`);
-    const label = document.querySelector(`[data-testid="settings-segment-mcp-tab-${value}-label"]`);
+    const hit = by(`settings-segment-mcp-tab-${value}`), label = by(`settings-segment-mcp-tab-${value}-label`);
     const range = document.createRange(); range.selectNodeContents(label);
-    const box = hit.getBoundingClientRect();
     return { value, lines: new Set([...range.getClientRects()].map(r => Math.round(r.top))).size,
-      clipped: label.scrollWidth > label.clientWidth + 1, top: Math.round(box.top), height: box.height };
+      clipped: label.scrollWidth > label.clientWidth + 1, top: Math.round(hit.getBoundingClientRect().top),
+      selected: hit.getAttribute('aria-pressed') === 'true', out: corner(by(`settings-segment-mcp-tab-${value}-visual`)) };
   });
-  return { items, track: document.querySelector('[data-testid="settings-segment-mcp-tab-track"]').getBoundingClientRect().right,
-    panel: document.querySelector('[data-testid="mcp-panel"]').getBoundingClientRect().right };
+  return { items, right: tb.right, pane: by('mcp-list-pane').getBoundingClientRect().right,
+    above: tb.top - track.previousElementSibling.getBoundingClientRect().bottom,
+    below: track.nextElementSibling.getBoundingClientRect().top - tb.bottom };
 }"""
 FOCUS_PLACE_JS = """() => {
   const el = document.activeElement, r = el.getBoundingClientRect();
@@ -112,20 +129,28 @@ def delete_focus(page, ctx):
     return finish(page)
 
 
+def assert_segments(page, ctx, name, lang):
+    """R4: 세 칩이 한 줄에 서고 고른 칩이 트랙 윤곽 안에 있다. 간격은 반려 전(c2215f8a)에 잰 값이다."""
+    page.wait_for_timeout(300)
+    info = page.evaluate(SEGMENTS_JS)
+    items, where = info['items'], f'{lang} {name} {ctx["width"]}'
+    assert all(item['lines'] == 1 and not item['clipped'] for item in items), f'{where} 글자 {items}'
+    assert len({item['top'] for item in items}) == 1, f'{where} 칩이 두 줄이다 {items}'
+    selected = [item for item in items if item['selected']]
+    assert [item['value'] for item in selected] == [name], f'{where} 고른 칩 {items}'
+    assert selected[0]['out'] <= 0.5, f'{where} 고른 칩이 트랙 윤곽 밖으로 {selected[0]["out"]:.1f}px'
+    assert info['right'] <= info['pane'] + 0.5, f'{where} 트랙이 목록 칸을 넘는다 {info}'
+    gap = 16 if ctx['width'] >= 834 else 12
+    assert abs(info['above'] - gap) <= 0.5 and abs(info['below'] - gap) <= 0.5, f'{where} 트랙 위아래 간격 {info["above"]} {info["below"]}'
+
+
 def segments(page, ctx):
-    """R4: 고른 탭이 어느 것이어도 세그먼트 글자는 한 줄이다."""
+    """목록 장면이 돌지 않는 375 폭의 R4."""
     for lang in LANGS:
         open_mcp(page, ctx, lang=lang)
         for name in ('servers', 'profiles', 'secrets'):
             pick(page, f'settings-segment-mcp-tab-{name}').click()
-            page.wait_for_timeout(300)
-            info = page.evaluate(SEGMENTS_JS)
-            items = info['items']
-            assert all(item['lines'] == 1 and not item['clipped'] for item in items), f'{lang} {name} 글자 {items}'
-            for item in items:
-                peers = [other['height'] for other in items if other['top'] == item['top']]
-                assert max(peers) == min(peers), f'{lang} {name} 높이 {items}'
-            assert info['track'] <= info['panel'] + 0.5, f'{lang} {name} 트랙이 패널을 넘는다 {info}'
+            assert_segments(page, ctx, name, lang)
         shot(page, ctx, lang)
     return finish(page)
 
@@ -184,8 +209,8 @@ def repeated_words(page, ctx):
 
 
 REVIEW_STATES = (
-    ('r1-toggle-back', toggle_back, WIDTHS),
-    ('r2-delete-focus', delete_focus, WIDTHS),
-    ('r4-segments', segments, [360, 375, 390]),
-    ('r5-repeated', repeated_words, [360]),
+    ('r1-toggle-back', toggle_back, WIDTHS, ['light']),
+    ('r2-delete-focus', delete_focus, WIDTHS, ['light']),
+    ('r4-segments', segments, [375], THEMES),
+    ('r5-repeated', repeated_words, [360], ['light']),
 )

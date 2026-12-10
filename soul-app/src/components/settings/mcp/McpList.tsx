@@ -51,7 +51,7 @@ export function McpList({ serverUrl, setting, tab, hidden, selectedId, onTab, on
     {setting.loadError ? <WrappedText accessibilityRole="alert" selectable style={styles.errorHelp}>{setting.loadError}</WrappedText> : null}
     {!config ? setting.loadError ? null : <FrameLoading testID="mcp-loading" inline text={translate('mcp:loading')}/> : <>
       <NodeStatus config={config}/>
-      <SettingsSegmentedControl id="mcp-tab" evenRows value={tab} onChange={onTab} options={[
+      <SettingsSegmentedControl id="mcp-tab" intrinsicOptions value={tab} onChange={onTab} options={[
         { value: 'servers', label: translate('mcp:server') },
         { value: 'profiles', label: translate('mcp:profile') },
         { value: 'secrets', label: translate('mcp:secret') },
