@@ -125,12 +125,14 @@ function fatalBlockingClient() {
 function trackedOptions(
   prompt: string,
   env: Record<string, string> = { CLAUDE_CONFIG_DIR: "/accounts/a" },
+  account?: { id: string; source: "central" | "local" },
 ) {
   return {
     ...runOptions(prompt),
     model: "claude-sonnet-4.5",
     trackChildExit: true,
     env,
+    ...(account === undefined ? {} : { account }),
   };
 }
 
@@ -458,6 +460,45 @@ describe("ClaudeSdkClient persistent runtime", () => {
       CLAUDE_CONFIG_DIR: "/sandbox/claude-config",
       CLAUDE_CODE_OAUTH_TOKEN: "token-b",
     });
+    harnesses[1]!.push(sdkResult("sdk-session", secondInput.uuid, "second done"));
+    await second;
+    await client.close();
+  });
+
+  it("reuses the persistent Query when only the same central account's token changes", async () => {
+    const harness = makeHarness();
+    const { client, queryCalls } = countingClient(harness);
+    const centralOptions = (prompt: string) => trackedOptions(
+      prompt,
+      { CLAUDE_CONFIG_DIR: "/sandbox/central-config" },
+      { id: "account-a", source: "central" },
+    );
+
+    await completeTurn(client, harness, centralOptions("first"), "first done");
+    await completeTurn(client, harness, centralOptions("second"), "second done");
+
+    expect(queryCalls()).toBe(1);
+    expect(harness.close).not.toHaveBeenCalled();
+    await client.close();
+  });
+
+  it("restarts the persistent Query when the central account changes within one config dir", async () => {
+    const harnesses = [makeHarness(), makeHarness()];
+    const { client } = sequencedClient(harnesses);
+    const centralOptions = (prompt: string, accountId: string) => trackedOptions(
+      prompt,
+      { CLAUDE_CONFIG_DIR: "/sandbox/central-config" },
+      { id: accountId, source: "central" },
+    );
+
+    await completeTurn(client, harnesses[0]!, centralOptions("first", "account-a"), "first done");
+
+    const { turn: second, input: secondInput } = await startTurn(
+      client,
+      harnesses[1]!,
+      centralOptions("second", "account-b"),
+    );
+    expect(harnesses[0]!.close).toHaveBeenCalledOnce();
     harnesses[1]!.push(sdkResult("sdk-session", secondInput.uuid, "second done"));
     await second;
     await client.close();

@@ -80,6 +80,7 @@ import type {
   ClaudeAccountSelectionResponse,
   ClaudeAccountSelectionResult,
   ClaudeAccountSelectionWithCredential,
+  ClaudeAccountSource,
   ClaudeExcludedCredential,
 } from "../claude_accounts/types.js";
 
@@ -187,6 +188,8 @@ export interface ClaudeRunOptions {
     request: ClaudeAccountAuthenticationFailureSwitchRequest,
     signal: AbortSignal,
   ) => Promise<ClaudeAccountAuthenticationFailureDecision>;
+  /** 계정 풀에서 고른 계정. 지속 Query 재사용 판정에 쓴다. */
+  account?: { id: string; source: ClaudeAccountSource };
   /** restricted 러너 격리 설정. 있으면 CLI를 netns 헬퍼로만 띄운다. */
   isolation?: RunnerIsolationChildConfig;
   /** 격리 러너가 CLI 시작 전에 실패했을 때 그 턴을 실패시킨다. */
@@ -495,6 +498,7 @@ export class ClaudeEngineAdapter
             ...baseOptions,
             ...overrides,
             env: buildClaudeAccountPoolEnvironment(baseOptions.env, account),
+            account: { id: account.account_id, source: account.source ?? "local" },
           };
           attemptOptions.onAccountQueryStarted = () => {
             accountQueryStarted = true;
@@ -1013,6 +1017,7 @@ export class ClaudeEngineAdapter
       options: {
         ...options,
         env: buildClaudeAccountPoolEnvironment(options.env, account),
+        account: { id: account.account_id, source: account.source ?? "local" },
       },
       release,
     };

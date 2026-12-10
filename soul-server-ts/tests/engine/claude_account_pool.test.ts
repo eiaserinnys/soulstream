@@ -1,3 +1,7 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
@@ -6,6 +10,7 @@ import {
   assertClaudeAccountPoolOverrides,
   type ClaudeAccountPoolTurn,
 } from "../../src/engine/claude_account_pool.js";
+import { CENTRAL_ACCOUNT_MARKER_FILENAME } from "../../src/claude_accounts/central_credentials_file.js";
 import {
   ClaudeEngineAdapter,
   type ClaudeClient,
@@ -25,25 +30,71 @@ describe("Claude account pool environment", () => {
     expect(env).toEqual({ PATH: "/usr/bin", CLAUDE_CONFIG_DIR: "/accounts/a" });
   });
 
-  it("hands a restricted turn only the selected account's access token", () => {
-    const env = buildClaudeAccountPoolEnvironment({
-      ANTHROPIC_API_KEY: "inherited-key",
-      CLAUDE_CODE_OAUTH_TOKEN: "inherited-oauth",
-      ANTHROPIC_AUTH_TOKEN: "inherited-auth",
-      CLAUDE_AUTH_TOKEN_PATH: "/tmp/legacy-token",
-      PATH: "/usr/bin",
-    }, {
-      account_id: "account-b",
-      config_dir: "/sandbox/restricted/claude-config",
-      available_count: 2,
-      credential: { kind: "access-token", access_token: "selected-token-b" },
-    });
+  it("writes the central turn's token to its profile instead of the environment", () => {
+    const configDir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-pool-central-"));
+    try {
+      const env = buildClaudeAccountPoolEnvironment({
+        ANTHROPIC_API_KEY: "inherited-key",
+        CLAUDE_CODE_OAUTH_TOKEN: "inherited-oauth",
+        ANTHROPIC_AUTH_TOKEN: "inherited-auth",
+        CLAUDE_AUTH_TOKEN_PATH: "/tmp/legacy-token",
+        PATH: "/usr/bin",
+      }, {
+        account_id: "account-b",
+        config_dir: configDir,
+        available_count: 2,
+        source: "central",
+        credential: {
+          kind: "access-token",
+          access_token: "selected-token-b",
+          expires_at: "2026-12-11T04:28:13.000Z",
+        },
+      });
 
-    expect(env).toEqual({
-      PATH: "/usr/bin",
-      CLAUDE_CONFIG_DIR: "/sandbox/restricted/claude-config",
-      CLAUDE_CODE_OAUTH_TOKEN: "selected-token-b",
-    });
+      expect(env).toEqual({ PATH: "/usr/bin", CLAUDE_CONFIG_DIR: configDir });
+      const credentialsPath = path.join(configDir, ".credentials.json");
+      const oauth = JSON.parse(fs.readFileSync(credentialsPath, "utf8")).claudeAiOauth;
+      expect(oauth.accessToken).toBe("selected-token-b");
+      expect(oauth.expiresAt).toBe(Date.parse("2026-12-11T04:28:13.000Z"));
+      expect(oauth.scopes).toContain("user:inference");
+      expect(oauth).not.toHaveProperty("refreshToken");
+      expect(fs.statSync(credentialsPath).mode & 0o777).toBe(0o600);
+      const markerPath = path.join(configDir, CENTRAL_ACCOUNT_MARKER_FILENAME);
+      expect(fs.readFileSync(markerPath, "utf8").trim()).toBe("account-b");
+      expect(fs.statSync(markerPath).mode & 0o777).toBe(0o600);
+    } finally {
+      fs.rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  it("hands a local restricted turn only the selected account's access token", () => {
+    const configDir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-pool-local-"));
+    try {
+      const markerPath = path.join(configDir, CENTRAL_ACCOUNT_MARKER_FILENAME);
+      fs.writeFileSync(markerPath, "account-a\n", { mode: 0o600 });
+      const env = buildClaudeAccountPoolEnvironment({
+        ANTHROPIC_API_KEY: "inherited-key",
+        CLAUDE_CODE_OAUTH_TOKEN: "inherited-oauth",
+        ANTHROPIC_AUTH_TOKEN: "inherited-auth",
+        CLAUDE_AUTH_TOKEN_PATH: "/tmp/legacy-token",
+        PATH: "/usr/bin",
+      }, {
+        account_id: "account-b",
+        config_dir: configDir,
+        available_count: 2,
+        credential: { kind: "access-token", access_token: "selected-token-b" },
+      });
+
+      expect(env).toEqual({
+        PATH: "/usr/bin",
+        CLAUDE_CONFIG_DIR: configDir,
+        CLAUDE_CODE_OAUTH_TOKEN: "selected-token-b",
+      });
+      expect(fs.existsSync(path.join(configDir, ".credentials.json"))).toBe(false);
+      expect(fs.existsSync(markerPath)).toBe(false);
+    } finally {
+      fs.rmSync(configDir, { recursive: true, force: true });
+    }
   });
 
   it("rejects explicit authentication and base URL overrides for an official model", () => {

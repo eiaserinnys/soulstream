@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -183,8 +183,14 @@ function tokenSelection(suffix: "a" | "b", configDir: string, availableCount: nu
     account_id: `account-${suffix}`,
     config_dir: configDir,
     available_count: availableCount,
+    source: "central" as const,
     credential: { kind: "access-token" as const, access_token: `token-${suffix}` },
   };
+}
+
+function centralCredentialsToken(configDir: string): string {
+  return JSON.parse(readFileSync(join(configDir, ".credentials.json"), "utf8"))
+    .claudeAiOauth.accessToken;
 }
 
 function makeAccountPort<TSelect>(select: TSelect) {
@@ -768,12 +774,12 @@ describe("ClaudeEngineAdapter options parity", () => {
       account_id: "account-a",
       scope: "all",
     }));
-    expect(attempts.map((attempt) => attempt.env?.CLAUDE_CODE_OAUTH_TOKEN))
-      .toEqual(["token-a", "token-b"]);
     for (const attempt of attempts) {
+      expect(attempt.env).not.toHaveProperty("CLAUDE_CODE_OAUTH_TOKEN");
       expect(attempt.env).not.toHaveProperty("ANTHROPIC_API_KEY");
       expect(attempt.env?.CLAUDE_CONFIG_DIR).toBe(configDir);
     }
+    expect(centralCredentialsToken(configDir)).toBe("token-b");
     expect(attempts[1]?.resumeSessionId).toBe("switch-session");
     expect(JSON.stringify(writes)).not.toContain("token-a");
     expect(JSON.stringify(writes)).not.toContain("token-b");
@@ -1703,11 +1709,12 @@ describe("ClaudeEngineAdapter fake client flow", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it("carries the newly selected account token into the next turn's SDK environment", async () => {
+  it("carries the newly selected central account token into the profile for the next turn", async () => {
     const captured: ClaudeRunOptions[] = [];
+    const configDir = makeAccountConfigDir("claude-pool-token-");
     const selections = [
-      tokenSelection("a", "/sandbox/claude-config", 1),
-      tokenSelection("b", "/sandbox/claude-config", 1),
+      tokenSelection("a", configDir, 1),
+      tokenSelection("b", configDir, 1),
     ];
     let selectionIndex = 0;
     const accountPort = makeAccountPort(
@@ -1735,6 +1742,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
       prompt: "first",
       inputUuid: "turn-pool-token-1",
     })));
+    expect(centralCredentialsToken(configDir)).toBe("token-a");
     await collect(engine.execute(poolTurn({
       agentSessionId: "session-pool-token",
       prompt: "second",
@@ -1743,14 +1751,11 @@ describe("ClaudeEngineAdapter fake client flow", () => {
 
     expect(accountPort.select).toHaveBeenCalledTimes(2);
     expect(captured).toHaveLength(2);
-    expect(captured[0]?.env).toMatchObject({
-      CLAUDE_CONFIG_DIR: "/sandbox/claude-config",
-      CLAUDE_CODE_OAUTH_TOKEN: "token-a",
-    });
-    expect(captured[1]?.env).toMatchObject({
-      CLAUDE_CONFIG_DIR: "/sandbox/claude-config",
-      CLAUDE_CODE_OAUTH_TOKEN: "token-b",
-    });
+    for (const attempt of captured) {
+      expect(attempt.env).not.toHaveProperty("CLAUDE_CODE_OAUTH_TOKEN");
+      expect(attempt.env?.CLAUDE_CONFIG_DIR).toBe(configDir);
+    }
+    expect(centralCredentialsToken(configDir)).toBe("token-b");
     await registry.shutdown();
   });
 

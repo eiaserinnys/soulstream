@@ -17,6 +17,7 @@ import {
 } from "./selector.js";
 import { resolveRestrictedAccessToken } from "./restricted_credentials.js";
 import { IsolationAuthUnavailableError } from "../runner/session_filesystem_errors.js";
+import { syncCentralCredentialsFiles } from "./central_credentials_file.js";
 import { ClaudeAccountStore } from "./store.js";
 import { ClaudeAccountSessionActivity } from "./session_activity.js";
 import {
@@ -63,6 +64,8 @@ export { ClaudeAccountNotFoundError } from "./errors.js";
 export interface ClaudeAccountServiceOptions {
   credentialRenewer?: ClaudeProfileCredentialRenewer;
   accountsDir: string;
+  /** 러너 자식 프로세스가 남긴 sandbox claude-config를 찾을 뿌리. */
+  runnerStateDir?: string;
   homeDir?: string;
   now?: () => number;
   fetchImpl?: typeof fetch;
@@ -77,6 +80,8 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
   readonly store: ClaudeAccountStore;
   readonly usageCollector: ClaudeAccountUsageCollector;
   private readonly now: () => number;
+  private readonly accountsDir: string;
+  private readonly runnerStateDir: string | undefined;
   private readonly credentialRenewer: ClaudeProfileCredentialRenewer | undefined;
   private readonly sessionActivity = new ClaudeAccountSessionActivity();
   private readonly loggingInExpiresAt = new Map<string, string>();
@@ -93,6 +98,8 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
 
   constructor(options: ClaudeAccountServiceOptions) {
     this.now = options.now ?? (() => Date.now());
+    this.accountsDir = options.accountsDir;
+    this.runnerStateDir = options.runnerStateDir;
     this.credentialRenewer = options.credentialRenewer;
     this.logger = options.logger;
     this.store = new ClaudeAccountStore({
@@ -166,6 +173,17 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
       revision: payload.revision,
       receive: payload.receive,
       accounts: this.centralAccounts,
+    });
+    syncCentralCredentialsFiles({
+      accountsDir: this.accountsDir,
+      ...(this.runnerStateDir ? { runnerStateDir: this.runnerStateDir } : {}),
+      accounts: this.centralAccounts,
+      onError: (err, configDir) => {
+        this.logger?.warn(
+          { err, configDir },
+          "Failed to rewrite a central Claude credentials file",
+        );
+      },
     });
     const present = new Set(this.centralAccounts.map((account) => account.id));
     for (const accountId of [...this.centralExclusions.keys()]) {
@@ -544,6 +562,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
         credential: {
           kind: "access-token",
           access_token: centralTokens.get(chosen.id)!,
+          expires_at: chosenCentral.expires_at,
         },
       };
     }

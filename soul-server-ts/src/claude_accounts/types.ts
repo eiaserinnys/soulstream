@@ -127,6 +127,8 @@ export interface ClaudeAccountSelectionExhausted {
 export interface ClaudeAccountAccessTokenCredential {
   kind: "access-token";
   access_token: string;
+  /** 중앙 계정 토큰의 만료 시각. 로컬 계정 자격에는 없다. */
+  expires_at?: string | null;
 }
 
 /**
