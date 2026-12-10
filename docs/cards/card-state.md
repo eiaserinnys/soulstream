@@ -697,7 +697,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | PATCH_CARD_CONTROL | ownerAuthor | 해당 없음 | 도달 상태 없음 | 해당 없음 | 도달 상태 없음 | 해당 없음 | 없음 |
 | PATCH_CARD_CONTROL | otherAgent | 해당 없음 | 해당 없음 | 모두 허용 | 모두 허용 | 해당 없음 | 없음 |
 | PATCH_CARD_CONTROL | anonymousAgent | 해당 없음 | 해당 없음 | 모두 허용 | 해당 없음 | 해당 없음 | 없음 |
-| PATCH_CARD_CONTROL | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 입구 없음 | 없음 |
+| PATCH_CARD_CONTROL | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 모두 허용 | 없음 |
 | PATCH_CARD_CONTROL | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 없음 |
 | REGISTER_REPLACEMENT | human | 입구 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 없음 |
 | REGISTER_REPLACEMENT | owner | 해당 없음 | 조건부: reject.REGISTER_REPLACEMENT.owner (409, replacementOwner) | 해당 없음 | 조건부: reject.REGISTER_REPLACEMENT.owner (409, replacementOwner) | 해당 없음 | 없음 |
@@ -721,7 +721,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | 명령 | 전이 설명 | 운영 출처 |
 | :-- | :-- | :-- |
 | CREATE | queue 입력에 따라 todo 또는 queued로 만들고 전달한 담당을 기록한다. 새 카드는 활성 상태이며 queued이면 새 대기열 순서 키를 쓴다. | cards/card_control_plane_service.ts#createCard<br>cards/card_control_plane_service.ts#createCardTx<br>cards/card_control_plane_service.ts#createCardMutation |
-| SET_STATUS | agent는 현재 담당이거나 담당 확보 후보이면 상태를 바꿀 수 있고, 담당 종류가 사람이나 세션이 아닌 카드는 다른 agent 세션도 todo, queued, on_hold, cancelled로 옮길 수 있다. 담당 확보 후보는 담당 세션 없이 에이전트로만 배정된 카드에 연결된 같은 에이전트의 세션이며, 같은 카드에 연결된 호출자 세션이 없어야 한다. 검증 대기는 담당 세션과 유효한 wake_at과 waiting_for가 필요하다. 검수 대기 카드는 그 카드를 감독하는 영구 세션도 완료로 옮길 수 있다. 완료, 취소, 보류로 옮기면 상황판을 지운다. 같은 done 재지정도 완료 정보를 다시 쓰고 같은 queued 재지정도 새 대기열 순서 키를 요청한다. | cards/card_control_plane_service.ts#setCardStatus |
+| SET_STATUS | agent는 현재 담당이거나 담당 확보 후보이면 상태를 바꿀 수 있고, 담당 종류가 사람이나 세션이 아닌 카드는 다른 agent 세션도 todo, queued, on_hold, cancelled로 옮길 수 있다. 담당 확보 후보는 담당 세션 없이 에이전트로만 배정된 카드에 연결된 같은 에이전트의 세션이며, 같은 카드에 연결된 호출자 세션이 없어야 한다. 검증 대기는 담당 세션과 유효한 wake_at과 waiting_for가 필요하다. 검수 대기 카드는 그 카드를 감독하는 영구 세션도 완료로 옮길 수 있다. 완료, 취소, 보류로 옮기면 상황판을 지운다. 같은 done 재지정도 완료 정보를 다시 쓰고 같은 queued 재지정도 새 대기열 순서 키를 요청한다. | cards/card_control_plane_service.ts#setCardStatus<br>session/session_deletion_repository.ts#deleteSession |
 | REQUEST_REVIEW | 항목이 있으면 ask가 필요하며, agent는 현재 담당이거나 담당 확보 후보여야 한다. review로 옮기고 완료 정보, 대기열 순서와 예약을 지우며 옛 상황판을 지우고 ask가 있으면 text를 빈 문자열로 두고 사용자 차례와 ask만 남긴다. | cards/card_control_plane_service.ts#requestCardReview |
 | HUMAN_INPUT | 보관되지 않은 세션 담당의 검증 대기 또는 한도 아닌 막힘을 재개하고 열린 질문을 모두 닫는다. | cards/card_control_plane_service.ts#resumeBlockedCardOnHumanInput |
 | ASK_QUESTION | 다른 세션 담당 여부를 확인한다. 새 질문이면 질문 행을 추가하고 질문 막힘으로 옮기며 완료 정보와 대기열 순서를 지운다. question_id가 있으면 같은 카드의 열린 질문만 제자리에서 고치고 카드 상태와 예약은 바꾸지 않는다. | cards/card_control_plane_service.ts#askQuestion |
@@ -740,7 +740,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | MERGE_SOURCE | 보관되지 않고 사람 담당이나 연결된 담당 세션이 없으며 todo, queued, on_hold인 카드만 합치고 미확인 실행 요청이 있으면 거절한다. 원본을 cancelled로 옮기고 완료 정보, 대기열 순서와 예약을 지우며 합친 대상 안내를 상황판에 남긴다. | cards/card_maintenance_service.ts#mergeCards |
 | UPDATE_UNSTARTED | 보관되지 않고 사람 담당이나 연결된 담당 세션이 없으며 todo, queued, on_hold인 카드만 고칠 수 있고 미확인 실행 요청이 있으면 거절한다. 요청한 필드를 저장하며 agent 입력이 있으면 에이전트 담당으로 바꾸고 카드 상태는 보존한다. | cards/card_maintenance_service.ts#updateUnstartedCard<br>cards/card_maintenance_service.ts#mergeCards |
 | SAVE_EXECUTION_SETTINGS | 미확인 실행 요청이나 연결된 담당 세션이 있으면 거절한다. 요청한 실행 설정과 선택한 에이전트 담당을 저장하고 에이전트 입력이 없으면 담당을 비우며, 폴더가 달라지면 먼저 이동하고 카드 상태는 보존한다. | cards/card_control_plane_service.ts#saveExecutionSettings |
-| PATCH_CARD_CONTROL | 명시한 담당과 보관만 바꾼다. 담당 교체와 보관 또는 한도 탈출은 한도 예약을 함께 지운다. 명시적 status 쓰기가 없으면 검증 예약은 보존한다. | cards/card_control_plane_service.ts#patchCard |
+| PATCH_CARD_CONTROL | 명시한 담당과 보관만 바꾼다. 담당 교체와 보관 또는 한도 탈출은 한도 예약을 함께 지운다. 명시적 status 쓰기가 없으면 검증 예약은 보존한다. | cards/card_control_plane_service.ts#patchCard<br>session/session_deletion_repository.ts#deleteSession |
 | REGISTER_REPLACEMENT | 등록 예약에 기록된 이전 담당과 현재 담당이 일치하지 않으면 거절한다. 새 세션을 담당으로 연결하고 한도 예약을 지우며, 한도 예약이 있었고 별도 now 쓰기가 없으면 담당 교체 안내를 남기되 상태와 검증 예약은 보존한다. | control_plane/repositories/session_card_replacement.ts#applySessionCardReplacement |
 | RELEASE_RESERVATION | 한도 재개 예약을 지우고 지금 한 줄에 담당 교체 안내를 남긴다. 상태, 막힘 종류, 담당, 보관과 검증 예약은 바꾸지 않는다. | session/session_deletion_repository.ts#deleteSession |
 
@@ -749,7 +749,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | 명령 | 결정 기계를 부르는 입구 |
 | :-- | :-- |
 | CREATE | cards/card_control_plane_service.ts#createCard<br>cards/card_control_plane_service.ts#createCardTx |
-| SET_STATUS | cards/card_control_plane_service.ts#setCardStatus |
+| SET_STATUS | cards/card_control_plane_service.ts#setCardStatus<br>session/session_deletion_repository.ts#deleteSession |
 | REQUEST_REVIEW | cards/card_control_plane_service.ts#requestCardReview |
 | HUMAN_INPUT | cards/card_control_plane_service.ts#resumeBlockedCardOnHumanInput |
 | ASK_QUESTION | cards/card_control_plane_service.ts#askQuestion |
@@ -768,7 +768,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | MERGE_SOURCE | cards/card_maintenance_service.ts#mergeCards |
 | UPDATE_UNSTARTED | cards/card_maintenance_service.ts#updateUnstartedCard<br>cards/card_maintenance_service.ts#mergeCards |
 | SAVE_EXECUTION_SETTINGS | cards/card_control_plane_service.ts#saveExecutionSettings |
-| PATCH_CARD_CONTROL | cards/card_control_plane_service.ts#patchCard |
+| PATCH_CARD_CONTROL | cards/card_control_plane_service.ts#patchCard<br>session/session_deletion_repository.ts#deleteSession |
 | REGISTER_REPLACEMENT | control_plane/repositories/session_card_replacement.ts#applySessionCardReplacement |
 | RELEASE_RESERVATION | session/session_deletion_repository.ts#deleteSession |
 

@@ -35,18 +35,19 @@ const SITES = [
   { site: "intervention:87 넘기기 위 넘기기", preceding: ["handoff"], event: "HANDOFF_BEGUN", expectKind: "intervention_handoff", expectRequest: "given" },
   { site: "intervention:87 멈춤 위 넘기기(종류는 멈춤으로 남고 요청만 이어 붙음)", preceding: ["stop", "request_only"], event: "HANDOFF_BEGUN", expectKind: "stop", expectRequest: "given" },
   { site: "intervention:97 넘기기 해제", preceding: ["handoff"], event: "HANDOFF_RELEASED", expectKind: undefined, expectRequest: "cleared" },
-  { site: "intervention:97 멈춤 위에 얹힌 넘기기 해제", preceding: ["stop", "request_only"], event: "HANDOFF_RELEASED", expectKind: undefined, expectRequest: "cleared" },
+  { site: "intervention:97 멈춤 위에 얹힌 넘기기 해제(멈춤 장벽은 남는다)", preceding: ["stop", "request_only"], event: "HANDOFF_RELEASED", expectKind: "stop", expectRequest: "kept" },
 ] as const;
 
 describe("node barrier assignment", () => {
   for (const row of SITES) {
     for (const preceding of row.preceding) {
       it(`${row.site}: ${preceding} + ${row.event}`, () => {
-        const { task } = taskAt(preceding);
+        const { task, request } = taskAt(preceding);
         const given = pending();
         applyNodeBarrier(task, row.event, row.expectRequest === "given" ? given : undefined);
         expect(task.interruptBarrierKind).toBe(row.expectKind);
         if (row.expectRequest === "given") expect(task.interruptRequest).toBe(given);
+        else if (row.expectRequest === "kept") expect(task.interruptRequest).toBe(request);
         else expect(task.interruptRequest).toBeUndefined();
       });
     }

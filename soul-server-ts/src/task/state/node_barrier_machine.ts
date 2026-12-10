@@ -137,7 +137,7 @@ export const nodeBarrierMachine = setup({
         START_BEGUN: ignored("그대로 둔다"),
         START_RELEASED: ignored("그대로 둔다"),
         HANDOFF_BEGUN: ignored("멈춤 위에 넘기기가 이어 붙는다. 장벽은 멈춤으로 남는다"),
-        HANDOFF_RELEASED: { target: "none", description: "멈춤 위에 얹힌 넘기기가 끝나면 장벽이 함께 풀린다(운영 동작)" },
+        HANDOFF_RELEASED: ignored("멈춤 위에 얹힌 넘기기가 끝나도 멈춤 장벽은 남는다. 멈춤 마무리의 STOP_DONE이 푼다"),
         STOP_REQUESTED: {
           target: "stop",
           actions: stop("already_stopping"),

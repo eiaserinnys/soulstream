@@ -257,7 +257,7 @@ Task의 `status`, `runner`, `executionRegistration`, `runnerTerminalFact`, `runn
 | 멈춤 장벽 | START_BEGUN | 멈춤 장벽 | - | 그대로 둔다 |
 | 멈춤 장벽 | START_RELEASED | 멈춤 장벽 | - | 그대로 둔다 |
 | 멈춤 장벽 | HANDOFF_BEGUN | 멈춤 장벽 | - | 멈춤 위에 넘기기가 이어 붙는다. 장벽은 멈춤으로 남는다 |
-| 멈춤 장벽 | HANDOFF_RELEASED | 장벽 없음 | - | 멈춤 위에 얹힌 넘기기가 끝나면 장벽이 함께 풀린다(운영 동작) |
+| 멈춤 장벽 | HANDOFF_RELEASED | 멈춤 장벽 | - | 멈춤 위에 얹힌 넘기기가 끝나도 멈춤 장벽은 남는다. 멈춤 마무리의 STOP_DONE이 푼다 |
 | 멈춤 장벽 | STOP_REQUESTED | 멈춤 장벽 | 이미 멈추는 중 | 이미 멈추는 중이다 |
 | 멈춤 장벽 | STOP_DONE | 장벽 없음 | - | 멈춤이 끝난다 |
 
@@ -397,13 +397,12 @@ state "실행 시작, 지시 넘기기, 멈춤 장벽의 직렬화" as nodeBarri
     nodeBarrier_intervention_handoff --> nodeBarrier_none: 이미 수렴한 멈춤이 서 있던 넘기기 장벽을 지운다
     nodeBarrier_stop_waiting_handoff --> nodeBarrier_stop: 넘기기가 끝나면 멈춤 장벽을 올려 보통 멈춤 길을 탄다
     nodeBarrier_stop_waiting_handoff --> nodeBarrier_stop_waiting_handoff: 이미 멈추는 중이다
-    nodeBarrier_stop --> nodeBarrier_none: 멈춤 위에 얹힌 넘기기가 끝나면 장벽이 함께 풀린다(운영 동작)
     nodeBarrier_stop --> nodeBarrier_stop: 이미 멈추는 중이다
     nodeBarrier_stop --> nodeBarrier_none: 멈춤이 끝난다
 }
 ```
 
-넘기기 장벽을 기다린 멈춤은 장벽이 풀리면 멈춤 장벽으로 올라 보통 멈춤 길을 탄다. 상태를 바꾸지 않는 사건은 화살표를 그리지 않고 아래 전이 표에만 싣는다. 전이 화살표 14개.
+넘기기 장벽을 기다린 멈춤은 장벽이 풀리면 멈춤 장벽으로 올라 보통 멈춤 길을 탄다. 상태를 바꾸지 않는 사건은 화살표를 그리지 않고 아래 전이 표에만 싣는다. 전이 화살표 13개.
 
 ## 다시 만들기
 
