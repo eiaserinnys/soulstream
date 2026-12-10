@@ -1,3 +1,4 @@
+import { createServer, type AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerSessionQueryTools } from "../../src/mcp/tools/session_query.js";
 import { registerSessionMgmtTools } from "../../src/mcp/tools/session_mgmt.js";
@@ -72,12 +73,18 @@ describe("session MCP roundtrip", () => {
   });
   it("returns a structured error when remote deletion cannot reach the orchestrator", async () => {
     h.reset(); const orch = h.runtime.orch;
-    h.runtime.orch = { ...orch!, baseUrl: "http://127.0.0.1:1" };
+    // A closed fixed port may hang instead of refusing the connection in some environments.
+    const dropper = createServer(socket => socket.destroy());
+    await new Promise<void>(resolve => dropper.listen(0, "127.0.0.1", resolve));
+    h.runtime.orch = { ...orch!, baseUrl: `http://127.0.0.1:${(dropper.address() as AddressInfo).port}` };
     try {
       const result = await call("delete_session", { session_id: "child" });
       expect(result.isError).toBe(true); expect(result.structuredContent).toEqual({ error: "fetch failed" });
       expect(h.sessions().child).toBeDefined(); expect(h.notifications).toEqual([]);
-    } finally { h.runtime.orch = orch; }
+    } finally {
+      h.runtime.orch = orch;
+      await new Promise<void>(resolve => dropper.close(() => resolve()));
+    }
   });
   it("relays remote running deletion to the orchestrator without a node-side refusal", async () => {
     h.reset({ status: "running" }); const result = await call("delete_session", { session_id: "child" });

@@ -83,6 +83,7 @@ import type {
   ClaudeExcludedCredential,
 } from "../claude_accounts/types.js";
 
+const UNKNOWN_RESET_BLOCK_MS = 60 * 60_000;
 const ACCOUNT_SWITCH_CONTINUATION_PROMPT =
   "계정 한도로 직전 응답이 끊겼습니다. 이미 끝낸 도구 작업은 반복하지 말고 남은 작업을 이어서 하세요.";
 const CLAUDE_ACCOUNTS_RELOGIN_MESSAGE =
@@ -515,7 +516,8 @@ export class ClaudeEngineAdapter
             await accountPort.reject({
               account_id: failedAccount.account_id,
               scope: accountScopeForRateLimit(request.info, failedAccount.scope_key),
-              resets_at: request.info.resetsAt ?? null,
+              resets_at: request.info.resetsAt
+                ?? new Date(Date.now() + UNKNOWN_RESET_BLOCK_MS).toISOString(),
               observed_at: new Date().toISOString(),
               session_id: sessionId,
             });

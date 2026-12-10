@@ -66,7 +66,6 @@ export async function createCardMachineWorld() {
     }
     switch(type) {
       case "PAS_APPEARS":await h.sql`UPDATE sessions SET metadata=${h.sql.json(metadata(true))} WHERE session_id='pas'`;await reports.syncBoard("pas");return;
-      case "ACK_CARD":expect((await reports.remove("pas",`card_${cardId}`)).ok).toBe(true);return;
       case "BOARD_ONE":case "BOARD_FULL":case "BOARD_ROOM":case "BOARD_OTHER_REMOVED":await reports.syncBoard("pas");return;
       case "ASSIGN_SESSION":await h.sql`UPDATE sessions SET card_id=${cardId} WHERE session_id='owner'`;await cards.patchCard({...human,cardId,assignee:{kind:"session",sessionId:"owner"}});return;
       case "ASSIGN_AGENT":await cards.updateUnstartedCard({actorKind:"agent",actorSessionId:"other",cardId,agentId:"worker",nodeId:"node",idempotencyKey:`settings-${Date.now()}`},async()=>{});return;

@@ -34,7 +34,7 @@ it('pins every runtime decision call to its final operational file',async()=>{
  expect(writers.sort()).toEqual([...CARD_RUNTIME_SQL_WRITERS].sort());
  expect(importers.sort()).toEqual([...CARD_RUNTIME_DECISION_IMPORTERS].sort());
  expect(Object.keys(CARD_RUNTIME_DECISION_CALLS).sort()).toEqual(Object.keys(CARD_FACT_VALUES).sort());
- expect(Object.values(CARD_RUNTIME_DECISION_CALLS).flat()).toHaveLength(26);
+ expect(Object.values(CARD_RUNTIME_DECISION_CALLS).flat()).toHaveLength(28);
  for(const [command,locators] of Object.entries(CARD_RUNTIME_DECISION_CALLS))for(const locator of locators){
  const [file,name]=locator.split('#');
  const source=await readFile(new URL(`../src/${file}`,import.meta.url),'utf8');
