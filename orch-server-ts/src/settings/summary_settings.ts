@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ModelPreset } from "@soulstream/model-catalog";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import { knownModelPresets, knownModelPresetsAndAliases, type ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelPresetsAndAliases, type ModelCatalogSource } from "../model/model_catalog_source.js";
 import { VersionedSettingStore, type SettingRow } from "./versioned_setting_store.js";
 
 const SETTING_KEY = "summary_settings";
