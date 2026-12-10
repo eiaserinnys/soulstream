@@ -88,3 +88,17 @@ it("422 응답의 preset_aliases.<번호>.target 오류가 그 행 칸에 보인
   expect(target().getAttribute("aria-invalid")).toBe("true");
   expect(aliases().textContent).toContain("target is not a model preset id");
 });
+
+it("저장 전에 더한 패밀리 이름을 기본값 영구 세션 칸에서 골라 저장하면 PUT 본문 model_preset이 그 이름이다", async () => {
+  const request = stub();
+  await mount(request);
+  await click(button(t("admin.modelCatalog.addAlias")));
+  typeIntoSync(input("id"), "codex-quebec");
+  selectOptionSync(target(), "codex-6.1-quebec");
+  typeIntoSync(input("label"), "Quebec");
+  const persistent = document.querySelector<HTMLSelectElement>(`[data-catalog-section="defaults"] select[aria-label="${t("admin.modelCatalog.persistentPreset")}"]`)!;
+  expect([...persistent.options].map(option => option.value)).toContain("codex-quebec");
+  selectOptionSync(persistent, "codex-quebec");
+  await click(button(t("jobs.common.save")));
+  expect(sent(request).persistent_defaults.model_preset).toBe("codex-quebec");
+});

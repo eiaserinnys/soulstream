@@ -1,10 +1,12 @@
 """모델 카탈로그 탭 「패밀리 이름」 구역의 상태와 조작."""
 from __future__ import annotations
 
+import json
+
 from playwright.sync_api import expect
 
 from model_catalog_editor_common import (
-    DIALOG, TAB, open_tab, settled, section, rows, field, button, draft, relabel, save, choose, no_overflow, capture, shot,
+    DIALOG, TAB, open_tab, settled, section, rows, field, button, advanced, draft, relabel, save, choose, no_overflow, capture, shot,
 )
 
 ADD, DELETE, TARGET = "패밀리 이름 추가", "패밀리 이름 삭제", "가리킬 프리셋"
@@ -57,7 +59,10 @@ def alias_add_save(page, ctx):
 def alias_invalid(page, ctx):
     tab = open_tab(page, ctx, "&modelCatalogSave=invalid-alias")
     aliases = section(tab, "aliases")
-    field(aliases, "이름표").fill("Family Z")
+    document = draft(tab)
+    document["preset_aliases"][0].update(target="preset-missing", label="Family Z")
+    document["preset_aliases"][1]["id"] = "preset-c"
+    advanced(tab).fill(json.dumps(document, indent=2, ensure_ascii=False))
     save(tab)
     settled(page)
     target = target_of(aliases)
@@ -70,7 +75,8 @@ def alias_invalid(page, ctx):
     rows(tab, "aliases").nth(1).click()
     expect(field(aliases, "ID")).to_have_attribute("aria-invalid", "true")
     expect(aliases.get_by_text("collides with model preset id")).to_be_visible()
-    field(aliases, "ID").evaluate("el => el.removeAttribute('readonly')")
+    expect(field(aliases, "ID")).to_have_value("preset-c")
+    expect(field(aliases, "ID")).to_have_attribute("readonly", "")
     return shot(page, ctx, "aliases-invalid-id", aliases)
 
 
@@ -189,4 +195,49 @@ def alias_resize_18(page, ctx):
         expect(page.locator(DIALOG)).to_have_count(1)
     no_overflow(page)
     aliases.evaluate("el => el.scrollIntoView({ block: 'start' })")
+    return page.locator(DIALOG)
+
+
+def open_default_options(page, tab):
+    defaults = section(tab, "defaults")
+    defaults.evaluate("el => el.scrollIntoView({ block: 'start' })")
+    defaults.get_by_role("combobox", name="영구 세션", exact=True).click()
+    listbox = page.get_by_role("listbox")
+    expect(listbox).to_be_visible()
+    settled(page)
+    return listbox, [item.strip() for item in page.get_by_role("option").all_inner_texts()]
+
+
+def listbox_fits(page, ctx, listbox):
+    wide = listbox.evaluate("""el => [el, ...el.querySelectorAll('[role=option]')]
+      .map(item => [item, item.getBoundingClientRect()])
+      .filter(([item, r]) => item.scrollWidth > item.clientWidth || r.left < 0 || r.right > innerWidth)
+      .map(([item, r]) => [item.textContent.slice(0, 60), item.scrollWidth, item.clientWidth, r.left, r.right])""")
+    assert not wide, (ctx["width"], wide)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def alias_default_options(page, ctx):
+    tab = open_tab(page, ctx)
+    listbox, options = open_default_options(page, tab)
+    assert options[:6] == ["지정 안 함", "family-a", "family-b", "family-c", "family-d", "preset-a"], options
+    listbox_fits(page, ctx, listbox)
+    capture(page, ctx, "aliases-defaults-open")
+    page.get_by_role("option", name="family-b", exact=True).click()
+    expect(page.get_by_role("listbox")).to_have_count(0)
+    assert draft(tab)["persistent_defaults"]["model_preset"] == "family-b"
+    save(tab)
+    expect(tab.get_by_role("status").filter(has_text="저장했습니다.")).to_be_visible()
+    return shot(page, ctx, "aliases-defaults-saved", section(tab, "defaults"))
+
+
+def alias_default_options_long(page, ctx):
+    tab = open_tab(page, ctx, "&modelCatalog=aliases-long")
+    listbox, options = open_default_options(page, tab)
+    assert options[1] == "family-" + "long-" * 24 + "end", options
+    listbox_fits(page, ctx, listbox)
+    capture(page, ctx, "aliases-defaults-long-open")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("listbox")).to_have_count(0)
+    no_overflow(page)
     return page.locator(DIALOG)

@@ -18,7 +18,7 @@ from model_catalog_editor_form_states import (
     group_row, unpriced_back, edit_after_invalid,
 )
 from model_catalog_editor_aliases import (alias_list, alias_add_save, alias_invalid, alias_empty, alias_long, alias_focus_14,
-    alias_keyboard_15, alias_overflow_16, alias_resize_18)
+    alias_keyboard_15, alias_overflow_16, alias_resize_18, alias_default_options, alias_default_options_long)
 from model_catalog_editor_discovered import (discovered_list, discovered_add, discovered_empty, discovered_failure, discovered_long,
     discovered_retry, discovered_retry_failure, discovered_locked, discovered_conflict, discovered_saving, discovered_loading, discovered_select)
 
@@ -349,5 +349,7 @@ def scenario(probe):
         ("aliases-keyboard-15", alias_keyboard_15, [1440], ["light"]),
         ("aliases-overflow-16", alias_overflow_16, [360], ["light"]),
         ("aliases-resize-18", alias_resize_18, [1440], ["light"]),
+        ("aliases-defaults", alias_default_options, [1440, 360], ["light"]),
+        ("aliases-defaults-long", alias_default_options_long, [360], ["light"]),
     ]:
         probe.state(name, fn, widths=widths, themes=themes, allow=allow)
