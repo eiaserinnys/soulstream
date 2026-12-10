@@ -553,7 +553,10 @@ describe("ClaudeSdkClient", () => {
       Notification: [{ hooks: [expect.any(Function)] }],
       Stop: [{ hooks: [expect.any(Function)] }],
       PostToolUse: [{ hooks: [expect.any(Function)] }],
-      PostToolUseFailure: [{ hooks: [expect.any(Function)] }],
+      PostToolUseFailure: [
+        { hooks: [expect.any(Function)] },
+        { hooks: [expect.any(Function)], timeout: 120 },
+      ],
       PostToolBatch: [{ hooks: [expect.any(Function)] }],
       PermissionRequest: [{ hooks: [expect.any(Function)] }],
       PermissionDenied: [{ hooks: [expect.any(Function)] }],

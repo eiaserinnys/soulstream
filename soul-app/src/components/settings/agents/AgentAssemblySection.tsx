@@ -8,12 +8,14 @@ import { SettingsDivider } from '../SettingsSection';
 import { AgentAssemblyNode } from './AgentAssemblyNode';
 
 /** 조립 결과: 배치 노드마다 한 줄. 펼친 노드만 읽는다. */
-export function AgentAssemblySection({ serverUrl, target, draft, nodeIds, connectedNodeIds }: {
+export function AgentAssemblySection({ serverUrl, target, draft, nodeIds, connectedNodeIds, focusNodeId, onFocusHandled }: {
   serverUrl: string;
   target: AssemblyTarget;
   draft: ProfileDraft | null;
   nodeIds: string[];
   connectedNodeIds: string[];
+  focusNodeId?: string;
+  onFocusHandled(): void;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -24,7 +26,8 @@ export function AgentAssemblySection({ serverUrl, target, draft, nodeIds, connec
       : <View style={{ gap: t.spacing.md }}>
         {nodeIds.map((nodeId, index) => <View key={nodeId} style={{ gap: t.spacing.md }}>
           {index > 0 ? <SettingsDivider/> : null}
-          <AgentAssemblyNode serverUrl={serverUrl} nodeId={nodeId} connected={connectedNodeIds.includes(nodeId)} target={target} initialBackend={backendOf(nodeId)}/>
+          <AgentAssemblyNode serverUrl={serverUrl} nodeId={nodeId} connected={connectedNodeIds.includes(nodeId)} target={target} initialBackend={backendOf(nodeId)}
+            focused={focusNodeId === nodeId} onFocusHandled={onFocusHandled}/>
         </View>)}
       </View>}
   </SettingsFormGroup>;

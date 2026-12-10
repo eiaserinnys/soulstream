@@ -7,8 +7,9 @@ import { SettingsField, SettingsFormGroup, useSettingsFormStyles } from '../Sett
 import { SettingsOptionRow } from '../SettingsOptionRow';
 import { SettingsSection } from '../SettingsSection';
 import { SettingsSegmentedControl } from '../SettingsSegmentedControl';
+import { AgentScopedField } from './AgentScopedField';
 import { AgentToolList } from './AgentToolList';
-import type { AgentEditor } from './useAgentEditor';
+import type { AgentScopes } from './useAgentScopes';
 
 type ListField = keyof Pick<AgentProfileToolLimits, 'allowed_tools' | 'disallowed_tools' | 'always_load_tools'>;
 const LISTS: { name: string; field: ListField; label: 'allowed' | 'disallowed' | 'alwaysLoad' }[] = [
@@ -17,7 +18,8 @@ const LISTS: { name: string; field: ListField; label: 'allowed' | 'disallowed' |
   { name: 'always-load', field: 'always_load_tools', label: 'alwaysLoad' },
 ];
 
-export function AgentToolsTab({ editor }: { editor: AgentEditor }) {
+export function AgentToolsTab({ scopes }: { scopes: AgentScopes }) {
+  const { editor } = scopes;
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
@@ -37,22 +39,28 @@ export function AgentToolsTab({ editor }: { editor: AgentEditor }) {
         </TouchableOpacity>
         {detailsOpen ? <Text selectable style={styles.help}>{label('scope')}</Text> : null}
       </View>
-      <SettingsField label={label('permissionMode')}>
-        <SettingsOptionRow label={label('permissionMode')} pickerMode="picker" truncateSelected selected={draft.claude_permission_mode ?? ''} emptyLabel={unset}
-          options={[{ id: '', label: unset }, ...CLAUDE_PERMISSION_MODES.map(mode => ({ id: mode, label: mode }))]}
-          onSelect={mode => editor.change({ claude_permission_mode: mode || null })}/>
-      </SettingsField>
+      <AgentScopedField field="claude_permission_mode" scopes={scopes}>
+        {pill => <SettingsField label={label('permissionMode')} trailing={pill}>
+          <SettingsOptionRow label={label('permissionMode')} pickerMode="picker" truncateSelected selected={draft.claude_permission_mode ?? ''} emptyLabel={unset}
+            options={[{ id: '', label: unset }, ...CLAUDE_PERMISSION_MODES.map(mode => ({ id: mode, label: mode }))]}
+            onSelect={mode => editor.change({ claude_permission_mode: mode || null })}/>
+        </SettingsField>}
+      </AgentScopedField>
     </SettingsFormGroup>
     {LISTS.map(({ name, field, label: key }) => {
       const items = draft[field];
       const change = (next: string[] | null) => editor.change({ [field]: next });
       return <SettingsFormGroup key={name}>
-        <SettingsField label={label(key)}>
-          <SettingsSegmentedControl id={`agent-tools-${name}`} value={items === null ? 'unset' : 'custom'}
-            options={(['unset', 'custom'] as const).map(value => ({ value, label: value === 'unset' ? unset : label('custom'), accessibilityLabel: `${label(key)}: ${value === 'unset' ? unset : label('custom')}` }))}
-            onChange={value => change(value === 'unset' ? null : items ?? [])}/>
-        </SettingsField>
-        {items === null ? null : <AgentToolList name={name} label={label(key)} items={items} onChange={change}/>}
+        <AgentScopedField field={field} scopes={scopes}>
+          {pill => <>
+            <SettingsField label={label(key)} trailing={pill}>
+              <SettingsSegmentedControl id={`agent-tools-${name}`} value={items === null ? 'unset' : 'custom'}
+                options={(['unset', 'custom'] as const).map(value => ({ value, label: value === 'unset' ? unset : label('custom'), accessibilityLabel: `${label(key)}: ${value === 'unset' ? unset : label('custom')}` }))}
+                onChange={value => change(value === 'unset' ? null : items ?? [])}/>
+            </SettingsField>
+            {items === null ? null : <AgentToolList name={name} label={label(key)} items={items} onChange={change}/>}
+          </>}
+        </AgentScopedField>
       </SettingsFormGroup>;
     })}
   </SettingsSection>;

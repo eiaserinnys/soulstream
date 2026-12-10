@@ -8,7 +8,7 @@ import { reviewUsageSummary } from './usage-summary-fixtures';
 import { nodeAccountList } from './claude-account-pool-fixtures';
 import { nodeSettingsFixtures, reviewNodes, withStaleNode } from './node-settings-fixtures';
 import { nodeGitFixtures } from './node-git-fixtures';
-import { agentSettingsReviewApi, reviewingAgents } from './agent-settings-review-fixtures';
+import { agentSettingsReviewApi, reviewingAgents, reviewingScopes } from './agent-settings-review-fixtures';
 import { agentInstructionsReviewApi } from './agent-instructions-review-fixtures';
 import { agentMcpReviewApi } from './agent-mcp-review-fixtures';
 import { mcpSettingsReviewApi } from './mcp-settings-review-fixtures';
@@ -194,9 +194,11 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
     if (state() === 'agents-model-fail' && nodeId === 'public-node-1') throw new Error('공개 예시 오류');
     if (operational()) return { model_presets: operationalPresets };
     const result = await dialogueApi.listModelPresets(nodeId);
+    const nodeOnly = reviewingScopes() && nodeId === 'public-node-1'
+      ? [{ ...result.model_presets[0]!, id: 'public-node-only-model', label: '이 노드에만 있는 공개 예시 모델' }] : [];
     return {
       ...result,
-      model_presets: [...result.model_presets.map((preset) => ({
+      model_presets: [...nodeOnly, ...result.model_presets.map((preset) => ({
         ...preset,
         weekly_headroom: preset.id === 'public-unavailable-model' ? {
           status: 'unavailable' as const,

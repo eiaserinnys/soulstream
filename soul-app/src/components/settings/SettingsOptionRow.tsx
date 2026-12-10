@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { translate } from '../../i18n/appI18n';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, ScrollView, Text, TextInput, TouchableOpacity, View, type StyleProp, type TextInputProps, type TextStyle } from 'react-native';
-import { useTokens } from '../../theme';
+import { createPrimitiveRoles, useTokens } from '../../theme';
 import { AppModalSurface } from '../AppModalSurface';
 import { GlassButton } from '../GlassSurface';
 import { SettingsInput } from './SettingsFormParts';
@@ -10,6 +10,12 @@ import { GroupedGlassRow, GroupedGlassSheet } from '../planner/GroupedGlassSheet
 import { cardStyles } from '../planner/Card.styles';
 
 export interface SettingsOption { id: string; label: string; available?: boolean; reason?: string | null }
+
+/** 고르기 칸의 높이. 곁의 숫자 칸을 이 높이에 맞춘다. */
+export function useSettingsPickerHeight() {
+  const t = useTokens();
+  return Math.max(t.hitTarget.min, createPrimitiveRoles(t).buttonSecondary.minHeight);
+}
 
 /** 설정의 고르기 칸. 누르면 고르기 시트를 연다. 글자 시작선은 설정의 입력 칸과 같다. */
 export function SettingsPickerTrigger({ testID, triggerRef, accessibilityLabel, disabled, onPress, chevronStyle, children }: {

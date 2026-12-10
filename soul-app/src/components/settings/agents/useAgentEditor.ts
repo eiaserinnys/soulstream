@@ -168,9 +168,7 @@ export function useAgentEditor({ serverUrl, visible, directory, destination, set
     try {
       let profile: AgentProfile;
       try {
-        const body = profileBody(draft);
-        // 앱은 덮어쓰기를 고치지 않는다. 키를 빼면 서버가 저장된 덮어쓰기를 그대로 둔다.
-        profile = await createApiClient(serverUrl).putAgentProfile(id, { ...body, node_bindings: body.node_bindings.map(({ node_id, workspace_dir }) => ({ node_id, workspace_dir })) });
+        profile = await createApiClient(serverUrl).putAgentProfile(id, profileBody(draft));
       } catch (cause) {
         const failure = readAdminFailure(cause);
         if (failure.status === 409 || failure.code === 'agent_profile_version_conflict') setConflict(true);

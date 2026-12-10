@@ -18,9 +18,11 @@ import { AgentToolsTab } from './AgentToolsTab';
 import { mcpSaveFailure } from './agentMcpFailure';
 import { AgentOverviewTab, AgentPortraitField } from './AgentOverviewTab';
 import { AgentFace, useIdentifierStyle } from './agentParts';
+import { useAgentAssemblyCounts } from './useAgentAssemblyCounts';
 import type { AgentDirectory } from './useAgentDirectory';
 import type { AgentEditor, AgentEditorTab } from './useAgentEditor';
 import type { AgentModelPresets } from './useAgentModelPresets';
+import { useAgentScopes } from './useAgentScopes';
 
 export function AgentDetail({ serverUrl, destination, directory, editor, presets }: {
   serverUrl: string;
@@ -34,6 +36,10 @@ export function AgentDetail({ serverUrl, destination, directory, editor, presets
   const styles = useSettingsFormStyles();
   const identifier = useIdentifierStyle();
   const phone = useDeviceType() === 'phone';
+  const scopes = useAgentScopes({ editor, presets, connectedNodeIds: directory.nodeIds ?? [] });
+  const assembly = useAgentAssemblyCounts({
+    serverUrl, editor, active: editor.tab === 'nodes' && !editor.loading && !editor.nodeAgentId, connectedNodeIds: directory.nodeIds ?? [],
+  });
   const page = { ...settingsPanelPage(t, false), testID: 'settings-agent-detail-scroll' };
 
   if (destination.kind !== 'editor' && directory.profiles) return <SettingsPageScroll {...page}>
@@ -69,14 +75,14 @@ export function AgentDetail({ serverUrl, destination, directory, editor, presets
           : <FrameLoading testID="agent-loading" inline text={translate('accounts:common.loading')}/>}
       </SettingsFormGroup>
     </SettingsSection>;
-    if (tab === 'mcp') return <AgentMcpTab mcp={editor.mcp} placedNodeIds={placedNodeIds}/>;
-    if (tab === 'instructions') return <AgentInstructionsTab key={editor.targetKey ?? ''} serverUrl={serverUrl} editor={editor} agentId={id} placedNodeIds={placedNodeIds} connectedNodeIds={directory.nodeIds ?? []}/>;
+    if (tab === 'mcp') return <AgentMcpTab mcp={editor.mcp} placedNodeIds={placedNodeIds} focusNodeId={scopes.mcpFocusNodeId} onFocusHandled={scopes.clearMcpFocus}/>;
+    if (tab === 'instructions') return <AgentInstructionsTab key={editor.targetKey ?? ''} serverUrl={serverUrl} editor={editor} agentId={id} placedNodeIds={placedNodeIds} connectedNodeIds={directory.nodeIds ?? []} focusNodeId={scopes.assemblyFocusNodeId} onFocusHandled={scopes.clearAssemblyFocus}/>;
     if (nodeAgentId) return <SettingsSection id="agent-node-overview" title="" flattened>
       <SettingsFormGroup><AgentPortraitField serverUrl={serverUrl} editor={editor} name={title} savedUrl={savedUrl}/></SettingsFormGroup>
     </SettingsSection>;
-    if (tab === 'execution') return <AgentExecutionTab editor={editor} presets={presets}/>;
-    if (tab === 'tools') return <AgentToolsTab editor={editor}/>;
-    if (tab === 'nodes') return <AgentNodesTab editor={editor} connectedNodeIds={directory.nodeIds ?? []}/>;
+    if (tab === 'execution') return <AgentExecutionTab scopes={scopes}/>;
+    if (tab === 'tools') return <AgentToolsTab scopes={scopes}/>;
+    if (tab === 'nodes') return <AgentNodesTab scopes={scopes} nodesLoading={!directory.nodeIds} assembly={assembly}/>;
     return <AgentOverviewTab serverUrl={serverUrl} editor={editor} presets={presets} savedUrl={savedUrl}/>;
   };
 

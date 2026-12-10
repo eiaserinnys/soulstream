@@ -9,9 +9,9 @@ import { AgentNodeRow } from "./AgentNodeRow";
 import { ModelPresetPicker } from "./ModelPresetPicker";
 import { ScopePill } from "./ScopePill";
 import { ToolList } from "./ToolList";
-import { profileBody, type OverrideField } from "../../../../packages/wire-schema/src/agent_profile";
-import { nodeUnion, type ModelPresetUnion } from "./model-preset-union";
-import { OVERRIDE_LABEL_KEYS, placedNodeIds, withOverride } from "./node-overrides";
+import type { OverrideField } from "../../../../packages/wire-schema/src/agent_profile";
+import type { ModelPresetUnion } from "./model-preset-union";
+import { OVERRIDE_LABEL_KEYS, nodeUnion, overrideCounter, placedNodeIds, withOverride } from "../../../../packages/wire-schema/src/agent_profile_overrides";
 import type { AgentProfileEditor } from "./useAgentProfileEditor";
 import "./agent-node-overrides.css";
 
@@ -31,14 +31,14 @@ const TOOL_LIST_NAMES: Partial<Record<OverrideField, string>> = {
 export function useFieldScope(editor: AgentProfileEditor, union: ModelPresetUnion): (field: OverrideField) => FieldScope {
   const { t } = useTranslation();
   const id = useId();
-  const bindings = editor.draft ? profileBody(editor.draft).node_bindings.filter(({ node_id }) => node_id) : [];
+  const overriddenNodes = overrideCounter(editor.draft);
   return (field) => {
     const label = t(OVERRIDE_LABEL_KEYS[field]);
     const open = editor.openScopes.has(field);
     const rowsId = `${id}-${field}`;
     return {
       field,
-      pill: <ScopePill field={label} count={bindings.filter(({ overrides }) => field in overrides).length} expanded={open}
+      pill: <ScopePill field={label} count={overriddenNodes(field)} expanded={open}
         controls={rowsId} onToggle={() => editor.toggleScope(field)} />,
       rows: open ? <OverrideRows id={rowsId} editor={editor} union={union} field={field} label={label} /> : null,
     };

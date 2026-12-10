@@ -6,6 +6,7 @@ import { dialogueApi } from './dialogue-fixtures';
 // 공개 예시 값만 쓴다.
 export const state = () => new URLSearchParams(window.location.search).get('state');
 export const reviewingAgents = () => state()?.startsWith('agents') === true;
+export const reviewingScopes = () => state()?.startsWith('agents-ovr') === true;
 const never = () => new Promise<never>(() => {});
 export const failure = (status: number, body: object) => new ApiHttpError(`공개 예시 ${status}`, status, JSON.stringify(body));
 
@@ -35,6 +36,18 @@ let profiles: AgentProfile[] = [
   }),
 ];
 
+const placements = (nodeIds: string[], overrides: Record<string, object>): AgentProfile['node_bindings'] =>
+  nodeIds.map(node_id => ({ node_id, workspace_dir: '/home/public/workspace', ...(overrides[node_id] ? { overrides: overrides[node_id] } : {}) }));
+const scoped = (item: AgentProfile): AgentProfile => {
+  if (!reviewingScopes() || item.agent_id !== 'public-writer' || item.version !== 1) return item;
+  const nodeIds = state() === 'agents-ovr' ? ['public-node', 'public-node-1', 'public-node-2'] : ['public-node', 'public-node-2'];
+  return { ...item, max_turns: 200, node_bindings: placements(nodeIds, {
+    'public-node': { max_turns: 80, default_preset: 'claude-sigma', claude_permission_mode: 'acceptEdits', allowed_tools: ['Read'], claude_auto_memory_enabled: false },
+    'public-node-1': { max_turns: 40, backend: 'codex', default_preset: 'public-node-only-model' },
+    'public-node-2': { default_preset: 'claude-sigma' },
+  }) };
+};
+
 export function held<T>(gate: string, value: () => T): Promise<T> {
   if (state() !== gate) return Promise.resolve(value());
   const hold = window as Window & { __reviewReleaseAgents?: () => void; __reviewAgentsGate?: Promise<void> };
@@ -46,10 +59,10 @@ export const agentSettingsReviewApi = {
   listAgentProfiles: async () => {
     if (state() === 'agents-error') throw failure(503, { detail: '공개 예시: 프로필 저장소에 연결할 수 없습니다.' });
     if (state() === 'agents-empty') return { profiles: [] };
-    return held('agents-slow-list', () => ({ profiles }));
+    return held('agents-slow-list', () => ({ profiles: profiles.map(scoped) }));
   },
   getAgentProfile: async (agentId: string) => {
-    return held('agents-slow', () => profiles.find(item => item.agent_id === agentId) ?? profile(agentId, agentId));
+    return held('agents-slow', () => scoped(profiles.find(item => item.agent_id === agentId) ?? profile(agentId, agentId)));
   },
   putAgentProfile: async (agentId: string, input: Parameters<ApiClient['putAgentProfile']>[1]) => {
     if (state() === 'agents-saving') return never();

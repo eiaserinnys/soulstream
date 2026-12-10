@@ -54,8 +54,8 @@ export const agentInstructionsReviewApi = {
     return held('agents-instr-slow', () => ({ bundles }));
   },
   previewAgentContext: async (_nodeId: string, body: Parameters<ApiClient['previewAgentContext']>[1]) => {
-    if (state() === 'agents-instr-preview-slow') return new Promise<never>(() => {});
-    if (state() === 'agents-instr-preview-fail') throw failure(500, {});
+    if (state() === 'agents-instr-preview-slow' || state() === 'agents-ovr-preview-slow') return new Promise<never>(() => {});
+    if (state() === 'agents-instr-preview-fail' || state() === 'agents-ovr-preview-fail') throw failure(500, {});
     return preview(body);
   },
 };
