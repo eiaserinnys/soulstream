@@ -49,6 +49,7 @@
     "./skill-guides": "./src/skill_guides.ts",
     "./agent-profile": "./src/agent_profile.ts",
     "./agent-profile-mcp": "./src/agent_profile_mcp.ts",
+    "./agent-profile-mcp-icons": "./src/agent_profile_mcp_icons.ts",
     "./agent-profile-mcp-errors": "./src/agent_profile_mcp_errors.ts",
     "./agent-profile-mcp-definition": "./src/agent_profile_mcp_definition.ts",
     "./agent-profile-context": "./src/agent_profile_context.ts",

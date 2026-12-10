@@ -1,3 +1,4 @@
+import type { Brand } from '../../../packages/wire-schema/src/agent_profile_mcp_icons';
 import type { McpPreviewResult, McpPreviewVariant } from '../../../packages/wire-schema/generated/typescript/index';
 import type { Definition, McpBinding, McpBindingInput, McpConfig, McpProfile, McpServer, McpServerIcon, McpTestInput, McpTestResult } from '../../../packages/wire-schema/src/agent_profile_mcp';
 import type { ApiRequestContext } from './clientCore';
@@ -35,6 +36,12 @@ export function createAgentMcpEndpoints({ base, authFetch, readJson }: ApiReques
       authFetch(`${profile(profileId)}?expected_version=${version}`, { method: 'DELETE' }).then((r) => readJson(r, 'deleteMcpProfile')),
     testMcpServer: (input: McpTestInput): Promise<McpTestResult> =>
       authFetch(`${base}/api/mcp/servers/test`, json('POST', input)).then((r) => readJson(r, 'testMcpServer')),
+    getMcpBrandIcons: (): Promise<Brand[]> => fetch(`${base}/brand-icons/index.json`).then(response => {
+      if (!response.ok) throw new Error('brand index');
+      return response.json() as Promise<Brand[]>;
+    }),
+    uploadMcpServerIcon: (data_base64: string): Promise<{ ref: string; content_hash: string; url?: string }> =>
+      authFetch(`${base}/api/mcp/server-icons`, json('POST', { data_base64 })).then((r) => readJson(r, 'uploadMcpServerIcon')),
     putMcpServer: (serverId: string, input: McpServerInput): Promise<{ current_revision: number; server: McpServer }> =>
       authFetch(server(serverId), json('PUT', input)).then((r) => readJson(r, 'putMcpServer')),
     deleteMcpServer: (serverId: string, version: number): Promise<{ current_revision: number }> =>

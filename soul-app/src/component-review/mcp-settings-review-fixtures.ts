@@ -83,6 +83,19 @@ export const mcpSettingsReviewApi = {
     config = { ...config, profiles: config.profiles.filter(item => item.id !== profileId) };
     return { current_revision: bump() };
   },
+  getMcpBrandIcons: async () => {
+    if (state() === 'mcp-brand-fail') throw failure(500, { message: '' });
+    if (state() === 'mcp-brand-slow') return new Promise<never>(() => {});
+    return [
+      { slug: 'publicsearch', title: '공개 예시 검색 서비스', hex: '336699' },
+      { slug: 'public-brand', title: '아주 긴 공개 예시 브랜드 이름을 좁은 화면에서 살펴봅니다', hex: 'df7020' },
+    ];
+  },
+  uploadMcpServerIcon: async () => {
+    if (state() === 'mcp-icon-upload-fail') throw failure(400, { message: '' });
+    if (state() === 'mcp-icon-upload-slow') return new Promise<never>(() => {});
+    return { ref: 'public-icon', content_hash: 'public-hash', url: '/public-icon.png' };
+  },
   testMcpServer: async () => {
     if (state() === 'mcp-test-portable') throw failure(403, { code: 'MCP_PORTABLE_NODE', message: '공개 예시 노드' });
     if (state() === 'mcp-test-unavailable') throw failure(503, { message: 'unavailable' });

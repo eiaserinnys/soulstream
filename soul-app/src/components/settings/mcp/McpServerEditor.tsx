@@ -16,6 +16,7 @@ import { McpServerOverrides } from './McpServerOverrides';
 import { McpServerTest } from './McpServerTest';
 import { McpHistorySheet } from './McpHistorySheet';
 import { McpIcon } from './McpIcon';
+import { McpIconPicker } from './McpIconPicker';
 import { McpServerDefinition } from './McpServerDefinition';
 import type { McpConfigSetting } from './useMcpConfig';
 import { useMcpServerEditor } from './useMcpServerEditor';
@@ -53,6 +54,9 @@ export function McpServerEditor(props: {
     },
   });
   const deleteButton = useRef<View>(null);
+  const iconButton = useRef<View>(null);
+  const [iconPicker, setIconPicker] = useState(false);
+  const closeIconPicker = () => { setIconPicker(false); setTimeout(() => focusElement(iconButton), 0); };
   const [history, setHistory] = useState(false);
   const { base, isNew, value, idProblem } = editor;
   useEffect(() => { if (editor.dirty) setAdded(false); }, [editor.dirty, value]);
@@ -62,14 +66,15 @@ export function McpServerEditor(props: {
   return <SettingsPageScroll {...settingsPanelPage(t, false)} testID="settings-mcp-server-scroll">
     <View testID="mcp-server-view" style={{ gap: t.spacing.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, minHeight: t.hitTarget.min }}>
-        {base?.icon ? <View testID="mcp-server-icon"><McpIcon server={{ id: base.id, icon: value.icon }} serverUrl={serverUrl}/></View> : null}
+        <View testID="mcp-server-icon"><McpIcon server={{ id: value.id || 'M', icon: value.icon }} serverUrl={serverUrl}/></View>
         <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>
-          <Text accessibilityRole="header" numberOfLines={1}
+          <WrappedText accessibilityRole="header"
             style={[t.foundation.typography.section, !base?.name && base && identifier, { color: t.colors.textPrimary }]}>
             {base ? base.name || base.id : translate('mcp:newServer')}
-          </Text>
+          </WrappedText>
           {base ? <Text style={styles.help}>{translate('mcp:serverVersion', { transport: base.type, revision: base.version })}</Text> : null}
         </View>
+        <SettingsAction actionRef={iconButton} testID="mcp-choose-icon" label={translate('mcp:chooseIcon')} onPress={() => setIconPicker(true)}/>
       </View>
       {added ? <View ref={successLine} tabIndex={-1} accessible accessibilityRole="text" testID="mcp-added-profiles"><Text style={styles.help}>{translate('mcp:addedToProfiles')}</Text></View> : null}
       <SettingsSection id="mcp-server-fields" title="" flattened
@@ -123,6 +128,7 @@ export function McpServerEditor(props: {
         </View>
       </> : null}
     </View>
+    {iconPicker ? <McpIconPicker serverUrl={serverUrl} id={value.id} name={value.name} url={value.url} value={value.icon} onChange={icon => editor.change({ icon })} onClose={closeIconPicker}/> : null}
     {history && base ? <McpHistorySheet serverUrl={serverUrl} config={config} target="server" targetId={base.id}
       onClose={() => setHistory(false)} onReread={props.setting.refresh} onRestored={() => { setHistory(false); void editor.restored(); }}/> : null}
   </SettingsPageScroll>;

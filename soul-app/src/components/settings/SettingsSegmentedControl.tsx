@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { focusElement } from './agents/agentParts';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { createPrimitiveRoles, useTokens, type DesignTokens } from '../../theme';
 import { STATUS_DOT_SIZE } from '../chat/StatusDot';
@@ -35,6 +36,7 @@ export function SettingsSegmentedControl<T extends string>({
   evenRows = false,
   intrinsicOptions = false,
   variant = 'settings',
+  focusSelectedOnMount = false,
 }: {
   id: string;
   value: T;
@@ -46,7 +48,10 @@ export function SettingsSegmentedControl<T extends string>({
   evenRows?: boolean;
   intrinsicOptions?: boolean;
   variant?: 'settings' | 'detail';
+  focusSelectedOnMount?: boolean;
 }) {
+  const selectedRef = useRef<View>(null);
+  const focusedOnMount = useRef(false);
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const [focusedValue, setFocusedValue] = useState<T | null>(null);
@@ -76,6 +81,10 @@ export function SettingsSegmentedControl<T extends string>({
         return (
           <TouchableOpacity
             key={option.value}
+            ref={selected ? selectedRef : undefined}
+            onLayout={selected && focusSelectedOnMount ? () => {
+              if (!focusedOnMount.current) { focusedOnMount.current = true; setTimeout(() => focusElement(selectedRef), 60); }
+            } : undefined}
             testID={`settings-segment-${id}-${option.value}`}
             accessibilityRole="button"
             accessibilityLabel={option.accessibilityLabel ?? option.label}

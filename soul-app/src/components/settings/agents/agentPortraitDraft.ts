@@ -1,3 +1,4 @@
+import { portraitMime } from '../imageMime';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert } from 'react-native';
 import { translate } from '../../../i18n/appI18n';
@@ -6,13 +7,6 @@ const MAX_PORTRAIT_BYTES = 5 * 1024 * 1024;
 
 export interface PortraitFile { uri: string; base64: string; mime: string }
 
-function portraitMime(base64: string): string | null {
-  if (base64.startsWith('iVBORw0KGgo')) return 'image/png';
-  if (base64.startsWith('/9j/')) return 'image/jpeg';
-  if (base64.startsWith('R0lGOD')) return 'image/gif';
-  if (base64.startsWith('UklGR') && base64.slice(11, 16) === 'XRUJQ') return 'image/webp';
-  return null;
-}
 
 export async function pickPortrait(): Promise<{ file: PortraitFile } | { problem: string } | null> {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();

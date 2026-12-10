@@ -15,13 +15,15 @@ export const reviewMcpServers = (): McpServer[] => [
     url: `${LONG_SERVER_URL}?key={{secret:public-search-token}}`,
     headers: { Authorization: 'Bearer {{secret:public-search-token}}', 'X-Public-Key': '{{secret:public-missing-token}}' },
     timeout: 20, cache_tools_list: true, future_key: { nested: true },
-  }, ['public-node', 'public-node-1'], { kind: 'symbol', name: 'search', color: '#336699' },
+  }, ['public-node', 'public-node-1'], { kind: 'symbol', name: 'search', color: 'node-tool' },
   { 'public-node-1': { type: 'sse', config: { url: 'https://example.invalid/public/node/override' } } }),
   reviewServer('public-docs', '공개 예시 문서 서버', 'stdio', {
     command: 'public-docs-server', args: ['--root', '/srv/public/documents'],
     env: { PUBLIC_TOKEN: '{{env:PUBLIC_DOCS_TOKEN}}' },
   }, ['public-node']),
   reviewServer(LONG_SERVER_ID, null, 'sse', { url: LONG_SERVER_URL }, []),
+  reviewServer('public-brand', '공개 예시 브랜드 서버', 'sse', { url: LONG_SERVER_URL }, ['public-node'], { kind: 'brand', slug: 'public-brand', hex: '#df7020' }),
+  reviewServer('public-upload', '공개 예시 그림 서버', 'sse', { url: LONG_SERVER_URL }, ['public-node'], { kind: 'upload', ref: 'public-icon', content_hash: 'public-hash', url: '/public-icon.png' }),
 ];
 
 /** 서버 목록이 하나뿐인 견본(지운 뒤 「새 서버」 단추로 초점이 가는지)과 서버를 더한 견본. */

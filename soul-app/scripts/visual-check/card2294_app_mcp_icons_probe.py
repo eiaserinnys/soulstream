@@ -1,0 +1,172 @@
+"""MCP 아이콘 선택의 화면과 조작을 검사한다."""
+from pathlib import Path
+import sys
+
+from playwright.sync_api import expect
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from card2294_app_agents_helpers import png, words
+from card2294_app_git_helpers import LANGS, WIDTHS, shot
+from card2294_app_instructions_helpers import active
+from card2294_app_mcp_helpers import SERVER, pick
+from card2294_app_mcp_servers_helpers import ALLOWED, open_new, open_server, save_button
+from card2294_app_nav_probe import ROOT, THEMES, no_overflow
+
+
+def sheet(page, ctx, state='mcp', lang='ko', server=SERVER):
+    open_server(page, ctx, server, state=state, lang=lang)
+    pick(page, 'mcp-choose-icon').click()
+    expect(pick(page, 'mcp-icon-sheet')).to_be_visible()
+    page.wait_for_timeout(300)
+
+
+def mode(page, name):
+    pick(page, f'settings-segment-mcp-icon-mode-{name}').click()
+    page.wait_for_timeout(300)
+
+
+def bounds(page):
+    return pick(page, 'mcp-icon-sheet').evaluate('''root => {
+      const ids = ['mcp-icon-preview-row', 'settings-segment-mcp-icon-mode-track'];
+      const rect = id => { const r = root.querySelector(`[data-testid="${id}"]`).getBoundingClientRect(); return {left:r.left, right:r.right, top:r.top, bottom:r.bottom}; };
+      return Object.fromEntries(ids.map(id => [id, rect(id)]));
+    }''')
+
+
+def op14(page, ctx):
+    sheet(page, ctx)
+    assert active(page)['id'] == 'settings-segment-mcp-icon-mode-symbol', active(page)
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(300)
+    assert active(page)['id'] == 'mcp-choose-icon', active(page)
+    shot(page, ctx, 'focus-return')
+    return pick(page, 'mcp-panel')
+
+
+def op15(page, ctx):
+    sheet(page, ctx)
+    page.keyboard.press('Tab')
+    assert active(page)['id'] == 'settings-segment-mcp-icon-mode-upload', active(page)
+    page.keyboard.press('Escape')
+    expect(pick(page, 'mcp-icon-sheet')).to_have_count(0)
+    expect(pick(page, 'mcp-server-id')).to_have_value(SERVER)
+    return pick(page, 'mcp-panel')
+
+
+def op16(page, ctx):
+    for lang in LANGS:
+        sheet(page, ctx, lang=lang)
+        mode(page, 'brand')
+        expect(pick(page, 'mcp-icon-brand-publicsearch')).to_be_visible()
+        search = pick(page, 'mcp-brand-search').bounding_box()
+        action = pick(page, 'mcp-icon-initial').bounding_box()
+        layout = bounds(page)
+        track = layout['settings-segment-mcp-icon-mode-track']
+        preview = layout['mcp-icon-preview-row']
+        assert abs(search['x'] - track['left']) <= 1 and abs(search['x'] + search['width'] - track['right']) <= 1, (search, layout)
+        assert abs(action['x'] + action['width'] - preview['right']) <= 1, (action, layout)
+        assert abs((track['top'] - preview['bottom']) - (search['y'] - track['bottom'])) <= 1, (search, layout)
+        print(f'LAYOUT {lang} {ctx["width"]} {ctx["theme"]}: {layout}, search={search}, action={action}', flush=True)
+        shot(page, ctx, f'{lang}-brand')
+        pick(page, 'mcp-brand-search').fill('브랜드' if lang == 'ko' else 'public')
+        no_overflow(page, ctx['width'])
+        box = bounds(page)
+        assert abs(box['mcp-icon-preview-row']['left'] - box['settings-segment-mcp-icon-mode-track']['left']) <= 1, box
+        assert abs(box['mcp-icon-preview-row']['right'] - box['settings-segment-mcp-icon-mode-track']['right']) <= 1, box
+        mode(page, 'symbol')
+        for name in ('database', 'search', 'lock'):
+            r = pick(page, f'mcp-icon-symbol-{name}').bounding_box()
+            assert r['width'] >= 44 and r['height'] >= 44, r
+        pick(page, 'mcp-icon-symbol-database').click()
+        pick(page, 'mcp-icon-color-node-tool').click()
+        expect(pick(page, 'mcp-icon-symbol-database')).to_have_attribute('aria-pressed', 'true')
+        expect(pick(page, 'mcp-icon-color-node-tool')).to_have_attribute('aria-pressed', 'true')
+        no_overflow(page, ctx['width'])
+        shot(page, ctx, f'{lang}-symbol')
+    return pick(page, 'mcp-icon-sheet')
+
+
+def op17(page, ctx):
+    sheet(page, ctx, state='mcp-brand-fail')
+    mode(page, 'brand')
+    expect(pick(page, 'mcp-icon-sheet')).to_contain_text(words('mcp', 'brandLoadFailed'))
+    shot(page, ctx, 'brand-error')
+    sheet(page, ctx, state='mcp-icon-upload-fail')
+    mode(page, 'upload')
+    pick(page, 'mcp-icon-upload').click()
+    expect(pick(page, 'mcp-icon-upload-error')).to_contain_text(words('mcp', 'uploadFailed'))
+    shot(page, ctx, 'upload-error')
+    return pick(page, 'mcp-icon-sheet')
+
+
+def op18(page, ctx):
+    sheet(page, ctx)
+    mode(page, 'brand')
+    pick(page, 'mcp-brand-search').fill('public')
+    for width in WIDTHS:
+        page.set_viewport_size({'width': width, 'height': 1000})
+        page.wait_for_timeout(300)
+        expect(pick(page, 'mcp-brand-search')).to_have_value('public')
+        no_overflow(page, width)
+        shot(page, ctx, f'resize-{width}')
+    return pick(page, 'mcp-icon-sheet')
+
+
+def upload(page, ctx):
+    sheet(page, ctx, state='mcp-icon-upload-slow')
+    mode(page, 'upload')
+    pick(page, 'mcp-icon-upload').focus()
+    pick(page, 'mcp-icon-upload').click()
+    expect(pick(page, 'mcp-icon-upload')).to_have_attribute('aria-busy', 'true')
+    assert active(page)['id'] == 'mcp-icon-upload', active(page)
+    shot(page, ctx, 'upload-busy')
+    sheet(page, ctx, state='mcp-icon-upload-gif')
+    mode(page, 'upload')
+    pick(page, 'mcp-icon-upload').click()
+    expect(pick(page, 'mcp-icon-upload-error')).to_contain_text(words('mcp', 'imageLimits'))
+    shot(page, ctx, 'upload-rejected')
+    sheet(page, ctx, state='mcp')
+    mode(page, 'upload')
+    pick(page, 'mcp-icon-upload').click()
+    pick(page, 'mcp-icon-close').click()
+    expect(save_button(page)).to_be_enabled()
+    shot(page, ctx, 'upload-success')
+    return pick(page, 'mcp-panel')
+
+
+def loading(page, ctx):
+    sheet(page, ctx, state='mcp-brand-slow')
+    mode(page, 'brand')
+    expect(pick(page, 'mcp-icon-sheet')).to_contain_text(words('mcp', 'loading'))
+    shot(page, ctx, 'brand-loading')
+    return pick(page, 'mcp-icon-sheet')
+
+
+def headers(page, ctx):
+    for server in (SERVER, 'public-brand', 'public-upload', 'public-docs'):
+        open_server(page, ctx, server)
+        expect(pick(page, 'mcp-server-icon')).to_be_visible()
+        expect(pick(page, 'mcp-choose-icon')).to_be_visible()
+        shot(page, ctx, server)
+    open_new(page, ctx)
+    expect(pick(page, 'mcp-server-icon')).to_be_visible()
+    shot(page, ctx, 'new')
+    return pick(page, 'mcp-panel')
+
+
+def scenario(probe):
+    probe.serve(ROOT / 'unified-dashboard/dist')
+    probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
+    probe.before_page(lambda context, ctx: (
+        context.route('**/api/auth/status', lambda route: route.fulfill(json={'authenticated': True})),
+        context.route('**/brand-icons/icons/*', lambda route: route.fulfill(body=png(), content_type='image/png')),
+        context.route('**/public-icon.png', lambda route: route.fulfill(body=png(), content_type='image/png')),
+    ))
+    probe.state('op14-focus', op14, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
+    probe.state('op15-tab-escape', op15, widths=[360, 1210], themes=['light'], allow=ALLOWED)
+    probe.state('op16-narrow', op16, widths=WIDTHS, themes=THEMES, allow=ALLOWED)
+    probe.state('op17-errors', op17, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
+    probe.state('op18-resize', op18, widths=[1210], themes=['light'], allow=ALLOWED)
+    probe.state('brand-loading', loading, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
+    probe.state('upload', upload, widths=[360, 1210], themes=THEMES, allow=ALLOWED)
+    probe.state('headers', headers, widths=WIDTHS, themes=THEMES, allow=ALLOWED)

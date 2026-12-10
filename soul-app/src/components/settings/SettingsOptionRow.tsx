@@ -45,6 +45,13 @@ function useSheetFocus(onClose: () => void) {
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
     const opener = document.activeElement as HTMLElement | null;
+    const hidden: { node: Element; previous: string | null }[] = [];
+    const isolate = setTimeout(() => {
+      document.querySelectorAll('[aria-modal="true"]:not([role="dialog"])').forEach(node => {
+        hidden.push({ node, previous: node.getAttribute('aria-hidden') });
+        node.setAttribute('aria-hidden', 'true');
+      });
+    }, 60);
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopImmediatePropagation();
@@ -53,6 +60,10 @@ function useSheetFocus(onClose: () => void) {
     };
     window.addEventListener('keyup', onKeyUp, true);
     return () => {
+      clearTimeout(isolate);
+      for (const { node, previous } of hidden) {
+        if (previous === null) node.removeAttribute('aria-hidden'); else node.setAttribute('aria-hidden', previous);
+      }
       window.removeEventListener('keyup', onKeyUp, true);
       setTimeout(() => { if (opener?.isConnected) opener.focus(); }, 0);
     };
