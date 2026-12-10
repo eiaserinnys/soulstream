@@ -55,12 +55,13 @@ it("rejects deletion of a question entry with the report error shape",async()=>{
   await reports.placeQuestion(id,q);
   expect(await reports.remove("pas",`cq_${q}`)).toMatchObject({ok:false,code:"INVALID_REPORT",errors:[{path:"key",reason:"질문 장은 답하거나 철회하면 내려갑니다"}]});
 });
-it("keeps acknowledged cards down until their status tuple changes",async()=>{
+it("shows a blocked card again despite a stored dismissal record that matches it",async()=>{
   const id=await make();await cards.setCardStatus({...agent,cardId:id,status:"blocked",blockedKind:"no_report"});
-  expect((await reports.remove("pas",`card_${id}`)).ok).toBe(true);
-  await cards.patchCard({...agent,cardId:id,title:"바꾼 제목"});
+  const card=(await h.sql`SELECT status,blocked_kind,status_changed_at FROM cards WHERE id=${id}`)[0]!;
+  const record={card_id:id,status:card.status,blocked_kind:card.blocked_kind,status_changed_at:new Date(card.status_changed_at).toISOString()};
+  await h.sql`SELECT session_apply_metadata_entry('pas',${JSON.stringify({type:"persistent_report",value:{entries:[],dismissed_cards:[record]}})},'persistent_report',NOW())`;
   expect(await reports.get("pas")).toEqual([]);
-  await cards.setCardStatus({...agent,cardId:id,status:"blocked",blockedKind:"limit"});
+  expect(await reports.syncBoard("pas")).toMatchObject({ok:true,changed:true});
   expect((await reports.get("pas")).map(e=>e.key)).toEqual([`card_${id}`]);
 });
 it("rebuilds from current facts on PAS activation and at boot",async()=>{
@@ -78,15 +79,15 @@ it("rebuilds from current facts on PAS activation and at boot",async()=>{
   expect(warn).not.toHaveBeenCalled();
   expect(await reports.syncBoard("pas")).toMatchObject({ok:true,changed:false});
 });
-it("keeps acknowledgement per board and projects multiple questions from the DB",async()=>{
+it("projects the same entries to every board and multiple questions from the DB",async()=>{
   await h.sql`INSERT INTO sessions(session_id,agent_id,metadata) VALUES('second','worker','[{"type":"persistent_session","value":{"enabled":true}}]')`;
   const id=await make();
   await cards.addComment({actorKind:"user",actorSessionId:"second",cardId:id,body:"감독 참여"});
   await cards.setCardStatus({...agent,cardId:id,status:"blocked",blockedKind:"no_report"});
   expect((await reports.get("second")).map(e=>e.key)).toEqual([`card_${id}`]);
-  await reports.remove("pas",`card_${id}`);
+  expect((await reports.remove("pas",`card_${id}`)).ok).toBe(false);
   await cards.updateCardNow({...agent,cardId:id,now:"상황 갱신",turn:"agent"});
-  expect(await reports.get("pas")).toEqual([]);
+  expect(await reports.get("pas")).toHaveLength(1);
   expect(await reports.get("second")).toHaveLength(1);
   await ask(id);await cards.askQuestion({...agent,cardId:id,text:"두 번째",options:["확인"]});
   expect((await reports.get("pas")).filter(e=>e.key.startsWith("cq_"))).toHaveLength(2);
