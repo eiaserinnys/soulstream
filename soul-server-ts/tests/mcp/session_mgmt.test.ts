@@ -502,7 +502,7 @@ describe("agent profile backend boundary", () => {
       });
       expect(runtime.createTask).not.toHaveBeenCalled();
       expect(runtime.startNewExecution).not.toHaveBeenCalled();
-      expect(capture.requests).toHaveLength(1);
+      expect(capture.requests).toHaveLength(2);
       expect(capture.requests[0]).toMatchObject({
         method: "GET",
         url: "/api/nodes/node-test/model-presets",
@@ -545,7 +545,7 @@ describe("agent profile backend boundary", () => {
       });
       expect(runtime.createTask).not.toHaveBeenCalled();
       expect(runtime.startNewExecution).not.toHaveBeenCalled();
-      expect(capture.requests).toHaveLength(1);
+      expect(capture.requests).toHaveLength(2);
     } finally {
       await capture.close();
     }
@@ -662,6 +662,68 @@ describe("agent profile backend boundary", () => {
         modelPresetFallbacks: ["claude-sigma"],
         reasoningEffort: "high",
       });
+    } finally {
+      await capture.close();
+    }
+  });
+
+  it("create_agent_session은 재조회 뒤에도 거부된 후보를 건너뛰면 고른 preset과 까닭을 응답한다", async () => {
+    const capture = await createOrchCapture(200, () => ({
+      body: {
+        model_presets: [
+          { id: "claude-first", available: false, reason: "limit_rejected" },
+          { id: "claude-second", available: true, reason: null },
+        ],
+      },
+    }));
+    try {
+      const runtime = makeRuntime(queuedIntervention, capture.orch, [claudeAgent]);
+      const client = await createClient(runtime);
+
+      const result = await callTool(client, "create_agent_session", {
+        agent_id: "claude-agent-q",
+        prompt: "hi",
+        model_preset: "claude-first",
+        model_preset_fallbacks: ["claude-second"],
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        model_preset: "claude-second",
+        model_preset_reason: {
+          kind: "fallback",
+          skipped: [{ preset: "claude-first", reason: "limit_rejected" }],
+          refreshed: true,
+        },
+      });
+      expect(capture.requests.map((request) => request.url)).toEqual([
+        "/api/nodes/node-test/model-presets",
+        "/api/nodes/node-test/model-presets?refresh=1",
+      ]);
+    } finally {
+      await capture.close();
+    }
+  });
+
+  it("create_agent_session은 model_preset을 생략하면 에이전트 기본 preset을 까닭과 함께 응답한다", async () => {
+    const capture = await createOrchCapture(200, () => ({
+      body: { model_presets: [{ id: "codex-default-preset", available: true, reason: null }] },
+    }));
+    try {
+      const runtime = makeRuntime(
+        queuedIntervention,
+        capture.orch,
+        [{ ...codexAgent, default_preset: "codex-default-preset" }],
+      );
+      const client = await createClient(runtime);
+
+      const result = await callTool(client, "create_agent_session", {
+        agent_id: "codex-default",
+        prompt: "hi",
+      });
+
+      expect(result.structuredContent).toMatchObject({ model_preset: "codex-default-preset" });
+      expect((result.structuredContent as Record<string, unknown>).model_preset_reason)
+        .toEqual({ kind: "agent_default" });
     } finally {
       await capture.close();
     }
