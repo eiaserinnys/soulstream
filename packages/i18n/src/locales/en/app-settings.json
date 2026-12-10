@@ -458,6 +458,8 @@
   },
   "mcpSettings": {
     "secretReadOnly": "Secret values are edited in web settings",
+    "referenceNameInvalid": "A reference name must start with a letter or digit and may contain only letters, digits, dots, underscores, and hyphens.",
+    "storedSecretMissing": "Secret “{{name}}” is missing from the DB. Change it to the name of a saved secret. Values are added in web settings.",
     "history": "History",
     "targetNodes": "Target nodes",
     "serverCount_one": "{{count}} server",

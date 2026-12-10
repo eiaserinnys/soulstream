@@ -32,16 +32,19 @@ export function McpList({ serverUrl, setting, tab, hidden, selectedId, onTab, on
   const t = useTokens();
   const styles = useSettingsFormStyles();
   const config = setting.payload;
+  const firstServer = useRef<View>(null);
+  const newServer = useRef<View>(null);
   const firstProfile = useRef<View>(null);
   const newProfile = useRef<View>(null);
   useEffect(() => {
     if (!focusRequested) return;
     const timer = setTimeout(() => {
-      focusElement(config?.profiles.length ? firstProfile : newProfile);
+      if (tab === 'servers') focusElement(config?.servers.length ? firstServer : newServer);
+      else focusElement(config?.profiles.length ? firstProfile : newProfile);
       onFocused();
     }, 0);
     return () => clearTimeout(timer);
-  }, [focusRequested]);
+  }, [focusRequested, tab, config?.servers.length, config?.profiles.length]);
 
   return <SettingsPageScroll {...settingsPanelPage(t, hidden)} testID="settings-mcp-list-scroll">
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.spacing.sm, minHeight: t.hitTarget.min }}>
@@ -56,11 +59,14 @@ export function McpList({ serverUrl, setting, tab, hidden, selectedId, onTab, on
         { value: 'profiles', label: translate('mcp:profile') },
         { value: 'secrets', label: translate('mcp:secret') },
       ]}/>
+      {tab === 'servers' ? <View style={styles.actions}>
+        <SettingsAction actionRef={newServer} testID="mcp-server-new" label={translate('mcp:addServer')} onPress={() => onSelect({ kind: 'server' })}/>
+      </View> : null}
       {tab === 'profiles' ? <View style={styles.actions}>
         <SettingsAction actionRef={newProfile} testID="mcp-profile-new" label={translate('mcp:addProfile')} onPress={() => onSelect({ kind: 'profile' })}/>
       </View> : null}
       <SettingsSection id={`mcp-${tab}`} title="" flattened>
-        <View><McpRows serverUrl={serverUrl} config={config} tab={tab} selectedId={selectedId} onSelect={onSelect} firstProfile={firstProfile}/></View>
+        <View><McpRows serverUrl={serverUrl} config={config} tab={tab} selectedId={selectedId} onSelect={onSelect} firstServer={firstServer} firstProfile={firstProfile}/></View>
       </SettingsSection>
     </>}
   </SettingsPageScroll>;
@@ -86,7 +92,7 @@ function NodeStatus({ config }: { config: McpConfig }) {
   </View>;
 }
 
-function McpRows({ serverUrl, config, tab, selectedId, onSelect, firstProfile }: { serverUrl: string; config: McpConfig; tab: SettingsMcpTab; selectedId: string | undefined; onSelect(next: SettingsMcpDestination): void; firstProfile: RefObject<View | null> }) {
+function McpRows({ serverUrl, config, tab, selectedId, onSelect, firstServer, firstProfile }: { serverUrl: string; config: McpConfig; tab: SettingsMcpTab; selectedId: string | undefined; onSelect(next: SettingsMcpDestination): void; firstServer: RefObject<View | null>; firstProfile: RefObject<View | null> }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
@@ -96,7 +102,7 @@ function McpRows({ serverUrl, config, tab, selectedId, onSelect, firstProfile }:
   if (tab === 'servers') {
     return config.servers.length ? <>{config.servers.map((server, index) => <SettingsListRow key={server.id} testID={`mcp-server-row-${server.id}`}
       {...row(server.id, index === config.servers.length - 1)} leading={<McpIcon server={server} serverUrl={serverUrl}/>}
-      title={server.id} identifierTitle wrapDetail detail={[server.name, server.type].filter(Boolean).join(' · ')}
+      title={server.id} identifierTitle wrapDetail detail={[server.name, server.type].filter(Boolean).join(' · ')} rowRef={index === 0 ? firstServer : undefined}
       onPress={() => onSelect({ kind: 'server', serverId: server.id })}/>)}</> : empty;
   }
   if (tab === 'profiles') {

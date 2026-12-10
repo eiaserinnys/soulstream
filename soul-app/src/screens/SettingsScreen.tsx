@@ -113,7 +113,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     return () => subscription.remove();
   }, [category, hasNestedDestination, connectionOnly, back]);
   const title = connectionOnly ? translate('app-settings:settingsScreen.connectToAServer') : entry ? translate(entry.labelKey) : translate('settings:title');
-  const scope = entry && (!destination || (split && destination.kind !== 'overview') || destination.kind === 'editor' || destination.kind === 'profile') ? scopes[entry.id] : null;
+  const scope = entry && (!destination || (split && destination.kind !== 'overview') || destination.kind === 'editor' || destination.kind === 'profile' || destination.kind === 'server') ? scopes[entry.id] : null;
   const changeConnection = useCallback((action: () => void) => {
     const dirty = SETTINGS_CATEGORIES.find(item => item.id !== 'connection' && scopes[item.id]?.dirty);
     if (dirty) confirmSettingsDiscard(() => { Object.entries(scopes).forEach(([id, scope]) => { if (id !== 'connection') scope?.discard(); }); action(); }, () => setCategory(dirty.id));

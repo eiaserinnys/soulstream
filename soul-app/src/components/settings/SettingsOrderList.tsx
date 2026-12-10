@@ -85,7 +85,7 @@ export function SettingsOrderList({ rows, layout = 'inline', disabled, maximum, 
 }
 
 /** 컴팩트 아이콘 단추는 참조를 받지 못하므로 웹에서는 감싼 칸 안의 단추를 찾아 초점을 준다. */
-function focusRemoveButton(holder: View | null) {
+export function focusRemoveButton(holder: View | null) {
   if (Platform.OS === 'web') (holder as unknown as HTMLElement | null)?.querySelector('button')?.focus();
   else focusElement({ current: holder });
 }

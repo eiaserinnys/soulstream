@@ -458,6 +458,8 @@
   },
   "mcpSettings": {
     "secretReadOnly": "シークレット値はウェブの設定で変更します",
+    "referenceNameInvalid": "参照名は英数字で始まり、英数字・ピリオド・アンダースコア・ハイフンのみ使用できます。",
+    "storedSecretMissing": "シークレット「{{name}}」がDBにありません。保存済みのシークレット名に直してください。値はウェブの設定で登録します。",
     "history": "履歴",
     "targetNodes": "適用ノード",
     "serverCount_one": "サーバー {{count}}件",

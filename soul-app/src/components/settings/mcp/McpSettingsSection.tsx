@@ -6,7 +6,7 @@ import { mcpTabOf, useSettingsWorkspace, type SettingsMcpDestination, type Setti
 import { McpList } from './McpList';
 import { McpProfileEditor } from './McpProfileEditor';
 import { McpSecretView } from './McpSecretView';
-import { McpServerView } from './McpServerView';
+import { McpServerEditor } from './McpServerEditor';
 import { useMcpConfig } from './useMcpConfig';
 
 interface Props { serverUrl: string; active: boolean }
@@ -60,8 +60,11 @@ function McpWorkspace({ serverUrl, active, workspace }: Props & { workspace: Set
     if (destination.kind === 'profile') {
       return <McpProfileEditor serverUrl={serverUrl} setting={setting} config={config} profileId={destination.profileId} setDestination={setDestination} onDeleted={() => setFocusList(true)}/>;
     }
-    const server = destination.kind === 'server' ? config.servers.find(item => item.id === destination.serverId) : undefined;
-    if (server) return <McpServerView key={server.id} server={server} config={config}/>;
+    if (destination.kind === 'server') {
+      const found = destination.serverId === undefined ? undefined : config.servers.find(item => item.id === destination.serverId);
+      if (destination.serverId === undefined) return <McpServerEditor key="new" serverUrl={serverUrl} setting={setting} config={config} serverId={undefined} setDestination={setDestination} onDeleted={() => setFocusList(true)}/>;
+      return found ? <McpServerEditor key={found.id} serverUrl={serverUrl} setting={setting} config={config} serverId={found.id} setDestination={setDestination} onDeleted={() => setFocusList(true)}/> : null;
+    }
     const secret = destination.kind === 'secret' ? config.secrets.find(item => item.name === destination.name) : undefined;
     return secret ? <McpSecretView key={secret.name} secret={secret}/> : null;
   };

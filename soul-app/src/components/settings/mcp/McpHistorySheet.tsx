@@ -14,11 +14,12 @@ import { SettingsAction, useSettingsFormStyles } from '../SettingsFormParts';
 import { SettingsPickerSheet } from '../SettingsOptionRow';
 import { mcpRequestFailure, mcpWriteFailureText } from './mcpFailure';
 
-/** 프로필의 저장된 판. 시트를 열 때 읽고, 되돌리기는 확인 창을 거친다. */
-export function McpHistorySheet({ serverUrl, config, profileId, onClose, onReread, onRestored }: {
+/** 서버나 프로필의 저장된 판. 시트를 열 때 읽고, 되돌리기는 확인 창을 거친다. */
+export function McpHistorySheet({ serverUrl, config, target, targetId, onClose, onReread, onRestored }: {
   serverUrl: string;
   config: McpConfig;
-  profileId: string;
+  target: 'server' | 'profile';
+  targetId: string;
   onClose(): void;
   onReread(): Promise<unknown>;
   onRestored(): void;
@@ -33,12 +34,12 @@ export function McpHistorySheet({ serverUrl, config, profileId, onClose, onRerea
   const open = useRef(true);
 
   const failed = (cause: unknown) => {
-    if (open.current) setFailure({ text: mcpWriteFailureText(cause, config, profileId, 'rollback'), conflict: isMcpVersionConflict(mcpRequestFailure(cause)) });
+    if (open.current) setFailure({ text: mcpWriteFailureText(cause, config, targetId, 'rollback'), conflict: isMcpVersionConflict(mcpRequestFailure(cause)) });
   };
   const read = async () => {
     setFailure(null);
     try {
-      const next = (await createApiClient(serverUrl).getMcpProfileRevisions(profileId)).revisions;
+      const next = (await createApiClient(serverUrl).getMcpRevisions(target, targetId)).revisions;
       if (open.current) setRevisions(next);
     } catch (cause) {
       failed(cause);
@@ -77,7 +78,7 @@ export function McpHistorySheet({ serverUrl, config, profileId, onClose, onRerea
 
   return <SettingsPickerSheet title={translate('mcp:rollback')} onClose={onClose} testID="mcp-history-sheet" closeTestID="mcp-history-close">
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: t.spacing.md }}>
-      <WrappedText style={styles.help}>{translate('mcp:chooseRevision', { id: profileId })}</WrappedText>
+      <WrappedText style={styles.help}>{translate('mcp:chooseRevision', { id: targetId })}</WrappedText>
       {failure ? <View style={{ gap: t.spacing.sm }}>
         <WrappedText accessibilityRole="alert" selectable style={styles.errorHelp}>{failure.text}</WrappedText>
         {failure.conflict || !revisions ? <View style={styles.actions}><SettingsAction testID="mcp-history-reload" label={translate('mcp:reload')} onPress={() => void reread()}/></View> : null}

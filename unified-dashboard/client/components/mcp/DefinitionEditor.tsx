@@ -15,7 +15,7 @@ import {
   reference,
   type DefinitionDraft,
   type Unit,
-} from "./definition";
+} from "../../../../packages/wire-schema/src/agent_profile_mcp_definition";
 const selectClass = `${inputFieldClassName} h-8.5 leading-8.5 sm:h-7.5 sm:leading-7.5 ps-[calc(--spacing(3)-1px-4px)]`;
 
 export function McpValueUnit({
@@ -375,6 +375,7 @@ export function DefinitionEditor({
                             value: "Bearer {{secret:}}",
                           }
                         : { kind: effectiveKind, name: "", value: "{{secret:}}" },
+                      () => crypto.randomUUID(),
                     ),
                   ],
                 })

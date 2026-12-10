@@ -163,7 +163,7 @@ def server_values(page, ctx, server_id, lang):
     open_mcp(page, ctx, lang=lang)
     pick(page, f'mcp-server-row-{server_id}').click()
     view = pick(page, 'mcp-server-view')
-    expect(view).to_contain_text(server_id)
+    expect(pick(page, 'mcp-server-id')).to_have_value(server_id)
     page.wait_for_timeout(300)
     return view.inner_text()
 
@@ -178,13 +178,12 @@ def repeated_words(page, ctx):
 
     for lang in LANGS:
         heading = words('mcp', 'connectionAndAuth', lang)
-        target = words('app-settings', 'mcpSettings.targetNodes', lang)
+        target = words('mcp', 'nodesAndOverrides', lang)
         for server_id in (SERVER, DOCS):
             values = pieces(server_values(page, ctx, server_id, lang).split(heading, 1)[1].split(target, 1)[0])
             doubled = [a for a, b in zip(values, values[1:]) if a == b]
             check(not doubled, f'{lang} {server_id} 값 행의 되풀이 {doubled}')
-        after = pieces(server_values(page, ctx, LONG_SERVER, lang).split(target, 1)[1])
-        check(after[0] == words('mcp', 'none', lang), f'{lang} 적용 노드 빈 값 {after[:1]}')
+        server_values(page, ctx, LONG_SERVER, lang)
         shot(page, ctx, f'{lang}-server')
 
         open_profile(page, ctx, PROFILE_B, lang=lang)

@@ -119,16 +119,17 @@ def server_view(page, ctx):
         pick(page, f'mcp-server-row-{SERVER}').click()
         expect(view).to_contain_text(words('mcp', 'storedInDb', lang))
         expect(view).to_contain_text(words('mcp', 'missingFromDb', lang))
-        assert is_mono(view.get_by_text('public-search-token', exact=True).first), '참조 이름이 고정폭이 아니다'
-        assert_read_only(page, 'mcp-server-view')
+        assert is_mono(pick(page, 'mcp-server-unit-reference-0')), '참조 이름이 고정폭이 아니다'
+        expect(pick(page, 'mcp-server-id')).not_to_be_editable()
+        expect(pick(page, 'settings-scope-save')).to_be_visible()
         assert_panel(page, ctx, lang)
         shot(page, ctx, lang)
     for server_id in (DOCS, LONG_SERVER):
         open_mcp(page, ctx)
         pick(page, f'mcp-server-row-{server_id}').click()
-        expect(view).to_contain_text(server_id)
+        expect(pick(page, 'mcp-server-id')).to_have_value(server_id)
+        expect(pick(page, 'settings-scope-save')).to_be_visible()
         page.wait_for_timeout(300)
-        assert_read_only(page, 'mcp-server-view')
         assert_panel(page, ctx)
         shot(page, ctx, 'docs' if server_id == DOCS else 'long')
     return finish(page)
