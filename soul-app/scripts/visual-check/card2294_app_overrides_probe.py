@@ -27,7 +27,7 @@ from card2294_app_instructions_helpers import FIRST_TITLE_JS, active, finish  # 
 from card2294_app_nav_probe import ALLOW, ROOT, THEMES, WIDE_FROM, modal, save  # noqa: E402
 from card2294_app_tools_mcp_helpers import go_tab  # noqa: E402
 from card2294_app_overrides_helpers import (  # noqa: E402
-    EXECUTION, PLACED, TOOLS, check_columns, check_field_rows, clear_save_line, check_number_and_picker, check_pills, check_screen, check_values,
+    EXECUTION, PLACED, TOOLS, check_columns, check_field_rows, clear_edges, check_number_and_picker, check_pills, check_screen, check_values,
     expand_field, in_view, model_options, open_tab, picker, pill, scope_row, segment, value_row,
 )
 
@@ -113,6 +113,12 @@ def model_sheet(page, ctx):
     return finish(page)
 
 
+def finish_clear(page):
+    shown = finish(page)
+    clear_edges(page)
+    return shown
+
+
 def nodes_screen(page, ctx, state, mcp, languages):
     bad = []
     for lang in languages:
@@ -134,9 +140,7 @@ def nodes_screen(page, ctx, state, mcp, languages):
         shot(page, ctx, f'{lang}-unplaced')
     save(ctx, {'bad': bad})
     assert not bad, bad
-    shown = finish(page)
-    clear_save_line(page)
-    return shown
+    return finish_clear(page)
 
 
 def nodes(page, ctx):
@@ -158,7 +162,7 @@ def assembly_state(page, ctx, state, key):
     assert not bad, bad
     scroll_to(page, entry)
     shot(page, ctx, 'row')
-    return finish(page)
+    return finish_clear(page)
 
 
 def nodes_assembly_slow(page, ctx):
@@ -184,7 +188,7 @@ def nodes_loading(page, ctx):
     after = page.evaluate(FIRST_TITLE_JS, title)
     save(ctx, {'heading_y': [before, after]})
     assert before is not None and after is not None and abs(after - before) <= 1, f'로딩 전후 첫 제목이 움직였다 {before} {after}'
-    return finish(page)
+    return finish_clear(page)
 
 
 def saved(page, ctx):
@@ -322,7 +326,7 @@ def errors(page, ctx):
     scroll_to(page, entry)
     check_values(page, 'ko')
     shot(page, ctx, 'mcp-fail')
-    return finish(page)
+    return finish_clear(page)
 
 
 def resize(page, ctx):

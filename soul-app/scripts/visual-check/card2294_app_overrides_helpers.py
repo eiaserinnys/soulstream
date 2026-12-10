@@ -214,14 +214,26 @@ def check_field_rows(page, field):
     return seen, bad
 
 
-def clear_save_line(page):
-    """감사는 저장 줄 경계에 반쯤 걸린 값 줄 없이 한다. 걸린 줄이 있으면 그만큼만 올린다."""
-    detail(page).evaluate("""frame => { const edge = frame.getBoundingClientRect().bottom;
-      const cut = [...frame.querySelectorAll('[data-testid^="agent-node-value-"][role="button"]')]
-        .map(el => el.getBoundingClientRect()).find(box => box.top < edge && box.bottom > edge);
-      if (!cut) return;
-      for (let node = frame; node; node = node.parentElement)
-        if (node.scrollHeight > node.clientHeight) { node.scrollTop += cut.bottom - edge; return; } }""")
+CLEAR_EDGES_JS = """frame => {
+  const { top, bottom } = frame.getBoundingClientRect();
+  const walker = document.createTreeWalker(frame, NodeFilter.SHOW_TEXT);
+  const lines = [];
+  while (walker.nextNode()) {
+    const range = document.createRange(); range.selectNodeContents(walker.currentNode);
+    lines.push(...[...range.getClientRects()].filter(r => r.width > 0 && r.height > 0));
+  }
+  const cuts = edge => lines.some(line => line.top < edge - 0.5 && line.bottom > edge + 0.5);
+  let scroller = frame;
+  while (scroller && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
+  if (!scroller) return 0;
+  for (let delta = 0; delta <= scroller.scrollHeight - scroller.clientHeight; delta++)
+    if (!cuts(top + delta) && !cuts(bottom + delta)) { scroller.scrollTop += delta; return delta; }
+  return null; }"""
+
+
+def clear_edges(page):
+    """감사는 스크롤 틀 위아래 가장자리에 반쯤 걸린 글줄 없이 한다. 대비는 칠해진 픽셀로 재므로 2px 만 보이는 글은 색을 알 수 없다."""
+    assert detail(page).evaluate(CLEAR_EDGES_JS) is not None, '가장자리에 글줄이 걸리지 않는 스크롤 위치가 없다'
     page.wait_for_timeout(400)
 
 
