@@ -24,6 +24,10 @@ function card(overrides: Partial<BoardCard> = {}): BoardCard {
 }
 
 describe("machine cards on PAS board", () => {
+  it("creates an owner entry only after supervisor review is promoted", () => {
+    expect(cardBoardEntries(card({status:"supervisor_review"}), [], true)).toEqual([]);
+    expect(cardBoardEntries(card({status:"review"}), [], true)).toHaveLength(1);
+  });
   it("counts verdict marks on review cards", () => {
     const marked = { ...passed!, verdict: { ...verdict, marks: [
       { kind: "image", target: "a" }, { kind: "image", target: "b" }, { kind: "new_file", target: "c" },

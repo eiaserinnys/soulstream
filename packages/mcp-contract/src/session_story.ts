@@ -76,6 +76,7 @@ export interface SupervisedCardSnapshot {
   readonly counts: {
     readonly running: number;
     readonly blocked: number;
+    readonly supervisor_review?: number;
     readonly review: number;
     readonly queued: number;
     readonly todo: number;
@@ -85,7 +86,7 @@ export interface SupervisedCardSnapshot {
     /** Card number (`#412`). Optional and nullable for the same reason as `reference` above. */
     readonly number?: number | null;
     readonly title: string;
-    readonly status: "running" | "blocked" | "review" | "queued";
+    readonly status: "running" | "blocked" | "supervisor_review" | "review" | "queued";
     readonly blockedKind: "limit" | "question" | "no_report" | null;
     readonly assignee: {
       readonly kind: "agent" | "session" | "human" | null;

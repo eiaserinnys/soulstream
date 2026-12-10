@@ -29,7 +29,7 @@ export type SessionDeletionRepositoryOptions = {
   ) => void | Promise<void>;
 };
 
-const STATUSES_KEPT_WITHOUT_ASSIGNEE: ReadonlySet<CardRow["status"]> = new Set(["review", "todo", "on_hold", "done", "cancelled"]);
+const STATUSES_KEPT_WITHOUT_ASSIGNEE: ReadonlySet<CardRow["status"]> = new Set(["supervisor_review", "review", "todo", "on_hold", "done", "cancelled"]);
 
 /** 담당을 비우기 전에 상태를 먼저 옮긴다. 담당이 없는 카드의 SET_STATUS는 담당 확보 후보로 판정된다. */
 function deletionCommands(card: CardRow, sessionId: string): CardCommand[] {

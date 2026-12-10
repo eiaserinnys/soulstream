@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { CardBoard, boardColumns } from "./CardBoard";
 import { reviewCard } from "./components-review-fixtures";
 
-it("keeps nine columns in order and hides done and cancelled together", () => {
+it("keeps columns in order and hides done and cancelled together", () => {
   const cards = [...boardColumns.map(({status}) => ({...reviewCard,id:status,status})),
     {...reviewCard,id:"archived",archived:true}];
   const render = (includeCompleted?: boolean) => renderToStaticMarkup(createElement(CardBoard, {
@@ -12,7 +12,8 @@ it("keeps nine columns in order and hides done and cancelled together", () => {
     completion: includeCompleted === undefined ? undefined : {includeCompleted,onChange:()=>undefined},
   }));
   const full = render();
-  expect([...full.matchAll(/data-board-column="([^"]+)"/g)].map(match => match[1])).toEqual(["todo","queued","running","blocked","awaiting_verification","review","on_hold","done","cancelled"]);
+  expect([...full.matchAll(/data-board-column="([^"]+)"/g)].map(match => match[1])).toEqual(["todo","queued","running","blocked","awaiting_verification","supervisor_review","review","on_hold","done","cancelled"]);
+  expect(full).toContain("감독 검수"); expect(full).toContain('data-sample="supervisor_review"');
   expect(full).toContain("드래프트"); expect(full).toContain("검증 대기"); expect(full).toContain("검수 대기");
   expect(full).toContain('data-sample="awaiting_verification"');
   expect(full).toContain('data-sample="cancelled"'); expect(full).not.toContain('data-sample="archived"');

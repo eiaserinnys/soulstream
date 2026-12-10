@@ -18,7 +18,7 @@ import { VirtualRows } from "./SessionRunList";
 const virtualLaneStyle:CSSProperties={display:"flex",flexDirection:"column",gap:"var(--v3-space-6)"};
 
 export const boardColumns = exhaustiveList<CardStatus>()([
-  "todo", "queued", "running", "blocked", "awaiting_verification", "review", "on_hold", "done", "cancelled",
+  "todo", "queued", "running", "blocked", "awaiting_verification", "supervisor_review", "review", "on_hold", "done", "cancelled",
 ]).map(status => ({ status }));
 
 /** Existing active lanes and a viewport-sized completed lane share card mutations. */

@@ -157,7 +157,7 @@ export const cardHandlers = {
       expectedVersion: a.expected_version, idempotencyKey: a.idempotency_key, reason: a.reason, execution: c.execution,
     }, actor));
   }),
-  request_card_review: (o, a, c) => append(o.cards, "request_card_review", a, c, { ask:a.ask, report:a.report, outcome:a.outcome, expectedVersion:a.expected_version }),
+  request_card_review: (o, a, c) => append(o.cards, "request_card_review", a, c, { ask:a.ask, reviewer:a.reviewer, report:a.report, outcome:a.outcome, expectedVersion:a.expected_version }),
   ask_card_question: (o, a, c) => append(o.cards, "ask_card_question", a, c, {
     text: a.text,
     ...(a.title !== undefined ? { title: a.title } : {}),

@@ -34,7 +34,7 @@ type ReportRow = Record<string, unknown> & { session_id: string; node_id: string
 type CardQuestionRow = { card_id: string; options: string[] | null; answer: string | null; selected_option: string | null; withdrawn_at: Date | null };
 type CardStateRow = BoardCard;
 const CARD_TIMELINE_STATUSES = new Set([
-  "todo", "queued", "running", "awaiting_verification",
+  "todo", "queued", "running", "awaiting_verification", "supervisor_review",
   "review", "blocked", "done", "cancelled", "on_hold",
 ]);
 

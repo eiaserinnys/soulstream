@@ -4,7 +4,7 @@ import { parseVerificationWakeAt, WAITING_FOR_MAX_CODE_POINTS, VERIFICATION_WAIT
 import type { HumanCardCommand } from './card_human_command.js';
 export const CARD_ACTORS=['human','owner','author','ownerAuthor','otherAgent','anonymousAgent','server','external'] as const;
 export type CardActor=typeof CARD_ACTORS[number];
-export const TARGETS=['todo','queued','running','question','noReport','other','limit','verification','review','hold','done','cancelled'] as const;
+export const TARGETS=['todo','queued','running','question','noReport','other','limit','verification','supervisor_review','review','hold','done','cancelled'] as const;
 const flag=[false,true] as const;
 const wait=['missing','empty','tooLong','invalid','past','withinWeek','tooLate'] as const;
 const question=['missing','open','answered','withdrawn'] as const;
@@ -12,7 +12,7 @@ const admission=admissionResults;
 /** One finite value inventory drives types and world enumeration. Stored regions are excluded. */
 export const CARD_FACT_VALUES={
  CREATE:{queued:flag,assigneeInput:['none','agent','human','session'] as const},
- SET_STATUS:{target:TARGETS,claim:flag,supervises:flag,wait},REQUEST_REVIEW:{claim:flag,hasItems:flag,hasAsk:flag},HUMAN_INPUT:{},
+ SET_STATUS:{target:TARGETS,claim:flag,supervises:flag,wait},REQUEST_REVIEW:{claim:flag,hasItems:flag,hasAsk:flag,supervisorReview:flag},HUMAN_INPUT:{},
  ASK_QUESTION:{hasCurrentNow:flag,editing:flag,targetQuestion:question},ANSWER_QUESTION:{question,otherOpen:flag},WITHDRAW_QUESTION:{question,otherOpen:flag},
  ADD_COMMENT:{entrance:['direct','followup'] as const,requestedSpoken:flag,claim:flag,reply:flag,hasItems:flag,hasMode:flag,userInput:flag,replyLength:['within','tooLong'] as const,hasItem:flag,itemExists:flag,hasQuestion:flag,targetQuestion:question},
  START_WORK:{evidenceMissing:['none',...CARD_SERVER_EVIDENCE_STAGES.START_WORK] as const,claim:flag,execution:flag,admitted:flag,admissionReceipt:flag,admissionValid:flag},
@@ -71,7 +71,7 @@ export function deriveCardDecisionFacts(row:Record<string,any>|null,questions:re
  const stages=stageMap[command.type];
  const evidenceMissing=stages?.find(stage=>!evidence.loaded?.includes(stage))??'none';
  const all:Record<string,any>={hasOwnerSession:c.assignee_session_id!=null,evidenceMissing,target,queued:command.queue===true,assigneeInput:command.type==='SAVE_EXECUTION_SETTINGS'?(command.agentId?'agent':'none'):assignee?.kind??'none',claim:evidence.claim===true,supervises:evidence.supervises===true,wait:waiting,
- hasCurrentNow:c.now!=null,hasItems:(c.items??[]).length>0,hasAsk:command.ask!==undefined,question:!q?'missing':q.answer!==null?'answered':q.withdrawn_at!==null?'withdrawn':'open',
+ hasCurrentNow:c.now!=null,hasItems:(c.items??[]).length>0,hasAsk:command.ask!==undefined,supervisorReview:command.reviewer==='supervisor',question:!q?'missing':q.answer!==null?'answered':q.withdrawn_at!==null?'withdrawn':'open',
  editing:command.questionId!==undefined,hasQuestion:command.questionId!==undefined,targetQuestion:!command.questionId?'missing':!q?'missing':q.answer!==null?'answered':q.withdrawn_at!==null?'withdrawn':'open',
  otherOpen:questions.some(other=>other.id!==command.questionId&&other.answer===null&&other.withdrawn_at===null),
  entrance:command.entrance??'direct',requestedSpoken:command.kind==='spoken',reply:command.mode==='reply',hasMode:command.mode!==undefined,userInput:evidence.userInput===true,replyLength:[...String(command.body??'')].length>1200?'tooLong':'within',

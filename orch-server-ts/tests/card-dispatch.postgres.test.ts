@@ -167,6 +167,32 @@ describe("card dispatch and session lifecycle", () => {
         expect(messages.mock.calls.filter(call => call[1].startsWith('[카드 검수 대기]'))).toEqual([['pas',`[카드 검수 대기] 맡긴 카드 #${card.number} 「맡긴 작업」(${id})가 검수 대기가 됐습니다. 볼 것: 결과를 확인해 주세요. 확인 항목: 1. 첫째 확인(결과 있음), 2. 둘째 확인(아직).`,undefined,
             expect.objectContaining({deliveryId:`card-review:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null})]]);
     });
+    it("hands supervisor review to the owner only on promotion", async () => {
+        const id = await makeNoticeCard();
+        const worker = {actorKind:'agent' as const,actorSessionId:'worker',cardId:id};
+        await cards.setCardItems({...worker,items:['결과 확인']});
+        await expect(cards.requestCardReview({...worker,reviewer:'supervisor',report:'결과'})).rejects.toMatchObject({statusCode:422});
+        await expect(cards.setCardStatus({actorKind:'agent',actorSessionId:'pas',cardId:id,status:'supervisor_review'})).rejects.toThrow('감독하는 퍼시스턴트 세션이 없습니다');
+        await cards.requestCardReview({...worker,reviewer:'supervisor',ask:'결과 확인',report:'결과'});
+        await dispatcher.drain();
+        expect((await cards.getCard(id))!.card).toMatchObject({status:'supervisor_review',now:{turn:'outside',ask:'결과 확인'}});
+        expect(messages.mock.calls.filter(call=>call[0]==='pas' && call[1].startsWith('[카드 검수 대기]'))).toHaveLength(1);
+        expect(notify).not.toHaveBeenCalled();
+        await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,metadata) VALUES ('outsider','node','agent-q','running','[]')`;
+        await expect(cards.setCardStatus({actorKind:'agent',actorSessionId:'outsider',cardId:id,status:'review'})).rejects.toMatchObject({statusCode:403});
+        await cards.setCardStatus({actorKind:'agent',actorSessionId:'pas',cardId:id,status:'review'});
+        await dispatcher.drain();
+        expect((await cards.getCard(id))!.card).toMatchObject({status:'review',now:{turn:'user',ask:'결과 확인'}});
+        expect(notify).toHaveBeenCalledTimes(1);
+    });
+    it("refuses supervisor review when no supervising persistent session is connected", async () => {
+        const id = await makeNoticeCard(false);
+        const worker = {actorKind:'agent' as const,actorSessionId:'worker',cardId:id};
+        await expect(cards.requestCardReview({...worker,reviewer:'supervisor',ask:'결과 확인',report:'결과'})).rejects.toThrow('감독하는 퍼시스턴트 세션이 없습니다');
+        await expect(cards.setCardStatus({...worker,status:'supervisor_review'})).rejects.toThrow('감독하는 퍼시스턴트 세션이 없습니다');
+        await cards.requestCardReview({...worker,ask:'결과 확인',report:'결과'});
+        expect((await cards.getCard(id))!.card.status).toBe('review');
+    });
     it("sends a human completion to the PAS", async () => {
         const id = await makeNoticeCard();
         const result = await cards.setCardStatus({...human,cardId:id,status:'done'});

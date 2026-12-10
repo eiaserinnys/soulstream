@@ -64,7 +64,9 @@ export function predictObservation(r:DecisionObservation) {
  },lazy:{
  'queue.new':()=>generateKeyBetween(reads.cards.filter((card:any)=>card.status==='queued'&&!card.archived&&card.id!==row?.id).sort((a:any,b:any)=>a.queue_position_key<b.queue_position_key?-1:a.queue_position_key>b.queue_position_key?1:a.id.localeCompare(b.id)).at(-1)?.queue_position_key??null,null),
  'formatted.question':()=>questionCardNow(row.now??null,c.text??'',stamp,actor.sessionId),
- 'formatted.review':()=>reviewCardNowFromCheckedAsk(row.now??null,checkedAsk,stamp,actor.sessionId),
+ 'formatted.review':()=>{const now=reviewCardNowFromCheckedAsk(row.now??null,checkedAsk,stamp,actor.sessionId);return now&&c.reviewer==='supervisor'?{...now,turn:'outside'}:now;},
+ 'formatted.promotion':()=>reviewCardNowFromCheckedAsk(row.now??null,row.now?.ask??undefined,stamp,actor.sessionId),
+ 'formatted.supervisorReview':()=>row.now?{...row.now,turn:'outside'}:null,
  'formatted.verification':()=>verificationWaitNow(c.waitingFor.trim(),new Date(c.wakeAt),at,actor.sessionId),
  'formatted.limitDetail':()=>evidence.resumeAt?`사용량 한도, ${formatLimitResumeClock(new Date(String(evidence.resumeAt)))} 자동 재개`:'세션 사용량 한도',
  'formatted.limit':()=>{

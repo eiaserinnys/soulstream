@@ -18,7 +18,7 @@ export async function readSupervisedCardContext(
     JOIN folders f ON f.id = c.folder_id
     WHERE c.archived = FALSE
       AND f.archived = FALSE
-      AND c.status = ANY(ARRAY['running', 'blocked', 'review', 'queued', 'todo']::text[])
+      AND c.status = ANY(ARRAY['running', 'blocked', 'supervisor_review', 'review', 'queued', 'todo']::text[])
       AND (${folderIds as unknown as string[] | null}::text[] IS NULL
         OR c.folder_id = ANY(${folderIds as unknown as string[] | null}::text[]))
     GROUP BY c.status
@@ -27,7 +27,7 @@ export async function readSupervisedCardContext(
     id: string;
     number: number | null;
     title: string;
-    status: "running" | "blocked" | "review" | "queued";
+    status: "running" | "blocked" | "supervisor_review" | "review" | "queued";
     blocked_kind: "limit" | "question" | "no_report" | null;
     assignee_kind: "agent" | "session" | "human" | null;
     assignee_agent_id: string | null;
@@ -49,11 +49,11 @@ export async function readSupervisedCardContext(
     LEFT JOIN sessions s ON s.session_id = c.assignee_session_id
     WHERE c.archived = FALSE
       AND f.archived = FALSE
-      AND c.status = ANY(ARRAY['running', 'blocked', 'review', 'queued']::text[])
+      AND c.status = ANY(ARRAY['running', 'blocked', 'supervisor_review', 'review', 'queued']::text[])
       AND (${folderIds as unknown as string[] | null}::text[] IS NULL
         OR c.folder_id = ANY(${folderIds as unknown as string[] | null}::text[]))
     ORDER BY
-      array_position(ARRAY['running', 'blocked', 'review', 'queued']::text[], c.status),
+      array_position(ARRAY['running', 'blocked', 'supervisor_review', 'review', 'queued']::text[], c.status),
       c.queue_position_key COLLATE "C" NULLS LAST,
       c.status_changed_at DESC,
       c.id COLLATE "C"
@@ -89,6 +89,7 @@ export async function readSupervisedCardContext(
   const counts = {
     running: 0,
     blocked: 0,
+    supervisor_review: 0,
     review: 0,
     queued: 0,
     todo: 0,

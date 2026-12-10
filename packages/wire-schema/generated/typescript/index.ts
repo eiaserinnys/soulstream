@@ -3926,6 +3926,7 @@ export const CARD_STATUSES = [
   "blocked",
   "running",
   "awaiting_verification",
+  "supervisor_review",
   "review",
   "on_hold",
   "done",

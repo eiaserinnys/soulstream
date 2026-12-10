@@ -104,10 +104,10 @@ export function createPersistentContextCandidateRepositories(options: {
             AND NOT f.archived
             AND COALESCE(f.settings->>'excludeFromFeed', 'false') <> 'true'
             AND f.id = ANY(${allowedFolderIds}::text[])
-            AND c.status = ANY(ARRAY['todo', 'queued', 'blocked', 'running', 'review']::text[])
+            AND c.status = ANY(ARRAY['todo', 'queued', 'blocked', 'running', 'supervisor_review', 'review']::text[])
           ORDER BY
             CASE WHEN c.assignee_kind = 'session' AND c.assignee_session_id = ${sessionId} THEN 0 ELSE 1 END ASC,
-            array_position(ARRAY['running', 'blocked', 'review', 'queued', 'todo']::text[], c.status),
+            array_position(ARRAY['running', 'blocked', 'supervisor_review', 'review', 'queued', 'todo']::text[], c.status),
             c.updated_at DESC,
             c.id COLLATE "C"
           LIMIT 20

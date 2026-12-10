@@ -36,7 +36,7 @@ test('미도착 칸은 개수를 숨기고 도착한 빈 칸은 0을 표시한�
 test('9열 순서와 개수를 유지하고 보관은 보드에서 제외한다', () => {
   const screen = render(<CardBoard api={null} cards={[...cards, cardFixture({ id: 'archived', archived: true })]} onOpen={() => {}} />);
   expect(screen.getAllByTestId(/^card-board-column-/).map((column) => column.props.testID))
-    .toEqual(['todo', 'queued', 'running', 'blocked', 'awaiting_verification', 'review', 'on_hold', 'done', 'cancelled'].map((status) => `card-board-column-${status}`));
+    .toEqual(['todo', 'queued', 'running', 'blocked', 'awaiting_verification', 'supervisor_review', 'review', 'on_hold', 'done', 'cancelled'].map((status) => `card-board-column-${status}`));
   const awaiting = within(screen.getByTestId('card-board-column-awaiting_verification'));
   expect(awaiting.getAllByText(/검증 대기/)).toHaveLength(2);
   expect(awaiting.getByTestId('postit-card-awaiting_verification')).toBeTruthy();
@@ -79,7 +79,7 @@ test('폴더 행/보드의 같은 controlled 옵션은 완료만 숨기고 숨�
 
 test.each([{ items: [] }, { items: cards.filter((card) => card.status === 'done') }])('expanded 보드는 완료 0개/전부 완료에도 기존 6개 빈 레인을 유지한다', ({ items }) => {
   const screen = render(<CardBoard api={null} cards={items} includeCompleted={false} hideEmptyLanes={false} onOpen={() => {}} />);
-  expect(screen.getAllByTestId(/^card-board-column-/)).toHaveLength(7);
+  expect(screen.getAllByTestId(/^card-board-column-/)).toHaveLength(8);
   expect(screen.queryByTestId('postit-card-done')).toBeNull();
   expect(screen.getAllByText('카드가 없습니다.').length).toBeGreaterThanOrEqual(6);
 });

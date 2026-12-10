@@ -84,6 +84,19 @@ describe("PAS reports on production PostgreSQL schema", () => {
       expect(sync.mock.calls.every(call=>call.length===1&&call[0]===cardId)).toBe(true);
     }finally{sync.mockRestore();}
   });
+  it("records supervisor review on the timeline without creating an owner board entry", async () => {
+    const timeline: ReportTimelineAppendEvent[] = [];
+    const service = new PersistentReportService(adapted, publish, async (_sessionId, line) => { timeline.push(line); });
+    const cardId=(await cards.createCard({actorKind:'agent',actorSessionId:'pas',folderId:'report-folder',title:'감독 검수',request:'',assignee:{kind:'session',sessionId:'normal'}})).operation.target_id;
+    await cards.requestCardReview({actorKind:'agent',actorSessionId:'normal',cardId,reviewer:'supervisor',ask:'결과 확인',report:'결과'});
+    await service.recordCardTimeline(cardId);
+    await service.syncCard(cardId);
+    expect(timeline).toEqual([expect.objectContaining({status:'supervisor_review',card_id:cardId})]);
+    expect((await service.get('pas')).filter(entry=>entry.card_id===cardId)).toHaveLength(0);
+    await cards.setCardStatus({actorKind:'agent',actorSessionId:'pas',cardId,status:'review'});
+    await service.syncCard(cardId);
+    expect((await service.get('pas')).filter(entry=>entry.card_id===cardId)).toHaveLength(1);
+  });
 
   it("closes a question and removes its PAS cq_ entry when a user comment resumes the card", async () => {
     const cardId = (await cards.createCard({

@@ -101,7 +101,7 @@ const reviewReport = z.string().refine(value => value.trim().length > 0 && [...v
   .describe("일을 마친 결과 보고. 카드 커멘트로 남는다. 2000자까지");
 const knownCardVersion = z.number().int().positive().optional().describe("알면 넣는다. 지금 판과 다르면 CARD_VERSION_CONFLICT");
 const outcome = z.string().refine(value => [...value].length <= 24, "결과는 24자까지입니다");
-const reviewInput = { ...scope, outcome:outcome.optional(), ask:shortCardText("ask").describe("사용자가 볼 것 한 줄. 60자까지, 식별자 없이").optional(), report:reviewReport, expected_version:knownCardVersion };
+const reviewInput = { ...scope, outcome:outcome.optional(), ask:shortCardText("ask").describe("사용자가 볼 것 한 줄. 60자까지, 식별자 없이").optional(), reviewer:z.enum(["user","supervisor"]).optional(), report:reviewReport, expected_version:knownCardVersion };
 
 export const cardTools = {
   ...cardMaintenanceTools,
