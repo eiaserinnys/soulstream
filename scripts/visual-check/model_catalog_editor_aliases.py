@@ -217,6 +217,16 @@ def listbox_fits(page, ctx, listbox):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def listbox_text_fits(page, listbox):
+    wide = listbox.evaluate("""el => { const box = el.getBoundingClientRect();
+      return [el, ...el.querySelectorAll('[role=option]')]
+        .map(item => [item, item.getBoundingClientRect()])
+        .filter(([item, r]) => item.scrollWidth > item.clientWidth || r.left < box.left - 1 || r.right > box.right + 1)
+        .map(([item, r]) => [item.textContent.slice(0, 60), item.scrollWidth, item.clientWidth, r.left, r.right, box.left, box.right]); }""")
+    assert not wide, wide
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def alias_default_options(page, ctx):
     tab = open_tab(page, ctx)
     listbox, options = open_default_options(page, tab)
@@ -235,7 +245,7 @@ def alias_default_options_long(page, ctx):
     tab = open_tab(page, ctx, "&modelCatalog=aliases-long")
     listbox, options = open_default_options(page, tab)
     assert options[1] == "family-" + "long-" * 24 + "end", options
-    listbox_fits(page, ctx, listbox)
+    listbox_text_fits(page, listbox)
     capture(page, ctx, "aliases-defaults-long-open")
     page.keyboard.press("Escape")
     expect(page.get_by_role("listbox")).to_have_count(0)
