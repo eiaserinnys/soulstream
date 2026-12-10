@@ -146,7 +146,7 @@ export class SummarySettings implements SummarySettingsReader {
   }
 
   async get(): Promise<SummarySettingsResult> {
-    const selectable_preset_ids = knownModelPresets(this.catalog).filter(isSelectableSummaryPreset).map(preset => preset.id);
+    const selectable_preset_ids = knownModelPresetsAndAliases(this.catalog).filter(isSelectableSummaryPreset).map(preset => preset.id);
     if (!this.cached) {
       return { value: this.current(), version: 0, source: "default", updated_at: null, updated_by: null, selectable_preset_ids };
     }
