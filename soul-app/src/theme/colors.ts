@@ -40,6 +40,14 @@ export interface ColorScheme {
   statusIdle: string;
   statusCompleted: string;
   statusError: string;
+  'node-user': string;
+  'node-response': string;
+  'node-thinking': string;
+  'node-plan': string;
+  'node-tool': string;
+  'node-intervention': string;
+  'node-input-request': string;
+  'node-system': string;
   fileRead: string;
   fileWrite: string;
   fileCommit: string;
@@ -64,6 +72,14 @@ export const LIGHT_PERSISTENT_SESSION_COLORS: PersistentSessionColors = {
 };
 
 export const DARK_COLORS: ColorScheme = {
+  'node-user': '#7ba3e6',
+  'node-response': '#4db894',
+  'node-thinking': '#a18ae0',
+  'node-plan': '#3db5c9',
+  'node-tool': '#d9a83a',
+  'node-intervention': '#d0884a',
+  'node-input-request': '#d470a0',
+  'node-system': '#868b94',
   fileRead: 'hsl(258, 65%, 72%)',
   fileWrite: 'hsl(25, 70%, 60%)',
   fileCommit: 'hsl(160, 60%, 52%)',
@@ -110,6 +126,14 @@ export const DARK_COLORS: ColorScheme = {
 };
 
 export const LIGHT_COLORS: ColorScheme = {
+  'node-user': '#3b82f6',
+  'node-response': '#10b981',
+  'node-thinking': '#8b5cf6',
+  'node-plan': '#06b6d4',
+  'node-tool': '#f59e0b',
+  'node-intervention': '#f97316',
+  'node-input-request': '#ec4899',
+  'node-system': '#6b7280',
   fileRead: '#8b5cf6',
   fileWrite: '#f97316',
   fileCommit: '#10b981',

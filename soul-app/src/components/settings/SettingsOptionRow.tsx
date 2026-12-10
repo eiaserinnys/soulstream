@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { translate } from '../../i18n/appI18n';
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, ScrollView, Text, TextInput, TouchableOpacity, View, type StyleProp, type TextInputProps, type TextStyle } from 'react-native';
 import { createPrimitiveRoles, useTokens } from '../../theme';
 import { AppModalSurface } from '../AppModalSurface';
@@ -8,6 +8,7 @@ import { GlassButton } from '../GlassSurface';
 import { SettingsInput } from './SettingsFormParts';
 import { GroupedGlassRow, GroupedGlassSheet } from '../planner/GroupedGlassSheet';
 import { cardStyles } from '../planner/Card.styles';
+import { focusElement } from './agents/agentParts';
 
 export interface SettingsOption { id: string; label: string; available?: boolean; reason?: string | null }
 
@@ -35,16 +36,24 @@ export function SettingsPickerTrigger({ testID, triggerRef, accessibilityLabel, 
   </GlassButton>;
 }
 
-/**
- * 웹에서 시트가 열려 있는 동안 Esc 는 이 시트만 닫고 뒤의 설정 창에는 닿지 않는다(시트가 초점을 받기 전의 Esc 포함).
- * 시트가 닫히면 열기 전에 초점이 있던 칸으로 초점을 돌려준다.
- */
-function useSheetFocus(onClose: () => void) {
+function useSheetFocus(onClose: () => void, initialFocus?: RefObject<View | null>) {
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
     const opener = document.activeElement as HTMLElement | null;
+    let frame = 0;
+    const observer = new MutationObserver(() => focusInitial());
+    const focusInitial = () => {
+      const target = initialFocus?.current as unknown as HTMLElement | null;
+      if (!target?.closest('[role="dialog"][aria-modal="true"]')) return;
+      observer.disconnect();
+      frame = requestAnimationFrame(() => target.focus());
+    };
+    if (initialFocus) {
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['role'] });
+      focusInitial();
+    }
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopImmediatePropagation();
@@ -53,6 +62,8 @@ function useSheetFocus(onClose: () => void) {
     };
     window.addEventListener('keyup', onKeyUp, true);
     return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
       window.removeEventListener('keyup', onKeyUp, true);
       setTimeout(() => { if (opener?.isConnected) opener.focus(); }, 0);
     };
@@ -62,22 +73,26 @@ function useSheetFocus(onClose: () => void) {
 type SettingsPickerSearch = Pick<TextInputProps, 'accessibilityLabel' | 'placeholder' | 'value' | 'onChangeText' | 'autoCapitalize' | 'autoCorrect'> & { chat?: boolean };
 
 /** 설정의 고르기 시트 틀. 제목, 찾기 칸, 내용, 닫기 단추. */
-export function SettingsPickerSheet({ title, onClose, search, textStyles, testID, closeTestID, children }: {
+export function SettingsPickerSheet({ title, onClose, search, textStyles, testID, closeTestID, initialFocus, children }: {
   title: string;
   onClose(): void;
   search?: SettingsPickerSearch;
   textStyles?: { heading: StyleProp<TextStyle>; body: StyleProp<TextStyle> };
   testID?: string;
   closeTestID?: string;
+  initialFocus?: RefObject<View | null>;
   children: ReactNode;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = textStyles ?? cardStyles(t);
   const { chat, ...field } = search ?? {};
-  useSheetFocus(onClose);
+  useSheetFocus(onClose, initialFocus);
+  const nativeFocusDone = useRef(false);
   return <AppModalSurface visible modalId="modal_card_assignment" variant="expanded" presentationStyle="pageSheet" onRequestClose={onClose}>
-    <View testID={testID} style={{ flex: 1, padding: t.cardLayout.padding, gap: t.spacing.md }}>
+    <View testID={testID} onLayout={Platform.OS !== 'web' && initialFocus ? () => {
+      if (!nativeFocusDone.current) { nativeFocusDone.current = true; focusElement(initialFocus); }
+    } : undefined} style={{ flex: 1, padding: t.cardLayout.padding, gap: t.spacing.md }}>
       <Text style={styles.heading}>{title}</Text>
       {!search ? null : chat
         ? <SettingsInput variant="chat" label="" {...field}/>

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type Ref } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { createPrimitiveRoles, useTokens, type DesignTokens } from '../../theme';
 import { STATUS_DOT_SIZE } from '../chat/StatusDot';
@@ -35,6 +35,7 @@ export function SettingsSegmentedControl<T extends string>({
   evenRows = false,
   intrinsicOptions = false,
   variant = 'settings',
+  selectedRef,
 }: {
   id: string;
   value: T;
@@ -46,6 +47,7 @@ export function SettingsSegmentedControl<T extends string>({
   evenRows?: boolean;
   intrinsicOptions?: boolean;
   variant?: 'settings' | 'detail';
+  selectedRef?: Ref<View>;
 }) {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -76,6 +78,7 @@ export function SettingsSegmentedControl<T extends string>({
         return (
           <TouchableOpacity
             key={option.value}
+            ref={selected ? selectedRef : undefined}
             testID={`settings-segment-${id}-${option.value}`}
             accessibilityRole="button"
             accessibilityLabel={option.accessibilityLabel ?? option.label}
