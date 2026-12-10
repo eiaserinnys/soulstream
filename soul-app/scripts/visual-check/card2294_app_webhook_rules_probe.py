@@ -9,10 +9,12 @@
 - rules, lines: 필드 둘과 행 셋, 네 언어와 긴 값의 줄바꿈, 스위치와 첫 줄 정렬, 필드 칸 선
 - empty, loading, shift, error, revoked: 필드와 행 없음, 읽는 중, 제목 위치, 읽기 실패, 폐기 상세
 - keys, add, save-error, limit, write-slow: 필드 저장, 조합 추가, 쓰기 실패, 행 상한, 쓰는 중 막힘
+- 두 머리 줄: rules, empty, loading, error에서 「반응 규칙」과 「최근 요청」 제목의 앞뒤 간격이 1px 안
 - op15-tab-escape, op18-resize
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -48,8 +50,11 @@ WRAP_JS = """(root) => { const broken = [], over = [];
 SWITCH_JS = """(el) => { const row = el.parentElement.parentElement.parentElement;
   const label = row.firstElementChild.firstElementChild; const box = label.getBoundingClientRect();
   const line = parseFloat(getComputedStyle(label).lineHeight); const mine = el.getBoundingClientRect();
+  const outer = row.getBoundingClientRect(); const end = row.firstElementChild.lastElementChild.getBoundingClientRect().bottom;
+  const under = outer.bottom - parseFloat(getComputedStyle(row).borderBottomWidth) - end;
   return { label: label.textContent, lines: Math.round(box.height / line),
-    off: Math.abs(mine.top + mine.height / 2 - (box.top + line / 2)) }; }"""
+    off: Math.abs(mine.top + mine.height / 2 - (box.top + line / 2)), pad: Math.abs(box.top - outer.top - under) }; }"""
+FONT_JS = """(el) => { const s = getComputedStyle(el); return [s.fontSize, s.lineHeight, s.color]; }"""
 INPUT_JS = """(el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
   return { left: r.left, right: r.right, text: r.left + parseFloat(s.paddingLeft), family: s.fontFamily }; }"""
 
@@ -76,6 +81,7 @@ def switches(page, rows):
     ids = ['inbound-rules-new-rows', *[f'inbound-rules-row-{index}' for index in range(rows)]]
     measured = [by(page, test_id).evaluate(SWITCH_JS) for test_id in ids]
     assert all(item['off'] <= 2 for item in measured), f'스위치가 이름 첫 줄 가운데에서 벗어났다 {measured}'
+    assert all(item['pad'] <= 1 for item in measured), f'행 위아래 여백이 다르다 {measured}'
     return measured
 
 
@@ -95,6 +101,37 @@ def at_end(page):
     """마지막 감사는 창 아래 끝에 반쯤 걸린 글 없이 상세 끝에서 한다."""
     scroll_to(page, by(page, 'inbound-revoke'))
     return modal(page)
+
+
+def recent_title(page):
+    return by(page, 'inbound-detail').get_by_text(hook('inbound.recentRequests'), exact=True)
+
+
+def before_heads(page):
+    copy, section, title, recent = (target.bounding_box() for target in (
+        by(page, 'inbound-detail-url-copy'), by(page, SECTION), by(page, 'inbound-rules-title'), recent_title(page)))
+    gaps = {'rules': title['y'] - copy['y'] - copy['height'], 'recent': recent['y'] - section['y'] - section['height']}
+    assert abs(gaps['rules'] - gaps['recent']) <= 1, f'두 제목의 앞 간격 {gaps}'
+    return gaps
+
+
+def after_heads(page):
+    request = by(page, 'inbound-request-req_01HZSAMPLE000000000000001').locator('div[dir]').first
+    title, label, recent, first = (target.bounding_box() for target in (
+        by(page, 'inbound-rules-title'), by(page, SECTION).get_by_text(hook('inbound.ruleField', number=1), exact=True),
+        recent_title(page), request))
+    gaps = {'rules': label['y'] - title['y'] - title['height'], 'recent': first['y'] - recent['y'] - recent['height']}
+    assert abs(gaps['rules'] - gaps['recent']) <= 1, f'두 제목의 아래 간격 {gaps}'
+    return gaps
+
+
+def meta_fonts(page):
+    time = by(page, 'inbound-request-req_01HZSAMPLE000000000000001').get_by_text(re.compile(r'^\d{1,2}:\d{2}$'))
+    never = by(page, SECTION).get_by_text(hook('inbound.rulesNeverSeen'), exact=True)
+    seen = by(page, SECTION).get_by_text(re.compile('^' + re.escape(hook('inbound.rulesLastSeen', date='').strip()))).first
+    fonts = [target.evaluate(FONT_JS) for target in (time, seen, never)]
+    assert fonts[0] == fonts[1] == fonts[2], f'조합 행의 시각 줄이 최근 요청 시각 줄과 다르다 {fonts}'
+    return fonts
 
 
 def open_rules(page, ctx, state='rules', lang='ko'):
@@ -122,7 +159,8 @@ def rules(page, ctx):
     assert 'monospace' in field['family'] or 'Menlo' in field['family'], f'필드 값이 고정폭이 아니다 {field}'
     assert sorted(mono_texts(page)) == sorted(LABELS), f'식별자 밖 고정폭 글 {mono_texts(page)}'
     measured = switches(page, 3)
-    save(ctx, {'address': address, 'field': field, 'switches': measured})
+    save(ctx, {'address': address, 'field': field, 'switches': measured,
+               'before': before_heads(page), 'after': after_heads(page), 'meta': meta_fonts(page)})
     check(page, ctx)
     show(page)
     shot(page, ctx, 'section')
@@ -159,6 +197,7 @@ def empty(page, ctx):
     expect(by(page, 'inbound-rules-add')).to_have_count(0)
     assert not mono_texts(page), f'빈 구역에 고정폭 글 {mono_texts(page)}'
     switches(page, 0)
+    before_heads(page)
     check(page, ctx)
     show(page)
     shot(page, ctx, 'section')
@@ -169,6 +208,8 @@ def loading(page, ctx):
     open_inbound(page, ctx, 'rules-loading')
     expect(by(page, 'inbound-rules-title')).to_be_visible()
     expect(by(page, SECTION).get_by_test_id('inbound-rules-loading')).to_be_visible()
+    page.wait_for_timeout(300)
+    before_heads(page)
     check(page, ctx)
     show(page)
     shot(page, ctx, 'section')
@@ -194,6 +235,7 @@ def error(page, ctx):
     expect(by(page, 'inbound-rules-load-error')).to_have_text(hook('inbound.rulesLoadError'))
     expect(by(page, 'inbound-detail-url')).to_be_visible()
     expect(by(page, 'inbound-request-req_01HZSAMPLE000000000000001')).to_be_visible()
+    before_heads(page)
     check(page, ctx)
     show(page)
     shot(page, ctx, 'failed')
@@ -248,6 +290,9 @@ def add(page, ctx):
     by(page, 'inbound-rules-cancel').click()
     expect(by(page, 'inbound-rules-value-0')).to_have_count(0)
     assert_focus(page, 'inbound-rules-add', '추가 취소')
+    by(page, 'inbound-rules-new-rows').click()
+    expect(by(page, 'inbound-rules-new-rows').locator('input')).not_to_have_attribute('aria-disabled', 'true')
+    assert not checked(page, 'inbound-rules-new-rows')
     by(page, 'inbound-rules-add').click()
     by(page, 'inbound-rules-value-0').fill('3')
     by(page, 'inbound-rules-value-1').fill('abc')
@@ -255,7 +300,9 @@ def add(page, ctx):
     expect(by(page, 'inbound-rules-row-3')).to_be_visible()
     expect(by(page, 'inbound-rules-value-0')).to_have_count(0)
     assert_focus(page, 'inbound-rules-add', '추가 성공')
-    assert writes(page) == [{'keys': ['event', 'action'], 'values': [3, 'abc'], 'enabled': True, 'create_only': True}], writes(page)
+    assert not checked(page, 'inbound-rules-row-3'), '새 조합에 반응이 꺼졌는데 추가한 행이 켜졌다'
+    assert writes(page) == [{'keys': ['event', 'action'], 'new_rows_enabled': False},
+                            {'keys': ['event', 'action'], 'values': [3, 'abc'], 'enabled': False, 'create_only': True}], writes(page)
     check(page, ctx)
     show(page)
     shot(page, ctx, 'added')

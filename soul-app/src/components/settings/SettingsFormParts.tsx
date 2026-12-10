@@ -118,7 +118,7 @@ export function SettingsFormGroup({ title, children }: { title?: string; childre
   return <View style={styles.group}>{title ? <Text style={styles.heading}>{title}</Text> : null}{children}</View>;
 }
 
-export function SettingsToggleRow({ label, value, onValueChange, disabled, testID, help, error, divider = true, accessibilityLabel = label, firstLine, identifierLabel, blocked }: {
+export function SettingsToggleRow({ label, value, onValueChange, disabled, testID, help, meta, error, divider = true, accessibilityLabel = label, firstLine, identifierLabel, blocked }: {
   label: string;
   accessibilityLabel?: string;
   value: boolean;
@@ -126,6 +126,8 @@ export function SettingsToggleRow({ label, value, onValueChange, disabled, testI
   disabled?: boolean;
   testID?: string;
   help?: string;
+  /** 이름 아래에 서는 시각 같은 보조 줄. 안내보다 작은 meta 꼴이다. */
+  meta?: string;
   /** 이름 아래에 서는 오류 글. 읽기 실패의 오류 글과 같은 색·꼴이다. */
   error?: string;
   divider?: boolean;
@@ -144,7 +146,7 @@ export function SettingsToggleRow({ label, value, onValueChange, disabled, testI
     const node = input.current as unknown as Element | null;
     if (blocked) node?.setAttribute('aria-disabled', 'true'); else node?.removeAttribute('aria-disabled');
   }, [blocked]);
-  return <SettingsControlRow label={label} help={help} error={error} divider={divider} firstLine={firstLine} identifierLabel={identifierLabel}>
+  return <SettingsControlRow label={label} help={help} meta={meta} error={error} divider={divider} firstLine={firstLine} identifierLabel={identifierLabel}>
     <View style={blocked ? styles.disabled : undefined}>
       <Switch ref={input} accessibilityLabel={accessibilityLabel} accessibilityState={blocked ? { disabled: true } : undefined} testID={testID} value={value} disabled={disabled}
         onValueChange={blocked ? () => undefined : onValueChange} />
@@ -161,7 +163,7 @@ export function SettingsNumberRow({ label, ...input }: { label: string; accessib
 }
 
 /** The name on the left, its control at the row's end. */
-function SettingsControlRow({ label, labelLines, help, error, divider, firstLine, identifierLabel, children }: { label: string; labelLines?: number; help?: string; error?: string; divider: boolean; firstLine?: boolean; identifierLabel?: boolean; children: React.ReactNode }) {
+function SettingsControlRow({ label, labelLines, help, meta, error, divider, firstLine, identifierLabel, children }: { label: string; labelLines?: number; help?: string; meta?: string; error?: string; divider: boolean; firstLine?: boolean; identifierLabel?: boolean; children: React.ReactNode }) {
   const t = useTokens();
   const styles = useSettingsFormStyles();
   const { fontScale } = useWindowDimensions();
@@ -171,6 +173,7 @@ function SettingsControlRow({ label, labelLines, help, error, divider, firstLine
     <View style={styles.grow}>
       <Text {...words} numberOfLines={labelLines} style={[styles.body, identifierLabel && styles.identifier, firstLine && keepWords]}>{label}</Text>
       {help ? <Text {...words} style={[styles.help, firstLine && keepWords]}>{help}</Text> : null}
+      {meta ? <Text {...words} style={[styles.meta, firstLine && keepWords]}>{meta}</Text> : null}
       {error ? <Text accessibilityRole="alert" lineBreakStrategyIOS="hangul-word"
         style={[styles.errorHelp, Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as TextStyle) : undefined]}>{error}</Text> : null}
     </View>

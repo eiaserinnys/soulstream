@@ -97,7 +97,7 @@ export function InboundReactionRules({ serverUrl, id, onGone }: { serverUrl: str
   const submitAdd = () => {
     if (!rules || !values) return;
     const typed = rules.keys.map((_, index) => manualValue(values[index] ?? ''));
-    void save(ADD, { keys: rules.keys, values: typed, enabled: true, create_only: true }).then(ok => { if (ok) closeAdd(); });
+    void save(ADD, { keys: rules.keys, values: typed, enabled: rules.new_rows_enabled, create_only: true }).then(ok => { if (ok) closeAdd(); });
   };
 
   const text = (value: string) => <Text lineBreakStrategyIOS="hangul-word" style={[form.help, words]}>{value}</Text>;
@@ -109,7 +109,9 @@ export function InboundReactionRules({ serverUrl, id, onGone }: { serverUrl: str
   const emptyHeight = 2 * fieldHeight + t.hitTarget.min + t.foundation.typography.body.lineHeight * fontScale + 3 * t.spacing.sm;
 
   return <View testID="inbound-rules" style={{ gap: t.spacing.sm }}>
-    <Text testID="inbound-rules-title" style={form.heading}>{translate('webhooks:inbound.rulesTitle')}</Text>
+    <View style={[form.headerRow, { minHeight: t.hitTarget.min }]}>
+      <Text testID="inbound-rules-title" style={form.heading}>{translate('webhooks:inbound.rulesTitle')}</Text>
+    </View>
     {loadFailed ? <View style={{ gap: t.spacing.sm }}>
       <Text testID="inbound-rules-load-error" accessibilityRole="alert" lineBreakStrategyIOS="hangul-word" style={[form.errorHelp, words]}>{translate('webhooks:inbound.rulesLoadError')}</Text>
       <View style={form.actions}><SettingsAction testID="inbound-rules-retry" label={translate('webhooks:common.retry')} onPress={() => void load()} /></View>
@@ -131,7 +133,7 @@ export function InboundReactionRules({ serverUrl, id, onGone }: { serverUrl: str
           onValueChange={enabled => void save(NEW_ROWS, { keys: rules.keys, new_rows_enabled: enabled })} />
         {rules.rows.map((row, index) => <SettingsToggleRow key={rowKey(row)} testID={`inbound-rules-row-${index}`} firstLine identifierLabel blocked={busy}
           divider={index < rules.rows.length - 1} label={rowLabel(row)} value={shown(rowKey(row), row.enabled)}
-          help={row.last_seen_at ? translate('webhooks:inbound.rulesLastSeen', { date: formatStamp(row.last_seen_at, true) }) : translate('webhooks:inbound.rulesNeverSeen')}
+          meta={row.last_seen_at ? translate('webhooks:inbound.rulesLastSeen', { date: formatStamp(row.last_seen_at, true) }) : translate('webhooks:inbound.rulesNeverSeen')}
           onValueChange={enabled => void save(rowKey(row), { keys: rules.keys, values: row.values, enabled })} />)}
       </View>
       {rules.rows.length ? null : text(translate('webhooks:inbound.rulesEmpty'))}

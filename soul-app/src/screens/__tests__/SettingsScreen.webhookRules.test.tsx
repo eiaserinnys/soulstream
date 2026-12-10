@@ -142,14 +142,15 @@ test('필드를 바꾸면 저장 단추와 안내가 보이고, 저장하면 pre
   expect(screen.queryByTestId('inbound-rules-save-fields')).toBeNull();
 });
 
-test('조합 추가는 값을 JSON으로 읽어 보내고, 409면 규칙을 다시 읽고 오류 문구를 보인다', async () => {
+test('조합 추가는 값을 JSON으로 읽어 지금 규칙의 새 조합 반응 값으로 보내고, 409면 규칙을 다시 읽고 오류 문구를 보인다', async () => {
+  routes[RULES] = () => ({ body: { ...rules, new_rows_enabled: false } });
   routes[CHANGE] = () => ({ status: 409, body: { detail: 'Reaction keys changed' } });
   const screen = await openDetail();
   await press(screen, 'inbound-rules-add');
   await type(screen, 'inbound-rules-value-0', '3');
   await type(screen, 'inbound-rules-value-1', 'abc');
   await press(screen, 'inbound-rules-submit');
-  expect(sent(CHANGE).map(call => call.body)).toEqual([{ keys, values: [3, 'abc'], enabled: true, create_only: true }]);
+  expect(sent(CHANGE).map(call => call.body)).toEqual([{ keys, values: [3, 'abc'], enabled: false, create_only: true }]);
   expect(sent(RULES)).toHaveLength(2);
   expect(screen.getByText(SAVE_ERROR)).toBeTruthy();
 });
