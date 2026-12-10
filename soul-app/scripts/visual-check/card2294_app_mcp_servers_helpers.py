@@ -17,19 +17,27 @@ HEAD_Y_JS = """([pane, text]) => { const el = [...document.querySelectorAll(`[da
   return el ? el.getBoundingClientRect().y : null; }"""
 FOCUS_JS = """() => { const el = document.activeElement, r = el.getBoundingClientRect();
   const footer = document.querySelector('[data-testid="settings-active-footer"]');
+  const head = document.querySelector('[data-testid="settings-modal-header"]');
   return { id: el.dataset.testid ?? null, top: r.top, bottom: r.bottom,
+    head: head ? head.getBoundingClientRect().bottom : 0,
     limit: footer ? footer.getBoundingClientRect().top : window.innerHeight }; }"""
-ROW_LAYOUT_JS = """root => [...root.querySelectorAll('[data-testid]')].filter(el => /^mcp-server-unit-\\d+$/.test(el.dataset.testid)).map(row => {
-  const frame = getComputedStyle(row), box = row.getBoundingClientRect();
-  const innerRight = box.right - parseFloat(frame.paddingRight) - parseFloat(frame.borderRightWidth);
-  const remove = row.querySelector('[data-testid^="mcp-server-unit-remove-"]').getBoundingClientRect();
-  const head = row.firstElementChild.getBoundingClientRect();
-  const inputs = [...row.querySelectorAll('input, textarea')].map(el => el.getBoundingClientRect());
-  return { id: row.dataset.testid, rightGap: innerRight - remove.right,
-    centerGap: Math.abs((remove.top + remove.bottom) / 2 - (head.top + head.bottom) / 2),
-    inputOut: inputs.some(rect => rect.left < box.left - 0.5 || rect.right > box.right + 0.5),
-    overflow: row.scrollWidth > row.clientWidth + 1 };
-})"""
+ROW_LAYOUT_JS = """root => { const rows = [...root.querySelectorAll('[data-testid]')].filter(el => /^mcp-server-unit-\\d+$/.test(el.dataset.testid));
+  return rows.map((row, index) => {
+    const frame = getComputedStyle(row), box = row.getBoundingClientRect();
+    const field = row.firstElementChild.getBoundingClientRect();
+    const label = row.firstElementChild.firstElementChild.getBoundingClientRect();
+    const remove = row.querySelector('[data-testid^="mcp-server-unit-remove-"]').getBoundingClientRect();
+    const inputs = [...row.querySelectorAll('input, textarea')].map(el => el.getBoundingClientRect());
+    const gaps = [...row.children].slice(1).map((el, at) => el.getBoundingClientRect().top - [...row.children][at].getBoundingClientRect().bottom);
+    const next = index < rows.length - 1 ? rows[index + 1].getBoundingClientRect().top : null;
+    return { id: row.dataset.testid, rightGap: field.right - remove.right,
+      centerGap: Math.abs((remove.top + remove.bottom) / 2 - (label.top + label.bottom) / 2),
+      alignGap: inputs.length > 1 ? Math.abs(inputs[0].left - inputs[1].left) + Math.abs(inputs[0].right - inputs[1].right) : 0,
+      border: parseFloat(frame.borderTopWidth) + parseFloat(frame.borderBottomWidth) + parseFloat(frame.borderLeftWidth) + parseFloat(frame.borderRightWidth),
+      inputOut: inputs.some(rect => rect.left < box.left - 0.5 || rect.right > box.right + 0.5),
+      overflow: row.scrollWidth > row.clientWidth + 1,
+      innerGap: Math.max(0, ...gaps), outerGap: next === null ? null : next - box.bottom };
+  }); }"""
 ALLOWED = (*ALLOW, {
     'rule': 'contrast',
     'selector': '[data-testid^="mcp-profile-server-"] > div:first-child > div',
@@ -80,14 +88,19 @@ def choose_type(page, value):
     page.wait_for_timeout(300)
 
 
-def assert_value_rows(page):
+def assert_value_rows(page, lang='ko'):
     rows = pick(page, 'mcp-panel').evaluate(ROW_LAYOUT_JS)
     assert rows, '값 행이 없다'
     for row in rows:
-        assert row['rightGap'] <= 1, f"빼기 단추가 행 오른쪽 끝이 아니다 {row}"
-        assert row['centerGap'] <= 2, f"빼기 단추가 머리 줄 가운데가 아니다 {row}"
+        assert row['rightGap'] <= 1, f"지우기 단추가 이름표 줄 오른쪽 끝이 아니다 {row}"
+        assert row['centerGap'] <= 2, f"지우기 단추가 이름표 줄 가운데가 아니다 {row}"
+        assert row['alignGap'] <= 1, f"이름 칸과 참조 이름 칸의 폭과 끝선이 다르다 {row}"
+        assert row['border'] == 0, f"값 행 상자에 테두리가 남았다 {row}"
         assert not row['inputOut'], f"값 행 입력이 행 밖으로 넘친다 {row}"
         assert not row['overflow'], f"값 행이 넘친다 {row}"
+        if row['outerGap'] is not None:
+            assert row['innerGap'] < row['outerGap'], f"행 안 간격이 행 사이 간격보다 작지 않다 {row}"
+    assert words('mcp', 'removeRow', lang) not in pick(page, 'mcp-panel').inner_text(), '값 행 지우기가 글자 단추다'
 
 
 def assert_no_secret_entry(page):
@@ -133,9 +146,6 @@ def load_error(page, ctx):
 
 def save_error(page, ctx):
     open_server(page, ctx, SERVER, state='mcp-server-save-error')
-    reference = pick(page, 'mcp-server-unit-reference-1')
-    scroll_to(page, reference)
-    reference.fill('public-search-token')
     pick(page, 'mcp-server-name').fill('고친 공개 예시 이름')
     save_button(page).click()
     expect(pick(page, 'mcp-latest-result')).to_contain_text(words('mcp', 'checkRequestAndRetry'))

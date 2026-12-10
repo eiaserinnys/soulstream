@@ -26,6 +26,7 @@ from card2294_app_mcp_servers_helpers import (  # noqa: E402
     ALLOWED, FOCUS_JS, HEAD_Y_JS, add_buttons, assert_no_secret_entry, assert_value_rows, choose_type, load_error,
     loading, open_new, open_server, puts, save_button, save_error, sheet_alert_choice,
 )
+from card2294_app_mcp_servers_recheck import add_line, offscreen, remove_focus, toggle, value_rows  # noqa: E402
 
 
 def servers(page, ctx):
@@ -202,10 +203,8 @@ def save_existing(page, ctx):
     open_server(page, ctx, SERVER)
     icon = {'kind': 'symbol', 'name': 'search', 'color': '#336699'}
     overrides = {'public-node-1': {'type': 'sse', 'config': {'url': 'https://example.invalid/public/node/override'}}}
-    reference = pick(page, 'mcp-server-unit-reference-1')
-    scroll_to(page, reference)
-    reference.fill('public-search-token')
-    expect(pick(page, 'mcp-server-unit-state-1')).to_contain_text(words('mcp', 'storedInDb'))
+    expect(pick(page, 'mcp-server-unit-state-1')).to_contain_text(words('mcp', 'missingFromDb'))
+    expect(pick(page, 'mcp-server-unit-error-1')).to_have_count(0)
     url = pick(page, 'mcp-server-url')
     url.fill(url.input_value() + '/changed')
     save_button(page).click()
@@ -217,7 +216,7 @@ def save_existing(page, ctx):
     assert body['node_overrides'] == overrides, body['node_overrides']
     assert body['config']['future_key'] == {'nested': True}, body['config']
     assert body['node_scope'] == ['public-node', 'public-node-1'], body['node_scope']
-    assert body['config']['headers'] == {'Authorization': 'Bearer {{secret:public-search-token}}', 'X-Public-Key': '{{secret:public-search-token}}'}, body['config']
+    assert body['config']['headers'] == {'Authorization': 'Bearer {{secret:public-search-token}}', 'X-Public-Key': '{{secret:public-missing-token}}'}, body['config']
     assert body['config']['timeout'] == 20 and body['config']['cache_tools_list'] is True, body['config']
     save(ctx, {'first': body})
     row = pick(page, 'mcp-server-node-public-node-1')
@@ -238,9 +237,6 @@ def save_existing(page, ctx):
 
 def conflict(page, ctx):
     open_server(page, ctx, SERVER, state='mcp-server-conflict')
-    reference = pick(page, 'mcp-server-unit-reference-1')
-    scroll_to(page, reference)
-    reference.fill('public-search-token')
     pick(page, 'mcp-server-name').fill('고친 공개 예시 이름')
     save_button(page).click()
     result = pick(page, 'mcp-latest-result')
@@ -258,9 +254,6 @@ def conflict(page, ctx):
     expect(save_button(page)).to_be_enabled()
 
     open_server(page, ctx, SERVER, state='mcp-server-duplicate')
-    reference = pick(page, 'mcp-server-unit-reference-1')
-    scroll_to(page, reference)
-    reference.fill('public-search-token')
     pick(page, 'mcp-server-name').fill('고친 공개 예시 이름')
     save_button(page).click()
     expect(result).to_contain_text(words('mcp', 'duplicateTransportName'))
@@ -279,8 +272,9 @@ def reference_problems(page, ctx):
     reference.fill('public-missing-token-custom')
     expect(pick(page, 'mcp-server-unit-state-0')).to_contain_text(words('mcp', 'missingFromDb'))
     save_button(page).click()
-    expect(pick(page, 'mcp-server-unit-error-0')).to_contain_text(words('mcp', 'missingSecret', name='public-missing-token-custom'))
-    assert len(puts(page)) == before, '없는 비밀 참조인데 요청을 보냈다'
+    expect(pick(page, 'mcp-server-unit-error-0')).to_contain_text(words('app-settings', 'mcpSettings.storedSecretMissing', name='public-missing-token-custom'))
+    expect(pick(page, 'mcp-server-unit-state-0')).to_have_count(0)
+    assert len(puts(page)) == before, '바꾼 없는 비밀 참조인데 요청을 보냈다'
     assert_no_secret_entry(page)
     shot(page, ctx, 'missing')
     reference.fill('1 bad name')
@@ -450,6 +444,11 @@ def resize(page, ctx):
 STATES = (
     ('servers', servers, WIDTHS, THEMES),
     ('editor', editor, WIDTHS, THEMES),
+    ('value-rows', value_rows, [360, 1210], ['light']),
+    ('remove-focus', remove_focus, [360, 1210], ['light']),
+    ('add-line', add_line, [360, 1210], ['light']),
+    ('offscreen', offscreen, [360, 1210], ['light']),
+    ('toggle', toggle, [360, 1210], ['light']),
     ('long', long, [360, 1210], ['light']),
     ('new-http', new_http, WIDTHS, ['light']),
     ('new-stdio', new_stdio, [360, 1210], ['light']),

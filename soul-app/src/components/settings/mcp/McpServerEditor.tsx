@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Text, View } from 'react-native';
+import { Platform, Text, View, type TextInput } from 'react-native';
 import type { McpConfig } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
 import { useTokens } from '../../../theme';
 import { focusElement, useIdentifierStyle } from '../agents/agentParts';
@@ -32,7 +32,16 @@ export function McpServerEditor(props: {
   const styles = useSettingsFormStyles();
   const identifier = useIdentifierStyle();
   const workspace = useSettingsWorkspace();
-  const editor = useMcpServerEditor(props);
+  const referenceInputs = useRef<(TextInput | null)[]>([]);
+  const editor = useMcpServerEditor({
+    ...props,
+    focusReference: index => {
+      const input = referenceInputs.current[index];
+      if (!input) return;
+      input.focus();
+      if (Platform.OS === 'web') (input as unknown as { scrollIntoView?(options: { block: string }): void }).scrollIntoView?.({ block: 'center' });
+    },
+  });
   const deleteButton = useRef<View>(null);
   const [history, setHistory] = useState(false);
   const { base, isNew, value, idProblem } = editor;
@@ -62,7 +71,8 @@ export function McpServerEditor(props: {
         </SettingsFormGroup>
         <View>
           <McpServerDefinition value={value} secretNames={config.secrets.map(secret => secret.name)} problemOf={editor.unitProblem}
-            onChange={editor.change} onAdd={editor.addUnit} onUpdateUnit={editor.updateUnit} onRemoveUnit={editor.removeUnit}/>
+            onChange={editor.change} onAdd={editor.addUnit} onUpdateUnit={editor.updateUnit} onRemoveUnit={editor.removeUnit}
+            onReferenceRef={(index, input) => { referenceInputs.current[index] = input; }}/>
         </View>
         <SettingsFormGroup title={translate('mcp:nodesAndOverrides')}>
           <View>{config.managed_nodes.map((node, index) => <SettingsCheckRow key={node.node_id} testID={`mcp-server-node-${node.node_id}`}

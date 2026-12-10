@@ -1,18 +1,20 @@
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Text, View, type TextInput } from 'react-native';
 import type { McpType } from '../../../../../packages/wire-schema/src/agent_profile_mcp';
 import type { Unit } from '../../../../../packages/wire-schema/src/agent_profile_mcp_definition';
 import { useTokens } from '../../../theme';
 import { GroupedGlassRow, GroupedGlassSheet } from '../../planner/GroupedGlassSheet';
+import { focusElement } from '../agents/agentParts';
 import { SettingsAction, SettingsField, SettingsFormGroup, SettingsInput, SettingsToggleRow, useSettingsFormStyles } from '../SettingsFormParts';
+import { focusRemoveButton } from '../SettingsOrderList';
 import { SettingsPickerSheet, SettingsPickerTrigger } from '../SettingsOptionRow';
 import { SettingsSegmentedControl } from '../SettingsSegmentedControl';
 import { McpServerValueRow } from './McpServerValueRow';
 import type { McpAddKind, McpServerDraft } from './useMcpServerEditor';
 
 /** 서버 정의: 전송 방식, 주소나 명령, 값 행, 타임아웃과 도구 목록 캐시. */
-export function McpServerDefinition({ value, secretNames, problemOf, onChange, onAdd, onUpdateUnit, onRemoveUnit }: {
+export function McpServerDefinition({ value, secretNames, problemOf, onChange, onAdd, onUpdateUnit, onRemoveUnit, onReferenceRef }: {
   value: McpServerDraft;
   secretNames: string[];
   problemOf(unit: Unit): string | null;
@@ -20,12 +22,23 @@ export function McpServerDefinition({ value, secretNames, problemOf, onChange, o
   onAdd(kind: McpAddKind): void;
   onUpdateUnit(id: string, change: (unit: Unit) => Unit): void;
   onRemoveUnit(id: string): void;
+  onReferenceRef?(index: number, input: TextInput | null): void;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
   const [typeSheet, setTypeSheet] = useState(false);
   const [addKind, setAddKind] = useState<McpAddKind>(value.type === 'stdio' ? 'env' : 'header');
+  const removeHolders = useRef<(View | null)[]>([]);
+  const addButton = useRef<View>(null);
+  const removedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (removedAt.current === null) return;
+    const index = removedAt.current;
+    removedAt.current = null;
+    if (!value.units.length) focusElement(addButton);
+    else focusRemoveButton(removeHolders.current[Math.min(index, value.units.length - 1)] ?? null);
+  }, [value.units.length]);
   const stdio = value.type === 'stdio';
   const effectiveKind: McpAddKind = stdio ? 'env' : addKind === 'env' ? 'header' : addKind;
   const types: McpType[] = ['streamable_http', 'sse', 'stdio'];
@@ -45,27 +58,32 @@ export function McpServerDefinition({ value, secretNames, problemOf, onChange, o
         <Text style={styles.body}>{value.type}</Text>
       </SettingsPickerTrigger>
     </SettingsField>
-    {stdio ? <>
+    {stdio ? <Fragment key="address">
       <SettingsInput variant="code" label="command" testID="mcp-server-command"
         value={String(value.config.command ?? '')} onChangeText={command => setConfig('command', command)}/>
       <SettingsInput variant="code" multiline label={translate('mcp:args')} testID="mcp-server-args"
         value={args.join('\n')} onChangeText={text => setConfig('args', text ? text.split('\n') : [])}/>
       <SettingsInput variant="code" label="cwd" testID="mcp-server-cwd"
         value={String(value.config.cwd ?? '')} onChangeText={cwd => setConfig('cwd', cwd)}/>
-    </> : <SettingsInput variant="code" label="URL" testID="mcp-server-url"
+    </Fragment> : <SettingsInput key="address" variant="code" label="URL" testID="mcp-server-url"
       value={value.url} onChangeText={url => onChange({ url })}/>}
     {value.units.map((unit, index) => <McpServerValueRow key={unit.id} unit={unit} index={index} secretNames={secretNames}
-      problem={problemOf(unit)} onChange={next => onUpdateUnit(unit.id, () => next)} onRemove={() => onRemoveUnit(unit.id)}/>)}
+      problem={problemOf(unit)} onChange={next => onUpdateUnit(unit.id, () => next)}
+      removeRef={node => { removeHolders.current[index] = node; }}
+      referenceRef={node => onReferenceRef?.(index, node)}
+      onRemove={() => { removedAt.current = index; onRemoveUnit(unit.id); }}/>)}
     <View style={{ gap: t.spacing.sm }}>
-      {stdio ? null : <SettingsSegmentedControl id="mcp-server-add-kind" intrinsicOptions value={effectiveKind}
-        onChange={next => setAddKind(next)} options={[
-          { value: 'header', label: translate('mcp:header') },
-          { value: 'bearer', label: 'Bearer' },
-          { value: 'query', label: translate('mcp:query') },
-        ]}/>}
-      <View style={{ flexDirection: 'row' }}>
-        <Text style={[styles.label, { flex: 1, minWidth: 0 }]}>{stdio ? translate('mcp:environmentVariable') : translate('mcp:authType')}</Text>
-        <SettingsAction onPress={() => onAdd(effectiveKind)} label={translate('mcp:addRow')} testID="mcp-server-add-row"/>
+      {stdio ? null : <View>
+        <Text style={styles.label}>{translate('mcp:authType')}</Text>
+        <SettingsSegmentedControl id="mcp-server-add-kind" intrinsicOptions value={effectiveKind}
+          onChange={next => setAddKind(next)} options={[
+            { value: 'header', label: translate('mcp:header') },
+            { value: 'bearer', label: 'Bearer' },
+            { value: 'query', label: translate('mcp:query') },
+          ]}/>
+      </View>}
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+        <SettingsAction actionRef={addButton} onPress={() => onAdd(effectiveKind)} label={translate('mcp:addRow')} testID="mcp-server-add-row"/>
       </View>
     </View>
     <SettingsInput keyboardType="number-pad" label={translate('mcp:timeout')} testID="mcp-server-timeout"

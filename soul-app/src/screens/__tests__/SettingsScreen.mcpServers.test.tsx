@@ -45,6 +45,8 @@ const initialConfig = () => ({
       { url: 'https://example.invalid/mcp', headers: { Authorization: 'Bearer {{secret:sample-token}}' }, timeout: 12, future_key: { nested: true } },
       { node_scope: ['alpha-node', 'beta-node'], node_overrides: { 'beta-node': betaOverride }, icon }),
     server('sample-three', '견본 서버 셋', 'stdio', { command: 'sample-command' }),
+    server('sample-stale', '견본 서버 넷', 'streamable_http',
+      { url: 'https://example.invalid/stale', headers: { 'X-Stale': '{{secret:sample-gone}}' } }, { node_scope: ['alpha-node'] }),
   ],
   profiles: [profile('sample-base', '견본 기본', 3, ['sample-one', 'sample-two']), profile('sample-free', '견본 여분', 2, [])],
   secrets: [{ name: 'sample-token', updated_at: '2026-01-01T00:00:00Z', servers: ['sample-two'], profiles: [] }],
@@ -196,7 +198,7 @@ test('참조 검사: 없는 비밀과 문법에 안 맞는 이름은 그 행 문
   fireEvent.changeText(reference(), 'sample-missing');
   await press(screen, 'settings-scope-save');
   expect(writes()).toHaveLength(0);
-  expect(screen.getByText(fill(words.mcp.missingSecret, { name: 'sample-missing' }))).toBeTruthy();
+  expect(screen.getByText(fill(words['app-settings'].mcpSettings.storedSecretMissing, { name: 'sample-missing' }))).toBeTruthy();
 
   fireEvent.changeText(reference(), 'not a reference name');
   await press(screen, 'settings-scope-save');
@@ -273,4 +275,53 @@ test('서버 이력: target=server 로 읽고 되돌리기를 확인하면 expec
   expect(configReads()).toBe(reads + 1);
   expect(screen.queryByTestId('mcp-history-row-41')).toBeNull();
   expect(screen.getByTestId('mcp-server-id')).toBeTruthy();
+});
+
+test('없는 비밀: 저장된 그대로인 참조는 다른 칸만 고쳐도 PUT 1건으로 그대로 보내고, 참조를 바꾸면 새 문구로 막는다', async () => {
+  routes['PUT /api/mcp/servers/sample-stale'] = body => {
+    const saved = savedServer('sample-stale', body, (body.expected_version ?? 0) + 1);
+    config = { ...config, current_revision: config.current_revision + 1, servers: config.servers.map((item: any) => item.id === 'sample-stale' ? saved : item) };
+    return { body: { current_revision: config.current_revision, server: saved } };
+  };
+  const screen = await openServer('sample-stale');
+  expect(screen.getByTestId('mcp-server-unit-state-0')).toHaveTextContent(words.mcp.missingFromDb);
+  expect(screen.queryByTestId('mcp-server-unit-error-0')).toBeNull();
+  fireEvent.changeText(screen.getByTestId('mcp-server-url'), 'https://example.invalid/stale-link');
+  await press(screen, 'settings-scope-save');
+  expect(writes()).toEqual([{
+    method: 'PUT', path: '/api/mcp/servers/sample-stale',
+    body: {
+      name: '견본 서버 넷', type: 'streamable_http',
+      config: { url: 'https://example.invalid/stale-link', headers: { 'X-Stale': '{{secret:sample-gone}}' } },
+      node_scope: ['alpha-node'], node_overrides: {}, icon: null, expected_version: 1,
+    },
+  }]);
+
+  const reference = () => screen.getByTestId('mcp-server-unit-reference-0');
+  fireEvent.changeText(reference(), 'sample-other-gone');
+  await press(screen, 'settings-scope-save');
+  expect(writes()).toHaveLength(1);
+  expect(screen.getByTestId('mcp-server-unit-error-0')).toHaveTextContent(
+    fill(words['app-settings'].mcpSettings.storedSecretMissing, { name: 'sample-other-gone' }));
+  expect(screen.queryByTestId('mcp-server-unit-state-0')).toBeNull();
+});
+
+test('대상 노드를 껐다 켜면 저장된 자리로 돌아와 초안이 남지 않고, 새 노드는 저장된 순서 끝에 붙는다', async () => {
+  routes['PUT /api/mcp/servers/sample-two'] = body => {
+    const saved = savedServer('sample-two', body, (body.expected_version ?? 0) + 1);
+    config = { ...config, current_revision: config.current_revision + 1, servers: config.servers.map((item: any) => item.id === 'sample-two' ? saved : item) };
+    return { body: { current_revision: config.current_revision, server: saved } };
+  };
+  const screen = await openServer('sample-two');
+  await press(screen, 'mcp-server-node-alpha-node');
+  await press(screen, 'mcp-server-node-alpha-node');
+  expect(screen.queryByLabelText(words.settings.discard)).toBeNull();
+  await press(screen, 'settings-scope-save');
+  expect(writes()).toHaveLength(0);
+
+  await press(screen, 'mcp-server-node-gamma-node');
+  await press(screen, 'settings-scope-save');
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0].body.node_scope).toEqual(['alpha-node', 'beta-node', 'gamma-node']);
+  expect(writes()[0].body.node_overrides).toEqual({ 'beta-node': betaOverride });
 });
