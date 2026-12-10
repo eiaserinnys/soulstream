@@ -8,6 +8,13 @@ export type Definition = {
   type: McpType;
   config: Record<string, unknown>;
 };
+export type McpTestInput = { node_id: string } & (
+  | { server_id: string }
+  | { draft_server: Definition & { id: string; node_scope: string[]; node_overrides?: Record<string, Definition> }; inline_secrets?: Record<string, string> }
+);
+export type McpTestResult =
+  | { ok: true; latency_ms: number; server_info?: { name: string; version: string }; tool_count: number; tools: string[] }
+  | { ok: false; latency_ms: number; error_stage: "config" | "connect" | "initialize" | "list_tools" | "timeout"; error_message: string };
 export type McpServer = Omit<Definition, "name"> & {
   id: string;
   name: string | null;

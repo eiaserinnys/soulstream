@@ -1,5 +1,5 @@
 import type { McpPreviewResult, McpPreviewVariant } from '../../../packages/wire-schema/generated/typescript/index';
-import type { Definition, McpBinding, McpBindingInput, McpConfig, McpProfile, McpServer, McpServerIcon } from '../../../packages/wire-schema/src/agent_profile_mcp';
+import type { Definition, McpBinding, McpBindingInput, McpConfig, McpProfile, McpServer, McpServerIcon, McpTestInput, McpTestResult } from '../../../packages/wire-schema/src/agent_profile_mcp';
 import type { ApiRequestContext } from './clientCore';
 
 type PreviewVariant = Omit<McpPreviewVariant, 'servers'> & { servers: (McpPreviewVariant['servers'][number] & { node_override?: boolean })[] };
@@ -33,6 +33,8 @@ export function createAgentMcpEndpoints({ base, authFetch, readJson }: ApiReques
       authFetch(profile(profileId), json('PUT', input)).then((r) => readJson(r, 'putMcpProfile')),
     deleteMcpProfile: (profileId: string, version: number): Promise<{ current_revision: number }> =>
       authFetch(`${profile(profileId)}?expected_version=${version}`, { method: 'DELETE' }).then((r) => readJson(r, 'deleteMcpProfile')),
+    testMcpServer: (input: McpTestInput): Promise<McpTestResult> =>
+      authFetch(`${base}/api/mcp/servers/test`, json('POST', input)).then((r) => readJson(r, 'testMcpServer')),
     putMcpServer: (serverId: string, input: McpServerInput): Promise<{ current_revision: number; server: McpServer }> =>
       authFetch(server(serverId), json('PUT', input)).then((r) => readJson(r, 'putMcpServer')),
     deleteMcpServer: (serverId: string, version: number): Promise<{ current_revision: number }> =>

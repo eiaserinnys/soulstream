@@ -465,6 +465,7 @@
     "serverCount_one": "サーバー {{count}}件",
     "serverCount_other": "サーバー {{count}}件",
     "rollbackTitle": "版 {{revision}} に戻しますか？",
-    "rollbackDetail": "現在の値はこの版の値に置き換わります。"
+    "rollbackDetail": "現在の値はこの版の値に置き換わります。",
+    "hideTools": "ツール名を閉じる"
   }
 }

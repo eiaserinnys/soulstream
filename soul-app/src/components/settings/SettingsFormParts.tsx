@@ -62,7 +62,7 @@ export function SettingsAction({ label, onPress, onBlockedPress, disabled, block
     const node = button.current as unknown as Element | null;
     if (blocked) node?.setAttribute('aria-disabled', 'true'); else node?.removeAttribute('aria-disabled');
   }, [blocked]);
-  return <TouchableOpacity ref={button} testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={ignored ? { busy: busy || undefined, disabled: blocked || undefined } : undefined} disabled={disabled ?? (onBlockedPress ? false : undefined)} onPress={busy ? undefined : blocked ? onBlockedPress : onPress} style={[styles.action, primary && styles.actionPrimary, (disabled || blocked) && styles.disabled]}>
+  return <TouchableOpacity ref={button} testID={testID} accessibilityRole="button" aria-busy={busy || undefined} accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={ignored ? { busy: busy || undefined, disabled: blocked || undefined } : undefined} disabled={disabled ?? (onBlockedPress ? false : undefined)} onPress={busy ? undefined : blocked ? onBlockedPress : onPress} style={[styles.action, primary && styles.actionPrimary, (disabled || blocked) && styles.disabled]}>
     <Text style={[styles.actionText, primary && styles.actionTextPrimary, busy && styles.actionTextBusy]}>{label}</Text>
     {busy ? <ActivityIndicator size="small" color={primary ? t.colors.accentText : t.colors.accent} style={StyleSheet.absoluteFill} /> : null}
   </TouchableOpacity>;
@@ -121,9 +121,9 @@ export function SettingsReadOnlyField({ label, value, identifier = false }: { la
 }
 
 /** One editor group: a heading and its fields. */
-export function SettingsFormGroup({ title, children }: { title?: string; children: React.ReactNode }) {
+export function SettingsFormGroup({ title, children, inset = true, testID }: { title?: string; children: React.ReactNode; inset?: boolean; testID?: string }) {
   const styles = useSettingsFormStyles();
-  return <View style={styles.group}>{title ? <Text style={styles.heading}>{title}</Text> : null}{children}</View>;
+  return <View testID={testID} style={[styles.group, !inset && { padding: 0 }]}>{title ? <Text style={styles.heading}>{title}</Text> : null}{children}</View>;
 }
 
 export function SettingsToggleRow({ label, value, onValueChange, disabled, testID, help, error, divider = true, accessibilityLabel = label }: {

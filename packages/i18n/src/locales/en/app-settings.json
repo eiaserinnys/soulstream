@@ -465,6 +465,7 @@
     "serverCount_one": "{{count}} server",
     "serverCount_other": "{{count}} servers",
     "rollbackTitle": "Restore revision {{revision}}?",
-    "rollbackDetail": "Current values are replaced with the values of this revision."
+    "rollbackDetail": "Current values are replaced with the values of this revision.",
+    "hideTools": "Hide tool names"
   }
 }

@@ -57,3 +57,16 @@ export function mcpFailureText(
   };
   return t(messages[failure.code] ?? "mcp.checkRequestAndRetry");
 }
+
+export function mcpRequestErrorText(failure: McpRequestFailure, t: McpTranslate): string {
+  const codes: Record<string, string> = {
+    MCP_NODE_NOT_MANAGED: "mcp.nodeNotManaged",
+    MCP_SERVER_OUT_OF_SCOPE: "mcp.serverOutOfScope",
+    MCP_PORTABLE_NODE: "mcp.portableNode",
+  };
+  if (codes[failure.code]) return t(codes[failure.code]);
+  if (failure.status === 403) return t("mcp.adminOnly");
+  if (failure.status === 404) return t("mcp.requestTargetNotFound");
+  if (failure.status === 503) return /[가-힣]/.test(failure.message) ? failure.message : t("mcp.nodeUnavailable");
+  return t("mcp.requestFailed");
+}

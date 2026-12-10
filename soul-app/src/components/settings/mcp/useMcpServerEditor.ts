@@ -13,7 +13,7 @@ import type { McpConfigSetting } from './useMcpConfig';
 export type McpServerDraft = DefinitionDraft & {
   id: string;
   nodeScope: string[];
-  nodeOverrides: Record<string, Definition>;
+  nodeOverrides: Record<string, DefinitionDraft>;
   icon: McpServerIcon | null;
 };
 export type McpAddKind = Unit['kind'] | 'bearer';
@@ -26,12 +26,14 @@ const draftOf = (server: McpServer | undefined, nodeIds: string[]): McpServerDra
   ...definitionOf(server),
   id: server?.id ?? '',
   nodeScope: server?.node_scope ?? nodeIds,
-  nodeOverrides: server?.node_overrides ?? {},
+  nodeOverrides: Object.fromEntries(Object.entries(server?.node_overrides ?? {}).map(([node, definition]) => [node, readDefinition(definition, makeId)])),
   icon: server?.icon ?? null,
 });
 const signature = (draft: McpServerDraft) => JSON.stringify({
-  ...writeDefinition(draft), id: draft.id, node_scope: draft.nodeScope, node_overrides: draft.nodeOverrides, icon: draft.icon,
+  ...writeDefinition(draft), id: draft.id, node_scope: draft.nodeScope, node_overrides: writeOverrides(draft.nodeOverrides), icon: draft.icon,
 });
+export const writeOverrides = (overrides: Record<string, DefinitionDraft>): Record<string, Definition> =>
+  Object.fromEntries(Object.entries(overrides).sort(([a], [b]) => a.localeCompare(b)).map(([node, draft]) => [node, writeDefinition(draft)]));
 const REFERENCE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const fresh = (target: string) => ({ target, edit: null as McpServerDraft | null, attempted: false, errors: [] as string[], conflict: null as string | null, saved: false });
 const withServer = (servers: McpServer[], saved: McpServer) => servers.some(item => item.id === saved.id)
@@ -53,14 +55,15 @@ function unitProblem(unit: Unit, secretNames: string[], storedUnits: Unit[]): st
  * 서버 확정값은 읽은 config, 내 편집은 고른 서버 하나의 초안이다.
  * 초안이 없으면(edit null) 확정값을 그리므로 다시 읽어도 바뀐 초안만 남는다.
  */
-export function useMcpServerEditor({ serverUrl, setting, config, serverId, setDestination, onDeleted, focusReference }: {
+export function useMcpServerEditor({ serverUrl, setting, config, serverId, setDestination, onDeleted, focusReference, onCreated }: {
   serverUrl: string;
   setting: McpConfigSetting;
   config: McpConfig;
   serverId: string | undefined;
   setDestination(next: SettingsMcpDestination): void;
   onDeleted(): void;
-  focusReference?(index: number): void;
+  focusReference?(index: number, node?: string): void;
+  onCreated?(id: string): void;
 }) {
   const target = serverId ?? '';
   const nodeIds = config.managed_nodes.map(node => node.node_id);
@@ -84,6 +87,10 @@ export function useMcpServerEditor({ serverUrl, setting, config, serverId, setDe
     : isNew && state.attempted && !value.id.trim() ? translate('mcp:serverIdRequired') : null;
   const dirty = state.edit !== null;
   const secretNames = config.secrets.map(secret => secret.name);
+  const serializedOverrides = () => Object.fromEntries(Object.entries(writeOverrides(value.nodeOverrides)).map(([node, definition]) => [node,
+    baseline.nodeOverrides[node] && JSON.stringify(definition) === JSON.stringify(writeDefinition(baseline.nodeOverrides[node]))
+      ? base?.node_overrides[node] ?? definition : definition,
+  ]));
 
   const change = (next: Partial<McpServerDraft>) => {
     const edit = { ...value, ...next };
@@ -112,6 +119,27 @@ export function useMcpServerEditor({ serverUrl, setting, config, serverId, setDe
     }
     change({ nodeScope, nodeOverrides });
   };
+  const toggleOverride = (node: string) => {
+    const nodeOverrides = { ...value.nodeOverrides };
+    if (nodeOverrides[node]) delete nodeOverrides[node];
+    else nodeOverrides[node] = baseline.nodeOverrides[node] ?? readDefinition(writeDefinition(value), makeId);
+    change({ nodeOverrides });
+  };
+  const changeOverride = (node: string, next: Partial<DefinitionDraft>) =>
+    change({ nodeOverrides: { ...value.nodeOverrides, [node]: { ...value.nodeOverrides[node], ...next } } });
+  const validate = () => {
+    const entries: [string | undefined, DefinitionDraft][] = [[undefined, value], ...value.nodeScope.flatMap(node => value.nodeOverrides[node] ? [[node, value.nodeOverrides[node]] as [string, DefinitionDraft]] : [])];
+    for (const [node, draft] of entries) {
+      const stored = node ? baseline.nodeOverrides[node]?.units ?? [] : baseline.units;
+      const index = draft.units.findIndex(unit => unitProblem(unit, secretNames, stored) !== null);
+      if (index >= 0) {
+        setState(current => ({ ...current, attempted: true }));
+        focusReference?.(index, node);
+        return false;
+      }
+    }
+    return true;
+  };
   const reread = async () => {
     if (!await setting.refresh()) setState(current => ({ ...current, errors: [translate('mcp:refreshFailed')] }));
     else setState(current => ({ ...current, conflict: null, errors: [] }));
@@ -134,23 +162,18 @@ export function useMcpServerEditor({ serverUrl, setting, config, serverId, setDe
       focusElement(idInput);
       return;
     }
-    const problemIndex = value.units.findIndex(unit => unitProblem(unit, secretNames, baseline.units) !== null);
-    if (problemIndex >= 0) {
-      setState({ ...state, attempted: true });
-      focusReference?.(problemIndex);
-      return;
-    }
+    if (!validate()) return;
     setBusy(true);
     setState({ ...state, errors: [], saved: false });
     try {
       const id = value.id.trim();
       const response = await createApiClient(serverUrl).putMcpServer(id, {
-        ...writeDefinition(value), node_scope: value.nodeScope, node_overrides: value.nodeOverrides, icon: value.icon,
+        ...writeDefinition(value), node_scope: value.nodeScope, node_overrides: serializedOverrides(), icon: value.icon,
         ...(base ? { expected_version: base.version } : { expected_revision: config.current_revision }),
       });
       setting.amend(current => ({ ...current, current_revision: response.current_revision, servers: withServer(current.servers, response.server) }));
       if (shownTarget.current === target) {
-        if (isNew) setDestination({ kind: 'server', serverId: id });
+        if (isNew) { onCreated?.(id); setDestination({ kind: 'server', serverId: id }); }
         setState({ ...fresh(id), saved: true });
       }
       await setting.refresh();
@@ -190,10 +213,10 @@ export function useMcpServerEditor({ serverUrl, setting, config, serverId, setDe
   useSettingsSaveScope('mcp', { dirty, busy, canSave: (dirty || isNew) && !state.conflict && !busy, save, discard });
 
   return {
-    base, isNew, value, idProblem, idInput, busy, attempted: state.attempted,
+    base, isNew, value, dirty, validate, serializedOverrides, idProblem, idInput, busy, attempted: state.attempted,
     errors: state.errors, conflict: state.conflict, saved: state.saved,
-    change, setType: (type: McpType) => change({ type }), addUnit, updateUnit, removeUnit, toggleNode, reread, confirmDelete,
-    unitProblem: (unit: Unit) => state.attempted ? unitProblem(unit, secretNames, baseline.units) : null,
+    change, setType: (type: McpType) => change({ type }), addUnit, updateUnit, removeUnit, toggleNode, toggleOverride, changeOverride, reread, confirmDelete,
+    unitProblem: (unit: Unit, node?: string) => state.attempted ? unitProblem(unit, secretNames, node ? baseline.nodeOverrides[node]?.units ?? [] : baseline.units) : null,
     /** 되돌리기가 서버 값을 바꿨으므로 초안을 버리고 다시 읽는다. */
     async restored() {
       setState(fresh(target));

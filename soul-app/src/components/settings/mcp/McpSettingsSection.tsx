@@ -37,8 +37,12 @@ function McpWorkspace({ serverUrl, active, workspace }: Props & { workspace: Set
   const tab = mcpTabOf(destination);
   const split = workspace.columns;
   const [focusList, setFocusList] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
   const items = config ? itemsOf(config, tab) : [];
   const selected = itemId(destination);
+  useEffect(() => {
+    if (created && (destination.kind !== 'server' || selected !== created)) setCreated(null);
+  }, [created, destination.kind, selected]);
   const first = items[0] && itemId(items[0]);
   const missing = !!config && selected !== undefined && !items.some(item => itemId(item) === selected);
 
@@ -49,10 +53,10 @@ function McpWorkspace({ serverUrl, active, workspace }: Props & { workspace: Set
   }, [visible, split, destination.kind, tab, first, missing]);
 
   const select = (next: SettingsMcpDestination) => {
-    if (destination.kind !== next.kind || selected !== itemId(next)) workspace.guard('mcp', () => setDestination(next));
+    if (destination.kind !== next.kind || selected !== itemId(next)) workspace.guard('mcp', () => { setCreated(null); setDestination(next); });
   };
   const selectTab = (next: SettingsMcpTab) => {
-    if (next !== tab) workspace.guard('mcp', () => setDestination({ kind: 'list', tab: next }));
+    if (next !== tab) workspace.guard('mcp', () => { setCreated(null); setDestination({ kind: 'list', tab: next }); });
   };
 
   const detail = () => {
@@ -62,8 +66,8 @@ function McpWorkspace({ serverUrl, active, workspace }: Props & { workspace: Set
     }
     if (destination.kind === 'server') {
       const found = destination.serverId === undefined ? undefined : config.servers.find(item => item.id === destination.serverId);
-      if (destination.serverId === undefined) return <McpServerEditor key="new" serverUrl={serverUrl} setting={setting} config={config} serverId={undefined} setDestination={setDestination} onDeleted={() => setFocusList(true)}/>;
-      return found ? <McpServerEditor key={found.id} serverUrl={serverUrl} setting={setting} config={config} serverId={found.id} setDestination={setDestination} onDeleted={() => setFocusList(true)}/> : null;
+      if (destination.serverId === undefined) return <McpServerEditor key="new" serverUrl={serverUrl} setting={setting} config={config} serverId={undefined} setDestination={setDestination} onCreated={id => setCreated(config.profiles.length ? id : null)} created={null} dismissCreated={() => setCreated(null)} onDeleted={() => setFocusList(true)}/>;
+      return found ? <McpServerEditor key={found.id} serverUrl={serverUrl} setting={setting} config={config} serverId={found.id} setDestination={setDestination} onCreated={id => setCreated(config.profiles.length ? id : null)} created={created === found.id ? created : null} dismissCreated={() => setCreated(null)} onDeleted={() => setFocusList(true)}/> : null;
     }
     const secret = destination.kind === 'secret' ? config.secrets.find(item => item.name === destination.name) : undefined;
     return secret ? <McpSecretView key={secret.name} secret={secret}/> : null;
