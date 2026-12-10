@@ -6,13 +6,13 @@ import { CARD_ACTORS, CARD_FACT_VALUES, enumerateCardFacts, type DecisionEvent, 
 import { rowToStateValue, stateValueToColumns, statusLeaf, type CardStateValue } from './card_state_value.js';
 import { cardBoardEntries } from '../../session/card_board_entries.js';
 export type DecisionSnapshot=ReturnType<typeof cardDecisionMachine.resolveState>;
-export interface CardWorld {snapshot:DecisionSnapshot;owner:'live'|'ended'|'shortLimit'|'longLimit';pas:'none'|'room'|'one'|'full';dismissed:boolean}
-export function worldKey(w:CardWorld){return JSON.stringify([w.snapshot.value,w.owner,w.pas,w.dismissed]);}
+export interface CardWorld {snapshot:DecisionSnapshot;owner:'live'|'ended'|'shortLimit'|'longLimit';pas:'none'|'room'|'one'|'full'}
+export function worldKey(w:CardWorld){return JSON.stringify([w.snapshot.value,w.owner,w.pas]);}
 export function boardEntriesOf(w:CardWorld):('question'|'card')[]{
  const v=w.snapshot.value as CardStateValue,c=stateValueToColumns(v),stamp='2000-01-01T00:00:00.000Z';
  const card={...c,id:'machine',number:1,title:'카드',blocked_detail:null,now:null,status_changed_at:stamp,updated_at:stamp};
  const questions=v.question==='open'?[{id:'question',card_id:'machine',text:'질문',options:['진행'],answer:null,withdrawn_at:null,asked_at:stamp}]:[];
- return cardBoardEntries(card as any,questions as any,w.pas!=='none'&&statusLeaf(v)!=='uncreated',w.dismissed?[{card_id:'machine',status:c.status,blocked_kind:c.blocked_kind,status_changed_at:stamp} as any]:[]).map(e=>e.question_id?'question':'card');
+ return cardBoardEntries(card as any,questions as any,w.pas!=='none'&&statusLeaf(v)!=='uncreated').map(e=>e.question_id?'question':'card');
 }
 /** Only contradictions between independently recorded facts are filtered here. */
 export function factsConsistent(w:CardWorld,event:DecisionEvent):boolean {
@@ -75,20 +75,16 @@ export function worldEnvironmentEdges(w:CardWorld){
  const result:{event:string;next:CardWorld}[]=[];
  if((w.snapshot.value as CardStateValue).assignee==='session'&&w.owner==='live')for(const owner of ['ended','shortLimit','longLimit'] as const)result.push({event:`OWNER_END.${owner}`,next:{...w,owner}});
  if(w.pas==='none')result.push({event:'PAS_APPEARS',next:{...w,pas:'room'}});
- else{
- for(const [event,pas] of [['BOARD_ONE','one'],['BOARD_FULL','full'],['BOARD_ROOM','room'],['BOARD_OTHER_REMOVED','one']] as const)result.push({event,next:{...w,pas}});
- const v=w.snapshot.value as CardStateValue;
- if(v.question==='none'&&['question','noReport','other','limit'].includes(statusLeaf(v)))result.push({event:'ACK_CARD',next:{...w,dismissed:true}});
- }
+ else for(const [event,pas] of [['BOARD_ONE','one'],['BOARD_FULL','full'],['BOARD_ROOM','room'],['BOARD_OTHER_REMOVED','one']] as const)result.push({event,next:{...w,pas}});
  return result;
 }
 let cached:ReturnType<typeof explore>|undefined;
 export function exploreCardWorld(){return cached??=explore();}
 function explore(){
- const initial:CardWorld={snapshot:cardDecisionMachine.resolveState({value:rowToStateValue(null,[]),context:{}}),owner:'live',pas:'none',dismissed:false};
+ const initial:CardWorld={snapshot:cardDecisionMachine.resolveState({value:rowToStateValue(null,[]),context:{}}),owner:'live',pas:'none'};
  const worlds=[initial],seen=new Map([[worldKey(initial),0]]),paths:string[][]=[[]];
  const permissions:Record<string,{apply:number;reject:number;guards:Set<string>}>= {};
- const commandCache=new Map<string,Map<CardWorld['owner'],{next:{value:CardStateValue;owner:CardWorld['owner'];resetDismissal:boolean;event:string}[];permissions:typeof permissions}>>();
+ const commandCache=new Map<string,Map<CardWorld['owner'],{next:{value:CardStateValue;owner:CardWorld['owner'];event:string}[];permissions:typeof permissions}>>();
  const counted=new Set<string>();
  function summarize(w:CardWorld){
  const owners=['live','ended','shortLimit','longLimit'] as const;
@@ -98,7 +94,7 @@ function explore(){
  // The inventory contract asserts this restriction; no policy is reimplemented.
  const branches=new Map<object,number>();
  const transitions=new Map<string,ReturnType<typeof transition<typeof cardDecisionMachine>>>();
- const results=new Map(owners.map(owner=>[owner,{next:new Map<string,{value:CardStateValue;owner:CardWorld['owner'];resetDismissal:boolean;event:string}>(),permissions:{} as typeof permissions}]));
+ const results=new Map(owners.map(owner=>[owner,{next:new Map<string,{value:CardStateValue;owner:CardWorld['owner'];event:string}>(),permissions:{} as typeof permissions}]));
  for(const event of variants){
  const applicable=owners.filter(owner=>factsConsistent({...w,owner},event));
  if(!applicable.length)continue;
@@ -109,13 +105,12 @@ function explore(){
  const [snapshot,actions]=outcome;
  const verdict=(actions as unknown as DecisionAction[]).find(a=>['apply','noop','reject'].includes(a.type))!;
  const value=snapshot.value as CardStateValue,before=w.snapshot.value as CardStateValue;
- const a=stateValueToColumns(before),b=stateValueToColumns(value),resetDismissal=a.status!==b.status||a.blocked_kind!==b.blocked_kind;
  for(const owner of applicable){
  const result=results.get(owner)!,key=`${event.type}:${event.actor}${event.type==='ADD_COMMENT'?':'+event.facts.entrance:''}`,p=result.permissions[key]??={apply:0,reject:0,guards:new Set<string>()};
  if(verdict.type==='reject'){p.reject++;p.guards.add(`${(verdict.params as any)?.guard}: ${(verdict.params as any)?.failure}`);continue;}p.apply++;
  const nextOwner=value.assignee==='session'&&(before.assignee!=='session'||event.facts.assignmentChanged===true||event.type==='REGISTER_REPLACEMENT')?'live':owner;
- const k=JSON.stringify([value,nextOwner,resetDismissal]);
- if(!result.next.has(k))result.next.set(k,{value,owner:nextOwner,resetDismissal,event:JSON.stringify(event)});
+ const k=JSON.stringify([value,nextOwner]);
+ if(!result.next.has(k))result.next.set(k,{value,owner:nextOwner,event:JSON.stringify(event)});
  }
  }
  return new Map([...results].map(([owner,r])=>[owner,{next:[...r.next.values()],permissions:r.permissions}]));
@@ -129,7 +124,7 @@ function explore(){
  counted.add(countKey);
  for(const [name,p] of Object.entries(current.permissions)){const target=permissions[name]??={apply:0,reject:0,guards:new Set<string>()};target.apply+=p.apply;target.reject+=p.reject;p.guards.forEach(g=>target.guards.add(g));}
  }
- const candidates=[...worldEnvironmentEdges(w),...current.next.map(s=>({event:s.event,next:{...w,snapshot:cardDecisionMachine.resolveState({value:s.value,context:{}}),owner:s.owner,dismissed:s.resetDismissal?false:w.dismissed}}))];
+ const candidates=[...worldEnvironmentEdges(w),...current.next.map(s=>({event:s.event,next:{...w,snapshot:cardDecisionMachine.resolveState({value:s.value,context:{}}),owner:s.owner}}))];
  for(const {event,next} of candidates){const k=worldKey(next);if(!seen.has(k)){seen.set(k,worlds.length);worlds.push(next);paths.push([...paths[index]!,event]);}}
  }
  return {worlds,paths,permissions};
