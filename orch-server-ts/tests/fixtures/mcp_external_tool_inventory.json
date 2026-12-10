@@ -2360,6 +2360,7 @@
           "type": "integer"
         },
         "outcome": {
+          "description": "결과 한 줄. 24자까지",
           "type": "string"
         },
         "report": {
@@ -2649,6 +2650,7 @@
           "type": "string"
         },
         "outcome": {
+          "description": "결과 한 줄. 24자까지",
           "type": "string"
         },
         "reason": {
