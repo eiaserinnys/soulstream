@@ -362,6 +362,10 @@ export class EventOutboxPump {
       if (ack.events[index]!.source_seq !== batch.events[index]!.source_seq) {
         throw new Error("event_append_ack source_seq mapping differs from in-flight batch");
       }
+      if (("message_registration" in ack.events[index]!)
+        !== (batch.events[index]!.event_type === "deferred_agent_message")) {
+        throw new Error("event_append_ack response kind differs from in-flight batch");
+      }
     }
     if (ack.acked_through > durableAckedThrough) {
       await this.outbox.acknowledge(ack.stream_id, ack.acked_through);
@@ -371,6 +375,7 @@ export class EventOutboxPump {
     for (let index = 0; index < batch.events.length; index += 1) {
       const record = batch.events[index]!;
       const acknowledgement = ack.events[index]!;
+      if ("message_registration" in acknowledgement) continue;
       const waiters = this.acknowledgementWaiters.get(record.source_seq);
       if (isDeadLetterAcknowledgement(acknowledgement)) {
         this.recentDeadLetters.set(record.source_seq, acknowledgement);

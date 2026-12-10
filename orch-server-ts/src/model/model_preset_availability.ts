@@ -41,6 +41,8 @@ import {
 export type StaticModelPreset = {
   readonly id: string;
   readonly label: string;
+  /** Family-name entry: the numbered preset it points at. */
+  readonly alias_of?: string;
   readonly backend: AgentBackend;
   readonly available: boolean;
   readonly reason?: "env_unresolved";
@@ -56,6 +58,7 @@ export type StaticModelPreset = {
 export type ModelPresetAvailability = {
   readonly id: string;
   readonly label: string;
+  readonly alias_of?: string;
   readonly backend: StaticModelPreset["backend"];
   readonly available: boolean;
   readonly reason:
@@ -228,9 +231,11 @@ export class ModelPresetAvailabilityService {
   }
 
   chooseUsablePreset(nodeId: string, candidateIds: readonly string[]): string {
+    const advertised = this.listForNode(nodeId) ?? [];
+    const numbered = (id: string) => advertised.find((preset) => preset.id === id)?.alias_of ?? id;
     return chooseUsablePresetId(
-      candidateIds,
-      this.listForNode(nodeId) ?? [],
+      candidateIds.map(numbered),
+      advertised,
       MODEL_PRESET_WEEKLY_HEADROOM_FLOOR_PERCENT,
     );
   }
@@ -427,11 +432,12 @@ function publicPreset(
   preset: StaticModelPreset,
 ): Pick<
   ModelPresetAvailability,
-  "id" | "label" | "backend" | "supported_efforts" | "default_effort"
+  "id" | "label" | "alias_of" | "backend" | "supported_efforts" | "default_effort"
 > {
   return {
     id: preset.id,
     label: preset.label,
+    ...(preset.alias_of ? { alias_of: preset.alias_of } : {}),
     backend: preset.backend,
     ...(preset.supported_efforts
       ? { supported_efforts: preset.supported_efforts }
@@ -451,6 +457,7 @@ function availablePreset(
     ModelPresetAvailability,
     | "id"
     | "label"
+    | "alias_of"
     | "backend"
     | "supported_efforts"
     | "default_effort"
@@ -495,6 +502,7 @@ export function parseStaticPreset(value: unknown): StaticModelPreset | undefined
   return {
     id: value.id,
     label: value.label,
+    ...(typeof value.alias_of === "string" && value.alias_of.length > 0 ? { alias_of: value.alias_of } : {}),
     ...(isEffortList(value.supported_efforts)
       ? { supported_efforts: value.supported_efforts }
       : {}),

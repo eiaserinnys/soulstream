@@ -8,7 +8,7 @@ import {
 } from "@soulstream/model-catalog";
 import { PERSISTENT_FALLBACK_MODELS_MAX } from "@soulstream/wire-schema/persistent-session-settings";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import { knownModelPresets, type ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelPresets, knownModelPresetsAndAliases, type ModelCatalogSource } from "../model/model_catalog_source.js";
 import { VersionedSettingStore, type SettingRow } from "./versioned_setting_store.js";
 
 export type PersistentDefaultsResult = {
@@ -111,7 +111,7 @@ export class PersistentDefaultsSettings implements ModelCatalogSource {
     if (this.memo?.catalog === catalog && this.memo.row === row && this.memo.known === known) return this.memo.result;
     const parsed = SettingsValueSchema.safeParse(row.value);
     let result: Catalog;
-    if (!parsed.success || persistentDefaultsIssues(parsed.data, known).length) {
+    if (!parsed.success || persistentDefaultsIssues(parsed.data, knownModelPresetsAndAliases(this.catalog)).length) {
       this.warn("Stored persistent defaults do not match the current model catalogue; using catalogue defaults");
       result = catalog;
     } else {
@@ -140,7 +140,7 @@ export class PersistentDefaultsSettings implements ModelCatalogSource {
   async put(input: PersistentDefaultsUpdate): Promise<PersistentDefaultsResult> {
     const parsed = SettingsValueSchema.safeParse(input.value);
     const issues = parsed.success
-      ? persistentDefaultsIssues(parsed.data, this.knownPresets())
+      ? persistentDefaultsIssues(parsed.data, knownModelPresetsAndAliases(this.catalog))
       : parsed.error.issues;
     const messages = issues.map(issue => `${issue.path.map(String).join(".") || "value"}: ${issue.message}`);
     if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {

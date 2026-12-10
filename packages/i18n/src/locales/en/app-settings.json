@@ -26,7 +26,8 @@
     "backToContextBundles": "Back to context bundles",
     "backToUsers": "Back to users",
     "backToAccessLinks": "Back to access links",
-    "backToWebhooks": "Back to webhooks"
+    "backToWebhooks": "Back to webhooks",
+    "backToMcp": "Back to MCP"
   },
   "aIBackendSettingsSection": {
     "aiConnectionsAndUsage": "AI connections and usage",
@@ -454,5 +455,17 @@
     "duplicateId": "A bundle with this ID already exists.",
     "deleteTitle": "Delete bundle {{bundleId}}?",
     "deleteDetail": "A deleted bundle cannot be restored."
+  },
+  "mcpSettings": {
+    "secretReadOnly": "Secret values are edited in web settings",
+    "referenceNameInvalid": "A reference name must start with a letter or digit and may contain only letters, digits, dots, underscores, and hyphens.",
+    "storedSecretMissing": "Secret “{{name}}” is missing from the DB. Change it to the name of a saved secret. Values are added in web settings.",
+    "history": "History",
+    "targetNodes": "Target nodes",
+    "serverCount_one": "{{count}} server",
+    "serverCount_other": "{{count}} servers",
+    "rollbackTitle": "Restore revision {{revision}}?",
+    "rollbackDetail": "Current values are replaced with the values of this revision.",
+    "hideTools": "Hide tool names"
   }
 }

@@ -15,6 +15,7 @@ export type ReportTimelineStatus =
   | "queued"
   | "running"
   | "awaiting_verification"
+  | "supervisor_review"
   | "review"
   | "blocked"
   | "question"

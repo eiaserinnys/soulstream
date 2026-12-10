@@ -182,6 +182,18 @@
       "source": "settings/context-bundles/useContextBundleSettings.ts"
     },
     {
+      "title": "삭제",
+      "message": "“public-mcp-b” 항목을 삭제할까요? 사용 중이면 삭제할 수 없습니다.",
+      "confirmText": "삭제",
+      "source": "settings/mcp/useMcpProfileEditor.ts"
+    },
+    {
+      "title": "판 12으로 되돌릴까요?",
+      "message": "지금 값은 이 판의 값으로 바뀝니다.",
+      "confirmText": "이 판으로 되돌리기",
+      "source": "settings/mcp/McpHistorySheet.tsx"
+    },
+    {
       "title": "프로필 분리",
       "message": "공개 예시 프로필 A 프로필을 복사해 public-node의 이 에이전트에 연결할까요?",
       "confirmText": "분리",
@@ -218,11 +230,15 @@
     "components/settings/PersistentSessionViews.tsx",
     "components/settings/RecurringJobViews.tsx",
     "components/settings/SettingsWorkspaceContext.tsx",
-    "components/settings/agents/AgentMcpTab.tsx",
     "components/settings/access-links/AccessLinkList.tsx",
+    "components/settings/agents/AgentMcpTab.tsx",
     "components/settings/agents/agentPortraitDraft.ts",
     "components/settings/agents/useAgentEditor.ts",
     "components/settings/context-bundles/useContextBundleSettings.ts",
+    "components/settings/mcp/McpHistorySheet.tsx",
+    "components/settings/mcp/McpIconPicker.tsx",
+    "components/settings/mcp/useMcpProfileEditor.ts",
+    "components/settings/mcp/useMcpServerEditor.ts",
     "components/settings/records/UserEditor.tsx",
     "components/settings/webhooks/InboundDetail.tsx",
     "components/settings/webhooks/OutboundDetail.tsx",

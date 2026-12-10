@@ -1,11 +1,13 @@
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
+import { ModelPresetAliasSchema, findModelPreset, presetAliasIssues } from "./preset_aliases.js";
 import { ModelProviderIdSchema, findModelRow } from "./provider.js";
 
 export * from "./provider.js";
 export * from "./references.js";
 export * from "./discovery.js";
+export * from "./preset_aliases.js";
 
 export {
   MODEL_PRESET_WEEKLY_HEADROOM_FLOOR_PERCENT,
@@ -189,6 +191,8 @@ export const ModelCatalogSchema = z.object({
   schema_version: z.literal(1),
   groups: z.array(z.string().trim().min(1)),
   presets: z.array(ModelPresetSchema).default([]),
+  /** Versionless family names that resolve to the preset they currently point at. */
+  preset_aliases: z.array(ModelPresetAliasSchema).optional(),
   models: z.array(ModelCatalogModelSchema),
   price_snapshot: PriceSnapshotMetadataSchema,
   persistent_defaults: PersistentCatalogDefaultsSchema,
@@ -221,6 +225,10 @@ export const ModelCatalogSchema = z.object({
       });
     }
     seenPresetIds.add(preset.id);
+  }
+
+  for (const issue of presetAliasIssues(catalog)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: issue.path, message: issue.message });
   }
 
   const declaredGroups = new Set(catalog.groups);
@@ -294,7 +302,7 @@ export function resolveModelPreset(
   catalog: ModelCatalogConfig,
   presetId: string,
 ): ModelPreset {
-  const preset = catalog.presets.find((entry) => entry.id === presetId);
+  const preset = findModelPreset(catalog.presets, catalog.preset_aliases, presetId);
   if (!preset) throw new UnknownModelPresetError(presetId);
   return preset;
 }

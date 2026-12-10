@@ -67,13 +67,34 @@ describe("preflightModelPreset", () => {
       "Model preset 'claude-sigma' is unavailable on node node / one: 5시간 한도 거부 중 (resets_at: 2026-10-12T04:00:00.000Z)",
     );
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     const [url, options] = fetchMock.mock.calls[0]!;
     expect(url).toBe("https://orch.example.test/api/nodes/node%20%2F%20one/model-presets");
     expect(options?.method).toBe("GET");
     expect(options?.body).toBeUndefined();
     expect(options?.headers).toMatchObject(orch.headers);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("limit_rejected면 refresh=1로 한 번 다시 읽고 풀렸으면 진행하며, 한도 까닭이 없으면 한 번만 읽는다", async () => {
+    const entry = (available: boolean, reason: string | null) => jsonResponse({
+      model_presets: [{ id: "claude-sigma", available, reason }],
+    });
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(entry(false, "limit_rejected"))
+      .mockResolvedValueOnce(entry(true, null))
+      .mockResolvedValueOnce(entry(true, null));
+    vi.stubGlobal("fetch", fetchMock);
+    const input = { nodeId: "node-one", orch, logger: makeLogger(), selectedPresetId: "claude-sigma" };
+
+    await expect(preflightModelPreset(input)).resolves.toBeNull();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "https://orch.example.test/api/nodes/node-one/model-presets",
+      "https://orch.example.test/api/nodes/node-one/model-presets?refresh=1",
+    ]);
+
+    await expect(preflightModelPreset(input)).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("reason_label과 resets_at이 없으면 기본 사유만 돌려준다", async () => {
@@ -259,7 +280,7 @@ describe("preflightModelPresetFallbacks", () => {
       fallbackPresetIds: ["claude-sigma", "codex-6.1-quebec"],
     })).resolves.toEqual({ chosenPresetId: "claude-sigma", error: null });
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(logger.warn).not.toHaveBeenCalled();
   });
 

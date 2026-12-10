@@ -16,6 +16,7 @@
       "blocked": "ブロック中",
       "running": "実行中",
       "awaiting_verification": "検証待ち",
+      "supervisor_review": "Supervisor review",
       "review": "レビュー待ち",
       "on_hold": "保留",
       "done": "完了",

@@ -217,6 +217,7 @@
     "running": "Running",
     "blocked": "Blocked",
     "awaiting_verification": "Awaiting verification",
+    "supervisor_review": "Supervisor review",
     "review": "Awaiting review",
     "on_hold": "On hold",
     "done": "Done",
@@ -278,6 +279,7 @@
   "loadedAndTotal": "{{loaded, number}} of {{total, number}} loaded · {{count, number}} shown",
   "loadedAndShown": "{{loaded, number}} loaded · {{count, number}} shown",
   "widgetGroup": {
+    "supervisor_review": "Supervisor review",
     "attention": "Awaiting review",
     "running": "Running",
     "verification": "Awaiting verification",

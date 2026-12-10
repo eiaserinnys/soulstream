@@ -8,7 +8,7 @@ import {
   McpServerIcons,
 } from "../components/mcp/McpIcons";
 import { McpValueUnit } from "../components/mcp/DefinitionEditor";
-import { newUnit, type Unit } from "../components/mcp/definition";
+import { newUnit, type Unit } from "../../../packages/wire-schema/src/agent_profile_mcp_definition";
 import { AgentMcpConnectionPane } from "../components/mcp/AgentMcpConnectionPane";
 import { useAgentMcpDraft } from "../components/mcp/AgentMcpDraft";
 
@@ -40,7 +40,7 @@ export function McpReviewSample() {
       kind: "header",
       name: "Authorization",
       value: "{{secret:example-name}}",
-    }),
+    }, () => crypto.randomUUID()),
   );
   const servers = [
     {
@@ -83,7 +83,7 @@ export function McpReviewSample() {
         unit={unit}
         onChange={setUnit}
         onRemove={() =>
-          setUnit(newUnit({ kind: "header", name: "", value: "{{secret:}}" }))
+          setUnit(newUnit({ kind: "header", name: "", value: "{{secret:}}" }, () => crypto.randomUUID()))
         }
         onSecretValue={() => undefined}
       />

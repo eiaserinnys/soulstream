@@ -372,14 +372,22 @@ export class CardControlPlaneService {
       ...(reportCommentId===null?{}:{report_comment_id:reportCommentId}),
     },async (sql,card,eventId,payload) => {
       const candidates=params.actorKind==='agent'&&params.actorSessionId?await claimableCardSessions(sql,card.id,params.actorSessionId):[];
-      // 감독 판정은 카드가 검수 대기이고 목표가 완료이며 agent 세션이 부를 때만 읽는다.
-      const supervises=card.status==='review'&&params.status==='done'&&params.actorKind==='agent'&&params.actorSessionId
-        ?(await readCardBoardSessions(sql,card.id)).has(params.actorSessionId):false;
+      const needsBoardSessions=params.status==='supervisor_review' || (card.status==='review' && params.status==='done')
+        || (card.status==='supervisor_review' && (params.status==='review' || params.status==='done'));
+      const boardSessions=needsBoardSessions?await readCardBoardSessions(sql,card.id):new Set<string>();
+      if (params.status==='supervisor_review' && card.status!=='supervisor_review'
+        && ![...boardSessions].some(id=>id!==card.assignee_session_id && id!==params.actorSessionId))
+        throw invalid("카드에 감독하는 퍼시스턴트 세션이 없습니다");
+      const supervises=((card.status==='review' && params.status==='done') || (card.status==='supervisor_review' && (params.status==='review' || params.status==='done')))
+        && params.actorKind==='agent' && params.actorSessionId!==null && params.actorSessionId!==card.assignee_session_id
+        && boardSessions.has(params.actorSessionId);
       if (condition && !(await readCardDependencies(sql, [card.id])).get(card.id)?.length)
         throw invalid("선행 카드가 하나 이상 필요합니다");
       const verificationGeneration = condition ? randomUUID() : null;
       const {writes}=await this.humanDecision(sql,card,{...params,verificationGeneration,type:'SET_STATUS',wakeAt:wakeAt?.toISOString(),waitingFor:waitingFor??undefined},params,eventId,[],
-        {...humanCardEvidence(candidates,params.actorSessionId,false),supervises},{lazy:{'formatted.verification':()=>verificationWaitNow(waitingFor!,wakeAt!,new Date(),params.actorSessionId,this.control?.systemTimezone?.() ?? 'UTC')}});
+        {...humanCardEvidence(candidates,params.actorSessionId,false),supervises},{lazy:{'formatted.verification':()=>verificationWaitNow(waitingFor!,wakeAt!,new Date(),params.actorSessionId,this.control?.systemTimezone?.() ?? 'UTC'),
+          'formatted.promotion':()=>reviewCardNowFromCheckedAsk(card.now??null,card.now?.ask ?? undefined,new Date().toISOString(),params.actorSessionId),
+          'formatted.supervisorReview':()=>card.now?{...card.now,turn:'outside'}:null}});
       if(writes.some(write=>write.fields.assignee_session_id===params.actorSessionId))payload.claimed_assignee=true;
       await this.patchDecisionWrites(sql,card,writes,params,eventId,params.outcome);
       if(report!==null) await this.insertReportCommentTx(sql,card,params,writes,reportCommentId!,report);
@@ -394,15 +402,20 @@ export class CardControlPlaneService {
       return this.closeOpenQuestionsTx(sql,card.id,String(writes.find(write=>write.kind==='closeQuestions')!.fields.withdrawal_reason));
     },false);
   }
-  async requestCardReview(params: CardMutationParams & { ask?: string; report?: string; outcome?: string }) {
+  async requestCardReview(params: CardMutationParams & { ask?: string; reviewer?: "user" | "supervisor"; report?: string; outcome?: string }) {
     const report=reportCommentText(params.report);
     const reportCommentId=report===null?null:await this.reportCommentId(params);
-    return this.mutateCard(params,"set_card_status",{status:"review",blocked_kind:null,blocked_detail:null,ask:params.ask,outcome:params.outcome,
+    return this.mutateCard(params,"set_card_status",{status:params.reviewer==="supervisor"?"supervisor_review":"review",blocked_kind:null,blocked_detail:null,ask:params.ask,outcome:params.outcome,
       ...(reportCommentId===null?{}:{report_comment_id:reportCommentId})},async(sql,card,eventId,payload)=>{
       const checkedAsk=checkCardReviewAsk(params.ask);
+      if (params.reviewer==="supervisor") {
+        const sessions=await readCardBoardSessions(sql,card.id);
+        if (![...sessions].some(id=>id!==card.assignee_session_id && id!==params.actorSessionId))
+          throw invalid("카드에 감독하는 퍼시스턴트 세션이 없습니다");
+      }
       const candidates=params.actorKind==='agent'&&params.actorSessionId?await claimableCardSessions(sql,card.id,params.actorSessionId):[];
       const {writes}=await this.humanDecision(sql,card,{...params,type:'REQUEST_REVIEW'},params,eventId,[],humanCardEvidence(candidates,params.actorSessionId,false),
-        {lazy:{'formatted.review':()=>reviewCardNowFromCheckedAsk(card.now??null,checkedAsk,new Date().toISOString(),params.actorSessionId)}});
+        {lazy:{'formatted.review':()=>{const now=reviewCardNowFromCheckedAsk(card.now??null,checkedAsk,new Date().toISOString(),params.actorSessionId); return now && params.reviewer==="supervisor"?{...now,turn:"outside"}:now;}}});
       if(writes.some(write=>write.fields.assignee_session_id===params.actorSessionId))payload.claimed_assignee=true;
       await this.patchDecisionWrites(sql,card,writes,params,eventId,params.outcome);
       if(report!==null) await this.insertReportCommentTx(sql,card,params,writes,reportCommentId!,report);

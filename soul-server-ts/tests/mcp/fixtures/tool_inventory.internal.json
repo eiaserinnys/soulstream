@@ -952,7 +952,7 @@
     "name": "close_request"
   },
   {
-    "description": "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID만 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다. card_id를 주면 그 카드에 연결된 첨부를 첫 턴에 받는다.",
+    "description": "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID와 실제로 고른 모델 preset(model_preset), 고른 까닭(model_preset_reason)을 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다. card_id를 주면 그 카드에 연결된 첨부를 첫 턴에 받는다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -2727,6 +2727,7 @@
             "blocked",
             "running",
             "awaiting_verification",
+            "supervisor_review",
             "review",
             "on_hold",
             "done",
@@ -4462,6 +4463,13 @@
         "report": {
           "description": "일을 마친 결과 보고. 카드 커멘트로 남는다. 2000자까지",
           "type": "string"
+        },
+        "reviewer": {
+          "enum": [
+            "user",
+            "supervisor"
+          ],
+          "type": "string"
         }
       },
       "required": [
@@ -4732,6 +4740,7 @@
             "blocked",
             "running",
             "awaiting_verification",
+            "supervisor_review",
             "review",
             "on_hold",
             "done",
@@ -4919,7 +4928,7 @@
     "name": "send_message_to_coordinator"
   },
   {
-    "description": "대상 세션에 메시지 전달. running이면 현재 턴 개입을 먼저 시도하고, 지금 전달할 수 없을 때만 next_turn 큐로 보낸다. 결과의 delivered·reason·consumeWhen을 확인한다. 종료된 세션은 auto-resume. local 실패 시 orch /intervene fallback. 영구 세션(PAS)에 보낼 때는 list_persistent_sessions로 고른 session_id 전체를 쓰고, ID를 짐작해 적지 않는다. 결과의 delivery_id로 get_delivery를 불러 전달 상태를 본다.",
+    "description": "대상 세션에 메시지 전달. running이면 현재 턴 개입을 먼저 시도하고, 지금 전달할 수 없을 때만 next_turn 큐로 보낸다. 결과의 delivered·reason·consumeWhen을 확인한다. 종료된 세션은 auto-resume. local 실패 시 orch /intervene fallback. 영구 세션(PAS)에 보낼 때는 list_persistent_sessions로 고른 session_id 전체를 쓰고, ID를 짐작해 적지 않는다. 결과의 delivery_id로 get_delivery를 불러 전달 상태를 본다. waiting_for_server가 true이면 서버 복구를 기다리는 중이므로 다시 보내지 않는다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -5151,6 +5160,7 @@
             "blocked",
             "running",
             "awaiting_verification",
+            "supervisor_review",
             "review",
             "on_hold",
             "done",

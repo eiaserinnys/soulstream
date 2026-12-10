@@ -178,7 +178,7 @@ describe("board entries carry the question thread without reading the database",
     created_at: "2026-11-12T01:00:00.000Z", session_id: "s-1",
   };
   it("injects the thread and lets its last write move updated_at", () => {
-    const entries = cardBoardEntries(card, [question], true, [], new Map([["q-1", [entry]]]));
+    const entries = cardBoardEntries(card, [question], true, new Map([["q-1", [entry]]]));
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
       key: "cq_q-1", question_id: "q-1", question_thread: [entry],

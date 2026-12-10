@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CLAUDE_COMPACT_INSTRUCTIONS } from "./claude_compact_instructions.js";
 
-import type { Options as ClaudeSdkOptions } from "@anthropic-ai/claude-agent-sdk";
+import type { Options as ClaudeSdkOptions, Query } from "@anthropic-ai/claude-agent-sdk";
 import type { Logger } from "pino";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 
@@ -16,6 +16,8 @@ import {
   makeCompactSystemReminder,
 } from "./claude_sdk_prompt.js";
 import { ClaudeRuntimeState } from "./claude_sdk_runtime_state.js";
+import { makeInternalMcpFailureRecoveryHook } from "./internal_mcp_failure_recovery.js";
+import type { InternalMcpTarget } from "./internal_mcp_readiness.js";
 import { bashWaitBudgetDenial } from "./shell_rules/bash_wait_budget.js";
 import { processKillDenial } from "./shell_rules/process_kill_denial.js";
 import { makeGenericHookEvents } from "./claude_sdk_tool_event_mapper.js";
@@ -26,8 +28,11 @@ export function buildClaudeSdkHooks(params: {
   eventMapper: ClaudeSdkEventMapper;
   runtimeState: ClaudeRuntimeState;
   logger: Logger;
+  getQuery?: () => Query | null;
+  getInternalMcpTarget?: () => InternalMcpTarget | null;
 }): NonNullable<ClaudeSdkOptions["hooks"]> {
   const { output, systemPrompt, eventMapper, runtimeState, logger } = params;
+  const { getQuery = () => null, getInternalMcpTarget = () => null } = params;
   const compactSystemReminder = makeCompactSystemReminder(systemPrompt);
   const hooks: NonNullable<ClaudeSdkOptions["hooks"]> = {
     PreToolUse: [
@@ -259,6 +264,13 @@ export function buildClaudeSdkHooks(params: {
       },
     ];
   }
+  hooks.PostToolUseFailure = [
+    ...(hooks.PostToolUseFailure ?? []),
+    {
+      hooks: [makeInternalMcpFailureRecoveryHook({ getQuery, getTarget: getInternalMcpTarget, logger })],
+      timeout: 120,
+    },
+  ];
   if (compactSystemReminder) {
     hooks.SessionStart = [
       {

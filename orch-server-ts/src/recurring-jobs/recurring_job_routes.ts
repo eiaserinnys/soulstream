@@ -282,7 +282,8 @@ function stringAlias(body: Record<string, unknown>, camel: string, snakeKey: str
   return stringValue({ [camel]: body[camel] ?? body[snakeKey] }, camel);
 }
 function nullableStringAlias(body: Record<string, unknown>, camel: string, snakeKey: string): string | null {
-  const value = body[camel] ?? body[snakeKey];
+  // Pick the alias by key presence: `??` would turn an explicit camelCase null into undefined.
+  const value = has(body, camel) ? body[camel] : body[snakeKey];
   if (value === null) return null;
   if (typeof value !== "string") throw new RecurringJobError("VALIDATION", `${snake(camel)} must be string or null`, 422);
   return value;

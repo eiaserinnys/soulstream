@@ -62,7 +62,7 @@ export function SettingsAction({ label, onPress, onBlockedPress, disabled, block
     const node = button.current as unknown as Element | null;
     if (blocked) node?.setAttribute('aria-disabled', 'true'); else node?.removeAttribute('aria-disabled');
   }, [blocked]);
-  return <TouchableOpacity ref={button} testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={ignored ? { busy: busy || undefined, disabled: blocked || undefined } : undefined} disabled={disabled ?? (onBlockedPress ? false : undefined)} onPress={busy ? undefined : blocked ? onBlockedPress : onPress} style={[styles.action, primary && styles.actionPrimary, (disabled || blocked) && styles.disabled]}>
+  return <TouchableOpacity ref={button} testID={testID} accessibilityRole="button" aria-busy={busy || undefined} accessibilityLabel={accessibilityLabel ?? (busy ? label : undefined)} accessibilityState={ignored ? { busy: busy || undefined, disabled: blocked || undefined } : undefined} disabled={disabled ?? (onBlockedPress ? false : undefined)} onPress={busy ? undefined : blocked ? onBlockedPress : onPress} style={[styles.action, primary && styles.actionPrimary, (disabled || blocked) && styles.disabled]}>
     <Text style={[styles.actionText, primary && styles.actionTextPrimary, busy && styles.actionTextBusy]}>{label}</Text>
     {busy ? <ActivityIndicator size="small" color={primary ? t.colors.accentText : t.colors.accent} style={StyleSheet.absoluteFill} /> : null}
   </TouchableOpacity>;
@@ -83,11 +83,11 @@ export function SettingsListHeader({ title, help, children }: { title: string; /
 }
 
 /** The whole row is one touch target: name, detail line and a disclosure mark. */
-export function SettingsListRow({ title, detail, expanded, onPress, disabled = false, testID, accessibilityLabel, divider = true, style, identifierTitle = false, badge, trailing, detailLines, detailStyle, leading, selected, metaLines, wrapDetail = false }: { title: string; /** 배열은 식별자 값들이다. 고정폭으로 쓴다. */ detail?: string | readonly string[]; /** 주면 이동이 아니라 아래를 펼치는 행이다. */ expanded?: boolean; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean; style?: StyleProp<ViewStyle>; /** 이름이 식별자 값이면 고정폭 한 줄로 쓴다. */ identifierTitle?: boolean; /** 이름과 같은 줄에 서는 상태 표시. */ badge?: React.ReactNode; /** 행 끝 표시 앞의 짧은 값. */ trailing?: React.ReactNode; detailLines?: number; detailStyle?: TextStyle; leading?: React.ReactNode; selected?: boolean; /** 이름 아래의 보조 줄들. 각각 meta 크기 한 줄로 줄인다. */ metaLines?: readonly string[]; /** 설명 글을 어절 단위로 줄바꿈한다. */ wrapDetail?: boolean }) {
+export function SettingsListRow({ title, detail, expanded, onPress, disabled = false, testID, accessibilityLabel, divider = true, style, identifierTitle = false, badge, trailing, detailLines, detailStyle, leading, selected, metaLines, wrapDetail = false, rowRef }: { title: string; /** 배열은 식별자 값들이다. 고정폭으로 쓴다. */ detail?: string | readonly string[]; /** 주면 이동이 아니라 아래를 펼치는 행이다. */ expanded?: boolean; onPress(): void; disabled?: boolean; testID?: string; accessibilityLabel?: string; divider?: boolean; style?: StyleProp<ViewStyle>; /** 이름이 식별자 값이면 고정폭 한 줄로 쓴다. */ identifierTitle?: boolean; /** 이름과 같은 줄에 서는 상태 표시. */ badge?: React.ReactNode; /** 행 끝 표시 앞의 짧은 값. */ trailing?: React.ReactNode; detailLines?: number; detailStyle?: TextStyle; leading?: React.ReactNode; selected?: boolean; /** 이름 아래의 보조 줄들. 각각 meta 크기 한 줄로 줄인다. */ metaLines?: readonly string[]; /** 설명 글을 어절 단위로 줄바꿈한다. */ wrapDetail?: boolean; rowRef?: React.Ref<View> }) {
   const styles = useSettingsFormStyles();
   const DetailText = wrapDetail ? WrappedText : Text;
   const name = <Text numberOfLines={identifierTitle || badge || metaLines ? 1 : undefined} style={[styles.body, identifierTitle && styles.monoName, badge ? styles.shrink : undefined]}>{title}</Text>;
-  return <TouchableOpacity testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider, selected !== undefined && styles.listRowSelectable, selected && styles.listRowSelected, style]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={expanded !== undefined ? { expanded } : selected !== undefined ? { selected } : undefined} aria-expanded={expanded}>{leading}<View style={styles.grow}>{badge ? <View style={styles.titleLine}>{name}<View>{badge}</View></View> : name}{detail === undefined ? null : typeof detail === 'string' ? <DetailText numberOfLines={detailLines} style={[styles.help, detailStyle]}>{detail}</DetailText> : <SettingsValueLine values={detail} identifier selectable />}{metaLines?.map((line, index) => <Text key={index} numberOfLines={1} style={styles.meta}>{line}</Text>)}</View>{trailing}{expanded === undefined ? <Text style={styles.disclosure}>›</Text> : <DisclosureIcon expanded={expanded} />}</TouchableOpacity>;
+  return <TouchableOpacity ref={rowRef} testID={testID} style={[styles.listRow, divider === false && styles.listRowNoDivider, selected !== undefined && styles.listRowSelectable, selected && styles.listRowSelected, style]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={expanded !== undefined ? { expanded } : selected !== undefined ? { selected } : undefined} aria-expanded={expanded}>{leading}<View style={styles.grow}>{badge ? <View style={styles.titleLine}>{name}<View>{badge}</View></View> : name}{detail === undefined ? null : typeof detail === 'string' ? <DetailText numberOfLines={detailLines} style={[styles.help, detailStyle]}>{detail}</DetailText> : <SettingsValueLine values={detail} identifier selectable />}{metaLines?.map((line, index) => <Text key={index} numberOfLines={1} style={styles.meta}>{line}</Text>)}</View>{trailing}{expanded === undefined ? <Text style={styles.disclosure}>›</Text> : <DisclosureIcon expanded={expanded} />}</TouchableOpacity>;
 }
 
 /** 값 여럿을 가운뎃점으로 잇고, 배열인 값은 쉼표로 잇는다. 좁으면 점이나 쉼표 뒤에서만 줄이 넘어간다. */
@@ -103,9 +103,15 @@ export function SettingsValueLine({ values, identifier = false, selectable, test
   </View>;
 }
 
-export function SettingsField({ label, children }: { label: string; children: React.ReactNode }) {
+export function SettingsField({ label, trailing, children }: { label: string; /** 이름표 줄 오른쪽 끝에 서는 것. */ trailing?: React.ReactNode; children: React.ReactNode }) {
   const styles = useSettingsFormStyles();
-  return <View><Text style={styles.label}>{label}</Text>{children}</View>;
+  return <View>{trailing ? <SettingsLabelRow label={label} trailing={trailing}/> : <Text style={styles.label}>{label}</Text>}{children}</View>;
+}
+
+/** 이름표 줄. 긴 이름표는 어절 단위로 줄바꿈하고 오른쪽 것을 밀거나 덮지 않는다. */
+export function SettingsLabelRow({ label, trailing }: { label: string; trailing: React.ReactNode }) {
+  const styles = useSettingsFormStyles();
+  return <View style={styles.labelRow}><WrappedText style={[styles.label, styles.labelRowText]}>{label}</WrappedText>{trailing}</View>;
 }
 
 /** A value the user can read but not edit. */
@@ -115,9 +121,9 @@ export function SettingsReadOnlyField({ label, value, identifier = false }: { la
 }
 
 /** One editor group: a heading and its fields. */
-export function SettingsFormGroup({ title, children }: { title?: string; children: React.ReactNode }) {
+export function SettingsFormGroup({ title, children, inset = true, testID }: { title?: string; children: React.ReactNode; inset?: boolean; testID?: string }) {
   const styles = useSettingsFormStyles();
-  return <View style={styles.group}>{title ? <Text style={styles.heading}>{title}</Text> : null}{children}</View>;
+  return <View testID={testID} style={[styles.group, !inset && { padding: 0 }]}>{title ? <Text style={styles.heading}>{title}</Text> : null}{children}</View>;
 }
 
 export function SettingsToggleRow({ label, value, onValueChange, disabled, testID, help, meta, error, divider = true, accessibilityLabel = label, firstLine, identifierLabel, blocked }: {
@@ -215,6 +221,8 @@ function makeStyles(t: DesignTokens) {
     shrink: { flexShrink: 1, minWidth: 0 },
     heading: { ...t.foundation.typography.body, fontWeight: '700', color: t.colors.textPrimary },
     label: { ...t.foundation.typography.body, color: t.colors.textSecondary, marginBottom: t.spacing.xs },
+    labelRow: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm },
+    labelRowText: { flex: 1, minWidth: 0, marginBottom: 0 },
     help: { ...t.foundation.typography.body, color: t.colors.textMuted },
     meta: { ...t.foundation.typography.meta, color: t.colors.textSecondary },
     errorHelp: { ...t.foundation.typography.body, color: t.colors.errorText },

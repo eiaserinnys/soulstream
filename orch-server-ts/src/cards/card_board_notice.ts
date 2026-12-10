@@ -17,7 +17,7 @@ export function selectCardBoardNotice({operationType, actorKind, previousStatus,
   if (operationType !== "set_card_status") return null;
   if (actorKind === "system" && previousStatus !== "blocked" && committed.status === "blocked"
       && (committed.blocked_kind === "limit" || committed.blocked_kind === "no_report")) return "blocked";
-  if (previousStatus !== "review" && committed.status === "review") return "review";
+  if (previousStatus !== committed.status && (committed.status === "review" || committed.status === "supervisor_review")) return "review";
   if (previousStatus !== "done" && committed.status === "done") return "done";
   return null;
 }
@@ -36,9 +36,10 @@ export function buildCardQuestionNotice(card: NoticeCard, text: string, options:
   return `${CARD_NOTICE_TAGS[1]}${CARD_NOTICE_LEAD}${card.number} 「${card.title}」(${card.id})에 담당이 질문을 열었습니다. 질문${questionId ? ` ${questionId}` : ""}: ${text} 선택지: ${options.length ? options.join(" / ") : "없음"}. 사용자 판에 질문 장이 올라 있습니다.`;
 }
 
-export function buildCardReviewNotice(card: NoticeCard & Pick<CardRow, "now" | "items">): string {
+export function buildCardReviewNotice(card: NoticeCard & Pick<CardRow, "now" | "items" | "status">): string {
   const items = card.items;
-  return `${CARD_NOTICE_TAGS[2]}${CARD_NOTICE_LEAD}${card.number} 「${card.title}」(${card.id})가 검수 대기가 됐습니다. 볼 것: ${card.now?.ask || card.now?.text || "없음"}. 확인 항목: ${items.length ? items.map(item => `${item.id}. ${item.title}(${cardItemStateLabels[item.state]})`).join(", ") : "없음"}.`;
+  const state = card.status === "supervisor_review" ? "감독 검수" : "검수 대기";
+  return `${CARD_NOTICE_TAGS[2]}${CARD_NOTICE_LEAD}${card.number} 「${card.title}」(${card.id})가 ${state}가 됐습니다. 볼 것: ${card.now?.ask || card.now?.text || "없음"}. 확인 항목: ${items.length ? items.map(item => `${item.id}. ${item.title}(${cardItemStateLabels[item.state]})`).join(", ") : "없음"}.`;
 }
 
 export function buildCardDoneNotice(card: NoticeCard & Pick<CardRow, "status" | "close_when" | "items" | "completed_kind" | "completed_session_id" | "assignee_session_id">): string {

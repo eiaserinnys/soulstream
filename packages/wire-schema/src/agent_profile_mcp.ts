@@ -8,6 +8,13 @@ export type Definition = {
   type: McpType;
   config: Record<string, unknown>;
 };
+export type McpTestInput = { node_id: string } & (
+  | { server_id: string }
+  | { draft_server: Definition & { id: string; node_scope: string[]; node_overrides?: Record<string, Definition> }; inline_secrets?: Record<string, string> }
+);
+export type McpTestResult =
+  | { ok: true; latency_ms: number; server_info?: { name: string; version: string }; tool_count: number; tools: string[] }
+  | { ok: false; latency_ms: number; error_stage: "config" | "connect" | "initialize" | "list_tools" | "timeout"; error_message: string };
 export type McpServer = Omit<Definition, "name"> & {
   id: string;
   name: string | null;
@@ -64,6 +71,12 @@ export const mcpProfileName = (config: McpConfig, id: string) => {
   if (!profile?.name) return id;
   return config.profiles.filter((other) => other.name === profile.name).length > 1 ? id : profile.name;
 };
+
+/** 값 문자열 안의 `{{secret:이름}}`, `{{env:이름}}` 참조. 접두어(Bearer 등)가 붙어 있어도 찾는다. */
+export function mcpStringReference(value: string): { kind: "secret" | "env"; name: string } | null {
+  const match = /\{\{(secret|env):([^}]*)\}\}/.exec(value);
+  return match ? { kind: match[1] as "secret" | "env", name: match[2]! } : null;
+}
 
 export function isMcpVersionConflict(error: { code: string }): boolean {
   return error.code.endsWith("_VERSION_CONFLICT") || error.code === "MCP_REVISION_CONFLICT";

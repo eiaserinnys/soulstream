@@ -30,7 +30,8 @@ async function applyCardWrite(sql: RepositorySql, card: PatchedCard, fields: Rec
     await assertSingleCardAssignee(sql, next.assignee_session_id, card.id);
   const writes = { ...fields };
   if (card.outcome != null && writes.status !== undefined && writes.status !== card.status
-    && !(card.status === "review" && writes.status === "done")) writes.outcome ??= null;
+    && !(card.status === "review" && writes.status === "done")
+    && !(card.status === "supervisor_review" && (writes.status === "review" || writes.status === "done"))) writes.outcome ??= null;
   await sql`UPDATE cards SET ${sql(writes)},
     number=CASE WHEN ${writes.archived===false} THEN COALESCE(number,nextval('cards_number_seq')) ELSE number END,
     status_changed_at=CASE WHEN ${writes.status!==undefined && writes.status!==card.status} THEN NOW() ELSE status_changed_at END,

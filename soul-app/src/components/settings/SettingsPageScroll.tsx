@@ -15,7 +15,8 @@ export function SettingsPageScroll({ children, ...props }: ScrollViewProps) {
     const frame = scroll.current?.getNativeScrollRef?.() as unknown as View | null | undefined;
     frame?.measureInWindow?.((_x, top, _width, height) => target.measureInWindow?.((_tx, targetTop, _tw, targetHeight) => {
       const below = targetTop + targetHeight + t.spacing.md - (top + height);
-      const shift = below > 0 ? below : Math.min(0, targetTop - top);
+      // 틀에 다 들어가지 않는 대상은 머리를 위에서 md 아래에 둔다.
+      const shift = below > 0 ? Math.min(below, targetTop - top - t.spacing.md) : Math.min(0, targetTop - top);
       if (shift) scroll.current?.scrollTo({ y: Math.max(0, offset.current + shift), animated: false });
     }));
   }, [t]);

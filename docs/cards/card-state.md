@@ -4,9 +4,9 @@
 
 이 문서는 결정 기계와 검증 세계에서 만든 생성물이다. 동작 기준은 tests/fixtures/card-state-observations.json의 기준 관찰이다. 이 기준 위의 결정 정의로 그림, 권한, 규칙과 검사를 함께 생성한다. 사람과 질문, 서버, 유지보수와 담당 교체의 모든 명령을 운영 서비스에 연결했다. 독립 CLAIM 사건은 없으며 담당 확보는 각 명령의 claiming 효과다.
 
-저장 영역은 status, question, reservation, assignee, archive다. verdict는 목표 없는 전이로 허용, 무변경, 거절을 고른다. 담당 세션 생존과 감독 PAS, 다른 장 수와 내린 기록은 검증 세계의 환경이다. 원래 담당과 교체 담당의 생존 상태, 질문 작성자 관계, limitedOwner는 저장 상태 그림에서 제거했다. 작성자와 담당 관계는 사건 사실로, 생존은 환경으로 옮겼으며 예약 담당 불일치는 DB CHECK가 금지한다.
+저장 영역은 status, question, reservation, assignee, archive다. verdict는 목표 없는 전이로 허용, 무변경, 거절을 고른다. 담당 세션 생존과 감독 PAS와 다른 장 수는 검증 세계의 환경이다. 원래 담당과 교체 담당의 생존 상태, 질문 작성자 관계, limitedOwner는 저장 상태 그림에서 제거했다. 작성자와 담당 관계는 사건 사실로, 생존은 환경으로 옮겼으며 예약 담당 불일치는 DB CHECK가 금지한다.
 
-도달 세계 3834개. 유한 사실은 명령별 값 목록을 전부 열거하고 사실 일관성만 걸러 BFS로 탐색한다. 권한 표는 도달 세계에서 실제 선택한 verdict와 거절 가드 결과다. 같은 결정 값과 환경 담당 상태의 판정은 재사용한다.
+도달 세계 3604개. 유한 사실은 명령별 값 목록을 전부 열거하고 사실 일관성만 걸러 BFS로 탐색한다. 권한 표는 도달 세계에서 실제 선택한 verdict와 거절 가드 결과다. 같은 결정 값과 환경 담당 상태의 판정은 재사용한다.
 
 ## 저장한 상태와 나란한 영역
 
@@ -34,7 +34,6 @@ cardDecision_status --> s_on: 카드를 만든다
 cardDecision_status --> s_on: 질문을 올린다
 cardDecision_status --> s_on: 사용자가 담당에게 말한다
 cardDecision_status --> s_on: 현재 담당의 한도 종료를 기록한다
-class s_on breaks
 ```
 
 전이 화살표 6개. 이 보기의 명령은 CREATE, SET_STATUS, ASK_QUESTION, HUMAN_INPUT, BLOCK_FOR_LIMIT, PATCH_CARD_CONTROL다. 다른 명령은 이 그림에서 모두 숨기고 아래 출처 표에 적었다. 빨강은 약속 6을 어기는 세계가 있는 상태이며, 점선 구멍은 도달하지 않는 구성을 뜻한다.
@@ -75,6 +74,7 @@ state "카드 상태" as cardDecision_status {
                 state "담당이 바뀐 한도 막힘 *" as hole_holeChangedLimitOwner
             }
             state "검수 대기" as s_review
+            state "감독 검수" as s_supervisor_review
         }
         state "판에 올라야 하는데 카드 장이 없음 *" as hole_holeCardMissing
         state "질문은 열렸는데 판에 장이 없음 *" as hole_holeQuestionMissing
@@ -94,6 +94,7 @@ cardDecision_status --> s_noReport: 상태를 옮긴다
 cardDecision_status --> s_other: 상태를 옮긴다
 cardDecision_status --> s_limit: 상태를 옮긴다
 cardDecision_status --> s_verification: 상태를 옮긴다
+cardDecision_status --> s_supervisor_review: 상태를 옮긴다
 cardDecision_status --> s_review: 상태를 옮긴다
 cardDecision_status --> s_hold: 상태를 옮긴다
 cardDecision_status --> s_done: 상태를 옮긴다
@@ -101,19 +102,16 @@ cardDecision_status --> s_cancelled: 상태를 옮긴다
 cardDecision_status --> s_todo: 카드를 만든다
 cardDecision_status --> s_queued: 카드를 만든다
 cardDecision_status --> s_review: 검수를 요청한다
+cardDecision_status --> s_supervisor_review: 검수를 요청한다
 cardDecision_status --> s_question: 질문을 올린다
 cardDecision_status --> s_limit: 현재 담당의 한도 종료를 기록한다
 cardDecision_status --> s_running: 검증 시각이 되어 잇는다
-class s_question breaks
-class s_noReport breaks
-class s_other breaks
-class s_limit breaks
 class hole_holeCardMissing hole
 class hole_holeQuestionMissing hole
 class hole_holeChangedLimitOwner hole
 ```
 
-전이 화살표 18개. 이 보기의 명령은 CREATE, SET_STATUS, ASK_QUESTION, REQUEST_REVIEW, BLOCK_FOR_LIMIT, RESUME_VERIFICATION다. 다른 명령은 이 그림에서 모두 숨기고 아래 출처 표에 적었다. 빨강은 약속 6을 어기는 세계가 있는 상태이며, 점선 구멍은 도달하지 않는 구성을 뜻한다.
+전이 화살표 20개. 이 보기의 명령은 CREATE, SET_STATUS, ASK_QUESTION, REQUEST_REVIEW, BLOCK_FOR_LIMIT, RESUME_VERIFICATION다. 다른 명령은 이 그림에서 모두 숨기고 아래 출처 표에 적었다. 빨강은 약속 6을 어기는 세계가 있는 상태이며, 점선 구멍은 도달하지 않는 구성을 뜻한다.
 
 ## 열린 질문의 기억
 
@@ -285,6 +283,7 @@ state "명령 판정" as cardDecision_verdict {
 | verification | awaiting_verification | null |
 | limit | blocked | limit |
 | review | review | null |
+| supervisor_review | supervisor_review | null |
 | hold | on_hold | null |
 | done | done | null |
 | cancelled | cancelled | null |
@@ -293,458 +292,250 @@ writeStatus 액션이 있을 때만 status와 blocked_kind를 쓴다. 같은 상
 
 ## 판에 오르는 장
 
-판은 상태 영역이 아니다. cardBoardEntries가 카드, 질문, 감독, 다른 장 단계와 내린 기록에서 장을 계산한다. 다른 장 수는 계산 장을 밀어내지 않으며 아래 모든 조합을 생성했다.
+판은 상태 영역이 아니다. cardBoardEntries가 카드, 질문, 감독과 다른 장 단계에서 장을 계산한다. 다른 장 수는 계산 장을 밀어내지 않으며 아래 모든 조합을 생성했다.
 
-| 카드 상태 | 보관 | 질문 | 감독과 다른 장 | 내린 기록 | 계산 장 |
-| :-- | :-- | :-- | :-- | :-- | :-- |
-| uncreated | active | none | none | 없음 | 없음 |
-| uncreated | active | none | none | 있음 | 없음 |
-| uncreated | active | none | room | 없음 | 없음 |
-| uncreated | active | none | room | 있음 | 없음 |
-| uncreated | active | none | one | 없음 | 없음 |
-| uncreated | active | none | one | 있음 | 없음 |
-| uncreated | active | none | full | 없음 | 없음 |
-| uncreated | active | none | full | 있음 | 없음 |
-| uncreated | active | open | none | 없음 | 없음 |
-| uncreated | active | open | none | 있음 | 없음 |
-| uncreated | active | open | room | 없음 | 없음 |
-| uncreated | active | open | room | 있음 | 없음 |
-| uncreated | active | open | one | 없음 | 없음 |
-| uncreated | active | open | one | 있음 | 없음 |
-| uncreated | active | open | full | 없음 | 없음 |
-| uncreated | active | open | full | 있음 | 없음 |
-| uncreated | archived | none | none | 없음 | 없음 |
-| uncreated | archived | none | none | 있음 | 없음 |
-| uncreated | archived | none | room | 없음 | 없음 |
-| uncreated | archived | none | room | 있음 | 없음 |
-| uncreated | archived | none | one | 없음 | 없음 |
-| uncreated | archived | none | one | 있음 | 없음 |
-| uncreated | archived | none | full | 없음 | 없음 |
-| uncreated | archived | none | full | 있음 | 없음 |
-| uncreated | archived | open | none | 없음 | 없음 |
-| uncreated | archived | open | none | 있음 | 없음 |
-| uncreated | archived | open | room | 없음 | 없음 |
-| uncreated | archived | open | room | 있음 | 없음 |
-| uncreated | archived | open | one | 없음 | 없음 |
-| uncreated | archived | open | one | 있음 | 없음 |
-| uncreated | archived | open | full | 없음 | 없음 |
-| uncreated | archived | open | full | 있음 | 없음 |
-| todo | active | none | none | 없음 | 없음 |
-| todo | active | none | none | 있음 | 없음 |
-| todo | active | none | room | 없음 | 없음 |
-| todo | active | none | room | 있음 | 없음 |
-| todo | active | none | one | 없음 | 없음 |
-| todo | active | none | one | 있음 | 없음 |
-| todo | active | none | full | 없음 | 없음 |
-| todo | active | none | full | 있음 | 없음 |
-| todo | active | open | none | 없음 | 없음 |
-| todo | active | open | none | 있음 | 없음 |
-| todo | active | open | room | 없음 | question |
-| todo | active | open | room | 있음 | question |
-| todo | active | open | one | 없음 | question |
-| todo | active | open | one | 있음 | question |
-| todo | active | open | full | 없음 | question |
-| todo | active | open | full | 있음 | question |
-| todo | archived | none | none | 없음 | 없음 |
-| todo | archived | none | none | 있음 | 없음 |
-| todo | archived | none | room | 없음 | 없음 |
-| todo | archived | none | room | 있음 | 없음 |
-| todo | archived | none | one | 없음 | 없음 |
-| todo | archived | none | one | 있음 | 없음 |
-| todo | archived | none | full | 없음 | 없음 |
-| todo | archived | none | full | 있음 | 없음 |
-| todo | archived | open | none | 없음 | 없음 |
-| todo | archived | open | none | 있음 | 없음 |
-| todo | archived | open | room | 없음 | 없음 |
-| todo | archived | open | room | 있음 | 없음 |
-| todo | archived | open | one | 없음 | 없음 |
-| todo | archived | open | one | 있음 | 없음 |
-| todo | archived | open | full | 없음 | 없음 |
-| todo | archived | open | full | 있음 | 없음 |
-| queued | active | none | none | 없음 | 없음 |
-| queued | active | none | none | 있음 | 없음 |
-| queued | active | none | room | 없음 | 없음 |
-| queued | active | none | room | 있음 | 없음 |
-| queued | active | none | one | 없음 | 없음 |
-| queued | active | none | one | 있음 | 없음 |
-| queued | active | none | full | 없음 | 없음 |
-| queued | active | none | full | 있음 | 없음 |
-| queued | active | open | none | 없음 | 없음 |
-| queued | active | open | none | 있음 | 없음 |
-| queued | active | open | room | 없음 | question |
-| queued | active | open | room | 있음 | question |
-| queued | active | open | one | 없음 | question |
-| queued | active | open | one | 있음 | question |
-| queued | active | open | full | 없음 | question |
-| queued | active | open | full | 있음 | question |
-| queued | archived | none | none | 없음 | 없음 |
-| queued | archived | none | none | 있음 | 없음 |
-| queued | archived | none | room | 없음 | 없음 |
-| queued | archived | none | room | 있음 | 없음 |
-| queued | archived | none | one | 없음 | 없음 |
-| queued | archived | none | one | 있음 | 없음 |
-| queued | archived | none | full | 없음 | 없음 |
-| queued | archived | none | full | 있음 | 없음 |
-| queued | archived | open | none | 없음 | 없음 |
-| queued | archived | open | none | 있음 | 없음 |
-| queued | archived | open | room | 없음 | 없음 |
-| queued | archived | open | room | 있음 | 없음 |
-| queued | archived | open | one | 없음 | 없음 |
-| queued | archived | open | one | 있음 | 없음 |
-| queued | archived | open | full | 없음 | 없음 |
-| queued | archived | open | full | 있음 | 없음 |
-| missing | active | none | none | 없음 | 없음 |
-| missing | active | none | none | 있음 | 없음 |
-| missing | active | none | room | 없음 | 없음 |
-| missing | active | none | room | 있음 | 없음 |
-| missing | active | none | one | 없음 | 없음 |
-| missing | active | none | one | 있음 | 없음 |
-| missing | active | none | full | 없음 | 없음 |
-| missing | active | none | full | 있음 | 없음 |
-| missing | active | open | none | 없음 | 없음 |
-| missing | active | open | none | 있음 | 없음 |
-| missing | active | open | room | 없음 | question |
-| missing | active | open | room | 있음 | question |
-| missing | active | open | one | 없음 | question |
-| missing | active | open | one | 있음 | question |
-| missing | active | open | full | 없음 | question |
-| missing | active | open | full | 있음 | question |
-| missing | archived | none | none | 없음 | 없음 |
-| missing | archived | none | none | 있음 | 없음 |
-| missing | archived | none | room | 없음 | 없음 |
-| missing | archived | none | room | 있음 | 없음 |
-| missing | archived | none | one | 없음 | 없음 |
-| missing | archived | none | one | 있음 | 없음 |
-| missing | archived | none | full | 없음 | 없음 |
-| missing | archived | none | full | 있음 | 없음 |
-| missing | archived | open | none | 없음 | 없음 |
-| missing | archived | open | none | 있음 | 없음 |
-| missing | archived | open | room | 없음 | 없음 |
-| missing | archived | open | room | 있음 | 없음 |
-| missing | archived | open | one | 없음 | 없음 |
-| missing | archived | open | one | 있음 | 없음 |
-| missing | archived | open | full | 없음 | 없음 |
-| missing | archived | open | full | 있음 | 없음 |
-| running | active | none | none | 없음 | 없음 |
-| running | active | none | none | 있음 | 없음 |
-| running | active | none | room | 없음 | 없음 |
-| running | active | none | room | 있음 | 없음 |
-| running | active | none | one | 없음 | 없음 |
-| running | active | none | one | 있음 | 없음 |
-| running | active | none | full | 없음 | 없음 |
-| running | active | none | full | 있음 | 없음 |
-| running | active | open | none | 없음 | 없음 |
-| running | active | open | none | 있음 | 없음 |
-| running | active | open | room | 없음 | question |
-| running | active | open | room | 있음 | question |
-| running | active | open | one | 없음 | question |
-| running | active | open | one | 있음 | question |
-| running | active | open | full | 없음 | question |
-| running | active | open | full | 있음 | question |
-| running | archived | none | none | 없음 | 없음 |
-| running | archived | none | none | 있음 | 없음 |
-| running | archived | none | room | 없음 | 없음 |
-| running | archived | none | room | 있음 | 없음 |
-| running | archived | none | one | 없음 | 없음 |
-| running | archived | none | one | 있음 | 없음 |
-| running | archived | none | full | 없음 | 없음 |
-| running | archived | none | full | 있음 | 없음 |
-| running | archived | open | none | 없음 | 없음 |
-| running | archived | open | none | 있음 | 없음 |
-| running | archived | open | room | 없음 | 없음 |
-| running | archived | open | room | 있음 | 없음 |
-| running | archived | open | one | 없음 | 없음 |
-| running | archived | open | one | 있음 | 없음 |
-| running | archived | open | full | 없음 | 없음 |
-| running | archived | open | full | 있음 | 없음 |
-| question | active | none | none | 없음 | 없음 |
-| question | active | none | none | 있음 | 없음 |
-| question | active | none | room | 없음 | card |
-| question | active | none | room | 있음 | 없음 |
-| question | active | none | one | 없음 | card |
-| question | active | none | one | 있음 | 없음 |
-| question | active | none | full | 없음 | card |
-| question | active | none | full | 있음 | 없음 |
-| question | active | open | none | 없음 | 없음 |
-| question | active | open | none | 있음 | 없음 |
-| question | active | open | room | 없음 | question |
-| question | active | open | room | 있음 | question |
-| question | active | open | one | 없음 | question |
-| question | active | open | one | 있음 | question |
-| question | active | open | full | 없음 | question |
-| question | active | open | full | 있음 | question |
-| question | archived | none | none | 없음 | 없음 |
-| question | archived | none | none | 있음 | 없음 |
-| question | archived | none | room | 없음 | 없음 |
-| question | archived | none | room | 있음 | 없음 |
-| question | archived | none | one | 없음 | 없음 |
-| question | archived | none | one | 있음 | 없음 |
-| question | archived | none | full | 없음 | 없음 |
-| question | archived | none | full | 있음 | 없음 |
-| question | archived | open | none | 없음 | 없음 |
-| question | archived | open | none | 있음 | 없음 |
-| question | archived | open | room | 없음 | 없음 |
-| question | archived | open | room | 있음 | 없음 |
-| question | archived | open | one | 없음 | 없음 |
-| question | archived | open | one | 있음 | 없음 |
-| question | archived | open | full | 없음 | 없음 |
-| question | archived | open | full | 있음 | 없음 |
-| noReport | active | none | none | 없음 | 없음 |
-| noReport | active | none | none | 있음 | 없음 |
-| noReport | active | none | room | 없음 | card |
-| noReport | active | none | room | 있음 | 없음 |
-| noReport | active | none | one | 없음 | card |
-| noReport | active | none | one | 있음 | 없음 |
-| noReport | active | none | full | 없음 | card |
-| noReport | active | none | full | 있음 | 없음 |
-| noReport | active | open | none | 없음 | 없음 |
-| noReport | active | open | none | 있음 | 없음 |
-| noReport | active | open | room | 없음 | question |
-| noReport | active | open | room | 있음 | question |
-| noReport | active | open | one | 없음 | question |
-| noReport | active | open | one | 있음 | question |
-| noReport | active | open | full | 없음 | question |
-| noReport | active | open | full | 있음 | question |
-| noReport | archived | none | none | 없음 | 없음 |
-| noReport | archived | none | none | 있음 | 없음 |
-| noReport | archived | none | room | 없음 | 없음 |
-| noReport | archived | none | room | 있음 | 없음 |
-| noReport | archived | none | one | 없음 | 없음 |
-| noReport | archived | none | one | 있음 | 없음 |
-| noReport | archived | none | full | 없음 | 없음 |
-| noReport | archived | none | full | 있음 | 없음 |
-| noReport | archived | open | none | 없음 | 없음 |
-| noReport | archived | open | none | 있음 | 없음 |
-| noReport | archived | open | room | 없음 | 없음 |
-| noReport | archived | open | room | 있음 | 없음 |
-| noReport | archived | open | one | 없음 | 없음 |
-| noReport | archived | open | one | 있음 | 없음 |
-| noReport | archived | open | full | 없음 | 없음 |
-| noReport | archived | open | full | 있음 | 없음 |
-| other | active | none | none | 없음 | 없음 |
-| other | active | none | none | 있음 | 없음 |
-| other | active | none | room | 없음 | card |
-| other | active | none | room | 있음 | 없음 |
-| other | active | none | one | 없음 | card |
-| other | active | none | one | 있음 | 없음 |
-| other | active | none | full | 없음 | card |
-| other | active | none | full | 있음 | 없음 |
-| other | active | open | none | 없음 | 없음 |
-| other | active | open | none | 있음 | 없음 |
-| other | active | open | room | 없음 | question |
-| other | active | open | room | 있음 | question |
-| other | active | open | one | 없음 | question |
-| other | active | open | one | 있음 | question |
-| other | active | open | full | 없음 | question |
-| other | active | open | full | 있음 | question |
-| other | archived | none | none | 없음 | 없음 |
-| other | archived | none | none | 있음 | 없음 |
-| other | archived | none | room | 없음 | 없음 |
-| other | archived | none | room | 있음 | 없음 |
-| other | archived | none | one | 없음 | 없음 |
-| other | archived | none | one | 있음 | 없음 |
-| other | archived | none | full | 없음 | 없음 |
-| other | archived | none | full | 있음 | 없음 |
-| other | archived | open | none | 없음 | 없음 |
-| other | archived | open | none | 있음 | 없음 |
-| other | archived | open | room | 없음 | 없음 |
-| other | archived | open | room | 있음 | 없음 |
-| other | archived | open | one | 없음 | 없음 |
-| other | archived | open | one | 있음 | 없음 |
-| other | archived | open | full | 없음 | 없음 |
-| other | archived | open | full | 있음 | 없음 |
-| verification | active | none | none | 없음 | 없음 |
-| verification | active | none | none | 있음 | 없음 |
-| verification | active | none | room | 없음 | 없음 |
-| verification | active | none | room | 있음 | 없음 |
-| verification | active | none | one | 없음 | 없음 |
-| verification | active | none | one | 있음 | 없음 |
-| verification | active | none | full | 없음 | 없음 |
-| verification | active | none | full | 있음 | 없음 |
-| verification | active | open | none | 없음 | 없음 |
-| verification | active | open | none | 있음 | 없음 |
-| verification | active | open | room | 없음 | question |
-| verification | active | open | room | 있음 | question |
-| verification | active | open | one | 없음 | question |
-| verification | active | open | one | 있음 | question |
-| verification | active | open | full | 없음 | question |
-| verification | active | open | full | 있음 | question |
-| verification | archived | none | none | 없음 | 없음 |
-| verification | archived | none | none | 있음 | 없음 |
-| verification | archived | none | room | 없음 | 없음 |
-| verification | archived | none | room | 있음 | 없음 |
-| verification | archived | none | one | 없음 | 없음 |
-| verification | archived | none | one | 있음 | 없음 |
-| verification | archived | none | full | 없음 | 없음 |
-| verification | archived | none | full | 있음 | 없음 |
-| verification | archived | open | none | 없음 | 없음 |
-| verification | archived | open | none | 있음 | 없음 |
-| verification | archived | open | room | 없음 | 없음 |
-| verification | archived | open | room | 있음 | 없음 |
-| verification | archived | open | one | 없음 | 없음 |
-| verification | archived | open | one | 있음 | 없음 |
-| verification | archived | open | full | 없음 | 없음 |
-| verification | archived | open | full | 있음 | 없음 |
-| limit | active | none | none | 없음 | 없음 |
-| limit | active | none | none | 있음 | 없음 |
-| limit | active | none | room | 없음 | card |
-| limit | active | none | room | 있음 | 없음 |
-| limit | active | none | one | 없음 | card |
-| limit | active | none | one | 있음 | 없음 |
-| limit | active | none | full | 없음 | card |
-| limit | active | none | full | 있음 | 없음 |
-| limit | active | open | none | 없음 | 없음 |
-| limit | active | open | none | 있음 | 없음 |
-| limit | active | open | room | 없음 | question |
-| limit | active | open | room | 있음 | question |
-| limit | active | open | one | 없음 | question |
-| limit | active | open | one | 있음 | question |
-| limit | active | open | full | 없음 | question |
-| limit | active | open | full | 있음 | question |
-| limit | archived | none | none | 없음 | 없음 |
-| limit | archived | none | none | 있음 | 없음 |
-| limit | archived | none | room | 없음 | 없음 |
-| limit | archived | none | room | 있음 | 없음 |
-| limit | archived | none | one | 없음 | 없음 |
-| limit | archived | none | one | 있음 | 없음 |
-| limit | archived | none | full | 없음 | 없음 |
-| limit | archived | none | full | 있음 | 없음 |
-| limit | archived | open | none | 없음 | 없음 |
-| limit | archived | open | none | 있음 | 없음 |
-| limit | archived | open | room | 없음 | 없음 |
-| limit | archived | open | room | 있음 | 없음 |
-| limit | archived | open | one | 없음 | 없음 |
-| limit | archived | open | one | 있음 | 없음 |
-| limit | archived | open | full | 없음 | 없음 |
-| limit | archived | open | full | 있음 | 없음 |
-| review | active | none | none | 없음 | 없음 |
-| review | active | none | none | 있음 | 없음 |
-| review | active | none | room | 없음 | card |
-| review | active | none | room | 있음 | 없음 |
-| review | active | none | one | 없음 | card |
-| review | active | none | one | 있음 | 없음 |
-| review | active | none | full | 없음 | card |
-| review | active | none | full | 있음 | 없음 |
-| review | active | open | none | 없음 | 없음 |
-| review | active | open | none | 있음 | 없음 |
-| review | active | open | room | 없음 | question |
-| review | active | open | room | 있음 | question |
-| review | active | open | one | 없음 | question |
-| review | active | open | one | 있음 | question |
-| review | active | open | full | 없음 | question |
-| review | active | open | full | 있음 | question |
-| review | archived | none | none | 없음 | 없음 |
-| review | archived | none | none | 있음 | 없음 |
-| review | archived | none | room | 없음 | 없음 |
-| review | archived | none | room | 있음 | 없음 |
-| review | archived | none | one | 없음 | 없음 |
-| review | archived | none | one | 있음 | 없음 |
-| review | archived | none | full | 없음 | 없음 |
-| review | archived | none | full | 있음 | 없음 |
-| review | archived | open | none | 없음 | 없음 |
-| review | archived | open | none | 있음 | 없음 |
-| review | archived | open | room | 없음 | 없음 |
-| review | archived | open | room | 있음 | 없음 |
-| review | archived | open | one | 없음 | 없음 |
-| review | archived | open | one | 있음 | 없음 |
-| review | archived | open | full | 없음 | 없음 |
-| review | archived | open | full | 있음 | 없음 |
-| hold | active | none | none | 없음 | 없음 |
-| hold | active | none | none | 있음 | 없음 |
-| hold | active | none | room | 없음 | 없음 |
-| hold | active | none | room | 있음 | 없음 |
-| hold | active | none | one | 없음 | 없음 |
-| hold | active | none | one | 있음 | 없음 |
-| hold | active | none | full | 없음 | 없음 |
-| hold | active | none | full | 있음 | 없음 |
-| hold | active | open | none | 없음 | 없음 |
-| hold | active | open | none | 있음 | 없음 |
-| hold | active | open | room | 없음 | 없음 |
-| hold | active | open | room | 있음 | 없음 |
-| hold | active | open | one | 없음 | 없음 |
-| hold | active | open | one | 있음 | 없음 |
-| hold | active | open | full | 없음 | 없음 |
-| hold | active | open | full | 있음 | 없음 |
-| hold | archived | none | none | 없음 | 없음 |
-| hold | archived | none | none | 있음 | 없음 |
-| hold | archived | none | room | 없음 | 없음 |
-| hold | archived | none | room | 있음 | 없음 |
-| hold | archived | none | one | 없음 | 없음 |
-| hold | archived | none | one | 있음 | 없음 |
-| hold | archived | none | full | 없음 | 없음 |
-| hold | archived | none | full | 있음 | 없음 |
-| hold | archived | open | none | 없음 | 없음 |
-| hold | archived | open | none | 있음 | 없음 |
-| hold | archived | open | room | 없음 | 없음 |
-| hold | archived | open | room | 있음 | 없음 |
-| hold | archived | open | one | 없음 | 없음 |
-| hold | archived | open | one | 있음 | 없음 |
-| hold | archived | open | full | 없음 | 없음 |
-| hold | archived | open | full | 있음 | 없음 |
-| done | active | none | none | 없음 | 없음 |
-| done | active | none | none | 있음 | 없음 |
-| done | active | none | room | 없음 | 없음 |
-| done | active | none | room | 있음 | 없음 |
-| done | active | none | one | 없음 | 없음 |
-| done | active | none | one | 있음 | 없음 |
-| done | active | none | full | 없음 | 없음 |
-| done | active | none | full | 있음 | 없음 |
-| done | active | open | none | 없음 | 없음 |
-| done | active | open | none | 있음 | 없음 |
-| done | active | open | room | 없음 | 없음 |
-| done | active | open | room | 있음 | 없음 |
-| done | active | open | one | 없음 | 없음 |
-| done | active | open | one | 있음 | 없음 |
-| done | active | open | full | 없음 | 없음 |
-| done | active | open | full | 있음 | 없음 |
-| done | archived | none | none | 없음 | 없음 |
-| done | archived | none | none | 있음 | 없음 |
-| done | archived | none | room | 없음 | 없음 |
-| done | archived | none | room | 있음 | 없음 |
-| done | archived | none | one | 없음 | 없음 |
-| done | archived | none | one | 있음 | 없음 |
-| done | archived | none | full | 없음 | 없음 |
-| done | archived | none | full | 있음 | 없음 |
-| done | archived | open | none | 없음 | 없음 |
-| done | archived | open | none | 있음 | 없음 |
-| done | archived | open | room | 없음 | 없음 |
-| done | archived | open | room | 있음 | 없음 |
-| done | archived | open | one | 없음 | 없음 |
-| done | archived | open | one | 있음 | 없음 |
-| done | archived | open | full | 없음 | 없음 |
-| done | archived | open | full | 있음 | 없음 |
-| cancelled | active | none | none | 없음 | 없음 |
-| cancelled | active | none | none | 있음 | 없음 |
-| cancelled | active | none | room | 없음 | 없음 |
-| cancelled | active | none | room | 있음 | 없음 |
-| cancelled | active | none | one | 없음 | 없음 |
-| cancelled | active | none | one | 있음 | 없음 |
-| cancelled | active | none | full | 없음 | 없음 |
-| cancelled | active | none | full | 있음 | 없음 |
-| cancelled | active | open | none | 없음 | 없음 |
-| cancelled | active | open | none | 있음 | 없음 |
-| cancelled | active | open | room | 없음 | 없음 |
-| cancelled | active | open | room | 있음 | 없음 |
-| cancelled | active | open | one | 없음 | 없음 |
-| cancelled | active | open | one | 있음 | 없음 |
-| cancelled | active | open | full | 없음 | 없음 |
-| cancelled | active | open | full | 있음 | 없음 |
-| cancelled | archived | none | none | 없음 | 없음 |
-| cancelled | archived | none | none | 있음 | 없음 |
-| cancelled | archived | none | room | 없음 | 없음 |
-| cancelled | archived | none | room | 있음 | 없음 |
-| cancelled | archived | none | one | 없음 | 없음 |
-| cancelled | archived | none | one | 있음 | 없음 |
-| cancelled | archived | none | full | 없음 | 없음 |
-| cancelled | archived | none | full | 있음 | 없음 |
-| cancelled | archived | open | none | 없음 | 없음 |
-| cancelled | archived | open | none | 있음 | 없음 |
-| cancelled | archived | open | room | 없음 | 없음 |
-| cancelled | archived | open | room | 있음 | 없음 |
-| cancelled | archived | open | one | 없음 | 없음 |
-| cancelled | archived | open | one | 있음 | 없음 |
-| cancelled | archived | open | full | 없음 | 없음 |
-| cancelled | archived | open | full | 있음 | 없음 |
+| 카드 상태 | 보관 | 질문 | 감독과 다른 장 | 계산 장 |
+| :-- | :-- | :-- | :-- | :-- |
+| uncreated | active | none | none | 없음 |
+| uncreated | active | none | room | 없음 |
+| uncreated | active | none | one | 없음 |
+| uncreated | active | none | full | 없음 |
+| uncreated | active | open | none | 없음 |
+| uncreated | active | open | room | 없음 |
+| uncreated | active | open | one | 없음 |
+| uncreated | active | open | full | 없음 |
+| uncreated | archived | none | none | 없음 |
+| uncreated | archived | none | room | 없음 |
+| uncreated | archived | none | one | 없음 |
+| uncreated | archived | none | full | 없음 |
+| uncreated | archived | open | none | 없음 |
+| uncreated | archived | open | room | 없음 |
+| uncreated | archived | open | one | 없음 |
+| uncreated | archived | open | full | 없음 |
+| todo | active | none | none | 없음 |
+| todo | active | none | room | 없음 |
+| todo | active | none | one | 없음 |
+| todo | active | none | full | 없음 |
+| todo | active | open | none | 없음 |
+| todo | active | open | room | question |
+| todo | active | open | one | question |
+| todo | active | open | full | question |
+| todo | archived | none | none | 없음 |
+| todo | archived | none | room | 없음 |
+| todo | archived | none | one | 없음 |
+| todo | archived | none | full | 없음 |
+| todo | archived | open | none | 없음 |
+| todo | archived | open | room | 없음 |
+| todo | archived | open | one | 없음 |
+| todo | archived | open | full | 없음 |
+| queued | active | none | none | 없음 |
+| queued | active | none | room | 없음 |
+| queued | active | none | one | 없음 |
+| queued | active | none | full | 없음 |
+| queued | active | open | none | 없음 |
+| queued | active | open | room | question |
+| queued | active | open | one | question |
+| queued | active | open | full | question |
+| queued | archived | none | none | 없음 |
+| queued | archived | none | room | 없음 |
+| queued | archived | none | one | 없음 |
+| queued | archived | none | full | 없음 |
+| queued | archived | open | none | 없음 |
+| queued | archived | open | room | 없음 |
+| queued | archived | open | one | 없음 |
+| queued | archived | open | full | 없음 |
+| missing | active | none | none | 없음 |
+| missing | active | none | room | 없음 |
+| missing | active | none | one | 없음 |
+| missing | active | none | full | 없음 |
+| missing | active | open | none | 없음 |
+| missing | active | open | room | question |
+| missing | active | open | one | question |
+| missing | active | open | full | question |
+| missing | archived | none | none | 없음 |
+| missing | archived | none | room | 없음 |
+| missing | archived | none | one | 없음 |
+| missing | archived | none | full | 없음 |
+| missing | archived | open | none | 없음 |
+| missing | archived | open | room | 없음 |
+| missing | archived | open | one | 없음 |
+| missing | archived | open | full | 없음 |
+| running | active | none | none | 없음 |
+| running | active | none | room | 없음 |
+| running | active | none | one | 없음 |
+| running | active | none | full | 없음 |
+| running | active | open | none | 없음 |
+| running | active | open | room | question |
+| running | active | open | one | question |
+| running | active | open | full | question |
+| running | archived | none | none | 없음 |
+| running | archived | none | room | 없음 |
+| running | archived | none | one | 없음 |
+| running | archived | none | full | 없음 |
+| running | archived | open | none | 없음 |
+| running | archived | open | room | 없음 |
+| running | archived | open | one | 없음 |
+| running | archived | open | full | 없음 |
+| question | active | none | none | 없음 |
+| question | active | none | room | card |
+| question | active | none | one | card |
+| question | active | none | full | card |
+| question | active | open | none | 없음 |
+| question | active | open | room | question |
+| question | active | open | one | question |
+| question | active | open | full | question |
+| question | archived | none | none | 없음 |
+| question | archived | none | room | 없음 |
+| question | archived | none | one | 없음 |
+| question | archived | none | full | 없음 |
+| question | archived | open | none | 없음 |
+| question | archived | open | room | 없음 |
+| question | archived | open | one | 없음 |
+| question | archived | open | full | 없음 |
+| noReport | active | none | none | 없음 |
+| noReport | active | none | room | card |
+| noReport | active | none | one | card |
+| noReport | active | none | full | card |
+| noReport | active | open | none | 없음 |
+| noReport | active | open | room | question |
+| noReport | active | open | one | question |
+| noReport | active | open | full | question |
+| noReport | archived | none | none | 없음 |
+| noReport | archived | none | room | 없음 |
+| noReport | archived | none | one | 없음 |
+| noReport | archived | none | full | 없음 |
+| noReport | archived | open | none | 없음 |
+| noReport | archived | open | room | 없음 |
+| noReport | archived | open | one | 없음 |
+| noReport | archived | open | full | 없음 |
+| other | active | none | none | 없음 |
+| other | active | none | room | card |
+| other | active | none | one | card |
+| other | active | none | full | card |
+| other | active | open | none | 없음 |
+| other | active | open | room | question |
+| other | active | open | one | question |
+| other | active | open | full | question |
+| other | archived | none | none | 없음 |
+| other | archived | none | room | 없음 |
+| other | archived | none | one | 없음 |
+| other | archived | none | full | 없음 |
+| other | archived | open | none | 없음 |
+| other | archived | open | room | 없음 |
+| other | archived | open | one | 없음 |
+| other | archived | open | full | 없음 |
+| verification | active | none | none | 없음 |
+| verification | active | none | room | 없음 |
+| verification | active | none | one | 없음 |
+| verification | active | none | full | 없음 |
+| verification | active | open | none | 없음 |
+| verification | active | open | room | question |
+| verification | active | open | one | question |
+| verification | active | open | full | question |
+| verification | archived | none | none | 없음 |
+| verification | archived | none | room | 없음 |
+| verification | archived | none | one | 없음 |
+| verification | archived | none | full | 없음 |
+| verification | archived | open | none | 없음 |
+| verification | archived | open | room | 없음 |
+| verification | archived | open | one | 없음 |
+| verification | archived | open | full | 없음 |
+| limit | active | none | none | 없음 |
+| limit | active | none | room | card |
+| limit | active | none | one | card |
+| limit | active | none | full | card |
+| limit | active | open | none | 없음 |
+| limit | active | open | room | question |
+| limit | active | open | one | question |
+| limit | active | open | full | question |
+| limit | archived | none | none | 없음 |
+| limit | archived | none | room | 없음 |
+| limit | archived | none | one | 없음 |
+| limit | archived | none | full | 없음 |
+| limit | archived | open | none | 없음 |
+| limit | archived | open | room | 없음 |
+| limit | archived | open | one | 없음 |
+| limit | archived | open | full | 없음 |
+| review | active | none | none | 없음 |
+| review | active | none | room | card |
+| review | active | none | one | card |
+| review | active | none | full | card |
+| review | active | open | none | 없음 |
+| review | active | open | room | question |
+| review | active | open | one | question |
+| review | active | open | full | question |
+| review | archived | none | none | 없음 |
+| review | archived | none | room | 없음 |
+| review | archived | none | one | 없음 |
+| review | archived | none | full | 없음 |
+| review | archived | open | none | 없음 |
+| review | archived | open | room | 없음 |
+| review | archived | open | one | 없음 |
+| review | archived | open | full | 없음 |
+| supervisor_review | active | none | none | 없음 |
+| supervisor_review | active | none | room | 없음 |
+| supervisor_review | active | none | one | 없음 |
+| supervisor_review | active | none | full | 없음 |
+| supervisor_review | active | open | none | 없음 |
+| supervisor_review | active | open | room | question |
+| supervisor_review | active | open | one | question |
+| supervisor_review | active | open | full | question |
+| supervisor_review | archived | none | none | 없음 |
+| supervisor_review | archived | none | room | 없음 |
+| supervisor_review | archived | none | one | 없음 |
+| supervisor_review | archived | none | full | 없음 |
+| supervisor_review | archived | open | none | 없음 |
+| supervisor_review | archived | open | room | 없음 |
+| supervisor_review | archived | open | one | 없음 |
+| supervisor_review | archived | open | full | 없음 |
+| hold | active | none | none | 없음 |
+| hold | active | none | room | 없음 |
+| hold | active | none | one | 없음 |
+| hold | active | none | full | 없음 |
+| hold | active | open | none | 없음 |
+| hold | active | open | room | 없음 |
+| hold | active | open | one | 없음 |
+| hold | active | open | full | 없음 |
+| hold | archived | none | none | 없음 |
+| hold | archived | none | room | 없음 |
+| hold | archived | none | one | 없음 |
+| hold | archived | none | full | 없음 |
+| hold | archived | open | none | 없음 |
+| hold | archived | open | room | 없음 |
+| hold | archived | open | one | 없음 |
+| hold | archived | open | full | 없음 |
+| done | active | none | none | 없음 |
+| done | active | none | room | 없음 |
+| done | active | none | one | 없음 |
+| done | active | none | full | 없음 |
+| done | active | open | none | 없음 |
+| done | active | open | room | 없음 |
+| done | active | open | one | 없음 |
+| done | active | open | full | 없음 |
+| done | archived | none | none | 없음 |
+| done | archived | none | room | 없음 |
+| done | archived | none | one | 없음 |
+| done | archived | none | full | 없음 |
+| done | archived | open | none | 없음 |
+| done | archived | open | room | 없음 |
+| done | archived | open | one | 없음 |
+| done | archived | open | full | 없음 |
+| cancelled | active | none | none | 없음 |
+| cancelled | active | none | room | 없음 |
+| cancelled | active | none | one | 없음 |
+| cancelled | active | none | full | 없음 |
+| cancelled | active | open | none | 없음 |
+| cancelled | active | open | room | 없음 |
+| cancelled | active | open | one | 없음 |
+| cancelled | active | open | full | 없음 |
+| cancelled | archived | none | none | 없음 |
+| cancelled | archived | none | room | 없음 |
+| cancelled | archived | none | one | 없음 |
+| cancelled | archived | none | full | 없음 |
+| cancelled | archived | open | none | 없음 |
+| cancelled | archived | open | room | 없음 |
+| cancelled | archived | open | one | 없음 |
+| cancelled | archived | open | full | 없음 |
 
 ## 주체 관계별 권한
 
@@ -926,7 +717,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | PATCH_CARD_CONTROL | ownerAuthor | 해당 없음 | 도달 상태 없음 | 해당 없음 | 도달 상태 없음 | 해당 없음 | 없음 |
 | PATCH_CARD_CONTROL | otherAgent | 해당 없음 | 해당 없음 | 모두 허용 | 모두 허용 | 해당 없음 | 없음 |
 | PATCH_CARD_CONTROL | anonymousAgent | 해당 없음 | 해당 없음 | 모두 허용 | 해당 없음 | 해당 없음 | 없음 |
-| PATCH_CARD_CONTROL | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 입구 없음 | 없음 |
+| PATCH_CARD_CONTROL | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 모두 허용 | 없음 |
 | PATCH_CARD_CONTROL | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 없음 |
 | REGISTER_REPLACEMENT | human | 입구 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 없음 |
 | REGISTER_REPLACEMENT | owner | 해당 없음 | 조건부: reject.REGISTER_REPLACEMENT.owner (409, replacementOwner) | 해당 없음 | 조건부: reject.REGISTER_REPLACEMENT.owner (409, replacementOwner) | 해당 없음 | 없음 |
@@ -950,8 +741,8 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | 명령 | 전이 설명 | 운영 출처 |
 | :-- | :-- | :-- |
 | CREATE | queue 입력에 따라 todo 또는 queued로 만들고 전달한 담당을 기록한다. 새 카드는 활성 상태이며 queued이면 새 대기열 순서 키를 쓴다. | cards/card_control_plane_service.ts#createCard<br>cards/card_control_plane_service.ts#createCardTx<br>cards/card_control_plane_service.ts#createCardMutation |
-| SET_STATUS | agent는 현재 담당이거나 담당 확보 후보이면 상태를 바꿀 수 있고, 담당 종류가 사람이나 세션이 아닌 카드는 다른 agent 세션도 todo, queued, on_hold, cancelled로 옮길 수 있다. 담당 확보 후보는 담당 세션 없이 에이전트로만 배정된 카드에 연결된 같은 에이전트의 세션이며, 같은 카드에 연결된 호출자 세션이 없어야 한다. 검증 대기는 담당 세션과 유효한 wake_at과 waiting_for가 필요하다. 검수 대기 카드는 그 카드를 감독하는 영구 세션도 완료로 옮길 수 있다. 완료, 취소, 보류로 옮기면 상황판을 지운다. 같은 done 재지정도 완료 정보를 다시 쓰고 같은 queued 재지정도 새 대기열 순서 키를 요청한다. | cards/card_control_plane_service.ts#setCardStatus |
-| REQUEST_REVIEW | 항목이 있으면 ask가 필요하며, agent는 현재 담당이거나 담당 확보 후보여야 한다. review로 옮기고 완료 정보, 대기열 순서와 예약을 지우며 옛 상황판을 지우고 ask가 있으면 text를 빈 문자열로 두고 사용자 차례와 ask만 남긴다. | cards/card_control_plane_service.ts#requestCardReview |
+| SET_STATUS | agent는 현재 담당이거나 담당 확보 후보이면 상태를 바꿀 수 있고, 담당 종류가 사람이나 세션이 아닌 카드는 다른 agent 세션도 todo, queued, on_hold, cancelled로 옮길 수 있다. 담당 확보 후보는 담당 세션 없이 에이전트로만 배정된 카드에 연결된 같은 에이전트의 세션이며, 같은 카드에 연결된 호출자 세션이 없어야 한다. 검증 대기는 담당 세션과 유효한 wake_at과 waiting_for가 필요하다. 검수 대기 카드는 그 카드를 감독하는 영구 세션도 완료로 옮길 수 있다. 완료, 취소, 보류로 옮기면 상황판을 지운다. 같은 done 재지정도 완료 정보를 다시 쓰고 같은 queued 재지정도 새 대기열 순서 키를 요청한다. | cards/card_control_plane_service.ts#setCardStatus<br>session/session_deletion_repository.ts#deleteSession |
+| REQUEST_REVIEW | 항목이 있으면 ask가 필요하며, agent는 현재 담당이거나 담당 확보 후보여야 한다. reviewer에 따라 review 또는 supervisor_review로 옮기고 완료 정보, 대기열 순서와 예약을 지우며 ask를 보존한다. | cards/card_control_plane_service.ts#requestCardReview |
 | HUMAN_INPUT | 보관되지 않은 세션 담당의 검증 대기 또는 한도 아닌 막힘을 재개하고 열린 질문을 모두 닫는다. | cards/card_control_plane_service.ts#resumeBlockedCardOnHumanInput |
 | ASK_QUESTION | 다른 세션 담당 여부를 확인한다. 새 질문이면 질문 행을 추가하고 질문 막힘으로 옮기며 완료 정보와 대기열 순서를 지운다. question_id가 있으면 같은 카드의 열린 질문만 제자리에서 고치고 카드 상태와 예약은 바꾸지 않는다. | cards/card_control_plane_service.ts#askQuestion |
 | ANSWER_QUESTION | 사람만 열린 질문에 답한다. 마지막 열린 질문이고 질문 막힘일 때만 실행 중으로 옮긴다. 완료 뒤 늦은 답은 상태를 보존한다. | cards/card_control_plane_service.ts#answerQuestion |
@@ -969,7 +760,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | MERGE_SOURCE | 보관되지 않고 사람 담당이나 연결된 담당 세션이 없으며 todo, queued, on_hold인 카드만 합치고 미확인 실행 요청이 있으면 거절한다. 원본을 cancelled로 옮기고 완료 정보, 대기열 순서와 예약을 지우며 합친 대상 안내를 상황판에 남긴다. | cards/card_maintenance_service.ts#mergeCards |
 | UPDATE_UNSTARTED | 보관되지 않고 사람 담당이나 연결된 담당 세션이 없으며 todo, queued, on_hold인 카드만 고칠 수 있고 미확인 실행 요청이 있으면 거절한다. 요청한 필드를 저장하며 agent 입력이 있으면 에이전트 담당으로 바꾸고 카드 상태는 보존한다. | cards/card_maintenance_service.ts#updateUnstartedCard<br>cards/card_maintenance_service.ts#mergeCards |
 | SAVE_EXECUTION_SETTINGS | 미확인 실행 요청이나 연결된 담당 세션이 있으면 거절한다. 요청한 실행 설정과 선택한 에이전트 담당을 저장하고 에이전트 입력이 없으면 담당을 비우며, 폴더가 달라지면 먼저 이동하고 카드 상태는 보존한다. | cards/card_control_plane_service.ts#saveExecutionSettings |
-| PATCH_CARD_CONTROL | 명시한 담당과 보관만 바꾼다. 담당 교체와 보관 또는 한도 탈출은 한도 예약을 함께 지운다. 명시적 status 쓰기가 없으면 검증 예약은 보존한다. | cards/card_control_plane_service.ts#patchCard |
+| PATCH_CARD_CONTROL | 명시한 담당과 보관만 바꾼다. 담당 교체와 보관 또는 한도 탈출은 한도 예약을 함께 지운다. 명시적 status 쓰기가 없으면 검증 예약은 보존한다. | cards/card_control_plane_service.ts#patchCard<br>session/session_deletion_repository.ts#deleteSession |
 | REGISTER_REPLACEMENT | 등록 예약에 기록된 이전 담당과 현재 담당이 일치하지 않으면 거절한다. 새 세션을 담당으로 연결하고 한도 예약을 지우며, 한도 예약이 있었고 별도 now 쓰기가 없으면 담당 교체 안내를 남기되 상태와 검증 예약은 보존한다. | control_plane/repositories/session_card_replacement.ts#applySessionCardReplacement |
 | RELEASE_RESERVATION | 한도 재개 예약을 지우고 지금 한 줄에 담당 교체 안내를 남긴다. 상태, 막힘 종류, 담당, 보관과 검증 예약은 바꾸지 않는다. | session/session_deletion_repository.ts#deleteSession |
 
@@ -978,7 +769,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | 명령 | 결정 기계를 부르는 입구 |
 | :-- | :-- |
 | CREATE | cards/card_control_plane_service.ts#createCard<br>cards/card_control_plane_service.ts#createCardTx |
-| SET_STATUS | cards/card_control_plane_service.ts#setCardStatus |
+| SET_STATUS | cards/card_control_plane_service.ts#setCardStatus<br>session/session_deletion_repository.ts#deleteSession |
 | REQUEST_REVIEW | cards/card_control_plane_service.ts#requestCardReview |
 | HUMAN_INPUT | cards/card_control_plane_service.ts#resumeBlockedCardOnHumanInput |
 | ASK_QUESTION | cards/card_control_plane_service.ts#askQuestion |
@@ -997,7 +788,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | MERGE_SOURCE | cards/card_maintenance_service.ts#mergeCards |
 | UPDATE_UNSTARTED | cards/card_maintenance_service.ts#updateUnstartedCard<br>cards/card_maintenance_service.ts#mergeCards |
 | SAVE_EXECUTION_SETTINGS | cards/card_control_plane_service.ts#saveExecutionSettings |
-| PATCH_CARD_CONTROL | cards/card_control_plane_service.ts#patchCard |
+| PATCH_CARD_CONTROL | cards/card_control_plane_service.ts#patchCard<br>session/session_deletion_repository.ts#deleteSession |
 | REGISTER_REPLACEMENT | control_plane/repositories/session_card_replacement.ts#applySessionCardReplacement |
 | RELEASE_RESERVATION | session/session_deletion_repository.ts#deleteSession |
 
@@ -1038,7 +829,7 @@ needsEvidence는 허용이나 거절이 아니다. 단계 증거가 없으면 �
 | 같은 질문의 답은 카드 상세와 감독 판에서 결과가 같다 | 0 | 없음 |
 | 질문을 올릴 수 있는 세션은 철회할 수 있다 | 0 | 없음 |
 | 짧은 한도로 막히면 취소 전까지 시각 있는 예약이 있다 | 0 | 없음 |
-| 기다리는 카드는 판의 장이나 시각으로 나가는 길이 있다 | 195 | PAS_APPEARS → {"type":"CREATE","actor":"human","facts":{"queued":false,"assigneeInput":"none"}} → {"type":"SET_STATUS","actor":"human","facts":{"target":"question","claim":false,"supervises":false,"wait":"missing"}} → ACK_CARD |
+| 기다리는 카드는 판의 장이나 시각으로 나가는 길이 있다 | 0 | 없음 |
 | 질문 제자리 고침, 되묻기, 덧붙이기와 질문 답은 열린 질문 수와 카드 상태를 바꾸지 않는다 | 0 | 없음 |
 | 선택 답과 글 답은 같은 마지막 질문 재개 규칙을 쓴다 | 0 | 없음 |
 
@@ -1049,10 +840,10 @@ needsEvidence는 허용이나 거절이 아니다. 단계 증거가 없으면 �
 | 철회할 세션이 없는 질문 | 닿지 않음 |  |
 | 담당이 바뀐 한도 막힘 | 닿지 않음 | 예약 담당 불일치는 DB CHECK가 금지하며 결정 상태의 별도 영역으로 만들지 않는다 |
 
-기존 모형의 담당 생존, 작성자, admitted, 감독과 내린 기록을 저장 영역에서 뺐으므로 세계 구성 수와 약속 6의 위반 수는 이전의 구성 수와 단위가 다르다. 약속 1-가부터 5와 질문 제자리 고침, 되묻기, 덧붙이기 약속은 위반 0을 유지하고, 약속 6은 알려진 실패를 유지한다. 선택 답과 글 답이 같은 마지막 질문 재개 규칙을 쓰는 약속도 위반 0이다.
+기존 모형의 담당 생존, 작성자, admitted와 감독을 저장 영역에서 뺐으므로 세계 구성 수는 이전의 구성 수와 단위가 다르다. 약속 1-가부터 6과 질문 제자리 고침, 되묻기, 덧붙이기 약속은 위반 0을 유지한다. 선택 답과 글 답이 같은 마지막 질문 재개 규칙을 쓰는 약속도 위반 0이다.
 
 ## 다시 만들기
 
 ```bash
-corepack pnpm@10.32.1 --dir orch-server-ts exec tsx scripts/card-state-charts.ts docs/cards/generated
+corepack pnpm@10.32.1 --dir orch-server-ts exec tsx scripts/card-state-charts.ts ../docs/cards/generated
 ```

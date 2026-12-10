@@ -50,6 +50,7 @@ import type { PushRouteOptions } from "../push/push_routes.js";
 import type { UserPreferencesRouteOptions } from "../user/user_preferences_routes.js";
 import type { UserBackgroundRouteOptions } from "../user/user_background_routes.js";
 import type { UsageSummaryRouteOptions } from "../usage/usage_summary_routes.js";
+import type { UsageSummaryService } from "../usage/usage_summary_service.js";
 import { SessionStatisticsDailyService, resetSessionStatisticsTimezone } from "../usage/session_statistics_daily_service.js";
 import { statisticsLiveDays } from "../usage/session_statistics_daily_calculator.js";
 import type { SessionStatisticsRepositoryPort } from "../usage/session_statistics_types.js";
@@ -231,7 +232,8 @@ export type CreateLiveOrchestratorProviderBundleOptions = {
 };
 
 type LiveUsageSummaryRouteOptions = Omit<UsageSummaryRouteOptions, "service"> & {
-  readonly service: UsageSummaryRouteOptions["service"] & ModelPresetUsageSummary;
+  readonly service: UsageSummaryRouteOptions["service"] & ModelPresetUsageSummary &
+    Partial<Pick<UsageSummaryService, "refreshNode">>;
 };
 
 export function createLiveOrchestratorProviderBundle(
@@ -469,7 +471,7 @@ export function createLiveOrchestratorProviderBundle(
           if (sessionIds.length === 0) return [];
           const sql = await dbSqlResolver.resolveSql();
           return await sql`
-            SELECT session_id, node_id, agent_id, model_preset, last_message
+            SELECT session_id, node_id, agent_id, model_preset, last_message, session_type
             FROM sessions
             WHERE session_id = ANY(${[...sessionIds]}::text[])
           `;
@@ -705,6 +707,7 @@ export function createLiveOrchestratorProviderBundle(
       ...nodeAgentProfileProviders.nodeAgentProfileRoutes,
       portraits: dbCatalogRepository.agentPortraitRepository,
       modelPresetProvider: modelPresetAvailability,
+      usageSample: options.usageSummaryRoutes.service,
     },
     nodeClaudeAuthRoutes: nodeClaudeAuthProviders.nodeClaudeAuthRoutes,
     systemConfigRoutes: systemConfigProviders.systemConfigRoutes,

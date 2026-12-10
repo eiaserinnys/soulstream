@@ -7,7 +7,7 @@ import {
   reference,
   validateUnits,
   writeDefinition,
-} from "./definition";
+} from "../../../../packages/wire-schema/src/agent_profile_mcp_definition";
 const t = createI18n("ko").t;
 
 describe("연결 정보 편집", () => {

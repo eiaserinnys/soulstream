@@ -79,6 +79,7 @@ function classifySentMessage(sent: SendMessageToSessionResult): StepOutcome {
     return { status: "failed", output: sent, error: { code: "SESSION_MESSAGE_REFUSED", message } };
   }
   const { detail } = sent;
+  if ("waiting_for_server" in detail) return { status: "ok", output: sent };
   const verdict = "relayed" in detail
     ? classifyCompletionDeliveryAck({
         outcome: detail.outcome,

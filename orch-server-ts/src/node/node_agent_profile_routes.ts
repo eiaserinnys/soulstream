@@ -1,7 +1,10 @@
+import { MODEL_PRESET_WEEKLY_HEADROOM_FLOOR_PERCENT } from "@soulstream/model-catalog";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type {
+  ModelPresetAvailability,
   ModelPresetAvailabilityService,
 } from "../model/model_preset_availability.js";
+import type { UsageSummaryService } from "../usage/usage_summary_service.js";
 import { agentPortraitUrlFor, type AgentPortraitRepository } from "./agent_portrait_model.js";
 import { hasOwn, parseObjectBody, type Validation } from "../http/route_validation.js";
 
@@ -63,7 +66,13 @@ export type NodeAgentProfileRouteOptions = {
   /** 에이전트 목록의 portraitUrl을 중앙 초상 저장소의 버전 주소로 만든다. */
   portraits?: Pick<AgentPortraitRepository, "ready" | "summary">;
   modelPresetProvider?: Pick<ModelPresetAvailabilityService, "listForNode">;
+  /** 한도 표시가 남은 노드의 사용량 표본을 refresh=1 질의에서 다시 읽는다. */
+  usageSample?: Pick<UsageSummaryService, "getSummary"> &
+    Partial<Pick<UsageSummaryService, "refreshNode">>;
 };
+
+const USAGE_SAMPLE_FRESH_MS = 60_000;
+const USAGE_REFRESH_WAIT_MS = 10_000;
 
 export class NodeAgentProfileRouteError extends Error {
   readonly code: string;
@@ -109,7 +118,11 @@ export function registerNodeAgentProfileRoutes(
     app.get<{ Params: NodeParams }>(
       "/api/nodes/:node_id/model-presets",
       async (request, reply) => {
-      const result = await executeNodeAgentProfileRoute(options, "model-presets", nodeParams(request).node_id);
+      const { node_id: nodeId } = nodeParams(request);
+      if ((request.query as { refresh?: unknown }).refresh === "1") {
+        await refreshLimitedUsageSample(options, nodeId, request.log);
+      }
+      const result = await executeNodeAgentProfileRoute(options, "model-presets", nodeId);
       return reply.code(result.status).send(result.body);
     },
     );
@@ -168,6 +181,36 @@ export async function executeNodeAgentProfileRoute(
   const presets = options.modelPresetProvider?.listForNode(nodeId);
   return !presets ? { status: 404, body: { detail: `Node ${nodeId} not connected` } }
     : { status: 200, body: { model_presets: presets } };
+}
+
+async function refreshLimitedUsageSample(
+  { modelPresetProvider, usageSample }: NodeAgentProfileRouteOptions,
+  nodeId: string,
+  log: FastifyRequest["log"],
+): Promise<void> {
+  if (!usageSample || !modelPresetProvider?.listForNode(nodeId)?.some(isHeldByLimit)) return;
+  const providers = usageSample.getSummary().nodes.find((node) => node.nodeId === nodeId)?.providers;
+  const observedAt = Object.values(providers ?? {})
+    .map((provider) => Date.parse(provider?.observedAt ?? ""))
+    .filter(Number.isFinite);
+  if (observedAt.length > 0 && Date.now() - Math.max(...observedAt) <= USAGE_SAMPLE_FRESH_MS) return;
+
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    usageSample.refreshNode?.(nodeId).catch((error: unknown) => {
+      log.warn({ err: error, nodeId }, "Usage sample refresh failed");
+    }),
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, USAGE_REFRESH_WAIT_MS); }),
+  ]);
+  clearTimeout(timer);
+}
+
+function isHeldByLimit(preset: ModelPresetAvailability): boolean {
+  if (!preset.available) {
+    return preset.reason === "limit_rejected" || preset.reason === "quota_exhausted";
+  }
+  const remaining = preset.weekly_headroom?.remaining_percent;
+  return remaining != null && remaining < MODEL_PRESET_WEEKLY_HEADROOM_FLOOR_PERCENT;
 }
 
 function projectAgentProfile(

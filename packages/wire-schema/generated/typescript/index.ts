@@ -173,6 +173,10 @@ export interface NodeRegister {
   model_presets?: {
     id: string;
     label: string;
+    /**
+     * 패밀리 이름 항목일 때 가리키는 넘버링 preset id. 세션에는 이 id가 저장된다.
+     */
+    alias_of?: string;
     backend: "claude" | "codex" | "antigravity" | "opencode";
     /**
      * 이 preset이 실행할 실제 모델 식별자. PAS 노드 간 핸드오프의 세션 row 투영에 사용한다.
@@ -1909,6 +1913,10 @@ export interface EventAppendAck {
     (
       | {
           source_seq: number;
+          message_registration: "registered" | "rejected";
+        }
+      | {
+          source_seq: number;
           event_id: number;
           effect_application?: EventSessionEffectApplication;
         }
@@ -1922,6 +1930,10 @@ export interface EventAppendAck {
         }
     ),
     ...(
+      | {
+          source_seq: number;
+          message_registration: "registered" | "rejected";
+        }
       | {
           source_seq: number;
           event_id: number;
@@ -3914,6 +3926,7 @@ export const CARD_STATUSES = [
   "blocked",
   "running",
   "awaiting_verification",
+  "supervisor_review",
   "review",
   "on_hold",
   "done",

@@ -1,5 +1,5 @@
-import type { createI18n } from "@soulstream/i18n";
-import type { Definition, McpType } from "../../../../packages/wire-schema/src/agent_profile_mcp";
+import { mcpStringReference, type Definition, type McpType } from "./agent_profile_mcp";
+import type { McpTranslate } from "./agent_profile_mcp_errors";
 
 export type Unit = {
   id: string;
@@ -22,8 +22,14 @@ export type DefinitionDraft = {
   queryOrder: ({ unitId: string } | { literal: string })[];
   fragment: string;
 };
-export const newUnit = (unit: Omit<Unit, "id">): Unit => ({
-  id: crypto.randomUUID(),
+/** 값 행의 ID 만들기. 웹은 crypto.randomUUID, 앱은 expo-crypto 를 넘긴다. */
+export type McpUnitId = () => string;
+
+let fallbackId = 0;
+const fallbackUnitId: McpUnitId = () => `unit-${++fallbackId}`;
+
+export const newUnit = (unit: Omit<Unit, "id">, makeId: McpUnitId = fallbackUnitId): Unit => ({
+  id: makeId(),
   ...unit,
 });
 export function pendingSecrets(
@@ -54,16 +60,13 @@ export function reference(value: Unit["value"]): {
   name: string;
 } {
   if (typeof value !== "string") return { kind: "env", name: value.env };
-  const match = /\{\{(secret|env):([^}]*)\}\}/.exec(value);
-  return match
-    ? { kind: match[1] as "secret" | "env", name: match[2] }
-    : { kind: "literal", name: "" };
+  return mcpStringReference(value) ?? { kind: "literal", name: "" };
 }
 export function validateUnits(
   drafts: DefinitionDraft[],
   secretNames: string[],
   pending: Record<string, string>,
-  t: ReturnType<typeof createI18n>["t"],
+  t: McpTranslate,
 ): string | null {
   for (const draft of drafts)
     for (const unit of draft.units) {
@@ -83,7 +86,7 @@ export function validateUnits(
     }
   return null;
 }
-export function readDefinition(definition: Definition): DefinitionDraft {
+export function readDefinition(definition: Definition, makeId: McpUnitId = fallbackUnitId): DefinitionDraft {
   const config = structuredClone(definition.config);
   const units: Unit[] = [];
   for (const [key, kind] of [
@@ -101,7 +104,7 @@ export function readDefinition(definition: Definition): DefinitionDraft {
             typeof value === "object" &&
             typeof (value as { env?: unknown }).env === "string")
         )
-          units.push(newUnit({ kind, name, value: value as Unit["value"] }));
+          units.push(newUnit({ kind, name, value: value as Unit["value"] }, makeId));
         else unknown[name] = value;
       if (Object.keys(unknown).length) config[key] = unknown;
       else delete config[key];
@@ -134,7 +137,7 @@ export function readDefinition(definition: Definition): DefinitionDraft {
           name,
           value,
           originalQuery: { rawName, rawValue, name, value },
-        });
+        }, makeId);
         units.push(unit);
         queryOrder.push({ unitId: unit.id });
       } else queryOrder.push({ literal: part });

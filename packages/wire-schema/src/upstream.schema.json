@@ -129,7 +129,7 @@
     "system",
     "trello_watcher"
   ],
-  "x-soulstream-card-statuses": ["todo", "queued", "blocked", "running", "awaiting_verification", "review", "on_hold", "done", "cancelled"],
+  "x-soulstream-card-statuses": ["todo", "queued", "blocked", "running", "awaiting_verification", "supervisor_review", "review", "on_hold", "done", "cancelled"],
   "x-soulstream-board-item-types": [
     "session",
     "markdown",
@@ -735,6 +735,10 @@
             "properties": {
               "id": { "type": "string" },
               "label": { "type": "string" },
+              "alias_of": {
+                "type": "string",
+                "description": "패밀리 이름 항목일 때 가리키는 넘버링 preset id. 세션에는 이 id가 저장된다."
+              },
               "backend": {
                 "type": "string",
                 "enum": ["claude", "codex", "antigravity", "opencode"]
@@ -1360,6 +1364,15 @@
           "maxItems": 64,
           "items": {
             "oneOf": [
+              {
+                "type": "object",
+                "required": ["source_seq", "message_registration"],
+                "additionalProperties": false,
+                "properties": {
+                  "source_seq": { "type": "integer", "minimum": 1 },
+                  "message_registration": { "enum": ["registered", "rejected"] }
+                }
+              },
               {
                 "type": "object",
                 "required": ["source_seq", "event_id"],

@@ -1,6 +1,7 @@
+import { mcpRequestErrorText as sharedRequestErrorText } from "../../../packages/wire-schema/src/agent_profile_mcp_errors";
 import type { createI18n } from "@soulstream/i18n";
 import type { McpPreviewResult as WireMcpPreviewResult, McpPreviewVariant as WireMcpPreviewVariant } from "../../../packages/wire-schema/generated/typescript/index";
-import type { Definition, McpBindingInput, McpConfig, McpProfile, McpServer } from "../../../packages/wire-schema/src/agent_profile_mcp";
+import type { Definition, McpBindingInput, McpConfig, McpProfile, McpServer, McpTestInput, McpTestResult } from "../../../packages/wire-schema/src/agent_profile_mcp";
 export type McpIcon =
   | { kind: "brand"; slug: string; hex: string }
   | { kind: "symbol"; name: string; color: string }
@@ -11,13 +12,6 @@ export type McpRevision = {
   target_id: string;
   created_at: string;
 };
-export type McpTestInput = { node_id: string } & (
-  | { server_id: string }
-  | { draft_server: Definition & { id: string; node_scope: string[]; node_overrides?: Record<string, Definition> }; inline_secrets?: Record<string, string> }
-);
-export type McpTestResult =
-  | { ok: true; latency_ms: number; server_info?: { name: string; version: string }; tool_count: number; tools: string[] }
-  | { ok: false; latency_ms: number; error_stage: "config" | "connect" | "initialize" | "list_tools" | "timeout"; error_message: string };
 export type McpPreviewRow = WireMcpPreviewVariant["servers"][number] & {
   icon?: McpIcon | null;
   node_override?: boolean;
@@ -38,20 +32,7 @@ export class McpApiError extends Error {
 }
 
 export function mcpRequestErrorText(error: unknown, t: ReturnType<typeof createI18n>["t"]): string {
-  if (!(error instanceof McpApiError)) return t("mcp.requestFailed");
-  const codes: Record<string, string> = {
-    MCP_NODE_NOT_MANAGED: t("mcp.nodeNotManaged"),
-    MCP_SERVER_OUT_OF_SCOPE: t("mcp.serverOutOfScope"),
-    MCP_PORTABLE_NODE: t("mcp.portableNode"),
-  };
-  if (codes[error.code]) return codes[error.code];
-  if (error.status === 403) return t("mcp.adminOnly");
-  if (error.status === 404) return t("mcp.requestTargetNotFound");
-  if (error.status === 503) {
-    if (/[가-힣]/.test(error.message)) return error.message; // i18n-ignore: 서버가 이미 한국어로 보낸 오류인지 판별한다.
-    return t("mcp.nodeUnavailable");
-  }
-  return t("mcp.requestFailed");
+  return sharedRequestErrorText(error instanceof McpApiError ? error : { code: "", message: "" }, t);
 }
 export function createMcpApi(request: typeof fetch = fetch) {
   async function call<T>(

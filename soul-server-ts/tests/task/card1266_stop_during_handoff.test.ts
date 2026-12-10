@@ -125,4 +125,33 @@ describe("card #1266 U4: a stop that arrives while an intervention is being hand
     expect(interrupt).toHaveBeenCalledOnce();
     expect(enqueue).toHaveBeenCalledOnce();
   });
+
+  it("keeps the stop barrier when a handoff laid over it ends before the stop finishes", async () => {
+    const interruptGate = deferred<boolean>();
+    const interrupt = vi.fn(() => interruptGate.promise);
+    const intervene = vi.fn().mockResolvedValue({
+      status: "not_delivered",
+      mechanism: "interrupt_then_next_turn",
+      reason: "next_turn_required",
+    });
+    const task = makeHandoffTask({ interrupt, intervene });
+    const { transition, enqueue } = makeLifecycle();
+    const delivery = makeDelivery();
+
+    const stopping = transition.cancelRunningTask(task);
+    await vi.waitFor(() => expect(interrupt).toHaveBeenCalledOnce());
+    await delivery.deliver(task, { text: "새 정보", user: "browser", callerInfo: { source: "browser" } });
+    expect(intervene).toHaveBeenCalledOnce();
+
+    expect(task.interruptBarrierKind).toBe("stop");
+    expect(task.interruptRequest).toBeDefined();
+
+    interruptGate.resolve(true);
+    await expect(stopping).resolves.toBe(true);
+    expect(task.interruptBarrierKind).toBeUndefined();
+    expect(task.interruptRequest).toBeUndefined();
+    expect(task.status).toBe("interrupted");
+    expect(task.terminationDetail).toBe("user_stop");
+    expect(enqueue).toHaveBeenCalledOnce();
+  });
 });

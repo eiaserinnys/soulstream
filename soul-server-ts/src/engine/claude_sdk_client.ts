@@ -240,6 +240,8 @@ export class ClaudeSdkClient implements ClaudeClient {
         eventMapper: this.eventMapper,
         runtimeState: this.runtimeState,
         toolPermissionController: this.toolPermissionController,
+        getQuery: () => this.activeQuery,
+        getInternalMcpTarget: () => this.persistentInternalMcpTarget ?? null,
         ...(options.trackChildExit
           ? { onChildProcessClosed: (closed) => this.trackChildExit(closed) }
           : {}),

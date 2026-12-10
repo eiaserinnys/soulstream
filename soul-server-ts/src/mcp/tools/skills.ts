@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResult, skillTools } from "@soulstream/mcp-contract";
 import { z } from "zod";
 import { resolveProducedAttachmentExecutionContext } from "../../attachments/produced_attachment_context.js";
+import { SESSION_START_RESTART_WINDOW } from "../../control_plane/persistence_host_transport.js";
 import { forwardOrchestratorTool, registerOrchestratorTools } from "../orchestrator_tools.js";
 import { getCurrentMcpCallerSessionId } from "../request_context.js";
 import type { McpRuntime } from "../runtime.js";
@@ -32,7 +33,7 @@ export function registerSkillsTools(server: McpServer, runtime: McpRuntime): voi
         return errorResult("SKILL_LINT_REPORT_ACTIVE_EXECUTION_REQUIRED: 현재 실행의 작업 폴더를 찾을 수 없습니다.");
       }
       const report = await readSkillLintReportFile(String(input.report_file), execution);
-      return await forwardOrchestratorTool(runtime, definition, { report }, undefined, extra.signal);
+      return await forwardOrchestratorTool(runtime, definition, { report }, undefined, extra.signal, SESSION_START_RESTART_WINDOW);
     } catch (error) {
       const code = error instanceof SkillLintReportFileError ? `${error.code}: ` : "";
       return errorResult(`${code}${error instanceof Error ? error.message : String(error)}`);

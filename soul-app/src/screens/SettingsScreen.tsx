@@ -9,7 +9,7 @@ import { AppKeyboardAvoidingView } from '../components/AppKeyboardAvoidingView';
 import { GlassButton } from '../components/GlassSurface';
 import { SettingsCategorySidebar, settingsSidebarTextInset } from '../components/settings/SettingsCategorySidebar';
 import { SETTINGS_CATEGORIES, findSettingsCategory, type SettingsCategory } from '../components/settings/settingsCategories';
-import { SettingsWorkspaceContext, confirmSettingsDiscard, SETTINGS_LIST_DESTINATIONS, type SettingsSaveScope, type SettingsDestinationKey, type SettingsDestinations, type SettingsPersistentDestination } from '../components/settings/SettingsWorkspaceContext';
+import { SettingsWorkspaceContext, confirmSettingsDiscard, SETTINGS_LIST_DESTINATIONS, mcpTabOf, type SettingsSaveScope, type SettingsDestinationKey, type SettingsDestinations, type SettingsPersistentDestination } from '../components/settings/SettingsWorkspaceContext';
 import { useDashboardAdminStatus } from '../components/settings/useDashboardAdminStatus';
 import { TABLET_BREAKPOINT, useDeviceType, useTokens, type DesignTokens } from '../theme';
 import { usePhoneRailMode } from '../navigation/tabContract';
@@ -61,6 +61,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     agents: savedWorkspace?.agents ?? SETTINGS_LIST_DESTINATIONS.agents,
     contextBundles: savedWorkspace?.contextBundles ?? SETTINGS_LIST_DESTINATIONS.contextBundles,
     jobs: savedWorkspace?.jobs ?? SETTINGS_LIST_DESTINATIONS.jobs,
+    mcp: savedWorkspace?.mcp ?? SETTINGS_LIST_DESTINATIONS.mcp,
     persistent: initialPersistentDestination ?? savedWorkspace?.persistent ?? SETTINGS_LIST_DESTINATIONS.persistent,
     skills: savedWorkspace?.skills ?? SETTINGS_LIST_DESTINATIONS.skills,
     users: savedWorkspace?.users ?? SETTINGS_LIST_DESTINATIONS.users,
@@ -101,8 +102,8 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     if (!entry?.nested || !destination || destination.kind === 'list') { setCategory(null); return; }
     const key = entry.nested.destination;
     if (destination.kind === 'history') setDestination(key, { ...destination, kind: 'editor' });
-    else guard(entry.id, () => setDestination(key, { kind: 'list' }));
-  }, [split, entry, destination, guard, setDestination]);
+    else guard(entry.id, () => key === 'mcp' ? setDestination(key, { kind: 'list', tab: mcpTabOf(destinations.mcp) }) : setDestination(key, { kind: 'list' }));
+  }, [split, entry, destination, destinations.mcp, guard, setDestination]);
   const hasNestedDestination = SETTINGS_CATEGORIES.some(({ nested: item }) => !!item && !(item.sideBySide && columns) && destinations[item.destination].kind !== 'list');
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -112,7 +113,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     return () => subscription.remove();
   }, [category, hasNestedDestination, connectionOnly, back]);
   const title = connectionOnly ? translate('app-settings:settingsScreen.connectToAServer') : entry ? translate(entry.labelKey) : translate('settings:title');
-  const scope = entry && (!destination || (split && destination.kind !== 'overview') || destination.kind === 'editor') ? scopes[entry.id] : null;
+  const scope = entry && (!destination || (split && destination.kind !== 'overview') || destination.kind === 'editor' || destination.kind === 'profile' || destination.kind === 'server') ? scopes[entry.id] : null;
   const changeConnection = useCallback((action: () => void) => {
     const dirty = SETTINGS_CATEGORIES.find(item => item.id !== 'connection' && scopes[item.id]?.dirty);
     if (dirty) confirmSettingsDiscard(() => { Object.entries(scopes).forEach(([id, scope]) => { if (id !== 'connection') scope?.discard(); }); action(); }, () => setCategory(dirty.id));

@@ -7,11 +7,10 @@ import {
   type AgentAtomContext, type AtomContextMode,
 } from '../../../../../packages/wire-schema/src/agent_profile_context';
 import { useTokens } from '../../../theme';
-import { createPrimitiveRoles } from '../../../theme/surfacePrimitives';
 import { DisclosureIcon } from '../../DisclosureIcon';
 import { GlassButton } from '../../GlassSurface';
 import { SettingsField, SettingsInput, useSettingsFormStyles } from '../SettingsFormParts';
-import { SettingsOptionRow } from '../SettingsOptionRow';
+import { SettingsOptionRow, useSettingsPickerHeight } from '../SettingsOptionRow';
 import { ConditionChips } from './ConditionChips';
 import { useContextTranslate, WrappedText } from './contextText';
 
@@ -33,7 +32,7 @@ export function AtomContextFields({ context, number, testIDBase, nodeInputRef, o
   const styles = useSettingsFormStyles();
   const [open, setOpen] = useState(false);
   const chips = appliesChips(context.applies_when);
-  const pickerHeight = Math.max(t.hitTarget.min, createPrimitiveRoles(t).buttonSecondary.minHeight);
+  const pickerHeight = useSettingsPickerHeight();
   const changeDepth = (value: string) => {
     const { depth: _removed, ...withoutDepth } = context;
     const digits = value.replace(/\D/g, '');

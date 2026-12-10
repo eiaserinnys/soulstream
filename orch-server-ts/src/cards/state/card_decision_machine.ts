@@ -28,7 +28,7 @@ export const cardDecisionMachine=setup({types:{events:{} as DecisionEvent},guard
  ready:{description:'준비',initial:'todo',states:{todo:statusLeaf('todo','할 일'),queued:{description:'대기열',initial:'normal',states:{normal:statusLeaf('queued','대기열'),missing:statusLeaf('missing','담당 에이전트 없음 표시')}}}},
  running:statusLeaf('running','실행 중'),
  talk:{description:'말로 풀리는 기다림',initial:'other',states:{question:statusLeaf('question','질문으로 막힘'),noReport:statusLeaf('noReport','보고 없이 막힘'),other:statusLeaf('other','사유 없이 막힘'),verification:statusLeaf('verification','검증 대기')}},
- silent:{description:'말로 안 풀리는 기다림',initial:'review',states:{limit:statusLeaf('limit','한도로 막힘'),review:statusLeaf('review','검수 대기')}}}},
+ silent:{description:'말로 안 풀리는 기다림',initial:'review',states:{limit:statusLeaf('limit','한도로 막힘'),review:statusLeaf('review','검수 대기'),supervisor_review:statusLeaf('supervisor_review','감독 검수')}}}},
  off:{id:'s_off',description:'내려감',initial:'hold',states:{hold:statusLeaf('hold','보류'),done:statusLeaf('done','완료'),cancelled:statusLeaf('cancelled','취소')}}}},
  question:{description:'열린 질문',initial:'none',on:effects.question,states:{none:leaf('q_none','없음'),open:leaf('q_open','열린 질문이 있음')}},
  reservation:{description:'카드에 기록한 예약',initial:'none',on:effects.reservation,states:{none:leaf('r_none','예약 없음'),verify:leaf('r_verify','검증 예약'),limit:leaf('r_limit','시각 있는 한도 예약'),longLimit:leaf('r_longLimit','시각 없는 한도 예약')}},

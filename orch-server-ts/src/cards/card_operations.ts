@@ -81,7 +81,7 @@ export const cardOperationSchemas={
   set_card_links:append.extend({ links:z.array(z.object({to_card_id:id,on_status:z.enum(["review","done","cancelled","blocked"]),on_outcome:outcome.nullable().optional()})).max(10) }),
   set_card_depends_on:append.extend({ dependsOn:z.array(id).max(10) }),
   add_card_note:checkedAppend.extend({ text:z.string() }),
-  request_card_review:checkedAppend.extend({ outcome:outcome.optional(), ask:z.string().optional(),report:z.string().refine(value=>value.trim().length>0 && [...value.trim()].length<=2000).optional() }),
+  request_card_review:checkedAppend.extend({ outcome:outcome.optional(), ask:z.string().optional(), reviewer:z.enum(["user","supervisor"]).optional(),report:z.string().refine(value=>value.trim().length>0 && [...value.trim()].length<=2000).optional() }),
 } as const;
 export type CardOperation=keyof typeof cardOperationSchemas;
 /** 답 operation은 mode가 있으면 그 꼴의 엄격 schema로, 없으면 옛 꼴 그대로 읽는다. */

@@ -198,7 +198,7 @@ def group_row(page, ctx):
     head = button(presets, "프리셋 추가").bounding_box()
     assert abs(right_of(press) - right_of(head)) <= 1 and press["x"] >= right_of(entry), (entry, press, head)
     assert abs(entry["x"] - presets.bounding_box()["x"]) <= 1, entry
-    bounds = [section(tab, name).bounding_box() for name in ("presets", "discovered", "prices")]
+    bounds = [section(tab, name).bounding_box() for name in ("presets", "aliases", "discovered", "prices")]
     for above, below in zip(bounds, bounds[1:]):
         assert abs(below["y"] - above["y"] - above["height"] - 24) <= 1, (above, below)
     expect(field(presets, "새 그룹")).to_have_count(1)

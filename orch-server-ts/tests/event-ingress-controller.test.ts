@@ -52,6 +52,32 @@ describe("NodeEventIngressController", () => {
     ]);
   });
 
+  it("acknowledges rejected deferred messages without blocking later events", async () => {
+    const value = batch(1);
+    value.events[0]!.event_type = "deferred_agent_message";
+    value.events.push(...batch(2).events);
+    const send = vi.fn();
+    const commitBatch = vi.fn(async (_node: string, batch: EventAppendBatch) => batch.events.map(envelope => ({
+      outcome: "committed" as const,
+      envelope,
+      eventId: 102,
+      duplicateReceipt: false,
+    })));
+    const controller = createController({
+      committer: { commitBatch, registerDeferredMessage: async () => "rejected" },
+      send,
+    });
+    controller.enqueue(value as unknown as Record<string, unknown>);
+    await controller.drain();
+    expect(commitBatch).toHaveBeenCalledWith("node-a", expect.objectContaining({
+      events: [expect.objectContaining({ source_seq: 2 })],
+    }));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      acked_through: 2,
+      events: [{ source_seq: 1, message_registration: "rejected" }, { source_seq: 2, event_id: 102 }],
+    }));
+  });
+
   it("does not re-publish a duplicate receipt", async () => {
     const value = batch(1);
     const publish = vi.fn();

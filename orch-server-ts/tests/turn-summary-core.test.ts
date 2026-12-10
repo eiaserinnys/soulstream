@@ -305,6 +305,28 @@ describe("TurnSummaryConfigService", () => {
     expect(service.read()).toMatchObject({ model: "one" });
   });
 
+  it("resolves a family name saved in the settings or task defaults to its target preset", () => {
+    const base = sampleModelCatalogStore().snapshot();
+    const { service } = configFixture("turn-summary-family-", {
+      source: repoConfigSource().replace(MODEL_KEY_LINES, ""),
+      catalog: { snapshot: () => ({
+        ...base,
+        preset_aliases: [{ id: "family-r", target: "codex-5.6-romeo", label: "Family R" }],
+        task_defaults: { ...base.task_defaults, turn_summary: { model_preset: "family-r" } },
+      }) },
+      settings: summarySettingsReader({
+        turn: { enabled: true, model_presets: ["family-r"] },
+        session: { enabled: false, model_presets: [] },
+      }),
+    });
+
+    expect(service.read()).toMatchObject({
+      model: "gpt-model-r",
+      turnEnabled: true,
+      turnStages: [{ backend: "codex", model: "gpt-model-r" }],
+    });
+  });
+
   it("resolves the stored model order of each purpose into stages", () => {
     const settings = summarySettingsReader(OPERATING_SUMMARY_SETTINGS);
     const { service } = configFixture("turn-summary-stages-", { settings });

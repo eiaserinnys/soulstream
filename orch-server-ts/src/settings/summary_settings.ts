@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ModelPreset } from "@soulstream/model-catalog";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import { knownModelPresets, type ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelPresetsAndAliases, type ModelCatalogSource } from "../model/model_catalog_source.js";
 import { VersionedSettingStore, type SettingRow } from "./versioned_setting_store.js";
 
 const SETTING_KEY = "summary_settings";
@@ -90,7 +90,7 @@ export async function seedSummarySettings(
   value: SummarySettingsValue,
   info: (value: SummarySettingsValue) => void,
 ): Promise<void> {
-  const issues = summarySettingsIssues(value, knownModelPresets(catalog));
+  const issues = summarySettingsIssues(value, knownModelPresetsAndAliases(catalog));
   if (issues.length) throw new Error(`Seeded summary settings are invalid: ${issues.map(issue => issue.message).join(" ")}`);
   const rows = await sql<Array<{ value: SummarySettingsValue }>>`
     INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by)
@@ -146,7 +146,7 @@ export class SummarySettings implements SummarySettingsReader {
   }
 
   async get(): Promise<SummarySettingsResult> {
-    const selectable_preset_ids = knownModelPresets(this.catalog).filter(isSelectableSummaryPreset).map(preset => preset.id);
+    const selectable_preset_ids = knownModelPresetsAndAliases(this.catalog).filter(isSelectableSummaryPreset).map(preset => preset.id);
     if (!this.cached) {
       return { value: this.current(), version: 0, source: "default", updated_at: null, updated_by: null, selectable_preset_ids };
     }
@@ -162,7 +162,7 @@ export class SummarySettings implements SummarySettingsReader {
 
   async put(input: SummarySettingsUpdate): Promise<SummarySettingsResult> {
     const parsed = SummarySettingsSchema.safeParse(input.value);
-    const domainIssues = parsed.success ? summarySettingsIssues(parsed.data, knownModelPresets(this.catalog)) : [];
+    const domainIssues = parsed.success ? summarySettingsIssues(parsed.data, knownModelPresetsAndAliases(this.catalog)) : [];
     const issues: SummaryIssue[] = domainIssues.map(({ code, params }) => ({ code, params }));
     const messages = parsed.success ? domainIssues.map(issue => issue.message) : parsed.error.issues.map(issue => {
       const [section, field] = issue.path;

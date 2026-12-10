@@ -5,8 +5,8 @@ import { AgentContextAssemblyView, type AssemblySummary } from "../AgentContextA
 import { mcpProfileName } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 import { assemblyProps } from "./AssemblyNodes";
 import type { MatrixCell, MatrixRow } from "./NodeMatrix";
-import { profileBody, OVERRIDE_FIELDS, type OverrideField } from "../../../../packages/wire-schema/src/agent_profile";
-import { OVERRIDE_LABEL_KEYS } from "./node-overrides";
+import { profileBody, OVERRIDE_FIELDS } from "../../../../packages/wire-schema/src/agent_profile";
+import { OVERRIDE_LABEL_KEYS, overrideValueText } from "../../../../packages/wire-schema/src/agent_profile_overrides";
 import type { AgentProfileEditor } from "./useAgentProfileEditor";
 
 type Translate = ReturnType<typeof useTranslation>["t"];
@@ -16,16 +16,6 @@ interface Context {
   request: typeof fetch;
   t: Translate;
   openWorkspace(nodeId: string): void;
-}
-
-export function overrideValueText(field: OverrideField, value: unknown, t: Translate): string {
-  if (value === null || value === undefined) {
-    if (field === "default_preset") return t("agents.unassigned");
-    return t(field === "max_turns" ? "agents.matrix.unlimited" : "agents.profile.execution.followNode");
-  }
-  if (typeof value === "boolean") return t(value ? "agents.profile.execution.on" : "agents.profile.execution.off");
-  if (Array.isArray(value)) return t("agents.matrix.items", { count: value.length });
-  return String(value);
 }
 
 export function matrixRows(context: Context): MatrixRow[] {

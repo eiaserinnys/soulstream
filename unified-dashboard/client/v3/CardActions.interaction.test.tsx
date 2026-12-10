@@ -18,14 +18,14 @@ describe("display-only card status and completion action",()=>{
  beforeEach(()=>{({ container, root } = createDomView());mutate.mockReset().mockResolvedValue({});loadCard.mockReset().mockResolvedValue({});useCardStore.setState({mutate,loadCard});});
  afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStore.getState().reset();vi.restoreAllMocks();});
  async function click(el:HTMLElement){await act(async()=>{el.click();});}
- it.each(["todo","queued","blocked","running","awaiting_verification","review","on_hold","done","cancelled"] as const)("shows %s as a word without a status control",async status=>{
+ it.each(["todo","queued","blocked","running","awaiting_verification","supervisor_review","review","on_hold","done","cancelled"] as const)("shows %s as a word without a status control",async status=>{
   await act(()=>root.render(<CardStatusChip card={card(status)}/>));
   const word=container.querySelector('.v3-status-chip')!;
   expect(word.tagName).toBe("SPAN");expect(word.textContent?.length).toBeGreaterThan(0);
   expect(container.querySelector('button,[role="menu"],[aria-haspopup]')).toBeNull();
   await click(word as HTMLElement);expect(mutate).not.toHaveBeenCalled();expect(loadCard).not.toHaveBeenCalled();
  });
- it.each(["todo","queued","blocked","running","done","cancelled"] as const)("has no completion action outside review (%s)",async status=>{
+ it.each(["todo","queued","blocked","running","supervisor_review","done","cancelled"] as const)("has no completion action outside review (%s)",async status=>{
   const c:CardRow={...card(status),blockedKind:status==="blocked"?"question":null};
   await act(()=>root.render(<CardRowView card={c}/>));
   expect(container.querySelector('button[aria-label="완료"]')).toBeNull();

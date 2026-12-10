@@ -97,7 +97,7 @@ export class CardRepositoryRead {
     const rows = await this.sql<(CardRow & { status_rank: number; cursor_time: string })[]>`SELECT * FROM (
       SELECT cards.*,
         CASE status WHEN 'todo' THEN 1 WHEN 'queued' THEN 2 WHEN 'running' THEN 3 WHEN 'blocked' THEN 4
-          WHEN 'review' THEN 5 WHEN 'on_hold' THEN 6 WHEN 'done' THEN 7 WHEN 'cancelled' THEN 8 ELSE 9 END AS status_rank,
+          WHEN 'supervisor_review' THEN 5 WHEN 'review' THEN 5 WHEN 'on_hold' THEN 6 WHEN 'done' THEN 7 WHEN 'cancelled' THEN 8 ELSE 9 END AS status_rank,
         status_changed_at::text AS cursor_time
       FROM cards
       WHERE archived=FALSE

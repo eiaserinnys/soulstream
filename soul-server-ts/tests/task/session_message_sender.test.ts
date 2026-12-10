@@ -258,6 +258,34 @@ describe("sendMessageToSession relay verdict", () => {
     expect(result).toMatchObject({ detail: { relayed: true, delivered: null } });
   });
 
+  it.each([502, 503, 504])("queues a message after two HTTP %i responses", async status => {
+    const callerInfo = { source: "agent", caller_session_id: "sender" };
+    const fetchImpl = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response("restart", { status }));
+    const append = vi.fn();
+    const result = await sendMessageToSession(
+      { ...relayingDeps(() => new Response()), fetchImpl, outbox: { append } },
+      { targetSessionId: "session-1", message: "steer", callerInfo },
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const body = fetchImpl.mock.calls[0]![1]?.body as string;
+    expect(fetchImpl.mock.calls[1]![1]?.body).toBe(body);
+    const { delivery_id, completion_id, relation_key } = JSON.parse(body);
+    expect(result).toEqual({ ok: true, detail: { delivered: false, delivery_id, waiting_for_server: true } });
+    expect(append).toHaveBeenCalledWith(expect.objectContaining({
+      payload: { delivery_id, completion_id, relation_key, text: "steer", caller_info: callerInfo },
+    }));
+  });
+
+  it.each([undefined, {}])("does not queue a proxy failure without caller attribution (%j)", async callerInfo => {
+    const append = vi.fn();
+    const result = await sendMessageToSession(
+      { ...relayingDeps(() => new Response("restart", { status: 502 })), outbox: { append } },
+      { targetSessionId: "session-1", message: "steer", callerInfo },
+    );
+    expect(result.ok).toBe(false);
+    expect(append).not.toHaveBeenCalled();
+  });
+
   it("still fails loudly when orch rejects the relay", async () => {
     const deps = relayingDeps(() => new Response("nope", { status: 502 }));
 

@@ -2,7 +2,7 @@
 import { act, useState } from "react";
 import { expect, it, vi } from "vitest";
 import { DefinitionEditor, McpValueUnit } from "./DefinitionEditor";
-import { newUnit, readDefinition } from "./definition";
+import { newUnit, readDefinition } from "../../../../packages/wire-schema/src/agent_profile_mcp_definition";
 import { createDomView } from "../../tests/dom_test_helpers";
 
 it("앞 줄을 빼도 뒤 줄의 값 교체는 뒤 줄 비밀에 적용된다", async () => {

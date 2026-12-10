@@ -4,7 +4,7 @@ import type { Logger } from "pino";
 
 import type { AgentRegistry } from "../agent_registry.js";
 import type { ModelCatalog } from "../model_catalog.js";
-import { UnknownModelPresetError } from "@soulstream/model-catalog";
+import { canonicalPresetId, UnknownModelPresetError } from "@soulstream/model-catalog";
 import type { FlatFolderContentHostClient } from "../catalog/flat_folder_content_host_client.js";
 import type { ExecutionContextBuilder } from "../context/context_builder.js";
 import type { PersistentResumeObserver } from "../context/persistent_jev_observer.js";
@@ -338,9 +338,11 @@ export class TaskManager {
     const agent = resolvedParams.profileId
       ? this.agentRegistry?.get(resolvedParams.profileId)
       : undefined;
-    const canonicalParams = agent && resolvedParams.profileId !== agent.id
-      ? { ...resolvedParams, profileId: agent.id }
-      : resolvedParams;
+    const canonicalParams = this.withNumberedPresets(
+      agent && resolvedParams.profileId !== agent.id
+        ? { ...resolvedParams, profileId: agent.id }
+        : resolvedParams,
+    );
     assertOrchestrationCreation(canonicalParams, agent);
     // Reasoning effort is decided exactly once, here, so every creation entry
     // point (REST, cross-node WS, local MCP, remote MCP) shares one validator.
@@ -376,6 +378,23 @@ export class TaskManager {
       modelPresetBackend: selectedPreset.backend,
       modelPresetEnv: selectedPreset.env,
     });
+  }
+
+  /**
+   * 패밀리 이름으로 들어온 프리셋을 넘버링 id로 바꾼다. 세션 행과 대체 정책에는
+   * 가리키는 판이 바뀌어도 흔들리지 않는 실제 프리셋 id만 남는다.
+   */
+  private withNumberedPresets(params: CreateTaskParams): CreateTaskParams {
+    const catalog = this.modelCatalog;
+    if (!catalog) return params;
+    const aliases = catalog.snapshot().preset_aliases;
+    const numbered = (id: string) => canonicalPresetId(aliases, id.trim());
+    return {
+      ...params,
+      ...(params.modelPreset ? { modelPreset: numbered(params.modelPreset) } : {}),
+      ...(params.initialModelPreset ? { initialModelPreset: numbered(params.initialModelPreset) } : {}),
+      ...(params.modelPresetFallbacks ? { modelPresetFallbacks: params.modelPresetFallbacks.map(numbered) } : {}),
+    };
   }
 
   getTask(sessionId: string): Task | undefined {

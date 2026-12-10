@@ -6,7 +6,7 @@ import type { CardQuestionKind, CardQuestionOption } from '@soulstream/wire-sche
 export type HumanCardCommand =
   | {type:'CREATE';queue?:boolean;assignee?:CardAssigneeInput|null}
   | {type:'SET_STATUS';status:CardStatus;blockedKind?:CardRow['blocked_kind'];blockedDetail?:string|null;wakeAt?:string;waitingFor?:string;verificationCondition?:CardRow['verification_condition'];verificationGeneration?:string|null}
-  | {type:'REQUEST_REVIEW';ask?:string}
+  | {type:'REQUEST_REVIEW';ask?:string;reviewer?:'user'|'supervisor'}
   | {type:'HUMAN_INPUT'}
   | {type:'ASK_QUESTION';text:string;title?:string|null;kind?:CardQuestionKind;options:(string | CardQuestionOption)[];attachments?:readonly unknown[];questionId?:string}
   | {type:'ANSWER_QUESTION';questionId:string;answer:string;selectedOption:string|null}

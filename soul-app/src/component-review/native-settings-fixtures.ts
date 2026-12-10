@@ -8,9 +8,10 @@ import { reviewUsageSummary } from './usage-summary-fixtures';
 import { nodeAccountList } from './claude-account-pool-fixtures';
 import { nodeSettingsFixtures, reviewNodes, withStaleNode } from './node-settings-fixtures';
 import { nodeGitFixtures } from './node-git-fixtures';
-import { agentSettingsReviewApi, reviewingAgents } from './agent-settings-review-fixtures';
+import { agentSettingsReviewApi, reviewingAgents, reviewingScopes } from './agent-settings-review-fixtures';
 import { agentInstructionsReviewApi } from './agent-instructions-review-fixtures';
 import { agentMcpReviewApi } from './agent-mcp-review-fixtures';
+import { mcpSettingsReviewApi } from './mcp-settings-review-fixtures';
 import { contextBundleReviewApi } from './context-bundle-review-fixtures';
 import { modelCatalogFixtures } from './model-catalog-fixtures';
 import { skillGuidesFixtures } from './skill-guides-fixtures';
@@ -140,7 +141,7 @@ const persistentSessionFixtures = {
     return { session: created, creation: 'started' as const, warnings: [] };
   },
 };
-export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi, ...nodeGitFixtures, ...modelCatalogFixtures, ...skillGuidesFixtures, ...agentSettingsReviewApi, ...agentMcpReviewApi, ...agentInstructionsReviewApi, ...contextBundleReviewApi, ...recordsSettingsFixtures, ...accessLinksFixtures, ...webhooksFixtures,
+export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi, ...nodeGitFixtures, ...modelCatalogFixtures, ...skillGuidesFixtures, ...agentSettingsReviewApi, ...agentMcpReviewApi, ...mcpSettingsReviewApi, ...agentInstructionsReviewApi, ...contextBundleReviewApi, ...recordsSettingsFixtures, ...accessLinksFixtures, ...webhooksFixtures,
   getSessionStory: async (sessionId: string) => {
     if (state() === 'pas-story-error') throw new Error('공개 예시 스토리 조회 실패');
     if (state() === 'pas-story-empty') return null;
@@ -193,9 +194,11 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
     if (state() === 'agents-model-fail' && nodeId === 'public-node-1') throw new Error('공개 예시 오류');
     if (operational()) return { model_presets: operationalPresets };
     const result = await dialogueApi.listModelPresets(nodeId);
+    const nodeOnly = reviewingScopes() && nodeId === 'public-node-1'
+      ? [{ ...result.model_presets[0]!, id: 'public-node-only-model', label: '이 노드에만 있는 공개 예시 모델' }] : [];
     return {
       ...result,
-      model_presets: [...result.model_presets.map((preset) => ({
+      model_presets: [...nodeOnly, ...result.model_presets.map((preset) => ({
         ...preset,
         weekly_headroom: preset.id === 'public-unavailable-model' ? {
           status: 'unavailable' as const,

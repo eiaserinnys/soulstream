@@ -112,7 +112,7 @@ describe("persistent context candidates in PostgreSQL", () => {
       await db.sql`
         INSERT INTO cards (id, folder_id, position_key, title, request, brief, status, assignee_kind, assignee_session_id)
         SELECT 'jev-card-' || n, 'jev-visible', lpad(n::text, 4, '0'), 'Card ' || n, 'Request ' || n, '',
-          CASE WHEN n = 22 THEN 'done' ELSE 'running' END,
+          CASE WHEN n = 22 THEN 'done' WHEN n = 21 THEN 'supervisor_review' ELSE 'running' END,
           CASE WHEN n = 21 THEN 'session' END,
           CASE WHEN n = 21 THEN 'jev-current' END
         FROM generate_series(1, 22) AS n
