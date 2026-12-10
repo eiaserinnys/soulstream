@@ -44,10 +44,11 @@ it("담당 세션은 자동으로 열지 않고 명시한 초기 세션만 연�
  await act(()=>root.render(<QueryClientProvider client={client}><CardSessionHistory sessionIds={["owner","chosen"]} linkedSessions={linked()} assigneeSessionId="owner" initialSessionId="chosen" onOpenSession={onOpenSession}/></QueryClientProvider>));
  expect(onOpenSession).toHaveBeenCalledWith(expect.objectContaining({agentSessionId:"chosen"}),{source:"automatic"});
 });
-it("continues a 51-ID page containing only children until the last parent arrives",async()=>{
+it("shows the parent summary while a first page contains only children, then loads the parent",async()=>{
  sessions=[summary("z-parent",0),...Array.from({length:50},(_,i)=>summary(`a-child-${i}`,i+1,"z-parent"))];
  await mount(sessions.map(s=>s.agentSessionId));
- await wait(()=>expect(requests).toHaveLength(2));await wait(()=>expect(rows()).toHaveLength(51));
+ await wait(()=>expect(requests).toHaveLength(1));await wait(()=>expect(rows()).toHaveLength(51));
+ await more();await wait(()=>expect(requests).toHaveLength(2));
  expect(rows()[0]).toBe("z-parent");
 });
 it("advances by processed IDs and stops after inaccessible IDs",async()=>{
@@ -57,11 +58,11 @@ it("advances by processed IDs and stops after inaccessible IDs",async()=>{
  await more();await more();
  expect(requests.flat()).toHaveLength(70);expect(new Set(requests.flat()).size).toBe(70);expect(requests).toHaveLength(2);
 });
-it("loads the newest 50 first and appends the older 25 below them",async()=>{
+it("shows all summaries while loading the newest 50 and then the older 25",async()=>{
  sessions=Array.from({length:75},(_,i)=>summary(`s-${String(i).padStart(3,"0")}`,i));
- await mount(sessions.map(s=>s.agentSessionId));await wait(()=>expect(rows()).toHaveLength(50));
+ await mount(sessions.map(s=>s.agentSessionId));await wait(()=>expect(rows()).toHaveLength(75));
  expect(rows()[0]).toBe("s-074");expect(requests[0][0]).toBe("s-074");
- const first=rows();await more();await wait(()=>expect(rows()).toHaveLength(75));
+ const first=rows().slice(0,50);await more();await wait(()=>expect(requests).toHaveLength(2));await wait(()=>expect(rows()).toHaveLength(75));
  expect(rows().slice(0,50)).toEqual(first);expect(rows().at(-1)).toBe("s-000");
 });
 it("keeps two inherited child indents on a grandchild",async()=>{
@@ -75,13 +76,13 @@ it("keeps the newest assignee and earlier page order when an inaccessible ID app
  const all=Array.from({length:75},(_,i)=>summary(`s-${String(i).padStart(3,"0")}`,i));
  sessions=all.filter(s=>s.agentSessionId!=="s-010");
  const metadata=all.map(s=>({sessionId:s.agentSessionId,createdAt:s.createdAt})) as CardLinkedSession[];
- await mount(all.map(s=>s.agentSessionId).reverse(),metadata);await wait(()=>expect(rows()).toHaveLength(50));
+ await mount(all.map(s=>s.agentSessionId).reverse(),metadata);await wait(()=>expect(rows()).toHaveLength(75));
  const first=rows();await more();await wait(()=>expect(requests).toHaveLength(2));await wait(()=>expect(rows()).toHaveLength(75));
  expect(rows()[0]).toBe("s-074");expect(rows().filter(id=>first.includes(id!))).toEqual(first);
 });
 it("numbers the newest session from all 75 IDs before and after older pages arrive",async()=>{
  sessions=Array.from({length:75},(_,i)=>summary(`s-${String(i).padStart(3,"0")}`,i));
- await mount(sessions.map(s=>s.agentSessionId));await wait(()=>expect(rows()).toHaveLength(50));
+ await mount(sessions.map(s=>s.agentSessionId));await wait(()=>expect(rows()).toHaveLength(75));
  const number=()=>container.querySelector('[data-session-id="s-074"]')!.getAttribute("data-run-number");
  expect(number()).toBe("75");await more();await wait(()=>expect(rows()).toHaveLength(75));expect(number()).toBe("75");
 });

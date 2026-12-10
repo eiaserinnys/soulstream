@@ -97,30 +97,36 @@ export const useCardStore = create<CardState>((set,get) => ({
   },
   async loadCard(id,t) {
     try {
-      const [raw,progress]=await Promise.all([
-        cardRequest<CardDetail>(cardPath(id),"GET",undefined,undefined,t),
-        cardRequest<CardProgress>(cardPath(id)+"/progress","GET",undefined,undefined,t).then(value=>({value,error:false as const}),()=>({value:undefined,error:true as const})),
-      ]);
+      const progressRequest=cardRequest<CardProgress>(cardPath(id)+"/progress","GET",undefined,undefined,t)
+        .then(value=>({value,error:false as const}),()=>({value:undefined,error:true as const}));
+      const raw=await cardRequest<CardDetail>(cardPath(id),"GET",undefined,undefined,t);
       detailVersions.set(id,raw.card.version);
-      const detail:CardDetail={...raw,card:writes.project(raw.card),progress:progress.value??get().details[id]?.progress,progressError:progress.error};
+      const previous=get().details[id];
+      const detail:CardDetail={...raw,card:writes.project(raw.card),progress:previous?.progress,progressError:previous?.progressError??false,progressLoading:!previous?.progress};
       const currentCard=get().byId[id],currentDetail=get().details[id];
       if(currentCard&&currentCard.version>detail.card.version) {
         const latestDetail=currentDetail?.card===currentCard?currentDetail:{...(currentDetail??detail),card:currentCard};
         if(!currentDetail)set(s=>({details:{...s.details,[id]:latestDetail},errors:{...s.errors,[id]:""}}));
-        return latestDetail;
+      } else {
+        markRow(id);
+        set(s=>{
+          const card=retainEqualValue(s.byId[id],detail.card);
+          let retainedDetail=retainEqualValue(s.details[id],{...detail,card});
+          if(retainedDetail.card!==card)retainedDetail={...retainedDetail,card};
+          const byId=card===s.byId[id]?s.byId:{...s.byId,[id]:card};
+          const details=retainedDetail===s.details[id]?s.details:{...s.details,[id]:retainedDetail};
+          const errors=s.errors[id]===""?s.errors:{...s.errors,[id]:""};
+          return byId===s.byId&&details===s.details&&errors===s.errors?s:{byId,details,errors};
+        });
       }
-      markRow(id);
-      let retainedDetail=detail;
+      const progress=await progressRequest;
       set(s=>{
-        const card=retainEqualValue(s.byId[id],detail.card);
-        retainedDetail=retainEqualValue(s.details[id],{...detail,card});
-        if(retainedDetail.card!==card)retainedDetail={...retainedDetail,card};
-        const byId=card===s.byId[id]?s.byId:{...s.byId,[id]:card};
-        const details=retainedDetail===s.details[id]?s.details:{...s.details,[id]:retainedDetail};
-        const errors=s.errors[id]===""?s.errors:{...s.errors,[id]:""};
-        return byId===s.byId&&details===s.details&&errors===s.errors?s:{byId,details,errors};
+        const current=s.details[id];
+        if(!current)return s;
+        const next=retainEqualValue(current,{...current,progress:progress.value??current.progress,progressError:progress.error,progressLoading:false});
+        return next===current?s:{details:{...s.details,[id]:next}};
       });
-      return retainedDetail;
+      return get().details[id]!;
     } catch(error) {
       set(s=>({errors:{...s.errors,[id]:error instanceof Error ? error.message : String(error)}})); throw error;
     }

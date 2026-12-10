@@ -89,6 +89,8 @@ export function createCardAssigneeAgentEnricher(
         session.modelPreset = text(display?.modelPreset);
         session.modelLabel = text(display?.modelLabel);
         session.backend = text(display?.backend);
+        session.lastMessage = display?.lastMessage ?? null;
+        session.sessionType = display?.sessionType ?? null;
       }
       if (card !== undefined) card.assigneeAgent = assigneeAgentFor(card, displays);
     },

@@ -222,3 +222,21 @@ describe("card assignee agent display", () => {
     expect(loadSessions).toHaveBeenCalledTimes(1);
   });
 });
+
+it("includes list-normalized message and session type for every linked session in one lookup",async()=>{
+  const message={type:"assistant_message",preview:`  ${"가".repeat(300)}  `,timestamp:"2026-01-01T00:00:00Z"};
+  const rows=["session-1","child"].map(session_id=>({session_id,session_type:"llm",last_message:message}));
+  const {app,service,loadSessions}=setup(rows);
+  service.getCard.mockResolvedValueOnce({card:sessionCard,reports:[],questions:[],comments:[],notes:[],nowHistory:[],
+    sessions:[sessionRow,{...sessionRow,session_id:"child"}],descendantSessions:[]});
+  const response=await app.inject("/api/cards/card-session");
+  expect(response.statusCode).toBe(200);
+  const expected=serializeSessionRow(rows[0]!);
+  for(const session of response.json().sessions){
+    expect(session.lastMessage).toEqual(expected.lastMessage);
+    expect(session.sessionType).toBe(expected.sessionType);
+    expect(session).not.toHaveProperty("prompt");expect(session).not.toHaveProperty("metadata");
+  }
+  expect(loadSessions).toHaveBeenCalledTimes(1);
+  expect(loadSessions).toHaveBeenCalledWith(["session-1","child"]);
+});

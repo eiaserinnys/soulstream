@@ -5,6 +5,7 @@ export function buildFetchSessionsUrl(
   options?: FetchSessionsOptions,
 ): string {
   const params = new URLSearchParams();
+  params.set("omitLegacySessionList", "true");
   for (const sessionId of options?.sessionIds ?? []) {
     params.append("session_id", sessionId);
   }
