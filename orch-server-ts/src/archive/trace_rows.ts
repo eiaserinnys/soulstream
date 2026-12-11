@@ -54,7 +54,7 @@ ORDER BY c.id`;
 
 export async function selectTraceRows(tx: SqlClient, sessionId: string, ranges: ArchiveRange[]): Promise<number[]> {
   if (ranges.length === 0) return [];
-  const rows = await tx.unsafe(SELECT_TRACE_ROWS, [sessionId, [...TRACE_EVENT_TYPES], JSON.stringify(ranges)]);
+  const rows = await tx.unsafe(SELECT_TRACE_ROWS, [sessionId, tx.array([...TRACE_EVENT_TYPES]), tx.json(ranges)]);
   return rows.map(row => Number(row.id));
 }
 

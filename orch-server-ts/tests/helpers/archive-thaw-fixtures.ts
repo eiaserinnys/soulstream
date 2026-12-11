@@ -74,7 +74,7 @@ export async function seedSession(sql: Sql, sessionId: string): Promise<void> {
   await sql`INSERT INTO sessions(session_id, status, updated_at) VALUES (${sessionId}, 'idle', '2026-01-01T00:00:00Z')`;
   for (const [id, eventType, parent] of SESSION_ROWS) {
     await sql`INSERT INTO events(session_id, id, event_type, payload, searchable_text, created_at, parent_event_id)
-      VALUES (${sessionId}, ${id}, ${eventType}, jsonb_build_object('n', ${id}), ${`text ${id}`},
+      VALUES (${sessionId}, ${id}, ${eventType}, jsonb_build_object('n', ${id}::int), ${`text ${id}`},
         '2026-01-01T00:00:00Z'::timestamptz, ${parent})`;
   }
   await sql`INSERT INTO session_statistics_facts(session_id, event_id, part_key, fact_kind, recorded_at, source_event_type,
