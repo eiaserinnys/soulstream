@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { VersionedSettingStore } from "../settings/versioned_setting_store.js";
 import { ARCHIVE_MARKER, createArchiveMarker, createLocalArchiveStore, filesystemError, validateArchiveRoot } from "./local_store.js";
-import { ArchiveStorageError, createDisabledArchiveStore, sha256, type ArchiveObjectStore } from "./object_store.js";
+import { ArchiveStorageError, sha256, type ArchiveObjectStore } from "./object_store.js";
 import { createS3ArchiveStore } from "./s3_store.js";
 
 const localInput = z.object({ kind: z.literal("local_fs"), rootPath: z.string().min(1) }).strict();
@@ -136,12 +136,12 @@ export function createArchiveStorageSettings(resolveSql: () => Promise<SqlClient
       if (!profile) throw new ArchiveStorageError("not_found", "Archive storage profile not found");
       return store(profile);
     },
-    async resolveActive(): Promise<ArchiveObjectStore> {
+    async resolveActive(): Promise<{ backendId: string; store: ArchiveObjectStore }> {
       const state = (await read()).value;
-      if (state.activeBackendId === null) return createDisabledArchiveStore();
+      if (state.activeBackendId === null) throw new ArchiveStorageError("storage_disabled", "Archive storage is disabled");
       const profile = state.backends.find(item => item.id === state.activeBackendId);
       if (!profile) throw new ArchiveStorageError("not_found", "Archive storage profile not found");
-      return store(profile);
+      return { backendId: profile.id, store: store(profile) };
     },
   };
 }

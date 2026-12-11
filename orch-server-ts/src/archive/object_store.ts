@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export type ArchiveErrorCode = "storage_disabled" | "invalid_key" | "hash_mismatch" | "size_mismatch" | "invalid_root" | "marker_missing" | "symlink_rejected" | "low_disk_space" | "invalid_endpoint" | "ssrf_blocked" | "http_not_allowed" | "auth_failed" | "not_found" | "timeout" | "network";
+export type ArchiveErrorCode = "storage_disabled" | "invalid_key" | "hash_mismatch" | "size_mismatch" | "invalid_root" | "marker_missing" | "symlink_rejected" | "low_disk_space" | "invalid_endpoint" | "ssrf_blocked" | "http_not_allowed" | "auth_failed" | "not_found" | "timeout" | "network" | "unsupported_row" | "invalid_archive" | "session_not_found" | "already_archived" | "row_count_mismatch";
 export class ArchiveStorageError extends Error {
   constructor(readonly code: ArchiveErrorCode, message: string) { super(message); this.name = "ArchiveStorageError"; }
 }
@@ -11,7 +11,7 @@ export type ArchiveObjectStore = {
   delete(key: string): Promise<void>;
 };
 export function validateKey(key: string): void {
-  if (key.length > 1024 || !/^[a-z0-9._/-]+$/.test(key) || key.split("/").some(part => !part || part === "." || part === "..")) {
+  if (key.length > 1024 || !/^[a-zA-Z0-9._/-]+$/.test(key) || key.split("/").some(part => !part || part === "." || part === "..")) {
     throw new ArchiveStorageError("invalid_key", "Invalid archive object key");
   }
 }
