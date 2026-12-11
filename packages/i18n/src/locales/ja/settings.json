@@ -97,7 +97,7 @@
     },
     "file_storage": {
       "label": "ファイルストレージ",
-      "description": "添付ファイルを保存するストレージに接続します。"
+      "description": "添付ファイルとセッション履歴を保存するストレージに接続します。"
     },
     "installation": {
       "label": "インストール環境",

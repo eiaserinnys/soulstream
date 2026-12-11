@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@seosoyoung/soul-ui";
 import { readServerError } from "@seosoyoung/soul-ui/lib/server-http-error";
 import { SettingFieldWidget } from "./config/SettingFieldWidget";
+import { SettingsGroupBox } from "./config/SettingsListDetail";
+import { ArchiveStorageSection } from "./ArchiveStorageSection";
 
 type Metadata = { endpoint: string; bucket: string; accessKeyId: string; secretAccessKeyConfigured: boolean; version: number };
 const FIELDS = [
@@ -31,9 +33,9 @@ async function storageResponseError(response: Response, t: ReturnType<typeof use
 export function FileStorageTab({ request = fetch }: { request?: typeof fetch } = {}) {
   const { t } = useTranslation();
   return <div className="space-y-4" data-testid="file-storage-tab">
-    <p className="text-xs text-muted-foreground">{t("admin.storage.description")}</p>
     <StorageSection request={request} purpose="board" title={t("admin.storage.board")} />
     <StorageSection request={request} purpose="attachment" title={t("admin.storage.attachments")} />
+    <ArchiveStorageSection request={request} />
   </div>;
 }
 function StorageSection({ purpose, title, request }: { request: typeof fetch; purpose: "board" | "attachment"; title: string }) {
@@ -80,9 +82,8 @@ function StorageSection({ purpose, title, request }: { request: typeof fetch; pu
     catch { setError(t("admin.storage.checkError")); }
     finally { setBusy(false); }
   }
-  return <section className="space-y-3 rounded-floor border border-border p-4" aria-label={title} aria-busy={busy}>
-    <h3 className="text-sm font-semibold">{title}</h3>
-    <div className="space-y-2">
+  return <section aria-label={title} aria-busy={busy}><SettingsGroupBox title={title}><div className="space-y-3">
+    <div className="config-box-rows">
       {FIELDS.map(([key, label, descriptionKey]) => <SettingFieldWidget key={key} field={{ key: `${purpose}-${key}`, field_name: key, label, description: t(descriptionKey),
         value: null, value_type: "str", sensitive: key === "secretAccessKey", hot_reloadable: true, read_only: busy || !metadata || (key === "secretAccessKey" && deleteSecret) }}
         value={draft[key]} onChange={value => setDraft(current => ({ ...current, [key]: value }))} />)}
@@ -91,13 +92,13 @@ function StorageSection({ purpose, title, request }: { request: typeof fetch; pu
       <span data-v3-selectable-content="true">{t("admin.storage.keyStatus", { status: t(metadata?.secretAccessKeyConfigured ? "admin.storage.keySaved" : "admin.storage.keyUnset") })}</span>
       <label className="flex items-center gap-2"><input type="checkbox" checked={deleteSecret} disabled={busy || !metadata?.secretAccessKeyConfigured} onChange={event => setDeleteSecret(event.target.checked)} />{t("admin.storage.deleteKey")}</label>
     </div>
-    <div className="flex flex-wrap gap-2">
-      <Button size="sm" disabled={busy || !metadata} onClick={() => void save()}>{t("admin.storage.save")}</Button>
-      <Button size="sm" variant="outline" disabled={busy || !metadata} onClick={() => void check()}>{t("admin.storage.check")}</Button>
+    <div className="flex flex-wrap justify-end gap-2">
       <Button size="sm" variant="outline" disabled={busy} onClick={() => void load()}>{t("admin.storage.reload")}</Button>
+      <Button size="sm" variant="outline" disabled={busy || !metadata} onClick={() => void check()}>{t("admin.storage.check")}</Button>
+      <Button size="sm" disabled={busy || !metadata} onClick={() => void save()}>{t("admin.storage.save")}</Button>
     </div>
     <p className="text-xs text-muted-foreground">{t("admin.storage.checkHint")}</p>
     {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
     {error && <p role="alert" className="text-xs text-destructive-foreground" data-v3-selectable-content="true">{error}</p>}
-  </section>;
+  </div></SettingsGroupBox></section>;
 }
