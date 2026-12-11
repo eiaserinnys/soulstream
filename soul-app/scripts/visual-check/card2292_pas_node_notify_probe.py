@@ -1,4 +1,4 @@
-"""카드 #2292: 소울 앱 PAS 편집 「표시」 절의 「노드 연결 알림」 스위치 행.
+"""카드 #2292: 소울 앱 PAS 편집 「표시」 절의 「노드 연결 상태 알림」 스위치 행.
 
 검수 번들을 export한 뒤 screen-probe로 돌린다.
     node soul-app/scripts/export-components.mjs
@@ -21,8 +21,8 @@ WIDTHS = [390, 834, 1210]
 THEMES = ['light', 'dark']
 NOTIFY = 'persistent-notify-node-connected'
 PREVIOUS = 'persistent-show-work-details'
-LABEL = '노드 연결 알림'
-HELP = '노드가 연결되면 이 세션에 알립니다.'
+LABEL = '노드 연결 상태 알림'
+HELP = '노드가 연결되거나 5분 넘게 끊기면 이 세션에 알립니다.'
 SIDEBAR_ICON = '[data-testid="settings-category-persistent"] div[dir]'
 ALLOW = (
     {'rule': 'contrast', 'selector': SIDEBAR_ICON,

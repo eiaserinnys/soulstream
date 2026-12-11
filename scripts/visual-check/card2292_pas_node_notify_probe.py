@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""카드 #2292 화면 프로브: PAS 설정 「표시와 모션」의 「노드 연결 알림」 스위치 행.
+"""카드 #2292 화면 프로브: PAS 설정 「표시와 모션」의 「노드 연결 상태 알림」 스위치 행.
 
 python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run scripts/visual-check/card2292_pas_node_notify_probe.py --out <폴더>
 """
@@ -18,8 +18,8 @@ from card2194_file_fixture import start_vite, stop_vite
 
 THEMES = ["light", "dark"]
 WIDTHS = [1440, 390, 360]
-SWITCH = "노드 연결 알림"
-HELP = "노드가 연결되면 이 세션에 알립니다."
+SWITCH = "노드 연결 상태 알림"
+HELP = "노드가 연결되거나 5분 넘게 끊기면 이 세션에 알립니다."
 SWITCHES = ["캐릭터 표시", "캐릭터 움직임", "세대 구분선 표시", "Jev 후보 표시", "작업 세부 표시", SWITCH]
 SAVE_ERROR = "저장하지 못했습니다. 다시 눌러 주세요."
 LONG_NAME = "영구 에이전트 관제와 야간 회고를 함께 맡는 새마음 세션 (node-k-wsl 이관 시험) 1234567890"
