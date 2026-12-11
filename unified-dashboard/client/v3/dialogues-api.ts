@@ -77,6 +77,7 @@ export function createDialoguesApi() {
     secretAccessKeyConfigured: true,
     version: 1,
   };
+  let archiveStorage: { value: { activeBackendId: string | null; backends: Record<string, unknown>[] }; version: number } = { value: { activeBackendId: null, backends: [] }, version: 0 };
   let policy = { key: "session_review", sourceAllowlist: ["agent"], version: 1, updatedAt: now, updatedBy: "sample" };
   let dispatch = { version: 1, nodeConcurrency: { default: 2, "sample-node": 1 } };
   let orchestration: import("../components/CardOrchestrationSettingsForm").CardOrchestrationSettingsPayload = {
@@ -322,6 +323,21 @@ export function createDialoguesApi() {
             version: storage.version + 1,
           };
         value = storage;
+      }
+    } else if (path === "/api/admin/settings/archive-storage" || path === "/api/admin/settings/archive-storage/check") {
+      const scene = new URLSearchParams(window.location.search).get("archiveState");
+      if (method === "GET" && scene === "loading") await new Promise(resolve => setTimeout(resolve, 5000));
+      if (method === "GET" && scene === "failure") return Response.json({ detail: { error: { code: "archive_storage_unavailable" } } }, { status: 503 });
+      if (method === "PUT" && (scene === "conflict" || scene === "in-use")) return Response.json({ detail: { error: { code: scene === "conflict" ? "archive_storage_conflict" : "archive_storage_in_use" } } }, { status: 409 });
+      if (path.endsWith("/check")) {
+        if (scene === "checking") await new Promise(resolve => setTimeout(resolve, 5000));
+        value = { ok: scene !== "check-failure", steps: ["put", "head", "get", "delete"].map((step, index) => ({ step, ok: scene !== "check-failure" || index < 2, error: scene === "check-failure" && index === 2 ? { code: "hash_mismatch", message: "sample" } : null, durationMs: 1 })), sameDeviceAsDatabase: body.value?.kind === "local_fs" };
+      } else {
+        if (method === "PUT") {
+          const entry = body.value.kind === "none" ? null : { ...body.value, id: "sample-archive", secretAccessKey: undefined, secretAccessKeyConfigured: true };
+          archiveStorage = { value: { activeBackendId: entry?.id ?? null, backends: entry ? [entry] : archiveStorage.value.backends }, version: archiveStorage.version + 1 };
+        }
+        value = archiveStorage;
       }
     } else if (path === "/api/admin/settings/session-review-policy") {
       if (method === "PUT") policy = { ...policy, sourceAllowlist: body.sourceAllowlist, version: policy.version + 1 };
