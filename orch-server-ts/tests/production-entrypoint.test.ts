@@ -236,12 +236,15 @@ describe("production orchestrator entrypoint", () => {
   });
 
   it("marks readiness after the gated background startup finishes", async () => {
-    const sql = Object.assign(async (strings: TemplateStringsArray) =>
-      strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
+    const receiptDeletes = vi.fn(() => Object.assign([], { count: 2 }));
+    const sql = Object.assign(async (strings: TemplateStringsArray) => {
+      const statement = strings.join(" ");
+      if (statement.includes("DELETE FROM event_ingress_receipts")) return receiptDeletes();
+      return statement.includes("FROM system_settings") && statement.includes("model_catalog")
         ? [{ value: catalog.snapshot(), version: 1 }]
-        : strings.join(" ").includes("FROM schema_migrations")
-        ? [{ migration_id: "088_test_schema", checksum: "test-schema-checksum", ordinal: 88 }]
-        : [], {
+        : statement.includes("FROM schema_migrations")
+          ? [{ migration_id: "088_test_schema", checksum: "test-schema-checksum", ordinal: 88 }] : [];
+    }, {
       json: (value: unknown) => value,
       array: (values: readonly unknown[]) => values,
       begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) => callback(sql),
@@ -253,11 +256,14 @@ describe("production orchestrator entrypoint", () => {
       { sqlResolver: { resolveSql: async () => sql, close: async () => undefined }, pageGate },
     );
     try {
+      const logInfo = vi.spyOn(application.app.log, "info");
       await application.startBackground();
       expect((await application.app.inject({ method: "GET", url: "/api/health" })).json().ready).toBe(false);
       pageGate.open();
       await vi.waitFor(async () => {
         expect((await application.app.inject({ method: "GET", url: "/api/health" })).json().ready).toBe(true);
+        expect(receiptDeletes).toHaveBeenCalledOnce();
+        expect(logInfo).toHaveBeenCalledWith({ deleted: 2 }, "Expired event ingress receipts deleted");
       });
     } finally {
       pageGate.open();
@@ -266,7 +272,6 @@ describe("production orchestrator entrypoint", () => {
       await application.closeResources();
     }
   });
-
   it("uses the handover resource shutdown separately from the normal shutdown", async () => {
     const closeResources = vi.fn(async () => undefined);
     const closeHandoverResources = vi.fn(async () => undefined);

@@ -29,6 +29,8 @@ export type OrchestratorMaintenanceServiceOptions = {
   readonly onChildSessionCheckError?: (error: unknown) => void;
   readonly runSessionStartAbortCheck?: () => Promise<void>;
   readonly onSessionStartAbortCheckError?: (error: unknown) => void;
+  readonly runEventIngressReceiptRetention?: () => Promise<void>;
+  readonly onEventIngressReceiptRetentionError?: (error: unknown) => void;
   readonly intervalMs?: number;
   readonly nowMs?: () => number;
 };
@@ -50,6 +52,7 @@ export class OrchestratorMaintenanceService {
   private deliveryRecovery: Promise<void> | undefined;
   private childSessionCheck: Promise<void> | undefined;
   private sessionStartAbortCheck: Promise<void> | undefined;
+  private eventIngressReceiptRetention: Promise<void> | undefined;
 
   constructor(private readonly options: OrchestratorMaintenanceServiceOptions) {
     this.intervalMs = options.intervalMs ?? ORCHESTRATOR_MAINTENANCE_INTERVAL_MS;
@@ -80,6 +83,7 @@ export class OrchestratorMaintenanceService {
       this.deliveryRecovery,
       this.childSessionCheck,
       this.sessionStartAbortCheck,
+      this.eventIngressReceiptRetention,
     ]);
   }
 
@@ -108,6 +112,7 @@ export class OrchestratorMaintenanceService {
     this.runDeliveryRecoveryOnce();
     this.runChildSessionCheckOnce();
     this.runSessionStartAbortCheckOnce();
+    this.runEventIngressReceiptRetentionOnce();
   }
 
   private runDeliveryRecoveryOnce(): void {
@@ -143,6 +148,17 @@ export class OrchestratorMaintenanceService {
         if (this.sessionStartAbortCheck === running) this.sessionStartAbortCheck = undefined;
       });
     this.sessionStartAbortCheck = running;
+  }
+
+  private runEventIngressReceiptRetentionOnce(): void {
+    const run = this.options.runEventIngressReceiptRetention;
+    if (!run || this.eventIngressReceiptRetention) return;
+    const running = run()
+      .catch((error: unknown) => this.options.onEventIngressReceiptRetentionError?.(error))
+      .finally(() => {
+        if (this.eventIngressReceiptRetention === running) this.eventIngressReceiptRetention = undefined;
+      });
+    this.eventIngressReceiptRetention = running;
   }
 
   private logMemoryIfDue(stats: OrchestratorMaintenanceSweepStats): void {

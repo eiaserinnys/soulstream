@@ -81,6 +81,7 @@ import {
   type EventSessionEffectApplier,
 } from "./node/event_ingress_repository.js";
 import { FileEventIngressDeadLetterStore } from "./node/event_ingress_dead_letter_store.js";
+import { deleteExpiredEventIngressReceipts } from "./node/event_ingress_receipt_retention.js";
 import {
   queryEventIngressDeliveryLatency,
   type DeliveryLatencySql,
@@ -1471,6 +1472,13 @@ export async function createLiveProductionApplication(
     runSessionStartAbortCheck: async () => await sessionStartAbortCheck.checkOnce(),
     onSessionStartAbortCheckError: (error) => {
       context.warn(warningMessage("session start abort check failed", error));
+    },
+    runEventIngressReceiptRetention: async () => {
+      const deleted = await deleteExpiredEventIngressReceipts(await resolveSqlClient());
+      if (deleted > 0) app.log.info({ deleted }, "Expired event ingress receipts deleted");
+    },
+    onEventIngressReceiptRetentionError: (error) => {
+      context.warn(warningMessage("event ingress receipt retention failed", error));
     },
     onInfo: (event) => {
       app.log.info({ runtimeMemory: event }, "Orchestrator runtime memory");

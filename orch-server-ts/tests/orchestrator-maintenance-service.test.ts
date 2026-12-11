@@ -300,4 +300,70 @@ describe("OrchestratorMaintenanceService", () => {
     expect(onSessionStartAbortCheckError).toHaveBeenCalledTimes(1);
     await service.stop();
   });
+
+  it("runs receipt retention at startup and every maintenance interval", async () => {
+    vi.useFakeTimers();
+    const runEventIngressReceiptRetention = vi.fn().mockResolvedValue(undefined);
+    const service = new OrchestratorMaintenanceService({
+      ...emptySweep(),
+      runEventIngressReceiptRetention,
+    });
+
+    service.start();
+    await service.waitForSettled();
+    expect(runEventIngressReceiptRetention).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_MAINTENANCE_INTERVAL_MS);
+    await service.waitForSettled();
+    expect(runEventIngressReceiptRetention).toHaveBeenCalledTimes(2);
+    await service.stop();
+  });
+
+  it("does not overlap receipt retention and waits for it on stop", async () => {
+    vi.useFakeTimers();
+    let release!: () => void;
+    const runEventIngressReceiptRetention = vi.fn(
+      () => new Promise<void>((resolve) => { release = resolve; }),
+    );
+    const service = new OrchestratorMaintenanceService({
+      ...emptySweep(),
+      runEventIngressReceiptRetention,
+    });
+
+    service.start();
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_MAINTENANCE_INTERVAL_MS);
+    expect(runEventIngressReceiptRetention).toHaveBeenCalledTimes(1);
+    let stopped = false;
+    const stopping = service.stop().then(() => { stopped = true; });
+    await Promise.resolve();
+    expect(stopped).toBe(false);
+    release();
+    await stopping;
+    expect(stopped).toBe(true);
+  });
+
+  it("reports receipt retention errors while other maintenance continues", async () => {
+    vi.useFakeTimers();
+    const error = new Error("receipt cleanup failed");
+    const runEventIngressReceiptRetention = vi.fn()
+      .mockRejectedValueOnce(error)
+      .mockResolvedValue(undefined);
+    const onEventIngressReceiptRetentionError = vi.fn();
+    const runSessionStartAbortCheck = vi.fn().mockResolvedValue(undefined);
+    const service = new OrchestratorMaintenanceService({
+      ...emptySweep(),
+      runEventIngressReceiptRetention,
+      onEventIngressReceiptRetentionError,
+      runSessionStartAbortCheck,
+    });
+
+    service.start();
+    await service.waitForSettled();
+    expect(onEventIngressReceiptRetentionError).toHaveBeenCalledWith(error);
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_MAINTENANCE_INTERVAL_MS);
+    await service.waitForSettled();
+    expect(runEventIngressReceiptRetention).toHaveBeenCalledTimes(2);
+    expect(runSessionStartAbortCheck).toHaveBeenCalledTimes(2);
+    await service.stop();
+  });
 });
