@@ -471,9 +471,13 @@ export function createLiveOrchestratorProviderBundle(
           if (sessionIds.length === 0) return [];
           const sql = await dbSqlResolver.resolveSql();
           return await sql`
-            SELECT session_id, node_id, agent_id, model_preset, last_message, session_type
-            FROM sessions
-            WHERE session_id = ANY(${[...sessionIds]}::text[])
+            SELECT s.session_id, s.node_id, s.agent_id, s.model_preset, s.last_message, s.session_type,
+              EXISTS (
+                SELECT 1 FROM session_event_archives a
+                WHERE a.session_id = s.session_id AND a.state IN ('committed', 'thawed')
+              ) AS history_archived
+            FROM sessions s
+            WHERE s.session_id = ANY(${[...sessionIds]}::text[])
           `;
         },
         serializeSessions: (rows) => {

@@ -237,6 +237,7 @@ export function createLiveDbCatalogRepository(
   ): Promise<Record<string, unknown>[]> {
     await agentPortraitRepository.ready();
     const bindingWarnings = await loadSessionBindingWarnings(sql, rows);
+    const historyArchived = await loadHistoryArchivedSessionIds(sql, rows);
     const feedStates = compact
       ? await loadSessionFeedStates(sql, rows)
       : new Map();
@@ -248,6 +249,7 @@ export function createLiveDbCatalogRepository(
       const sessionId = String(row.session_id ?? "");
       const serialized = serializeSessionRow({
         ...row,
+        history_archived: historyArchived.has(sessionId),
         binding_warnings: bindingWarnings.get(sessionId) ?? [],
       }, {
         registry: options.registry,
@@ -266,7 +268,10 @@ export function createLiveDbCatalogRepository(
           }
         : state;
       return compact
-        ? projectSessionFeedSummary(withSessionFeedState(serialized, filteredState))
+        ? {
+            ...projectSessionFeedSummary(withSessionFeedState(serialized, filteredState)),
+            historyArchived: serialized.historyArchived === true,
+          }
         : serialized;
     });
   }
@@ -537,6 +542,25 @@ export function createLiveDbCatalogRepository(
       await sqlResolver.close();
     },
   };
+}
+
+async function loadHistoryArchivedSessionIds(
+  sql: LivePostgresSql,
+  sessionRows: readonly Record<string, unknown>[],
+): Promise<Set<string>> {
+  const sessionIds = sessionRows.flatMap((row) =>
+    typeof row.session_id === "string" && row.session_id.length > 0
+      ? [row.session_id]
+      : [],
+  );
+  if (sessionIds.length === 0) return new Set();
+  const rows = await sql`
+    SELECT DISTINCT session_id
+    FROM session_event_archives
+    WHERE session_id = ANY(${sessionIds}::text[])
+      AND state IN ('committed', 'thawed')
+  `;
+  return new Set(rows.map((row) => String(row.session_id)));
 }
 
 async function loadSessionBindingWarnings(

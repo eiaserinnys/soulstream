@@ -96,7 +96,10 @@ export class SessionSnapshotService {
     const page = filtered
       .slice(offset, offset + limit)
       .map((entry) => normalizedQuery.feed_only === true || normalizedQuery.feed_display === true
-        ? projectSessionFeedSummary(entry.snapshot)
+        ? {
+            ...projectSessionFeedSummary(entry.snapshot),
+            historyArchived: entry.snapshot.historyArchived === true,
+          }
         : entry.snapshot);
     return buildSessionSnapshotListResponse(
       page,

@@ -130,6 +130,8 @@ export function serializeSessionRow(
     lastEventId: firstDefined(row, "last_event_id", "lastEventId") ?? 0,
     lastReadEventId:
       firstDefined(row, "last_read_event_id", "lastReadEventId") ?? 0,
+    historyArchived:
+      firstDefined(row, "history_archived", "historyArchived") === true,
     callerSessionId:
       firstDefined(row, "caller_session_id", "callerSessionId") ?? null,
     predecessorSessionId:
