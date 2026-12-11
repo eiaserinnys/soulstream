@@ -52,15 +52,42 @@ export async function insertRows(sql: SqlClient, table: Table, rows: string[], a
   }
 }
 
+async function currentColumns(sql: SqlClient) {
+  return {
+    events: (await archiveColumns(sql, "events")).map(c => c.name),
+    session_statistics_facts: (await archiveColumns(sql, "session_statistics_facts")).map(c => c.name),
+  };
+}
+
+async function insertPartRows(tx: SqlClient, sessionId: string, parts: ArchivePart[], current: Awaited<ReturnType<typeof currentColumns>>) {
+  for (const part of parts) {
+    await insertRows(tx, "events", part.events, part.header.columns.events, current.events);
+    await insertRows(tx, "session_statistics_facts", part.facts, part.header.columns.session_statistics_facts, current.session_statistics_facts);
+    const [row] = await tx`SELECT count(*)::int AS count FROM events WHERE session_id=${sessionId} AND id BETWEEN ${part.header.firstEventId} AND ${part.header.lastEventId}`;
+    if (row!.count !== part.header.eventCount) throw new ArchiveStorageError("row_count_mismatch", "Restored event count does not match archive");
+  }
+}
+
 export async function restoreParts(sql: SqlClient, sessionId: string, parts: ArchivePart[]) {
-  const current = { events: (await archiveColumns(sql, "events")).map(c => c.name), session_statistics_facts: (await archiveColumns(sql, "session_statistics_facts")).map(c => c.name) };
+  const current = await currentColumns(sql);
   await sql.begin(async tx => {
     await tx`SET LOCAL soulstream.skip_event_search_index = 'on'`;
-    for (const part of parts) {
-      await insertRows(tx as unknown as SqlClient, "events", part.events, part.header.columns.events, current.events);
-      await insertRows(tx as unknown as SqlClient, "session_statistics_facts", part.facts, part.header.columns.session_statistics_facts, current.session_statistics_facts);
-      const [row] = await tx`SELECT count(*)::int AS count FROM events WHERE session_id=${sessionId} AND id BETWEEN ${part.header.firstEventId} AND ${part.header.lastEventId}`;
-      if (row!.count !== part.header.eventCount) throw new ArchiveStorageError("row_count_mismatch", "Restored event count does not match archive");
-    }
+    await insertPartRows(tx as unknown as SqlClient, sessionId, parts, current);
+  });
+}
+
+export async function thawParts(sql: SqlClient, sessionId: string, parts: ArchivePart[]) {
+  const current = await currentColumns(sql);
+  await sql.begin(async tx => {
+    const rows = await tx`SELECT part_seq, state FROM session_event_archives
+      WHERE session_id=${sessionId} ORDER BY part_seq FOR UPDATE`;
+    const expected = parts.map(part => part.header.partSeq);
+    const matches = rows.length === expected.length
+      && rows.every((row, index) => Number(row.part_seq) === expected[index] && row.state === "committed");
+    if (!matches) throw new ArchiveStorageError("state_conflict", "Archive parts changed before restore");
+    await tx`SET LOCAL soulstream.skip_event_search_index = 'on'`;
+    await insertPartRows(tx as unknown as SqlClient, sessionId, parts, current);
+    await tx`UPDATE session_event_archives SET state='thawed', last_accessed_at=now(), updated_at=now()
+      WHERE session_id=${sessionId} AND part_seq = ANY(${tx.array(expected)}::int[])`;
   });
 }
