@@ -305,6 +305,12 @@
       "note": "요청을 받을 때의 카드 상태를 적어 두는 기록 칸으로 이 표가 전이시키지 않는다"
     },
     {
+      "id": "session-event-archives-state",
+      "kind": "value",
+      "store": "pg:session_event_archives.state",
+      "note": "세션 기록 보관 조각의 상태 칸이다. 이 단계에는 쓰는 코드가 없고, 보관과 복원 실행 코드가 생기는 단계에서 kind sql로 옮겨 쓰는 곳을 적는다"
+    },
+    {
       "id": "card-execution-requests-result-state",
       "kind": "value",
       "store": "pg:card_execution_requests.result_state",

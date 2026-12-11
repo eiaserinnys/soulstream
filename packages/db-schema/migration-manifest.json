@@ -36,6 +36,10 @@
     {
       "id": "009_card_supervisor_review.sql",
       "sha256": "b60e34da2059b384097c85120d13f61ad819ca7a60ad15c348ee4d5f33287c7e"
+    },
+    {
+      "id": "010_archive_schema_base.sql",
+      "sha256": "b5740d259b98b64e788b1359e53228b6152a0e3610aada7b9832f80b604a5b28"
     }
   ]
 }

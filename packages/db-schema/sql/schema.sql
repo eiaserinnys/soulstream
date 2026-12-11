@@ -948,6 +948,9 @@ CREATE INDEX IF NOT EXISTS idx_event_ingress_receipts_event
 CREATE INDEX IF NOT EXISTS idx_event_ingress_receipts_created_at
     ON event_ingress_receipts (created_at);
 
+CREATE INDEX IF NOT EXISTS idx_event_ingress_receipts_prunable
+    ON event_ingress_receipts (created_at) WHERE effect_application IS NULL;
+
 CREATE TABLE IF NOT EXISTS session_feed_state (
     session_id                TEXT PRIMARY KEY REFERENCES sessions(session_id) ON DELETE CASCADE,
     attention_revision        INTEGER NOT NULL DEFAULT 0 CHECK (attention_revision >= 0),
@@ -1013,10 +1016,12 @@ CREATE TABLE IF NOT EXISTS board_custom_views (
     updated_event_id   INTEGER,
     created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    FOREIGN KEY (created_session_id, created_event_id)
-        REFERENCES events(session_id, id) ON DELETE SET NULL,
-    FOREIGN KEY (updated_session_id, updated_event_id)
-        REFERENCES events(session_id, id) ON DELETE SET NULL
+    CONSTRAINT board_custom_views_created_session_id_created_event_id_fkey
+        FOREIGN KEY (created_session_id, created_event_id)
+        REFERENCES events(session_id, id) ON DELETE SET NULL (created_event_id),
+    CONSTRAINT board_custom_views_updated_session_id_updated_event_id_fkey
+        FOREIGN KEY (updated_session_id, updated_event_id)
+        REFERENCES events(session_id, id) ON DELETE SET NULL (updated_event_id)
 );
 
 ALTER TABLE board_custom_views ADD COLUMN IF NOT EXISTS title TEXT;
@@ -1041,11 +1046,11 @@ ALTER TABLE board_custom_views ADD CONSTRAINT board_custom_views_updated_session
 ALTER TABLE board_custom_views DROP CONSTRAINT IF EXISTS board_custom_views_created_session_id_created_event_id_fkey;
 ALTER TABLE board_custom_views ADD CONSTRAINT board_custom_views_created_session_id_created_event_id_fkey
     FOREIGN KEY (created_session_id, created_event_id)
-    REFERENCES events(session_id, id) ON DELETE SET NULL;
+    REFERENCES events(session_id, id) ON DELETE SET NULL (created_event_id);
 ALTER TABLE board_custom_views DROP CONSTRAINT IF EXISTS board_custom_views_updated_session_id_updated_event_id_fkey;
 ALTER TABLE board_custom_views ADD CONSTRAINT board_custom_views_updated_session_id_updated_event_id_fkey
     FOREIGN KEY (updated_session_id, updated_event_id)
-    REFERENCES events(session_id, id) ON DELETE SET NULL;
+    REFERENCES events(session_id, id) ON DELETE SET NULL (updated_event_id);
 ALTER TABLE board_custom_views DROP CONSTRAINT IF EXISTS board_custom_views_created_actor_kind_check;
 ALTER TABLE board_custom_views ADD CONSTRAINT board_custom_views_created_actor_kind_check
     CHECK (created_actor_kind IN ('agent','user','system','llm'));
@@ -1226,18 +1231,22 @@ BEGIN
 END;
 $$;
 
+-- Deferred search triggers read this transaction-local setting at commit.
 CREATE OR REPLACE FUNCTION refresh_event_search_terms() RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
 BEGIN
+ IF current_setting('soulstream.skip_event_search_index', true) = 'on' THEN RETURN NULL; END IF;
  IF TG_OP = 'INSERT' AND btrim(COALESCE(NEW.searchable_text, '')) = '' THEN RETURN NULL; END IF;
  INSERT INTO event_search_outbox(session_id, event_id, op) VALUES (NEW.session_id, NEW.id, 'upsert');
  RETURN NULL;
 END;
 $$;
 
+-- Deferred search triggers read this transaction-local setting at commit.
 CREATE OR REPLACE FUNCTION decrement_event_search_corpus_stats() RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
 BEGIN
+ IF current_setting('soulstream.skip_event_search_index', true) = 'on' THEN RETURN NULL; END IF;
  INSERT INTO event_search_outbox(session_id, event_id, op) VALUES (OLD.session_id, OLD.id, 'delete');
  RETURN NULL;
 END;
@@ -3560,12 +3569,15 @@ CREATE TABLE IF NOT EXISTS cards (
     completed_at         TIMESTAMPTZ,
     created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    FOREIGN KEY (created_session_id, created_event_id)
-        REFERENCES events(session_id, id) ON DELETE SET NULL,
-    FOREIGN KEY (updated_session_id, updated_event_id)
-        REFERENCES events(session_id, id) ON DELETE SET NULL,
-    FOREIGN KEY (completed_session_id, completed_event_id)
-        REFERENCES events(session_id, id) ON DELETE SET NULL,
+    CONSTRAINT cards_created_session_id_created_event_id_fkey
+        FOREIGN KEY (created_session_id, created_event_id)
+        REFERENCES events(session_id, id) ON DELETE SET NULL (created_event_id),
+    CONSTRAINT cards_updated_session_id_updated_event_id_fkey
+        FOREIGN KEY (updated_session_id, updated_event_id)
+        REFERENCES events(session_id, id) ON DELETE SET NULL (updated_event_id),
+    CONSTRAINT cards_completed_session_id_completed_event_id_fkey
+        FOREIGN KEY (completed_session_id, completed_event_id)
+        REFERENCES events(session_id, id) ON DELETE SET NULL (completed_event_id),
     CONSTRAINT cards_verification_wait_check CHECK (
         (status = 'awaiting_verification'
             AND wake_at IS NOT NULL AND waiting_for IS NOT NULL
@@ -3669,8 +3681,9 @@ CREATE TABLE IF NOT EXISTS folder_operations (
     payload_json     JSONB NOT NULL DEFAULT '{}'::JSONB,
     reason           TEXT,
     created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    FOREIGN KEY (actor_session_id, actor_event_id)
-        REFERENCES events(session_id, id) ON DELETE SET NULL
+    CONSTRAINT folder_operations_actor_session_id_actor_event_id_fkey
+        FOREIGN KEY (actor_session_id, actor_event_id)
+        REFERENCES events(session_id, id) ON DELETE SET NULL (actor_event_id)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_folder_ops_idem
@@ -3696,10 +3709,10 @@ CREATE TABLE IF NOT EXISTS pages (
     updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT pages_created_event_fkey
         FOREIGN KEY (created_session_id, created_event_id)
-        REFERENCES events(session_id, id) ON DELETE SET NULL,
+        REFERENCES events(session_id, id) ON DELETE SET NULL (created_event_id),
     CONSTRAINT pages_updated_event_fkey
         FOREIGN KEY (updated_session_id, updated_event_id)
-        REFERENCES events(session_id, id) ON DELETE SET NULL
+        REFERENCES events(session_id, id) ON DELETE SET NULL (updated_event_id)
 );
 
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS title TEXT NOT NULL CHECK (btrim(title) <> '');
@@ -3727,11 +3740,11 @@ ALTER TABLE pages ADD CONSTRAINT pages_updated_session_id_fkey
 ALTER TABLE pages DROP CONSTRAINT IF EXISTS pages_created_event_fkey;
 ALTER TABLE pages ADD CONSTRAINT pages_created_event_fkey
     FOREIGN KEY (created_session_id, created_event_id)
-    REFERENCES events(session_id, id) ON DELETE SET NULL;
+    REFERENCES events(session_id, id) ON DELETE SET NULL (created_event_id);
 ALTER TABLE pages DROP CONSTRAINT IF EXISTS pages_updated_event_fkey;
 ALTER TABLE pages ADD CONSTRAINT pages_updated_event_fkey
     FOREIGN KEY (updated_session_id, updated_event_id)
-    REFERENCES events(session_id, id) ON DELETE SET NULL;
+    REFERENCES events(session_id, id) ON DELETE SET NULL (updated_event_id);
 
 ALTER TABLE folders DROP CONSTRAINT IF EXISTS folders_project_page_id_fkey;
 ALTER TABLE folders ADD CONSTRAINT folders_project_page_id_fkey
@@ -3768,10 +3781,10 @@ CREATE TABLE IF NOT EXISTS blocks (
         REFERENCES blocks(page_id, id) ON DELETE CASCADE,
     CONSTRAINT blocks_created_event_fkey
         FOREIGN KEY (created_session_id, created_event_id)
-        REFERENCES events(session_id, id) ON DELETE SET NULL,
+        REFERENCES events(session_id, id) ON DELETE SET NULL (created_event_id),
     CONSTRAINT blocks_updated_event_fkey
         FOREIGN KEY (updated_session_id, updated_event_id)
-        REFERENCES events(session_id, id) ON DELETE SET NULL
+        REFERENCES events(session_id, id) ON DELETE SET NULL (updated_event_id)
 );
 
 ALTER TABLE blocks ADD COLUMN IF NOT EXISTS page_id TEXT NOT NULL;
@@ -3809,11 +3822,11 @@ ALTER TABLE blocks ADD CONSTRAINT blocks_parent_same_page_fkey
 ALTER TABLE blocks DROP CONSTRAINT IF EXISTS blocks_created_event_fkey;
 ALTER TABLE blocks ADD CONSTRAINT blocks_created_event_fkey
     FOREIGN KEY (created_session_id, created_event_id)
-    REFERENCES events(session_id, id) ON DELETE SET NULL;
+    REFERENCES events(session_id, id) ON DELETE SET NULL (created_event_id);
 ALTER TABLE blocks DROP CONSTRAINT IF EXISTS blocks_updated_event_fkey;
 ALTER TABLE blocks ADD CONSTRAINT blocks_updated_event_fkey
     FOREIGN KEY (updated_session_id, updated_event_id)
-    REFERENCES events(session_id, id) ON DELETE SET NULL;
+    REFERENCES events(session_id, id) ON DELETE SET NULL (updated_event_id);
 
 CREATE INDEX IF NOT EXISTS idx_blocks_tree
     ON blocks(page_id, parent_id, position_key, id);
@@ -3904,7 +3917,7 @@ CREATE TABLE IF NOT EXISTS block_operations (
     created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT block_operations_actor_event_fkey
         FOREIGN KEY (actor_session_id, actor_event_id)
-        REFERENCES events(session_id, id) ON DELETE SET NULL,
+        REFERENCES events(session_id, id) ON DELETE SET NULL (actor_event_id),
     CONSTRAINT block_operations_user_actor_check
         CHECK (actor_kind <> 'user' OR actor_user_id IS NOT NULL),
     CONSTRAINT block_operations_version_check
@@ -3940,7 +3953,7 @@ ALTER TABLE block_operations ADD CONSTRAINT block_operations_actor_kind_check
 ALTER TABLE block_operations DROP CONSTRAINT IF EXISTS block_operations_actor_event_fkey;
 ALTER TABLE block_operations ADD CONSTRAINT block_operations_actor_event_fkey
     FOREIGN KEY (actor_session_id, actor_event_id)
-    REFERENCES events(session_id, id) ON DELETE SET NULL;
+    REFERENCES events(session_id, id) ON DELETE SET NULL (actor_event_id);
 ALTER TABLE block_operations DROP CONSTRAINT IF EXISTS block_operations_agent_actor_check;
 ALTER TABLE block_operations DROP CONSTRAINT IF EXISTS block_operations_user_actor_check;
 ALTER TABLE block_operations ADD CONSTRAINT block_operations_user_actor_check
@@ -4387,11 +4400,11 @@ CREATE TABLE IF NOT EXISTS recurring_node_presence (
 ALTER TABLE folders DROP CONSTRAINT IF EXISTS folders_created_session_id_fkey;
 ALTER TABLE folders ADD CONSTRAINT folders_created_session_id_fkey FOREIGN KEY (created_session_id) REFERENCES sessions(session_id) ON DELETE SET NULL;
 ALTER TABLE folders DROP CONSTRAINT IF EXISTS folders_created_event_fkey;
-ALTER TABLE folders ADD CONSTRAINT folders_created_event_fkey FOREIGN KEY (created_session_id, created_event_id) REFERENCES events(session_id,id) ON DELETE SET NULL;
+ALTER TABLE folders ADD CONSTRAINT folders_created_event_fkey FOREIGN KEY (created_session_id, created_event_id) REFERENCES events(session_id,id) ON DELETE SET NULL (created_event_id);
 ALTER TABLE folders DROP CONSTRAINT IF EXISTS folders_completed_session_id_fkey;
 ALTER TABLE folders ADD CONSTRAINT folders_completed_session_id_fkey FOREIGN KEY (completed_session_id) REFERENCES sessions(session_id) ON DELETE SET NULL;
 ALTER TABLE folders DROP CONSTRAINT IF EXISTS folders_completed_event_fkey;
-ALTER TABLE folders ADD CONSTRAINT folders_completed_event_fkey FOREIGN KEY (completed_session_id, completed_event_id) REFERENCES events(session_id,id) ON DELETE SET NULL;
+ALTER TABLE folders ADD CONSTRAINT folders_completed_event_fkey FOREIGN KEY (completed_session_id, completed_event_id) REFERENCES events(session_id,id) ON DELETE SET NULL (completed_event_id);
 
 -- Independent private R2 configurations; no environment fallback.
 INSERT INTO system_settings (setting_key, value, version, updated_by)
@@ -4672,6 +4685,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_node_credentials_active_node
 
 -- Indexes for the ON DELETE SET NULL checks that run when a session or an event is deleted
 -- (migration 160). Kept at the end of the file so the pinned definition lines above stay put.
+CREATE INDEX IF NOT EXISTS idx_blocks_created_event
+    ON blocks (created_session_id, created_event_id) WHERE created_session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_blocks_updated_event
+    ON blocks (updated_session_id, updated_event_id) WHERE updated_session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_pages_created_event
+    ON pages (created_session_id, created_event_id) WHERE created_session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_pages_updated_event
+    ON pages (updated_session_id, updated_event_id) WHERE updated_session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_block_operations_actor_event
+    ON block_operations (actor_session_id, actor_event_id) WHERE actor_session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_board_custom_views_created_event
+    ON board_custom_views (created_session_id, created_event_id) WHERE created_session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_board_custom_views_updated_event
+    ON board_custom_views (updated_session_id, updated_event_id) WHERE updated_session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_folders_created_event
+    ON folders (created_session_id, created_event_id) WHERE created_session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_folders_completed_event
+    ON folders (completed_session_id, completed_event_id) WHERE completed_session_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_folder_operations_actor_session
     ON folder_operations(actor_session_id, actor_event_id)
     WHERE actor_session_id IS NOT NULL;
@@ -4985,3 +5016,51 @@ CREATE TABLE IF NOT EXISTS card_links (
 
 CREATE INDEX IF NOT EXISTS idx_card_links_from ON card_links(from_card_id);
 CREATE INDEX IF NOT EXISTS idx_card_links_to ON card_links(to_card_id);
+
+CREATE TABLE IF NOT EXISTS session_event_archives (
+    session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    part_seq INTEGER NOT NULL CHECK (part_seq >= 0),
+    backend_id TEXT NOT NULL,
+    object_key TEXT NOT NULL,
+    format_version SMALLINT NOT NULL CHECK (format_version > 0),
+    first_event_id INTEGER NOT NULL,
+    last_event_id INTEGER NOT NULL,
+    event_count INTEGER NOT NULL CHECK (event_count >= 0),
+    compressed_bytes BIGINT NOT NULL CHECK (compressed_bytes >= 0),
+    sha256 TEXT NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+    state TEXT NOT NULL CHECK (state IN ('uploading', 'uploaded', 'committed', 'thawed')),
+    last_accessed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (first_event_id <= last_event_id),
+    PRIMARY KEY (session_id, part_seq)
+);
+
+CREATE TABLE IF NOT EXISTS archive_deletion_outbox (
+    id BIGSERIAL PRIMARY KEY,
+    backend_id TEXT NOT NULL,
+    object_key TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    part_seq INTEGER NOT NULL,
+    delete_after TIMESTAMPTZ NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    last_error TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_archive_deletion_outbox_delete_after
+    ON archive_deletion_outbox (delete_after);
+
+CREATE OR REPLACE FUNCTION enqueue_archive_object_deletion() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO archive_deletion_outbox (backend_id, object_key, session_id, part_seq, delete_after)
+    VALUES (OLD.backend_id, OLD.object_key, OLD.session_id, OLD.part_seq, NOW() + INTERVAL '7 days');
+    RETURN OLD;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS session_event_archives_enqueue_deletion ON session_event_archives;
+CREATE TRIGGER session_event_archives_enqueue_deletion
+    BEFORE DELETE ON session_event_archives
+    FOR EACH ROW EXECUTE FUNCTION enqueue_archive_object_deletion();
