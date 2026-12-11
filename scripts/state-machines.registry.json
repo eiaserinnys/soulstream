@@ -306,9 +306,12 @@
     },
     {
       "id": "session-event-archives-state",
-      "kind": "value",
+      "kind": "sql",
       "store": "pg:session_event_archives.state",
-      "note": "세션 기록 보관 조각의 상태 칸이다. 이 단계에는 쓰는 코드가 없고, 보관과 복원 실행 코드가 생기는 단계에서 kind sql로 옮겨 쓰는 곳을 적는다"
+      "values": "orch-server-ts/src/archive/transfer_db.ts#ARCHIVE_STATES",
+      "writers": [
+        "orch-server-ts/src/archive/**"
+      ]
     },
     {
       "id": "card-execution-requests-result-state",

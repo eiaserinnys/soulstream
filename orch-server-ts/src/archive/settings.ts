@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { VersionedSettingStore } from "../settings/versioned_setting_store.js";
 import { ARCHIVE_MARKER, createArchiveMarker, createLocalArchiveStore, filesystemError, validateArchiveRoot } from "./local_store.js";
-import { ArchiveStorageError, createDisabledArchiveStore, sha256, type ArchiveObjectStore } from "./object_store.js";
+import { ArchiveStorageError, sha256, type ArchiveObjectStore } from "./object_store.js";
 import { createS3ArchiveStore } from "./s3_store.js";
 
 const localInput = z.object({ kind: z.literal("local_fs"), rootPath: z.string().min(1) }).strict();
@@ -53,7 +53,9 @@ export function createArchiveStorageSettings(resolveSql: () => Promise<SqlClient
     return result.data;
   }
   function profileFor(input: Exclude<Input, { kind: "none" }>, state: State, count: Map<string, number>): Profile {
-    const previous = state.backends.filter(profile => profile.kind === input.kind).at(-1);
+    const sameLocation = state.backends.find(profile => input.kind === "local_fs" && profile.kind === "local_fs" ? input.rootPath === profile.rootPath
+      : input.kind === "s3" && profile.kind === "s3" && input.endpoint === profile.endpoint && input.bucket === profile.bucket);
+    const previous = sameLocation ?? state.backends.filter(profile => profile.kind === input.kind).at(-1);
     const changed = previous && (input.kind === "local_fs" && previous.kind === "local_fs" ? input.rootPath !== previous.rootPath
       : input.kind === "s3" && previous.kind === "s3" && (input.endpoint !== previous.endpoint || input.bucket !== previous.bucket));
     const fresh = !previous || (!!changed && (count.get(previous.id) ?? 0) > 0);
@@ -136,12 +138,12 @@ export function createArchiveStorageSettings(resolveSql: () => Promise<SqlClient
       if (!profile) throw new ArchiveStorageError("not_found", "Archive storage profile not found");
       return store(profile);
     },
-    async resolveActive(): Promise<ArchiveObjectStore> {
+    async resolveActive(): Promise<{ backendId: string; store: ArchiveObjectStore }> {
       const state = (await read()).value;
-      if (state.activeBackendId === null) return createDisabledArchiveStore();
+      if (state.activeBackendId === null) throw new ArchiveStorageError("storage_disabled", "Archive storage is disabled");
       const profile = state.backends.find(item => item.id === state.activeBackendId);
       if (!profile) throw new ArchiveStorageError("not_found", "Archive storage profile not found");
-      return store(profile);
+      return { backendId: profile.id, store: store(profile) };
     },
   };
 }

@@ -15,6 +15,14 @@ export interface PostgresTestContainerLease {
   stop(): void;
 }
 
+export function startTestContainer(options: {
+  image: string;
+  containerPort: number;
+  env?: Record<string, string>;
+  command?: string[];
+  staleAfterMs?: number;
+}): PostgresTestContainerLease;
+
 export function startPostgresTestContainer(
   options: PostgresTestContainerOptions,
 ): PostgresTestContainerLease;
