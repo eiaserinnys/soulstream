@@ -35,7 +35,7 @@ def none(page, ctx):
     dialog, target = section(page, ctx)
     expect(target.get_by_role('combobox', name='보관 저장소')).to_contain_text('사용하지 않음')
     expect(target.get_by_role('button', name='저장', exact=True)).to_be_visible()
-    assert target.get_by_role('button', name='연결 시험').count() == 0
+    assert target.get_by_role('button', name='연결 확인').count() == 0
     return target
 
 
@@ -59,6 +59,8 @@ def s3(page, ctx):
 def loading(page, ctx):
     dialog, target = section(page, ctx, 'loading')
     expect(target.get_by_role('combobox', name='보관 저장소')).to_be_disabled()
+    expect(target.get_by_role('combobox', name='보관 저장소')).to_contain_text('불러오는 중…')
+    expect(target.get_by_role('button', name='저장', exact=True)).to_have_attribute('aria-disabled', 'true')
     expect(target).to_have_attribute('aria-busy', 'true')
     return target
 
@@ -67,6 +69,8 @@ def failure(page, ctx):
     dialog, target = section(page, ctx, 'failure')
     expect(target.get_by_role('alert')).to_contain_text('설정을 불러오지 못했습니다')
     expect(target.get_by_role('button', name='다시 시도')).to_be_visible()
+    expect(target.get_by_role('combobox', name='보관 저장소')).to_have_text('')
+    expect(target.get_by_role('button', name='저장', exact=True)).to_have_attribute('aria-disabled', 'true')
     return target
 
 
@@ -75,10 +79,10 @@ def check_scene(scene):
         dialog, target = section(page, ctx, scene)
         select(page, target, '로컬 파일 시스템')
         target.get_by_label('폴더 경로').fill(LONG_PATH)
-        target.get_by_role('button', name='연결 시험').click()
+        target.get_by_role('button', name='연결 확인').click()
         if scene == 'checking':
             expect(target.get_by_label('폴더 경로')).to_be_disabled()
-            expect(target.get_by_role('button', name='시험 중…')).to_be_visible()
+            expect(target.get_by_role('button', name='확인 중…')).to_be_visible()
         elif scene == 'check-failure':
             expect(target.get_by_role('alert')).to_contain_text('읽은 내용이 쓴 내용과 다릅니다')
             expect(target.get_by_role('status')).to_contain_text('읽기 대조: 실패')
@@ -146,9 +150,13 @@ def overflow_16(page, ctx):
 def retry_17(page, ctx):
     dialog, target = section(page, ctx, 'failure')
     expect(target.get_by_role('alert')).to_be_visible()
+    retry = target.get_by_role('button', name='다시 시도')
+    retry.click()
+    expect(target).to_have_attribute('aria-busy', 'false')
+    expect(retry).to_be_focused()
     page.evaluate("history.replaceState(null, '', location.pathname + '?sample=settings')")
-    target.get_by_role('button', name='다시 시도').click()
-    expect(target.get_by_role('button', name='저장', exact=True)).to_be_visible()
+    retry.click()
+    expect(target.get_by_role('combobox', name='보관 저장소')).to_be_focused()
     return target
 
 
@@ -161,6 +169,47 @@ def resize_18(page, ctx):
     page.set_viewport_size({'width': 1440, 'height': 1000})
     expect(field).to_have_value(LONG_PATH)
     return target
+
+
+
+def failure_visible(page, ctx):
+    dialog, target = section(page, ctx, 'check-failure')
+    select(page, target, 'S3 호환 (Cloudflare R2 등)')
+    button = target.get_by_role('button', name='연결 확인')
+    button.scroll_into_view_if_needed()
+    button.click()
+    alert = target.get_by_role('alert')
+    expect(alert).to_contain_text('읽은 내용이 쓴 내용과 다릅니다')
+    failed = target.get_by_text('읽기 대조: 실패')
+    expect(failed).to_be_visible()
+    view = dialog.locator('.config-detail').bounding_box()
+    for element in (failed, alert):
+        box = element.bounding_box()
+        assert box['y'] >= view['y'] and box['y'] + box['height'] <= view['y'] + view['height'], (box, view)
+    return target
+
+
+def load_height(page, ctx):
+    dialog, target = section(page, ctx, 'loading')
+    trigger = target.get_by_role('combobox', name='보관 저장소')
+    expect(trigger).to_contain_text('불러오는 중…')
+    height = target.bounding_box()['height']
+    expect(trigger).to_be_enabled(timeout=15000)
+    assert abs(target.bounding_box()['height'] - height) <= 1
+    return target
+
+
+def button_alignment(page, ctx):
+    dialog, target = section(page, ctx)
+    tab = dialog.get_by_test_id('file-storage-tab')
+    for section_node in tab.locator(':scope > section').all():
+        save = section_node.get_by_role('button', name='저장', exact=True)
+        row = save.locator('..')
+        buttons = row.get_by_role('button').all()
+        assert buttons[-1].inner_text() == '저장'
+        rb, sb = row.bounding_box(), save.bounding_box()
+        assert abs((rb['x'] + rb['width']) - (sb['x'] + sb['width'])) <= 1, (rb, sb)
+    return tab
 
 
 def scenario(probe):
@@ -177,7 +226,8 @@ def scenario(probe):
     ]
     for name, fn in [('none', none), ('local', local), ('s3', s3), ('loading', loading), ('failure', failure),
                      ('checking', check_scene('checking')), ('success', check_scene('success')), ('check-failure', check_scene('check-failure')),
-                     ('conflict', save_scene('conflict')), ('in-use', save_scene('in-use')), ('expanded', expanded)]:
+                     ('conflict', save_scene('conflict')), ('in-use', save_scene('in-use')), ('expanded', expanded),
+                     ('s3-failure-visible', failure_visible), ('load-height', load_height), ('button-alignment', button_alignment)]:
         expanded_allow = [{'rule': 'overlap', 'selector': "[data-testid='file-storage-tab'] button[aria-expanded='true'], [data-testid='file-storage-tab'] button[aria-expanded='true'] > span, [data-testid='file-storage-tab'] section:last-child button:not([role='combobox'])", 'why': '공용 Select가 선택 항목을 트리거 위에 맞추어 펼칠 때 뒤의 조작부를 덮음'}] if name == 'expanded' else []
         probe.state(name, fn, widths=[1440, 360], themes=['light', 'dark'], allow=allow + expanded_allow)
     for name, fn, width in [('focus-14', focus_14, 1440), ('keyboard-15', keyboard_15, 1440), ('overflow-16', overflow_16, 360), ('retry-17', retry_17, 1440), ('resize-18', resize_18, 1440)]:

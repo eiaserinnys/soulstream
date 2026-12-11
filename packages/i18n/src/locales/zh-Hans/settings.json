@@ -97,7 +97,7 @@
     },
     "file_storage": {
       "label": "文件存储",
-      "description": "连接用于保存附件的存储服务。"
+      "description": "连接用于保存附件和会话记录的存储服务。"
     },
     "installation": {
       "label": "安装环境",

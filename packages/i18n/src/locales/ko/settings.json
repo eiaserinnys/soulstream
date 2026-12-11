@@ -97,7 +97,7 @@
     },
     "file_storage": {
       "label": "파일 저장소",
-      "description": "첨부 파일을 보관할 저장소를 연결합니다."
+      "description": "첨부 파일과 세션 기록을 보관할 저장소를 연결합니다."
     },
     "installation": {
       "label": "설치 환경",

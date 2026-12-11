@@ -97,7 +97,7 @@
     },
     "file_storage": {
       "label": "File storage",
-      "description": "Connect storage for attachments."
+      "description": "Connect storage for attachments and session history."
     },
     "installation": {
       "label": "Installation",
