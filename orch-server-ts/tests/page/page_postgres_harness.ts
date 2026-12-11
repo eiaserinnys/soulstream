@@ -179,6 +179,24 @@ async function createReducedSchema(sql: ReturnType<typeof postgres>): Promise<vo
       PRIMARY KEY (session_id, id),
       UNIQUE (session_id, dedupe_key)
     );
+    CREATE TABLE session_event_archives (
+      session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+      part_seq INTEGER NOT NULL CHECK (part_seq >= 0),
+      backend_id TEXT NOT NULL,
+      object_key TEXT NOT NULL,
+      format_version SMALLINT NOT NULL CHECK (format_version > 0),
+      first_event_id INTEGER NOT NULL,
+      last_event_id INTEGER NOT NULL,
+      event_count INTEGER NOT NULL CHECK (event_count >= 0),
+      compressed_bytes BIGINT NOT NULL CHECK (compressed_bytes >= 0),
+      sha256 TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('uploading', 'uploaded', 'committed', 'thawed')),
+      last_accessed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CHECK (first_event_id <= last_event_id),
+      PRIMARY KEY (session_id, part_seq)
+    );
     CREATE TABLE session_feed_state (
       session_id TEXT PRIMARY KEY REFERENCES sessions(session_id) ON DELETE CASCADE,
       attention_revision INTEGER NOT NULL DEFAULT 0 CHECK (attention_revision >= 0),

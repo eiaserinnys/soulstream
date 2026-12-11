@@ -208,7 +208,13 @@ export async function listTurnUsage(
         ORDER BY ended.id DESC
         LIMIT 1
       ) END AS ended,
-      CASE WHEN t.kind = 'no_usage' THEN (
+      CASE WHEN t.kind = 'no_usage' AND NOT EXISTS (
+        SELECT 1 FROM session_event_archives archived
+        WHERE archived.session_id = t.session_id
+          AND archived.state = 'committed'
+          AND archived.last_event_id > t.event_id
+          AND (t.turn_next_user_id IS NULL OR archived.first_event_id < t.turn_next_user_id)
+      ) THEN (
         SELECT count(*)::integer
         FROM events tool
         WHERE tool.session_id = t.session_id

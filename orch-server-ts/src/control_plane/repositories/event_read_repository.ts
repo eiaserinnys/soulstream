@@ -6,6 +6,9 @@ import type {
   SessionEventSearchRow,
   SessionReadPeriod,
 } from "@soulstream/mcp-contract";
+import type { ArchiveObjectStorage } from "../../archive/archive_read.js";
+import { readEventStreamRaw, type RawEventStreamRow } from "../../archive/event_stream_read.js";
+import { createArchiveStorageSettings } from "../../archive/settings.js";
 import { projectInputAttachments } from "../../session/attachment_history_projection.js";
 import {
   isPostgresStatementTimeout,
@@ -128,12 +131,17 @@ export class EventSearchDeadlineError extends Error {
 }
 
 export class EventReadRepository {
+  private readonly archiveStorage: ArchiveObjectStorage;
+
   constructor(
     private readonly sql: SqlClient,
     private readonly searchConnectionFactory?: LiveSearchDbConnectionFactory,
     private readonly onSearchCancelError?: (error: unknown) => void,
     private readonly modelCatalog?: ModelCatalogSource,
-  ) {}
+    archiveStorage?: ArchiveObjectStorage,
+  ) {
+    this.archiveStorage = archiveStorage ?? createArchiveStorageSettings(async () => this.sql);
+  }
 
   async countEvents(sessionId: string, signal?: AbortSignal): Promise<number> {
     const rows = await this.runPoolQuery(signal, () =>
@@ -489,10 +497,8 @@ export class EventReadRepository {
   async streamEventsRaw(
     sessionId: string,
     afterId = 0,
-  ): Promise<Array<{ id: number; event_type: string; payload_text: string }>> {
-    return await this.sql<Array<{ id: number; event_type: string; payload_text: string }>>`
-      SELECT * FROM event_stream_raw(${sessionId}, ${afterId})
-    `;
+  ): Promise<RawEventStreamRow[]> {
+    return await readEventStreamRaw(this.sql, this.archiveStorage, sessionId, afterId);
   }
 
   async searchEvents(

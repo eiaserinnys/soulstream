@@ -63,7 +63,11 @@ export class PlannerRepository implements PlannerReadProvider {
   async getSessions(folderId: string, input: PlannerPageInput) {
     const sql = await this.resolver.resolveSql();
     const c = input.cursor ? decodeCursor(input.cursor, "session") : null;
-    const rows = await sql`SELECT s.*, to_char(s.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_cursor
+    const rows = await sql`SELECT s.*, EXISTS (
+        SELECT 1 FROM session_event_archives a
+        WHERE a.session_id = s.session_id AND a.state IN ('committed', 'thawed')
+      ) AS history_archived,
+      to_char(s.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_cursor
       FROM sessions s WHERE (s.folder_id = ${folderId} OR EXISTS (
         SELECT 1 FROM folders f JOIN blocks b ON b.page_id = f.project_page_id
         WHERE f.id = ${folderId} AND b.block_type = 'session_ref' AND b.properties->>'sessionId' = s.session_id

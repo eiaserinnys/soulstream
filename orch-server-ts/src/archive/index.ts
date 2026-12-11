@@ -1,7 +1,8 @@
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import { decodeArchive, encodeArchive, type ArchivePart } from "./archive_format.js";
+import { encodeArchive, type ArchivePart } from "./archive_format.js";
+import { readArchivePart, type ArchiveRow } from "./archive_read.js";
 import { planArchiveChunks } from "./chunk_plan.js";
-import { ArchiveStorageError, sha256, validateBody, validateKey } from "./object_store.js";
+import { ArchiveStorageError, sha256, validateKey } from "./object_store.js";
 import type { createArchiveStorageSettings } from "./settings.js";
 import { archiveColumns, eventSizes, readPart, restoreParts, saveUploading } from "./transfer_db.js";
 
@@ -37,15 +38,8 @@ export async function exportSession(sql: SqlClient, settings: Storage, sessionId
 }
 
 export async function restoreSession(sql: SqlClient, settings: Storage, sessionId: string): Promise<void> {
-  const rows = await sql`SELECT * FROM session_event_archives WHERE session_id=${sessionId} AND state IN ('uploaded','committed','thawed') ORDER BY part_seq`;
+  const rows = await sql<ArchiveRow[]>`SELECT * FROM session_event_archives WHERE session_id=${sessionId} AND state IN ('uploaded','committed','thawed') ORDER BY part_seq`;
   const parts: ArchivePart[] = [];
-  for (const row of rows) {
-    const store = await settings.resolve(String(row.backend_id));
-    const bytes = await store.get(String(row.object_key));
-    if (!bytes) throw new ArchiveStorageError("not_found", "Archive object not found");
-    validateBody(bytes, { byteSize: Number(row.compressed_bytes), sha256: String(row.sha256) });
-    parts.push(await decodeArchive(bytes, { sessionId, partSeq: Number(row.part_seq), firstEventId: Number(row.first_event_id),
-      lastEventId: Number(row.last_event_id), eventCount: Number(row.event_count), format: Number(row.format_version) }));
-  }
+  for (const row of rows) parts.push(await readArchivePart(settings, row));
   await restoreParts(sql, sessionId, parts);
 }
