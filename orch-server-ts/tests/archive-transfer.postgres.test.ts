@@ -105,6 +105,18 @@ describe("archive transfer", () => {
     expect(updated!.state).toBe("uploaded"); expect(updated!.object_key).not.toBe(old!.object_key);
     const queued = await db.sql`SELECT object_key FROM archive_deletion_outbox WHERE session_id='Retry'`;
     expect(queued.map(row => row.object_key)).toEqual([old!.object_key]);
+    const other = await mkdtemp(join(tmpdir(), "archive-retry-"));
+    try {
+      await configure({ kind: "local_fs", rootPath: other });
+      await exportSession(db.sql, settings, "Retry");
+      const pending = await db.sql`SELECT 1 FROM archive_deletion_outbox WHERE backend_id=${updated!.backend_id} AND object_key=${updated!.object_key}`;
+      expect(pending).toHaveLength(1);
+      await configure({ kind: "local_fs", rootPath: root });
+      await exportSession(db.sql, settings, "Retry");
+      const [restored] = await db.sql`SELECT * FROM session_event_archives WHERE session_id='Retry'`;
+      expect(restored!.backend_id).toBe(updated!.backend_id);
+      expect(await db.sql`SELECT 1 FROM archive_deletion_outbox WHERE backend_id=${restored!.backend_id} AND object_key=${restored!.object_key}`).toHaveLength(0);
+    } finally { await rm(other, { recursive: true, force: true }); }
   });
   it("uses defaults for columns added after export", async () => {
     await db.sql`INSERT INTO sessions(session_id) VALUES ('New_column')`;

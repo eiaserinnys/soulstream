@@ -31,6 +31,7 @@ export async function readPart(sql: SqlClient, sessionId: string, first: number,
 
 export async function saveUploading(sql: SqlClient, row: { sessionId: string; partSeq: number; backendId: string; key: string; first: number; last: number; count: number; bytes: number; hash: string }) {
   await sql.begin(async tx => {
+    await tx`DELETE FROM archive_deletion_outbox WHERE backend_id=${row.backendId} AND object_key=${row.key}`;
     await tx`INSERT INTO archive_deletion_outbox (backend_id,object_key,session_id,part_seq,delete_after)
       SELECT backend_id,object_key,session_id,part_seq,now()+interval '7 days' FROM session_event_archives
       WHERE session_id=${row.sessionId} AND part_seq=${row.partSeq} AND (backend_id<>${row.backendId} OR object_key<>${row.key})`;

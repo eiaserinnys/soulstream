@@ -53,7 +53,9 @@ export function createArchiveStorageSettings(resolveSql: () => Promise<SqlClient
     return result.data;
   }
   function profileFor(input: Exclude<Input, { kind: "none" }>, state: State, count: Map<string, number>): Profile {
-    const previous = state.backends.filter(profile => profile.kind === input.kind).at(-1);
+    const sameLocation = state.backends.find(profile => input.kind === "local_fs" && profile.kind === "local_fs" ? input.rootPath === profile.rootPath
+      : input.kind === "s3" && profile.kind === "s3" && input.endpoint === profile.endpoint && input.bucket === profile.bucket);
+    const previous = sameLocation ?? state.backends.filter(profile => profile.kind === input.kind).at(-1);
     const changed = previous && (input.kind === "local_fs" && previous.kind === "local_fs" ? input.rootPath !== previous.rootPath
       : input.kind === "s3" && previous.kind === "s3" && (input.endpoint !== previous.endpoint || input.bucket !== previous.bucket));
     const fresh = !previous || (!!changed && (count.get(previous.id) ?? 0) > 0);

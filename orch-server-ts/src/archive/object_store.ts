@@ -20,7 +20,3 @@ export function validateBody(body: Uint8Array, options: { byteSize: number; sha2
   if (body.byteLength !== options.byteSize) throw new ArchiveStorageError("size_mismatch", "Archive object size mismatch");
   if (sha256(body) !== options.sha256) throw new ArchiveStorageError("hash_mismatch", "Archive object hash mismatch");
 }
-export function createDisabledArchiveStore(): ArchiveObjectStore {
-  const disabled = async (): Promise<never> => { throw new ArchiveStorageError("storage_disabled", "Archive storage is disabled"); };
-  return { put: disabled, head: disabled, get: disabled, delete: disabled };
-}
