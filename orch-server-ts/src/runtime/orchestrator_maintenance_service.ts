@@ -31,6 +31,8 @@ export type OrchestratorMaintenanceServiceOptions = {
   readonly onSessionStartAbortCheckError?: (error: unknown) => void;
   readonly runEventIngressReceiptRetention?: () => Promise<void>;
   readonly onEventIngressReceiptRetentionError?: (error: unknown) => void;
+  readonly runEventSearchIndexPruning?: () => Promise<void>;
+  readonly onEventSearchIndexPruningError?: (error: unknown) => void;
   readonly intervalMs?: number;
   readonly nowMs?: () => number;
 };
@@ -53,6 +55,7 @@ export class OrchestratorMaintenanceService {
   private childSessionCheck: Promise<void> | undefined;
   private sessionStartAbortCheck: Promise<void> | undefined;
   private eventIngressReceiptRetention: Promise<void> | undefined;
+  private eventSearchIndexPruning: Promise<void> | undefined;
 
   constructor(private readonly options: OrchestratorMaintenanceServiceOptions) {
     this.intervalMs = options.intervalMs ?? ORCHESTRATOR_MAINTENANCE_INTERVAL_MS;
@@ -84,6 +87,7 @@ export class OrchestratorMaintenanceService {
       this.childSessionCheck,
       this.sessionStartAbortCheck,
       this.eventIngressReceiptRetention,
+      this.eventSearchIndexPruning,
     ]);
   }
 
@@ -113,6 +117,7 @@ export class OrchestratorMaintenanceService {
     this.runChildSessionCheckOnce();
     this.runSessionStartAbortCheckOnce();
     this.runEventIngressReceiptRetentionOnce();
+    this.runEventSearchIndexPruningOnce();
   }
 
   private runDeliveryRecoveryOnce(): void {
@@ -159,6 +164,17 @@ export class OrchestratorMaintenanceService {
         if (this.eventIngressReceiptRetention === running) this.eventIngressReceiptRetention = undefined;
       });
     this.eventIngressReceiptRetention = running;
+  }
+
+  private runEventSearchIndexPruningOnce(): void {
+    const run = this.options.runEventSearchIndexPruning;
+    if (!run || this.eventSearchIndexPruning) return;
+    const running = run()
+      .catch((error: unknown) => this.options.onEventSearchIndexPruningError?.(error))
+      .finally(() => {
+        if (this.eventSearchIndexPruning === running) this.eventSearchIndexPruning = undefined;
+      });
+    this.eventSearchIndexPruning = running;
   }
 
   private logMemoryIfDue(stats: OrchestratorMaintenanceSweepStats): void {

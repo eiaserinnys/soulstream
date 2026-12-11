@@ -10,6 +10,7 @@ const origin = z.string().refine(value => {
 const schemas = {
   publish_origins: z.object({ origins: z.array(origin).refine(values => new Set(values.map(value => { try { return new URL(value).origin.toLowerCase(); } catch { return value; } })).size === values.length, "Duplicate origin") }).strict(),
   skill_catalogs: z.object({ skillCatalogNodeId: z.string().uuid().nullable(), domainCatalogNodeId: z.string().uuid().nullable() }).strict(),
+  search_index_retention: z.object({ toolIndexRetentionDays: z.number().int().positive().max(3650).nullable() }).strict(),
   system_timezone: z.object({ timezone: z.string().trim().min(1).refine(value => {
     try { new Intl.DateTimeFormat("en", { timeZone: value }); return true; } catch { return false; }
   }, "Expected an IANA timezone") }).strict(),
@@ -59,6 +60,7 @@ export class InstallationSettings {
   close(): void { this.store.close(); }
   publishOrigins = (): string[] => (this.cache.publish_origins?.value as z.infer<typeof schemas.publish_origins> | undefined)?.origins ?? [];
   skillCatalogs = (): Catalogs => (this.cache.skill_catalogs?.value as Catalogs | undefined) ?? { skillCatalogNodeId: null, domainCatalogNodeId: null };
+  searchIndexRetentionDays = (): number | null => (this.cache.search_index_retention?.value as z.infer<typeof schemas.search_index_retention> | undefined)?.toolIndexRetentionDays ?? null;
   systemTimezone = (): string => (this.cache.system_timezone?.value as z.infer<typeof schemas.system_timezone> | undefined)?.timezone ?? "UTC";
   refresh(): Promise<void> {
     return this.store.refresh("Failed to refresh installation settings", async read => {

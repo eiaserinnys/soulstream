@@ -81,6 +81,7 @@ import {
   type EventSessionEffectApplier,
 } from "./node/event_ingress_repository.js";
 import { FileEventIngressDeadLetterStore } from "./node/event_ingress_dead_letter_store.js";
+import { pruneEventSearchIndex } from "./runtime/event_search_index_pruning.js";
 import { deleteExpiredEventIngressReceipts } from "./node/event_ingress_receipt_retention.js";
 import {
   queryEventIngressDeliveryLatency,
@@ -1479,6 +1480,13 @@ export async function createLiveProductionApplication(
     },
     onEventIngressReceiptRetentionError: (error) => {
       context.warn(warningMessage("event ingress receipt retention failed", error));
+    },
+    runEventSearchIndexPruning: async () => {
+      const enqueued = await pruneEventSearchIndex(await resolveSqlClient(), installationSettings);
+      if (enqueued > 0) app.log.info({ enqueued }, "Event search index pruning queued");
+    },
+    onEventSearchIndexPruningError: (error) => {
+      context.warn(warningMessage("event search index pruning failed", error));
     },
     onInfo: (event) => {
       app.log.info({ runtimeMemory: event }, "Orchestrator runtime memory");

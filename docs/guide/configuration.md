@@ -223,3 +223,9 @@ The `enabled` and `preferred_model_presets` keys of `orch-server-ts/config/turn-
 The orchestrator reads `messaging_policy` in `system_settings`. Set its JSON value to `{"mode":"connected"}` to limit agent messages to the caller chain, the current assignees of linked cards, the coordinator, and enabled persistent sessions. Restricted sessions can message only sessions in their caller chain. A missing setting or `{"mode":"open"}` retains the default behavior. With `connected`, people can edit links via `PUT /api/cards/:id/links` and the coordinator can use `set_card_links`.
 
 Deploy the orchestrator before the workers. Enable `connected` only after all nodes run a version that supports it and the delivery ledger is enabled on every execution node. The orchestrator checks recipients at ledger admission. `dispatch_work` follow-ups and `send_message_to_coordinator` are exempt from this check. On nodes using emergency legacy mode (`CLAUDE_SESSION_RUNTIME_V2_ENABLED=false`), same-node sends bypass the ledger and therefore bypass the `connected` restriction.
+
+## Search index retention
+
+Tool output search indexes (`tool_result`, `tool_start`, and `thinking`) are retained without a time limit by default. Authenticated users and agent sessions can use `GET` and `PUT /api/admin/settings/search-index-retention` to manage the setting. A PUT body has the form `{"value":{"toolIndexRetentionDays":30},"expectedVersion":0}`; use `null` for unlimited retention and the current version for updates.
+
+Only search indexes are removed; event records remain. Increasing the retention period does not restore indexes already removed. Duplicate `complete` and `result` search indexes are removed independently of this setting.
