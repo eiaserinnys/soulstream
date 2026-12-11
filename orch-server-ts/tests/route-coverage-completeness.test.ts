@@ -200,6 +200,7 @@ function createAllOptInRouteApp() {
     scheduleHostRoutes: { repositoryProvider: async () => inert as never, authBearerToken: "test-token", nodeCredentials: null },
     adminUsersRoutes: inert,
     r2SettingsRoutes: inert,
+    archiveStorageRoutes: inert,
     mcpCentralRoutes: { service: inert as never, provider: inert as never },
     atomRoutes: inert,
     authRoutes: inert,

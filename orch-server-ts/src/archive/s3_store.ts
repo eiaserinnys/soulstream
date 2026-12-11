@@ -1,18 +1,24 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import ipaddr from "ipaddr.js";
-import { signedFetch, type R2BoardAssetStorageConfig, type SignInput } from "../runtime/live_board_asset_storage.js";
+import { objectUrl, signedFetch, type R2BoardAssetStorageConfig, type SignInput } from "../runtime/live_board_asset_storage.js";
 import { ArchiveStorageError, type ArchiveObjectStore, validateBody, validateKey } from "./object_store.js";
 
 export type S3ArchiveConfig = R2BoardAssetStorageConfig & { region: string; forcePathStyle: boolean };
 type Lookup = (hostname: string) => Promise<{ address: string; family: number }[]>;
 const resolve: Lookup = hostname => lookup(hostname, { all: true });
-export async function validateS3Endpoint(endpoint: string, resolveHost: Lookup = resolve): Promise<void> {
+function endpointUrl(endpoint: string): URL {
   let url: URL;
-  try { url = new URL(endpoint); } catch { throw new ArchiveStorageError("network", "Invalid S3 endpoint"); }
+  try { url = new URL(endpoint); } catch { throw new ArchiveStorageError("invalid_endpoint", "Invalid S3 endpoint"); }
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-    throw new ArchiveStorageError("network", "S3 endpoint must be an HTTP or HTTPS origin");
+    throw new ArchiveStorageError("invalid_endpoint", "S3 endpoint must be an HTTP or HTTPS origin");
   }
+  return url;
+}
+export async function validateS3Endpoint(endpoint: string, resolveHost: Lookup = resolve): Promise<void> {
+  await validateS3Address(endpointUrl(endpoint), resolveHost);
+}
+async function validateS3Address(url: URL, resolveHost: Lookup = resolve): Promise<void> {
   const host = url.hostname.replace(/^\[|\]$/g, "");
   let addresses: { address: string; family: number }[];
   try { addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await resolveHost(host); }
@@ -32,7 +38,8 @@ export async function validateS3Endpoint(endpoint: string, resolveHost: Lookup =
 }
 export function createS3ArchiveStore(config: S3ArchiveConfig): ArchiveObjectStore {
   async function request(input: SignInput): Promise<Response> {
-    await validateS3Endpoint(config.endpoint);
+    endpointUrl(config.endpoint);
+    await validateS3Address(objectUrl(config, input.storageKey));
     let response: Response;
     try { response = await signedFetch(config, input); }
     catch (error) { throw new ArchiveStorageError((error as Error).name === "TimeoutError" ? "timeout" : "network", "S3 request failed"); }

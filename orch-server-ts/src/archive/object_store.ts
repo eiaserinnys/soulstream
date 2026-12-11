@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export type ArchiveErrorCode = "storage_disabled" | "invalid_key" | "hash_mismatch" | "size_mismatch" | "marker_missing" | "symlink_rejected" | "low_disk_space" | "ssrf_blocked" | "http_not_allowed" | "auth_failed" | "not_found" | "timeout" | "network";
+export type ArchiveErrorCode = "storage_disabled" | "invalid_key" | "hash_mismatch" | "size_mismatch" | "invalid_root" | "marker_missing" | "symlink_rejected" | "low_disk_space" | "invalid_endpoint" | "ssrf_blocked" | "http_not_allowed" | "auth_failed" | "not_found" | "timeout" | "network";
 export class ArchiveStorageError extends Error {
   constructor(readonly code: ArchiveErrorCode, message: string) { super(message); this.name = "ArchiveStorageError"; }
 }

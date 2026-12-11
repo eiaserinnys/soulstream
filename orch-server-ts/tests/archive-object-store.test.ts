@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readdir, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalArchiveStore } from "../src/archive/local_store.js";
 import { createS3ArchiveStore, validateS3Endpoint } from "../src/archive/s3_store.js";
 import { objectUrl } from "../src/runtime/live_board_asset_storage.js";
@@ -58,6 +58,21 @@ describe("archive object stores", () => {
       expect(server.requests[0]!.authorization).toContain("/us-east-1/s3/aws4_request");
       expect(objectUrl({ ...config, endpoint: "https://example.com", forcePathStyle: false }, "key").toString()).toBe("https://bucket.example.com/key");
     } finally { await server.close(); }
+  });
+  it("rejects relative and missing local roots", async () => {
+    await expect(createLocalArchiveStore("relative-path").get("file")).rejects.toMatchObject({ code: "invalid_root" });
+    await expect(createLocalArchiveStore(join(await root(), "missing")).get("file")).rejects.toMatchObject({ code: "invalid_root" });
+  });
+  it("blocks a virtual-host bucket that changes the actual destination", async () => {
+    const server = await fakeS3();
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const store = createS3ArchiveStore({ endpoint: server.endpoint, bucket: "169.254.169.254/", region: "auto", forcePathStyle: false, accessKeyId: "access", secretAccessKey: "secret" });
+      await expect(store.put("file", bytes, info)).rejects.toMatchObject({ code: "ssrf_blocked" });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(server.requests).toHaveLength(0);
+    } finally { vi.unstubAllGlobals(); await server.close(); }
   });
   it("blocks metadata and public HTTP but permits loopback HTTP", async () => {
     const server = await fakeS3();

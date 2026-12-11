@@ -4,13 +4,13 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { VersionedSettingStore } from "../settings/versioned_setting_store.js";
-import { ARCHIVE_MARKER, createArchiveMarker, createLocalArchiveStore, validateArchiveRoot } from "./local_store.js";
+import { ARCHIVE_MARKER, createArchiveMarker, createLocalArchiveStore, filesystemError, validateArchiveRoot } from "./local_store.js";
 import { ArchiveStorageError, createDisabledArchiveStore, sha256, type ArchiveObjectStore } from "./object_store.js";
 import { createS3ArchiveStore } from "./s3_store.js";
 
 const localInput = z.object({ kind: z.literal("local_fs"), rootPath: z.string().min(1) }).strict();
 const s3Input = z.object({ kind: z.literal("s3"), endpoint: z.string().min(1), region: z.string().min(1).default("auto"),
-  bucket: z.string().min(1), forcePathStyle: z.boolean().default(true), accessKeyId: z.string().min(1), secretAccessKey: z.string().min(1).optional() }).strict();
+  bucket: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,254}$/), forcePathStyle: z.boolean().default(true), accessKeyId: z.string().min(1), secretAccessKey: z.string().min(1).optional() }).strict();
 const inputSchema = z.discriminatedUnion("kind", [z.object({ kind: z.literal("none") }).strict(), localInput, s3Input]);
 type Input = z.infer<typeof inputSchema>;
 type LocalProfile = z.infer<typeof localInput> & { id: string; createdAt: string };
@@ -70,7 +70,7 @@ export function createArchiveStorageSettings(resolveSql: () => Promise<SqlClient
     if (profile.kind !== "local_fs") return null;
     try {
       const sql = await resolveSql();
-      const [address] = await sql`SELECT inet_server_addr()::text AS address`;
+      const [address] = await sql`SELECT host(inet_server_addr()) AS address`;
       if (address?.address && !["127.0.0.1", "::1"].includes(address.address)) return null;
       const rows = await sql`SHOW data_directory`;
       return (await stat(rows[0]!.data_directory)).dev === (await stat(profile.rootPath)).dev;
@@ -98,7 +98,7 @@ export function createArchiveStorageSettings(resolveSql: () => Promise<SqlClient
       if (!proceed && !(i === 3 && putSucceeded)) continue;
       const start = Date.now(); const step = steps[i]!;
       try { await actions[i]!(); step.ok = true; }
-      catch (error) { proceed = false; const known = error instanceof ArchiveStorageError ? error : new ArchiveStorageError("network", "Archive storage connection failed");
+      catch (error) { proceed = false; const known = filesystemError(error);
         step.error = { code: known.code, message: known.message }; }
       step.durationMs = Date.now() - start;
     }

@@ -8,21 +8,31 @@ export const ARCHIVE_MARKER = ".soulstream-archive-root";
 const MIN_FREE_BYTES = 1024 ** 3;
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 
+export function filesystemError(error: unknown): ArchiveStorageError {
+  if (error instanceof ArchiveStorageError) return error;
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === "ELOOP") return new ArchiveStorageError("symlink_rejected", "Archive path contains a symbolic link");
+  if (["EACCES", "EPERM", "EROFS"].includes(code ?? "")) return new ArchiveStorageError("auth_failed", "Archive filesystem access denied");
+  if (["ENOSPC", "EDQUOT"].includes(code ?? "")) return new ArchiveStorageError("low_disk_space", "Insufficient archive disk space");
+  return new ArchiveStorageError("network", "Archive filesystem operation failed");
+}
 export async function validateArchiveRoot(rootPath: string): Promise<void> {
-  if (!isAbsolute(rootPath)) throw new ArchiveStorageError("symlink_rejected", "Archive root must be an absolute directory");
+  if (!isAbsolute(rootPath)) throw new ArchiveStorageError("invalid_root", "Archive root must be an absolute directory");
   try {
-    if (await realpath(rootPath) !== rootPath || !(await lstat(rootPath)).isDirectory()) {
-      throw new ArchiveStorageError("symlink_rejected", "Archive root must be a real directory");
-    }
+    const resolved = await realpath(rootPath);
+    if (resolved !== rootPath) throw new ArchiveStorageError("symlink_rejected", "Archive root contains a symbolic link");
+    if (!(await lstat(rootPath)).isDirectory()) throw new ArchiveStorageError("invalid_root", "Archive root must be a directory");
   } catch (error) {
-    if (missing(error)) throw new ArchiveStorageError("marker_missing", "Archive root marker is missing");
-    throw error;
+    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw new ArchiveStorageError("invalid_root", "Archive root must exist and be a directory");
+    throw filesystemError(error);
   }
 }
 export async function createArchiveMarker(rootPath: string): Promise<void> {
-  await validateArchiveRoot(rootPath);
-  const handle = await open(join(rootPath, ARCHIVE_MARKER), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-  try { await handle.sync(); } finally { await handle.close(); }
+  try {
+    await validateArchiveRoot(rootPath);
+    const handle = await open(join(rootPath, ARCHIVE_MARKER), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+    try { await handle.sync(); } finally { await handle.close(); }
+  } catch (error) { throw filesystemError(error); }
 }
 export function createLocalArchiveStore(rootPath: string): ArchiveObjectStore {
   async function pathFor(key: string, create: boolean): Promise<string | null> {
@@ -43,7 +53,14 @@ export function createLocalArchiveStore(rootPath: string): ArchiveObjectStore {
         if (entry.isSymbolicLink()) throw new ArchiveStorageError("symlink_rejected", "Archive path contains a symbolic link");
       } catch (error) {
         if (!missing(error)) throw error;
-        if (i < parts.length - 1 && create) { await mkdir(current); continue; }
+        if (i < parts.length - 1 && create) {
+          try { await mkdir(current); }
+          catch (mkdirError) {
+            if ((mkdirError as NodeJS.ErrnoException).code !== "EEXIST") throw mkdirError;
+            if ((await lstat(current)).isSymbolicLink()) throw new ArchiveStorageError("symlink_rejected", "Archive path contains a symbolic link");
+          }
+          continue;
+        }
         if (i < parts.length - 1) return null;
       }
     }
@@ -58,15 +75,13 @@ export function createLocalArchiveStore(rootPath: string): ArchiveObjectStore {
   }
   async function run<T>(operation: () => Promise<T>): Promise<T> {
     try { return await operation(); } catch (error) {
-      if (error instanceof ArchiveStorageError) throw error;
-      if ((error as NodeJS.ErrnoException).code === "ELOOP") throw new ArchiveStorageError("symlink_rejected", "Archive path contains a symbolic link");
-      throw new ArchiveStorageError("network", "Archive filesystem operation failed");
+      throw filesystemError(error);
     }
   }
   return {
     async put(key, body, options) { return run(async () => {
+      validateKey(key); validateBody(body, options);
       const path = (await pathFor(key, true))!;
-      validateBody(body, options);
       const space = await statfs(rootPath);
       if (space.bavail * space.bsize < MIN_FREE_BYTES) throw new ArchiveStorageError("low_disk_space", "Insufficient archive disk space");
       const temp = `${path}.${randomUUID()}.tmp`;
