@@ -34,6 +34,7 @@ function harness(options: { failFor?: string } = {}) {
       pas("default-unset", DEFAULT_PAS_AGENT),
       pas("default-off", DEFAULT_PAS_AGENT, { notify_node_connected: false }),
       pas("other-unset", OTHER_PAS_AGENT),
+      pas("other-off", OTHER_PAS_AGENT, { notify_node_connected: false }),
       pas("other-on", OTHER_PAS_AGENT, { notify_node_connected: true }),
     ],
     defaultPasAgentId: () => DEFAULT_PAS_AGENT,
@@ -56,6 +57,11 @@ function harness(options: { failFor?: string } = {}) {
     const event: NodeRegistryEvent = { type: "node_registered", nodeId, connectionId };
     service.acceptNodeEvents([event]);
   };
+  const unregister = (nodeId: string, connectionId: string, reason = "connection_closed") => {
+    connections.delete(nodeId);
+    const event: NodeRegistryEvent = { type: "node_unregistered", nodeId, connectionId, reason };
+    service.acceptNodeEvents([event]);
+  };
   const advance = async (ms: number) => {
     now += ms;
     for (const timer of timers.splice(0)) {
@@ -64,10 +70,50 @@ function harness(options: { failFor?: string } = {}) {
     }
     await new Promise((resolve) => setImmediate(resolve));
   };
-  return { register, advance, connections, delivered, warnings };
+  return { register, unregister, advance, connections, delivered, warnings };
 }
 
 describe("PersistentNodeConnectNotifier", () => {
+  it("notifies enabled sessions once after a node has been disconnected for 300 seconds", async () => {
+    const h = harness();
+    h.unregister("node-a", "node-a:1");
+    await h.advance(299_000);
+    expect(h.delivered).toEqual([]);
+    await h.advance(1_000);
+
+    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["default-unset", "other-on"]);
+    expect(h.delivered[0]!.text.split("\n")[0]).toMatch(/^\[노드 단절\].*node-a/);
+    expect(h.delivered[0]!.deliveryId).toBe("node-disconnected:node-a:node-a:1:default-unset");
+    await h.advance(300_000);
+    expect(h.delivered).toHaveLength(2);
+  });
+
+  it("cancels a pending disconnect on reconnect and waits 300 seconds from the next disconnect", async () => {
+    const h = harness();
+    h.unregister("node-a", "node-a:1");
+    await h.advance(30_000);
+    h.register("node-a", "node-a:2");
+    await h.advance(30_000);
+    h.unregister("node-a", "node-a:2");
+    await h.advance(240_000);
+    expect(h.delivered).toEqual([]);
+    await h.advance(59_999);
+    expect(h.delivered).toEqual([]);
+    await h.advance(1);
+    expect(h.delivered.map((delivery) => delivery.deliveryId)).toEqual([
+      "node-disconnected:node-a:node-a:2:default-unset",
+      "node-disconnected:node-a:node-a:2:other-on",
+    ]);
+  });
+
+  it("does not notify explicitly disabled or unset non-default sessions", async () => {
+    const h = harness();
+    h.unregister("node-a", "node-a:1");
+    await h.advance(300_000);
+    expect(h.delivered.map((delivery) => delivery.callerSessionId)).toEqual(["default-unset", "other-on"]);
+    expect(h.delivered.some((delivery) => ["default-off", "other-off", "other-unset"].includes(delivery.callerSessionId))).toBe(false);
+  });
+
   it("notifies the PAS whose effective setting is on once the connection settles: unset default PAS and explicit on", async () => {
     const h = harness();
     await h.advance(PERSISTENT_NODE_CONNECT_BOOT_GRACE_MS);
