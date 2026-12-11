@@ -125,6 +125,7 @@ import {
   createOrchestratorRuntimeServices,
   type OrchestratorRuntimeServices,
 } from "./runtime/composition.js";
+import { purgeArchiveDeletions } from "./archive/index.js";
 import { createArchiveStorageSettings } from "./archive/settings.js";
 import { createR2StorageResolver } from "./runtime/r2_storage_resolver.js";
 import { readR2Settings, updateR2Settings } from "./system/r2_settings.js";
@@ -1145,6 +1146,7 @@ export async function createLiveProductionApplication(
     get nodeId() { return installationSettings.skillCatalogs().skillCatalogNodeId ?? ""; },
     get catalogsNodeId() { return installationSettings.skillCatalogs().domainCatalogNodeId ?? ""; },
     typesafeApiKey: config.typesafe_api_key, httpClient: createLiveAtomHttpClient({ timeoutMs: 30_000 }) };
+  const archiveStorageSettings = createArchiveStorageSettings(resolveSqlClient);
   const app = createApp({
     oauthRoutes: {
       issuer: config.soulstream_public_url,
@@ -1287,7 +1289,7 @@ export async function createLiveProductionApplication(
         ),
       }),
     },
-    archiveStorageRoutes: { ...adminAccess, ...createArchiveStorageSettings(resolveSqlClient) },
+    archiveStorageRoutes: { ...adminAccess, ...archiveStorageSettings },
     r2SettingsRoutes: {
       ...adminAccess,
       getSettings: async purpose => readR2Settings(await resolveSqlClient(), purpose),
@@ -1489,6 +1491,14 @@ export async function createLiveProductionApplication(
     },
     onEventSearchIndexPruningError: (error) => {
       context.warn(warningMessage("event search index pruning failed", error));
+    },
+    runArchiveDeletionPurge: async () => {
+      const purged = await purgeArchiveDeletions(await resolveSqlClient(), archiveStorageSettings, { now: new Date(), batchSize: 100 });
+      if (purged.failed > 0) app.log.warn(purged, "Archive deletion purge left failed rows");
+      else if (purged.deleted + purged.queueOnlyDeleted > 0) app.log.info(purged, "Archive deletion purge finished");
+    },
+    onArchiveDeletionPurgeError: (error) => {
+      context.warn(warningMessage("archive deletion purge failed", error));
     },
     onInfo: (event) => {
       app.log.info({ runtimeMemory: event }, "Orchestrator runtime memory");

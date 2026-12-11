@@ -33,6 +33,8 @@ export type OrchestratorMaintenanceServiceOptions = {
   readonly onEventIngressReceiptRetentionError?: (error: unknown) => void;
   readonly runEventSearchIndexPruning?: () => Promise<void>;
   readonly onEventSearchIndexPruningError?: (error: unknown) => void;
+  readonly runArchiveDeletionPurge?: () => Promise<void>;
+  readonly onArchiveDeletionPurgeError?: (error: unknown) => void;
   readonly intervalMs?: number;
   readonly nowMs?: () => number;
 };
@@ -56,6 +58,7 @@ export class OrchestratorMaintenanceService {
   private sessionStartAbortCheck: Promise<void> | undefined;
   private eventIngressReceiptRetention: Promise<void> | undefined;
   private eventSearchIndexPruning: Promise<void> | undefined;
+  private archiveDeletionPurge: Promise<void> | undefined;
 
   constructor(private readonly options: OrchestratorMaintenanceServiceOptions) {
     this.intervalMs = options.intervalMs ?? ORCHESTRATOR_MAINTENANCE_INTERVAL_MS;
@@ -88,6 +91,7 @@ export class OrchestratorMaintenanceService {
       this.sessionStartAbortCheck,
       this.eventIngressReceiptRetention,
       this.eventSearchIndexPruning,
+      this.archiveDeletionPurge,
     ]);
   }
 
@@ -118,6 +122,7 @@ export class OrchestratorMaintenanceService {
     this.runSessionStartAbortCheckOnce();
     this.runEventIngressReceiptRetentionOnce();
     this.runEventSearchIndexPruningOnce();
+    this.runArchiveDeletionPurgeOnce();
   }
 
   private runDeliveryRecoveryOnce(): void {
@@ -175,6 +180,17 @@ export class OrchestratorMaintenanceService {
         if (this.eventSearchIndexPruning === running) this.eventSearchIndexPruning = undefined;
       });
     this.eventSearchIndexPruning = running;
+  }
+
+  private runArchiveDeletionPurgeOnce(): void {
+    const run = this.options.runArchiveDeletionPurge;
+    if (!run || this.archiveDeletionPurge) return;
+    const running = run()
+      .catch((error: unknown) => this.options.onArchiveDeletionPurgeError?.(error))
+      .finally(() => {
+        if (this.archiveDeletionPurge === running) this.archiveDeletionPurge = undefined;
+      });
+    this.archiveDeletionPurge = running;
   }
 
   private logMemoryIfDue(stats: OrchestratorMaintenanceSweepStats): void {
