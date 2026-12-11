@@ -332,7 +332,7 @@ export function reconstructTurnFromEvents(
         : latest,
     0,
   );
-  const start = rows.reduce<TurnSummaryEventRow | undefined>(
+  let start = rows.reduce<TurnSummaryEventRow | undefined>(
     (latest, row) =>
       TURN_START_EVENT_TYPES.has(row.eventType) &&
         row.id > previousCompleteEventId &&
@@ -342,9 +342,32 @@ export function reconstructTurnFromEvents(
         : latest,
     undefined,
   );
+  if (start === undefined) {
+    const inputId = trimmedString(complete.payload.input_id);
+    if (inputId === null) return null;
+    start = rows.reduce<TurnSummaryEventRow | undefined>(
+      (latest, row) =>
+        (row.eventType === "user_message" ||
+          row.eventType === "intervention_sent") &&
+          row.id < completeEventId &&
+          trimmedString(row.payload.input_id) === inputId &&
+          (latest === undefined || row.id > latest.id)
+          ? row
+          : latest,
+      undefined,
+    );
+    if (start === undefined) return null;
+    const startEventId = start.id;
+    if (rows.some(
+      (row) => row.eventType === "complete" &&
+        row.id > startEventId && row.id < completeEventId &&
+        trimmedString(row.payload.input_id) === inputId,
+    )) return null;
+  }
   if (start === undefined) return null;
   const interval = rows.filter(
-    (row) => row.id >= start.id && row.id <= completeEventId,
+    (row) => row.id >= start.id &&
+      row.id > previousCompleteEventId && row.id <= completeEventId,
   );
   if (
     interval.some(
