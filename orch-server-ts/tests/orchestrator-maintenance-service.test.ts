@@ -421,3 +421,41 @@ describe("search index pruning maintenance", () => {
     await service.stop();
   });
 });
+
+describe("archive deletion purge maintenance", () => {
+  const emptySweep = () => ({
+    sessionCache: { sweepExpired: () => ({ terminalSessions: 0, disconnectedSessions: 0, total: 0 }) },
+    pushNotifier: { sweepExpired: () => ({ toolInputs: 0, notificationEvents: 0, total: 0 }) },
+  });
+
+  it("runs at startup and every interval", async () => {
+    vi.useFakeTimers();
+    const runArchiveDeletionPurge = vi.fn().mockResolvedValue(undefined);
+    const service = new OrchestratorMaintenanceService({ ...emptySweep(), runArchiveDeletionPurge });
+    service.start();
+    await service.waitForSettled();
+    expect(runArchiveDeletionPurge).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_MAINTENANCE_INTERVAL_MS);
+    await service.waitForSettled();
+    expect(runArchiveDeletionPurge).toHaveBeenCalledTimes(2);
+    await service.stop();
+  });
+
+  it("reports failures and lets other maintenance continue", async () => {
+    vi.useFakeTimers();
+    const error = new Error("purge failed");
+    const runArchiveDeletionPurge = vi.fn().mockRejectedValueOnce(error).mockResolvedValue(undefined);
+    const onArchiveDeletionPurgeError = vi.fn();
+    const runEventSearchIndexPruning = vi.fn().mockResolvedValue(undefined);
+    const service = new OrchestratorMaintenanceService({ ...emptySweep(), runArchiveDeletionPurge, onArchiveDeletionPurgeError, runEventSearchIndexPruning });
+    service.start();
+    await service.waitForSettled();
+    expect(onArchiveDeletionPurgeError).toHaveBeenCalledWith(error);
+    expect(runEventSearchIndexPruning).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_MAINTENANCE_INTERVAL_MS);
+    await service.waitForSettled();
+    expect(runArchiveDeletionPurge).toHaveBeenCalledTimes(2);
+    expect(runEventSearchIndexPruning).toHaveBeenCalledTimes(2);
+    await service.stop();
+  });
+});

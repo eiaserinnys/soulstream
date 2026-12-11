@@ -5,6 +5,8 @@ import { ArchiveStorageError, sha256, validateBody, validateKey } from "./object
 import type { createArchiveStorageSettings } from "./settings.js";
 import { archiveColumns, eventSizes, readPart, restoreParts, saveUploading } from "./transfer_db.js";
 
+export { purgeArchiveDeletions, type ArchiveDeletionPurgeOptions, type ArchiveDeletionPurgeResult } from "./purge.js";
+
 type Storage = Pick<ReturnType<typeof createArchiveStorageSettings>, "resolve" | "resolveActive">;
 
 export async function exportSession(sql: SqlClient, settings: Storage, sessionId: string): Promise<void> {
