@@ -166,6 +166,10 @@ export class CardDispatcher {
     /** 기존 상태 리마인더를 먼저 보내고, 이미 나갔으면 담당 무응답(owner_silent) 판정으로 넘어간다. */
     private async remindCard(facts: CardReminderFacts, rootEnded: boolean, now: number): Promise<boolean> {
         const reminder = buildCardStatusReminder(facts, rootEnded);
+        if (facts.unclaimed && !facts.pendingExecution && reminder?.deliveryId.startsWith(`card-reminder:${facts.cardId}:stalled:`)
+            && facts.latestRootDeliveryId === reminder.deliveryId) {
+            return await this.blockSilentOwner(facts, "실행 세션이 카드 착수 확인 요청을 받은 뒤에도 담당을 맡지 않고 종료했습니다.");
+        }
         if (reminder && !(await this.options.deliveryExists(reminder.deliveryId))) {
             await this.options.sendMessage(reminder.sessionId, reminder.text, undefined, reminder);
             return true;

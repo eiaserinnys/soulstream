@@ -26,6 +26,7 @@ export function buildCardPrompt(input: CardPromptInput): string {
     return `[카드 실행] 이 세션은 카드 ${input.cardId} 「${input.title}」(폴더 ${input.folderName})을 맡았다.
 
 ## 카드 도구를 쓸 때
+이 실행에서 먼저 get_card로 card.version을 확인하고 start_card_work를 호출해 착수를 확인한다. 담당 카드 목록이 아직 비어 있어도 이 카드 실행 메시지의 카드 ID를 사용한다.
 판 충돌(카드의 판이 바뀌었다는 거절)이 나면 get_card로 card.version을 다시 읽고 한 번 더 부른다.
 
 ## 요청 원문

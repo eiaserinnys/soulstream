@@ -24,6 +24,7 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
       )
       SELECT c.id AS "cardId",c.number AS "cardNumber",c.title AS "cardTitle",c.version AS "cardVersion",
         c.status AS "cardStatus",
+        c.assignee_kind='agent' AND c.assignee_session_id IS NULL AS "unclaimed",
         (EXTRACT(EPOCH FROM c.status_changed_at)*1000000)::bigint::text AS "statusEpochUs",
         r.session_id AS "rootSessionId",r.status AS "rootStatus",r.termination_reason AS "rootTerminationReason",
         r.termination_event_id AS "rootTerminationEventId",
@@ -68,7 +69,7 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
         EXISTS(SELECT 1 FROM card_execution_requests request WHERE request.card_id=c.id AND request.state='pending') AS "pendingExecution",
         (SELECT receipt.created_at FROM event_ingress_receipts receipt WHERE receipt.session_id=r.session_id
           AND receipt.event_id=r.termination_event_id ORDER BY receipt.created_at DESC LIMIT 1) AS "lastRootTurnEndedAt",
-        (SELECT delivery.delivery_id FROM session_deliveries delivery
+        (SELECT CASE WHEN delivery.aggregate_state='consumed' THEN delivery.delivery_id END FROM session_deliveries delivery
           WHERE delivery.target_session_id=r.session_id
             AND delivery.created_at<=(SELECT receipt.created_at FROM event_ingress_receipts receipt
               WHERE receipt.session_id=r.session_id AND receipt.event_id=r.termination_event_id

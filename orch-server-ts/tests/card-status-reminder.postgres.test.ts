@@ -186,6 +186,24 @@ describe("durable card status reminders", () => {
     expect(messages.mock.calls[0]![1]).toBe(`[카드 상태 확인] 카드 ${id}는 진행 중인데 담당 세션과 맡긴 작업 세션이 모두 멈췄습니다.`);
     expect(messages.mock.calls[0]![3]!.deliveryId).toContain(":stalled:"); await unchanged(id, "running");
   });
+  it("blocks an unclaimed dispatch after its worker finishes the stalled reminder turn", async () => {
+    const id = await seed();
+    await cards.patchCard({ ...human, cardId: id, assignee: { kind: "agent", agentId: "roselin" } });
+    await h.sql`UPDATE sessions SET card_id=${id} WHERE session_id='root'`;
+
+    await dispatcher.sessionEnded("root");
+    expect(messages).toHaveBeenCalledTimes(1);
+    expect(messages.mock.calls[0]![1]).toContain("start_card_work");
+    await unchanged(id, "running");
+
+    await consume();
+    now += 1000;
+    await receipt("root", "completed", 0);
+    await dispatcher.sessionEnded("root");
+    expect(messages).toHaveBeenCalledTimes(1);
+    expect((await cards.getCard(id))!.card).toMatchObject({ status: "blocked", blocked_kind: "no_report", assignee_session_id: null });
+    expect(warn).not.toHaveBeenCalled();
+  });
   it("blocks an erroring directly assigned root even without sessions.card_id", async () => {
     const id = await seed("running", undefined, "error", "error_aborted");
     await dispatcher.sessionEnded("root");
