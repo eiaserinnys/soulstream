@@ -11,9 +11,10 @@ async function setup(install = { skillCatalogNodeId: null as string | null, doma
   const publishDb = defaultExecutionNodeDb();
   const catalogDb = defaultExecutionNodeDb();
   const timezoneDb = defaultExecutionNodeDb();
+  const searchDb = defaultExecutionNodeDb();
   const sql = Object.assign(async (strings: TemplateStringsArray, ...args: unknown[]) => {
     const key = strings.join("?").includes("UPDATE") ? args[2] : args[0];
-    const selected = (key === "publish_origins" ? publishDb.sql : key === "system_timezone" ? timezoneDb.sql : catalogDb.sql) as unknown as (strings: TemplateStringsArray, ...args: unknown[]) => Promise<unknown>;
+    const selected = (key === "publish_origins" ? publishDb.sql : key === "system_timezone" ? timezoneDb.sql : key === "search_index_retention" ? searchDb.sql : catalogDb.sql) as unknown as (strings: TemplateStringsArray, ...args: unknown[]) => Promise<unknown>;
     return selected(strings, ...args);
   }, { json: (value: unknown) => value });
   const service = new InstallationSettings(async () => sql as never, vi.fn(), install);
@@ -139,4 +140,28 @@ it("rejects non-administrator reads and writes", async () => {
     expect((await app.inject({ method: "PUT", url, payload: { value: {}, expectedVersion: 0 } })).statusCode).toBe(403);
   }
   await app.close();
+});
+
+it("defaults search retention to unlimited and validates authenticated updates", async () => {
+  const db = defaultExecutionNodeDb();
+  const service = new InstallationSettings(async () => db.sql, vi.fn());
+  services.push(service);
+  await service.start();
+  const app = Fastify();
+  registerInstallationSettingsRoutes(app, { service, currentEmail: () => "user@example.test", isAdminEmail: () => false });
+  const url = "/api/admin/settings/search-index-retention";
+  expect((await app.inject({ url })).json()).toEqual({ value: null, version: 0, source: "default" });
+  const put = (value: unknown, expectedVersion: number) => app.inject({ method: "PUT", url, payload: { value, expectedVersion } });
+  expect((await put({ toolIndexRetentionDays: 30 }, 0)).statusCode).toBe(200);
+  expect((await app.inject({ url })).json().value).toEqual({ toolIndexRetentionDays: 30 });
+  for (const days of [0, -1, 3651]) expect((await put({ toolIndexRetentionDays: days }, 1)).statusCode).toBe(400);
+  await app.close();
+  const agentApp = Fastify();
+  registerInstallationSettingsRoutes(agentApp, { service, currentEmail: () => null, isAdminEmail: () => false, agentActor: () => "agent:test" });
+  expect((await agentApp.inject({ method: "PUT", url, payload: { value: { toolIndexRetentionDays: null }, expectedVersion: 1 } })).statusCode).toBe(200);
+  await agentApp.close();
+  const anonymous = Fastify();
+  registerInstallationSettingsRoutes(anonymous, { service, currentEmail: () => null, isAdminEmail: () => false });
+  expect((await anonymous.inject({ url })).statusCode).toBe(401);
+  await anonymous.close();
 });

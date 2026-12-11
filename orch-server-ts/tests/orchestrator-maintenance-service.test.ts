@@ -367,3 +367,57 @@ describe("OrchestratorMaintenanceService", () => {
     await service.stop();
   });
 });
+
+describe("search index pruning maintenance", () => {
+  const emptySweep = () => ({
+    sessionCache: { sweepExpired: () => ({ terminalSessions: 0, disconnectedSessions: 0, total: 0 }) },
+    pushNotifier: { sweepExpired: () => ({ toolInputs: 0, notificationEvents: 0, total: 0 }) },
+  });
+
+  it("runs at startup and every interval", async () => {
+    vi.useFakeTimers();
+    const runEventSearchIndexPruning = vi.fn().mockResolvedValue(undefined);
+    const service = new OrchestratorMaintenanceService({ ...emptySweep(), runEventSearchIndexPruning });
+    service.start();
+    await service.waitForSettled();
+    expect(runEventSearchIndexPruning).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_MAINTENANCE_INTERVAL_MS);
+    await service.waitForSettled();
+    expect(runEventSearchIndexPruning).toHaveBeenCalledTimes(2);
+    await service.stop();
+  });
+
+  it("does not overlap and waits for the current run on stop", async () => {
+    vi.useFakeTimers();
+    let release!: () => void;
+    const runEventSearchIndexPruning = vi.fn(() => new Promise<void>(resolve => { release = resolve; }));
+    const service = new OrchestratorMaintenanceService({ ...emptySweep(), runEventSearchIndexPruning });
+    service.start();
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_MAINTENANCE_INTERVAL_MS);
+    expect(runEventSearchIndexPruning).toHaveBeenCalledTimes(1);
+    let stopped = false;
+    const stopping = service.stop().then(() => { stopped = true; });
+    await Promise.resolve();
+    expect(stopped).toBe(false);
+    release();
+    await stopping;
+    expect(stopped).toBe(true);
+  });
+
+  it("reports failures and lets other maintenance continue", async () => {
+    vi.useFakeTimers();
+    const error = new Error("prune failed");
+    const runEventSearchIndexPruning = vi.fn().mockRejectedValueOnce(error).mockResolvedValue(undefined);
+    const onEventSearchIndexPruningError = vi.fn();
+    const runEventIngressReceiptRetention = vi.fn().mockResolvedValue(undefined);
+    const service = new OrchestratorMaintenanceService({ ...emptySweep(), runEventSearchIndexPruning, onEventSearchIndexPruningError, runEventIngressReceiptRetention });
+    service.start();
+    await service.waitForSettled();
+    expect(onEventSearchIndexPruningError).toHaveBeenCalledWith(error);
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_MAINTENANCE_INTERVAL_MS);
+    await service.waitForSettled();
+    expect(runEventSearchIndexPruning).toHaveBeenCalledTimes(2);
+    expect(runEventIngressReceiptRetention).toHaveBeenCalledTimes(2);
+    await service.stop();
+  });
+});
