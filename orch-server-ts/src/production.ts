@@ -125,6 +125,7 @@ import {
   createOrchestratorRuntimeServices,
   type OrchestratorRuntimeServices,
 } from "./runtime/composition.js";
+import { createArchiveStorageSettings } from "./archive/settings.js";
 import { createR2StorageResolver } from "./runtime/r2_storage_resolver.js";
 import { readR2Settings, updateR2Settings } from "./system/r2_settings.js";
 import { OrchestratorMaintenanceService } from "./runtime/orchestrator_maintenance_service.js";
@@ -1286,6 +1287,7 @@ export async function createLiveProductionApplication(
         ),
       }),
     },
+    archiveStorageRoutes: { ...adminAccess, ...createArchiveStorageSettings(resolveSqlClient) },
     r2SettingsRoutes: {
       ...adminAccess,
       getSettings: async purpose => readR2Settings(await resolveSqlClient(), purpose),
