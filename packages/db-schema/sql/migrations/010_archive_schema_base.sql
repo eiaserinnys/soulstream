@@ -17,6 +17,9 @@ CREATE INDEX IF NOT EXISTS idx_folders_created_event
 CREATE INDEX IF NOT EXISTS idx_folders_completed_event
     ON folders (completed_session_id, completed_event_id) WHERE completed_session_id IS NOT NULL;
 
+CREATE INDEX IF NOT EXISTS idx_event_ingress_receipts_prunable
+    ON event_ingress_receipts (created_at) WHERE effect_application IS NULL;
+
 DO $$
 DECLARE
     target RECORD;

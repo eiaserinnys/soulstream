@@ -59,13 +59,16 @@ describe("archive P1 schema", () => {
     await expectEventKeys(eventPairs);
   });
 
-  it("creates all nine partial event indexes", async () => {
+  it("creates all ten partial event and receipt indexes", async () => {
     const indexes = await db.sql`SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema()`;
     for (const [table, prefix] of indexedPairs) {
       const index = indexes.find((row) => row.indexname === `idx_${table}_${prefix}_event`);
       expect(index?.indexdef).toContain(`(${prefix}_session_id, ${prefix}_event_id)`);
       expect(index?.indexdef).toContain(`${prefix}_session_id IS NOT NULL`);
     }
+    const receiptIndex = indexes.find((row) => row.indexname === "idx_event_ingress_receipts_prunable");
+    expect(receiptIndex?.indexdef).toContain("(created_at)");
+    expect(receiptIndex?.indexdef).toContain("effect_application IS NULL");
   });
 
   it("replaces differently named old keys and can apply the migration twice", async () => {
