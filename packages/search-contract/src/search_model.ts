@@ -1,7 +1,7 @@
 import {
   DEFAULT_SEARCH_CATEGORIES,
   type SearchEventCategory,
-} from "./search_core";
+} from "./search_core.js";
 
 export type SearchScope = "all" | "sessions" | "messages";
 export type SearchPeriod = "today" | "7d" | "30d" | "all";

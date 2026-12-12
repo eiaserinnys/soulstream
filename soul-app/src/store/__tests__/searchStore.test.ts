@@ -1,9 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
-import {
-  DEFAULT_SEARCH_FILTERS,
-  migrateSearchPersistedState,
-  useSearchStore,
-} from '../searchStore';
+import { DEFAULT_SEARCH_FILTERS } from '../../../../packages/search-contract/src/search_model';
+import { migrateSearchPersistedState, useSearchStore } from '../searchStore';
 
 beforeEach(() => {
   useSearchStore.getState().reset();

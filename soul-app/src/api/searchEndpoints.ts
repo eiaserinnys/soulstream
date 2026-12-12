@@ -5,18 +5,10 @@ import type { SearchMatchSource } from '../../../packages/search-contract/src/se
 import {
   buildCogitoSearchQuery,
   buildSessionListSearchQuery,
-} from '../../../packages/search-contract/src/search_model';
-import type {
-  SessionMessageSearchParams,
-  SessionMetadataSearchParams,
+  type SessionMessageSearchParams,
+  type SessionMetadataSearchParams,
 } from '../../../packages/search-contract/src/search_model';
 import { asRecord } from '../../../packages/wire-schema/src/json_record';
-
-export type {
-  SessionMessageSearchParams,
-  SessionMetadataSearchParams,
-  SessionSearchFilters,
-} from '../../../packages/search-contract/src/search_model';
 
 export interface SessionMetadataSearchPage {
   sessions: Session[];

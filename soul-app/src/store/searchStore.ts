@@ -8,20 +8,11 @@ import {
   rememberRecentQuery,
   rememberRecentSession,
   removeRecentQuery,
-} from '../../../packages/search-contract/src/search_model';
-import type {
-  SearchFilters,
-  SearchScope,
+  type SearchFilters,
+  type SearchScope,
 } from '../../../packages/search-contract/src/search_model';
 import type { SearchEventCategory } from '../../../packages/search-contract/src/search_core';
 import { isRecord } from '../../../packages/wire-schema/src/json_record';
-
-export { DEFAULT_SEARCH_FILTERS } from '../../../packages/search-contract/src/search_model';
-export type {
-  SearchFilters,
-  SearchPeriod,
-  SearchScope,
-} from '../../../packages/search-contract/src/search_model';
 
 export type HumanSearchEventCategory =
   | 'messages'
