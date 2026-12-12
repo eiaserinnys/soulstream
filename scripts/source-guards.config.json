@@ -33,6 +33,7 @@
     "packages/soul-ui/src/lib/custom-view-binding.ts": ["soul-ui", "web", "app"],
     "packages/soul-ui/src/page/page-structure-operation.ts": ["soul-ui", "web", "app"],
     "packages/search-contract/src/search_core.ts": ["web", "app", "worker"],
+    "packages/search-contract/src/search_highlight.ts": ["web", "app", "worker"],
     "packages/search-contract/src/session_search.ts": ["web", "app", "worker"],
     "packages/soul-ui/src/shared/exhaustive.ts": ["soul-ui", "web", "app"],
     "packages/soul-ui/src/lib/input-request-countdown.ts": ["soul-ui", "web", "app"],

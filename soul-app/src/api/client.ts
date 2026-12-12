@@ -59,9 +59,7 @@ export type {
 } from './clientTypes';
 export type {
   SessionMessageSearchResponse,
-  SessionMessageSearchResult,
   SessionMessageSearchStatus,
-  SessionSearchProjection,
   SearchNavigationResult,
   SessionMetadataSearchPage,
 } from './searchEndpoints';

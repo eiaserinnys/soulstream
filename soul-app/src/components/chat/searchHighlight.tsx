@@ -1,6 +1,6 @@
 import { Text, type StyleProp, type TextStyle } from 'react-native';
 import { useTokens } from '../../theme';
-import { highlightParts } from '../search/SearchResultMessageRow';
+import { splitSearchHighlight } from '../../../../packages/search-contract/src/search_highlight';
 
 /** 일치 단어를 호박색 바탕으로 표시하는 말풍선 본문. */
 export function SearchMarkedText({
@@ -19,10 +19,10 @@ export function SearchMarkedText({
   selectable?: boolean;
 }) {
   const t = useTokens();
-  const parts = highlightParts(text, query);
+  const parts = splitSearchHighlight(text, query);
   return (
     <Text testID={testID} style={style} numberOfLines={numberOfLines} selectable={selectable}>
-      {parts.map((part, index) => part.highlighted ? (
+      {parts.map((part, index) => part.match ? (
         <Text
           key={`${index}:${part.text}`}
           style={{ backgroundColor: t.colors.warningBg, color: t.colors.textPrimary }}

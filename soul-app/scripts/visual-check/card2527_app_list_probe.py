@@ -1,0 +1,270 @@
+"""카드 #2527 앱 검색 목록: 「검색대」 행, 펼침, 필터 창을 세 폭과 두 테마에서 검사한다.
+
+    node soul-app/scripts/export-components.mjs
+    python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run \
+        soul-app/scripts/visual-check/card2527_app_list_probe.py --out <캡처 폴더>
+
+상태
+- results: 행 한 줄 넘침과 찾은 낱말이 3줄 안에 보이는지, 펼친 글이 잘리지 않는지,
+  필터 창 초기화·적용 단추가 화면 안에서 눌리는지 (390/834/1210, 밝은/어두운)
+- idle: 빈 입력에서 최근 검색 칩과 지우기 단추, 최근 본 세션 행이 보이는지 (390, 밝은)
+- empty: 결과가 없을 때 0건 안내 (390, 밝은)
+- error: 실패 안내와 다시 시도 눌림 (390, 밝은)
+- late: 늦게 오는 추가 응답에도 펼친 행이 유지되고 새 행이 더해지는지 (390, 밝은)
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from playwright.sync_api import expect
+
+ROOT = Path(__file__).resolve().parents[3]
+WIDTHS = [390, 834, 1210]
+HEIGHTS = {390: 844, 834: 1210, 1210: 834}
+THEMES = ['light', 'dark']
+ENTRY = 'section=entryShell&safeArea=fixture'
+LONG_ROW = '긴 발췌 공개 세션'
+URL_ROW = '긴 주소가 있는 공개 세션'
+LATE_ROW = '늦게 도착한 공개 세션'
+SHELL_BACKGROUND = (
+    '[data-testid="home-session-composer-panel"], [data-testid="home-session-composer-panel"] *, '
+    '[data-testid="home-session-composer-dock"], [data-testid="home-session-composer-dock"] *, '
+    '[data-testid^="chat-composer-"], '
+    '[data-testid^="postit-"], [data-testid^="postit-"] *, '
+    '[data-testid^="card-board"], '
+    '[data-testid="card-composer"], [data-testid="card-composer"] *, '
+    '[data-testid="card-folder-chip"], [data-testid="card-folder-chip"] *, '
+    '[data-testid="card-execution-chip"], [data-testid="card-execution-chip"] *, '
+    '[data-testid="sidebar-main-list"], [data-testid="sidebar-main-list"] *, '
+    '[data-testid="completed-cards-toggle-on"], [data-testid="completed-cards-toggle-on"] *, '
+    '[data-testid="starred-task-sheet"], [data-testid="starred-task-sheet"] *, '
+    '[data-testid="project-tree-sheet"], [data-testid="project-tree-sheet"] *, '
+    '[data-testid="sidebar-project-sheet"], [data-testid="sidebar-project-sheet"] *, '
+    '[data-testid="folder-list-screen"], [data-testid="folder-list-screen"] *, '
+    '[data-testid="folder-list-tabs"], [data-testid="folder-list-tabs"] *'
+)
+ALLOW = (
+    {
+        'rule': 'contrast',
+        'selector': SHELL_BACKGROUND,
+        'why': '검색 화면 밖에 남아 있는 피드 게시판·왼쪽 서랍·세션 입력창 견본이다. 화면 아래에 떠 있는 입력창의 유리면이 검색 목록 아래쪽을 덮어 화소 대비가 실제 글자색과 다르게 잡힌다.',
+    },
+    {
+        'rule': 'overlap',
+        'selector': SHELL_BACKGROUND,
+        'why': '검색 화면 밖 피드 게시판·왼쪽 서랍·세션 입력창이 검색 화면과 같은 좌표에 겹쳐 있다. 운영 화면에서도 목록이 떠 있는 입력창 아래를 지난다.',
+    },
+    {
+        'rule': 'overlap',
+        'selector': '[data-testid="session-search-results"], [data-testid="session-search-results"] *',
+        'why': '검색 목록이 화면 아래에 떠 있는 세션 입력창과 뒤 게시판 위를 지난다(운영과 같은 오버레이). 행 자체의 넘침과 찾은 낱말 위치는 시나리오가 따로 단언한다.',
+    },
+    {
+        'rule': 'contrast',
+        'selector': '[data-testid="search-session-row"] *',
+        'why': '목록 아래쪽 행은 화면 바닥에 떠 있는 반투명 세션 입력창 아래를 지난다. 입력창이 덮은 구간의 화소 대비가 낮게 잡히며, 행 위쪽 글자색은 목록 위쪽 행과 같다.',
+    },
+    {
+        'rule': 'row-mismatch',
+        'selector': '[data-testid^="postit-status-"], [data-testid^="postit-status-"] *',
+        'why': '검색 화면 뒤 피드 게시판의 상태 단추 줄이다. 검색 화면이 위를 덮어 이 카드의 검사 대상이 아니다.',
+    },
+    {
+        'rule': 'console-error',
+        'selector': 'console',
+        'why': '검색 화면 뒤 피드 견본이 외부 초상화 주소를 불러 이름 풀이에 실패한다. 검색 목록과 무관한 기존 견본 자원이다.',
+    },
+)
+
+
+def open_search(page, ctx, scenario='1'):
+    theme = '&theme=dark' if ctx['theme'] == 'dark' else ''
+    page.goto(
+        f"{ctx['base_url']}/assets/ios-components/index.html?{ENTRY}&searchSample={scenario}{theme}",
+        wait_until='load',
+    )
+    page.wait_for_timeout(2600)
+    page.evaluate('async () => { await document.fonts.ready; }')
+    if ctx['width'] < 834:
+        page.get_by_test_id('phone-tab-FeedTab').click()
+        page.wait_for_timeout(900)
+    field = page.get_by_test_id('session-search-input').filter(visible=True)
+    if not field.count():
+        page.get_by_label('세션 검색', exact=True).filter(visible=True).first.click()
+        page.wait_for_timeout(900)
+    field = page.get_by_test_id('session-search-input').filter(visible=True).first
+    field.click()
+    field.fill('sample')
+    page.wait_for_timeout(2400)
+
+
+def rows(page):
+    return page.get_by_test_id('search-session-row').filter(visible=True)
+
+
+def no_overflow(page, ctx):
+    assert page.evaluate('document.scrollingElement.scrollWidth') <= ctx['width'] + 1, '문서 가로 넘침'
+
+
+def row(page, text):
+    return page.get_by_test_id('search-session-row').filter(has_text=text).first
+
+
+def assert_rows(page, ctx):
+    visible = rows(page)
+    assert visible.count() >= 6, visible.count()
+    for index in range(visible.count()):
+        item = visible.nth(index)
+        box = item.bounding_box()
+        assert box and box['x'] >= -1 and box['x'] + box['width'] <= ctx['width'] + 1, (index, box)
+        assert item.evaluate('el => el.scrollWidth <= el.clientWidth + 1'), f'{index} 행 가로 넘침'
+        assert box['height'] <= 160, f'{index} 행 높이 {box}'
+    long_row = row(page, LONG_ROW)
+    long_row.scroll_into_view_if_needed()
+    expect(long_row).to_be_visible()
+    mark = long_row.get_by_text('sample', exact=True).first
+    expect(mark).to_be_visible()
+    row_box = long_row.bounding_box()
+    mark_box = mark.bounding_box()
+    assert row_box and mark_box, (row_box, mark_box)
+    assert mark_box['y'] >= row_box['y'] - 1, (mark_box, row_box)
+    assert mark_box['y'] + mark_box['height'] <= row_box['y'] + row_box['height'] + 1, (mark_box, row_box)
+    assert mark_box['x'] >= row_box['x'] - 1, (mark_box, row_box)
+    assert mark_box['x'] + mark_box['width'] <= row_box['x'] + row_box['width'] + 1, (mark_box, row_box)
+    return visible.first
+
+
+def assert_expanded(page, ctx):
+    url_row = row(page, URL_ROW)
+    url_row.scroll_into_view_if_needed()
+    expect(url_row).to_be_visible()
+    url_row.get_by_test_id('search-session-row-expand').click()
+    page.wait_for_timeout(700)
+    match = page.get_by_test_id('search-session-match').first
+    expect(match).to_be_visible()
+    box = match.bounding_box()
+    assert box and box['x'] >= -1 and box['x'] + box['width'] <= ctx['width'] + 1, box
+    clipped = match.evaluate(
+        """el => [...el.querySelectorAll('*')]
+            .filter(node => node.children.length === 0 && node.textContent.trim())
+            .filter(node => node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1)
+            .map(node => node.textContent)"""
+    )
+    assert clipped == [], clipped
+    first = rows(page).first
+    first.get_by_test_id('search-session-row-expand').click()
+    page.wait_for_timeout(700)
+    expect(page.get_by_test_id('search-session-match')).to_have_count(4)
+    return first
+
+
+def assert_filter_modal(page, ctx):
+    page.get_by_label('검색 필터', exact=True).filter(visible=True).first.click()
+    surface = page.get_by_test_id('search-filter-surface').filter(visible=True).first
+    expect(surface).to_be_visible()
+    page.wait_for_timeout(700)
+    viewport = page.evaluate('({width: window.innerWidth, height: window.innerHeight})')
+    for label in ('검색 필터 초기화', '검색 필터 적용'):
+        button = surface.get_by_label(label, exact=True)
+        expect(button).to_be_visible()
+        box = button.bounding_box()
+        assert box, (label, box)
+        assert box['y'] >= -1 and box['y'] + box['height'] <= viewport['height'] + 1, (label, box, viewport)
+        assert box['x'] >= -1 and box['x'] + box['width'] <= viewport['width'] + 1, (label, box, viewport)
+    surface.get_by_label('검색 필터 초기화', exact=True).click()
+    page.wait_for_timeout(300)
+    surface.get_by_label('검색 필터 적용', exact=True).click()
+    page.wait_for_timeout(500)
+    expect(page.get_by_test_id('search-filter-surface').filter(visible=True)).to_have_count(0)
+
+
+def results(page, ctx):
+    open_search(page, ctx)
+    assert_rows(page, ctx)
+    assert_expanded(page, ctx)
+    assert_filter_modal(page, ctx)
+    first = rows(page).first
+    first.scroll_into_view_if_needed()
+    toggle = first.get_by_test_id('search-session-row-expand')
+    if toggle.get_attribute('aria-expanded') != 'true':
+        toggle.click()
+        page.wait_for_timeout(500)
+    expect(page.get_by_test_id('search-session-match').first).to_be_visible()
+    no_overflow(page, ctx)
+    return None
+
+
+def empty(page, ctx):
+    open_search(page, ctx, 'empty')
+    expect(page.get_by_text('검색 결과가 없습니다', exact=True)).to_be_visible(timeout=15000)
+    no_overflow(page, ctx)
+    return None
+
+
+def error(page, ctx):
+    open_search(page, ctx, 'error')
+    expect(page.get_by_text('검색하지 못했습니다', exact=True)).to_be_visible(timeout=15000)
+    retry = page.get_by_label('다시 시도', exact=True).first
+    expect(retry).to_be_visible()
+    retry.click()
+    page.wait_for_timeout(1500)
+    expect(page.get_by_text('검색하지 못했습니다', exact=True)).to_be_visible()
+    no_overflow(page, ctx)
+    return None
+
+
+def idle(page, ctx):
+    open_search(page, ctx)
+    page.get_by_test_id('search-session-row').filter(visible=True).first.click()
+    page.wait_for_timeout(1500)
+    page.get_by_label('이전 패널로 돌아가기', exact=True).first.click()
+    page.wait_for_timeout(1200)
+    page.get_by_test_id('phone-tab-FeedTab').click()
+    page.wait_for_timeout(900)
+    if page.get_by_test_id('session-search-input').filter(visible=True).count() == 0:
+        page.get_by_label('세션 검색', exact=True).filter(visible=True).first.click()
+        page.wait_for_timeout(900)
+    field = page.get_by_test_id('session-search-input').filter(visible=True).first
+    field.fill('')
+    page.wait_for_timeout(800)
+    expect(page.get_by_text('최근 검색', exact=True)).to_be_visible()
+    expect(page.get_by_label('최근 검색, sample', exact=True)).to_be_visible()
+    expect(page.get_by_label('최근 검색어 삭제: sample', exact=True)).to_be_visible()
+    expect(page.get_by_text('최근 본 세션', exact=True)).to_be_visible()
+    expect(page.get_by_test_id('search-session-row').filter(visible=True).first).to_be_visible()
+    no_overflow(page, ctx)
+    return None
+
+
+def scroll_results(page, to_end):
+    expression = 'el => { el.scrollTop = el.scrollHeight; }' if to_end else 'el => { el.scrollTop = 0; }'
+    page.get_by_test_id('session-search-results').filter(visible=True).first.evaluate(expression)
+    page.wait_for_timeout(600)
+
+
+def late(page, ctx):
+    open_search(page, ctx, 'late')
+    first = rows(page).first
+    first.get_by_test_id('search-session-row-expand').click()
+    page.wait_for_timeout(500)
+    expect(page.get_by_test_id('search-session-match')).to_have_count(3)
+    scroll_results(page, True)
+    late_row = row(page, LATE_ROW)
+    expect(late_row).to_be_visible(timeout=15000)
+    scroll_results(page, False)
+    expect(first).to_be_visible()
+    expect(page.get_by_test_id('search-session-match')).to_have_count(3)
+    no_overflow(page, ctx)
+    return None
+
+
+def scenario(probe):
+    probe.serve(ROOT / 'unified-dashboard/dist')
+    probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
+    probe.before_page(lambda context, ctx: context.route(
+        '**/api/auth/status', lambda route: route.fulfill(json={'authenticated': True})))
+    probe.state('results', results, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    probe.state('idle', idle, widths=[390], themes=['light'], allow=ALLOW)
+    probe.state('empty', empty, widths=[390], themes=['light'], allow=ALLOW)
+    probe.state('error', error, widths=[390], themes=['light'], allow=ALLOW)
+    probe.state('late', late, widths=[390], themes=['light'], allow=ALLOW)

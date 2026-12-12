@@ -89,8 +89,8 @@ def open_archive_chat(page: Page, frame: str) -> None:
 
 AREAS = (
     ("session-new", NEW_SESSION, open_new_session, "succession-selection-effort"),
-    ("session-search-results", SEARCH, open_results, "search-message-result"),
-    ("session-search-title", SEARCH_TITLE, open_title_results, "search-session-projection-result"),
+    ("session-search-results", SEARCH, open_results, "search-session-row"),
+    ("session-search-title", SEARCH_TITLE, open_title_results, "search-session-row"),
     ("session-archived", ARCHIVED_ROW, open_archived_row, "session-card-archived-chip"),
     ("session-search-retention", SEARCH, open_search_retention, "search-retention-notice"),
 )

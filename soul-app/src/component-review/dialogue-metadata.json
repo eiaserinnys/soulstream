@@ -70,7 +70,7 @@
     },
     "search-arrival-record": {
       "label": "검색 도착 원문",
-      "source": "chat/SearchArrivalRecordCard.tsx"
+      "source": "search/SearchRecordDialog.tsx"
     }
   },
   "details": {

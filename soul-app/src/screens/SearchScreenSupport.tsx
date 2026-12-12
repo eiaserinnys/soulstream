@@ -1,77 +1,113 @@
 import { useTranslation } from 'react-i18next';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Text, View } from 'react-native';
-import { SessionCardById } from '../components/SessionCardById';
+import { Pressable, Text, View } from 'react-native';
+import type { Folder, Session } from '../api/types';
 import { AppGlassPressable } from '../components/AppGlassCard';
 import { GlassButton } from '../components/GlassSurface';
-import { useSessionStore } from '../store/sessionStore';
+import { SessionSearchRowView } from '../components/search/SessionSearchRow';
 import type { DesignTokens } from '../theme';
 import { makeSearchScreenStyles } from './SearchScreen.styles';
+
+const MAX_RECENT_QUERIES = 8;
+const MAX_RECENT_SESSIONS = 5;
 
 export function SearchRecents({
   recentQueries,
   recentSessionIds,
+  sessions,
   folders,
+  currentFolder,
+  folderId,
   styles,
+  t,
   onQuery,
+  onRemoveQuery,
   onFolder,
   onOpenSession,
 }: {
   recentQueries: string[];
   recentSessionIds: string[];
-  folders: ReturnType<typeof useSessionStore.getState>['catalog']['folders'];
+  sessions: Record<string, Session>;
+  folders: Folder[];
+  currentFolder: Folder | undefined;
+  folderId: string | null;
   styles: ReturnType<typeof makeSearchScreenStyles>;
+  t: DesignTokens;
   onQuery(query: string): void;
+  onRemoveQuery(query: string): void;
   onFolder(folderId: string): void;
   onOpenSession(sessionId: string): void;
 }) {
   const { t: translate } = useTranslation();
+  const queries = recentQueries.slice(0, MAX_RECENT_QUERIES);
+  const sessionIds = recentSessionIds.slice(0, MAX_RECENT_SESSIONS);
   return (
     <View style={styles.recents}>
       <Text style={styles.heading}>{translate('app-shell:searchScreenSupport.recentSearches')}</Text>
       <View style={styles.wrap}>
-        {recentQueries.length === 0 ? (
+        {queries.length === 0 ? (
           <Text style={styles.muted}>{translate('app-shell:searchScreenSupport.noSearchHistoryYet')}</Text>
-        ) : recentQueries.map((query) => (
-          <AppGlassPressable
-            key={query}
-            contentStyle={styles.recentChip}
-            accessibilityLabel={translate('app-shell:searchScreenSupport.recentSearchValue1', { value1: query })}
-            onPress={() => onQuery(query)}
-          >
-            <Text style={styles.recentText}>{query}</Text>
-          </AppGlassPressable>
+        ) : queries.map((query) => (
+          <View key={query} style={styles.recentQueryChip}>
+            <AppGlassPressable
+              contentStyle={styles.recentChip}
+              accessibilityLabel={translate('app-shell:searchScreenSupport.recentSearchValue1', { value1: query })}
+              onPress={() => onQuery(query)}
+            >
+              <Text style={styles.recentText} numberOfLines={1} ellipsizeMode="tail">
+                {query}
+              </Text>
+            </AppGlassPressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={translate('app-sessions:search.recentQueryRemove', { query })}
+              onPress={() => onRemoveQuery(query)}
+              style={styles.recentRemove}
+            >
+              <Ionicons name="close" color={t.colors.textMuted} size={t.iconSize.compact} />
+            </Pressable>
+          </View>
         ))}
       </View>
-      {recentSessionIds.length > 0 ? (
+      {sessionIds.length > 0 ? (
         <>
           <Text style={styles.heading}>{translate('app-shell:searchScreenSupport.recentlyViewedSessions')}</Text>
-          {recentSessionIds.map((sessionId) => (
-            <SessionCardById
-              key={sessionId}
-              sessionId={sessionId}
-              accessibilityLabelPrefix={translate('app-shell:searchScreenSupport.recentlyViewedSessions')}
-              onPress={onOpenSession}
-            />
-          ))}
+          {sessionIds.map((sessionId) => {
+            const session = sessions[sessionId];
+            const folderName = session?.folderId
+              ? folders.find((folder) => folder.id === session.folderId)?.name
+              : null;
+            return (
+              <SessionSearchRowView
+                key={sessionId}
+                row={{ session_id: sessionId, session: null, matches: [] }}
+                session={session}
+                folderName={folderName}
+                showFolder
+                scope="sessions"
+                query=""
+                titlePending={!session}
+                onOpen={() => onOpenSession(sessionId)}
+                onToggleExpanded={() => undefined}
+                onOpenSource={() => undefined}
+              />
+            );
+          })}
         </>
       ) : null}
-      {folders.length > 0 ? (
-        <>
-          <Text style={styles.heading}>{translate('app-shell:searchScreenSupport.searchInFolder')}</Text>
-          <View style={styles.wrap}>
-            {folders.map((folder) => (
-              <AppGlassPressable
-                key={folder.id}
-                contentStyle={styles.recentChip}
-                accessibilityLabel={translate('app-shell:searchScreenSupport.searchOnlyInValue1', { value1: folder.name })}
-                onPress={() => onFolder(folder.id)}
-              >
-                <Text style={styles.recentText}>{folder.name}</Text>
-              </AppGlassPressable>
-            ))}
+      {currentFolder !== undefined && folderId !== currentFolder.id ? (
+        <AppGlassPressable
+          contentStyle={styles.recentChip}
+          accessibilityLabel={translate('app-sessions:search.currentFolderChip', { name: currentFolder.name })}
+          onPress={() => onFolder(currentFolder.id)}
+        >
+          <View style={styles.currentFolderChip}>
+            <Ionicons name="folder-outline" color={t.colors.textMuted} size={t.iconSize.compact} />
+            <Text style={styles.recentText} numberOfLines={1}>
+              {translate('app-sessions:search.currentFolderChip', { name: currentFolder.name })}
+            </Text>
           </View>
-        </>
+        </AppGlassPressable>
       ) : null}
     </View>
   );
@@ -82,6 +118,7 @@ export function SearchEmpty({
   title,
   detail,
   onLoadMore,
+  onRetry,
   styles,
   t,
 }: {
@@ -89,6 +126,7 @@ export function SearchEmpty({
   title: string;
   detail: string;
   onLoadMore?(): void;
+  onRetry?(): void;
   styles: ReturnType<typeof makeSearchScreenStyles>;
   t: DesignTokens;
 }) {
@@ -98,6 +136,15 @@ export function SearchEmpty({
       <Ionicons name={icon} size={t.iconSize.hero} color={t.colors.textMuted} />
       <Text style={styles.emptyTitle}>{title}</Text>
       <Text style={styles.emptyDetail}>{detail}</Text>
+      {onRetry ? (
+        <GlassButton
+          accessibilityLabel={translate('app-sessions:search.retry')}
+          onPress={onRetry}
+          style={styles.more}
+        >
+          <Text style={styles.retryText}>{translate('app-sessions:search.retry')}</Text>
+        </GlassButton>
+      ) : null}
       {onLoadMore ? (
         <GlassButton
           accessibilityLabel={translate('app-shell:searchScreenSupport.loadMoreSearchResults')}

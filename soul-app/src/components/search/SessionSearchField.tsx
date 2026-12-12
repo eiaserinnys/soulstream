@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { forwardRef, useMemo } from 'react';
 import {
   StyleSheet,
+  Text,
   TextInput,
   View,
   type TextInputProps,
@@ -15,6 +16,7 @@ export const SessionSearchField = forwardRef<TextInput, {
   onChangeText(value: string): void;
   onFilterPress?(): void;
   filterActive?: boolean;
+  filterCount?: number;
   autoFocus?: boolean;
   onSubmitEditing?: TextInputProps['onSubmitEditing'];
   onFocus?: TextInputProps['onFocus'];
@@ -27,6 +29,7 @@ export const SessionSearchField = forwardRef<TextInput, {
   onChangeText,
   onFilterPress,
   filterActive = false,
+  filterCount = 0,
   autoFocus = false,
   onSubmitEditing,
   onFocus,
@@ -78,15 +81,22 @@ export const SessionSearchField = forwardRef<TextInput, {
         ) : null}
         {onFilterPress ? (
           <GlassButton
-            accessibilityLabel={translate(filterActive ? 'app-shell:searchScreen.searchFiltersApplied' : 'app-shell:searchScreen.searchFilters')}
+            accessibilityLabel={filterCount > 0
+              ? translate('app-sessions:search.filterCount', { count: filterCount })
+              : translate(filterActive ? 'app-shell:searchScreen.searchFiltersApplied' : 'app-shell:searchScreen.searchFilters')}
             onPress={onFilterPress}
             style={[styles.iconButton, filterActive && styles.activeFilter]}
           >
-            <Ionicons
-              name="options-outline"
-              color={filterActive ? t.colors.accent : t.colors.textMuted}
-              size={t.iconSize.standard}
-            />
+            <View style={styles.filterBadge}>
+              <Ionicons
+                name="options-outline"
+                color={filterActive ? t.colors.accent : t.colors.textMuted}
+                size={t.iconSize.standard}
+              />
+              {filterCount > 0 ? (
+                <Text style={styles.filterCount}>{filterCount}</Text>
+              ) : null}
+            </View>
           </GlassButton>
         ) : null}
       </View>
@@ -123,6 +133,15 @@ function makeStyles(t: DesignTokens) {
     },
     activeFilter: {
       borderColor: t.colors.accent,
+    },
+    filterBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: t.spacing.xxs,
+    },
+    filterCount: {
+      color: t.colors.accent,
+      ...t.foundation.typography.label,
     },
     compactHeight: {
       minHeight: t.hitTarget.min,

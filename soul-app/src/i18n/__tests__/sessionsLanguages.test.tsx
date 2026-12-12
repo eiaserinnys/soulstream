@@ -39,7 +39,7 @@ import { TodayCardComposer } from '../../components/planner/TodayCardComposer';
 import { SearchContentScopeToggles } from '../../components/search/SearchContentScopeToggles';
 import { SearchFilterChips } from '../../components/search/SearchFilterChips';
 import { SearchFilterModal } from '../../components/search/SearchFilterModal';
-import { SearchResultMessageRow } from '../../components/search/SearchResultMessageRow';
+import { SessionSearchRowView } from '../../components/search/SessionSearchRow';
 import { SearchScopeSegment } from '../../components/search/SearchScopeSegment';
 import { SessionCardView } from '../../components/SessionCardView';
 import { formatModelPresetUnavailableReason } from '../../components/sheets/newSessionSelection';
@@ -60,8 +60,9 @@ import { applyMinCacheSchemaVersion, resetSwrCacheForTest } from '../../lib/opti
 
 let mockDevice = 'phone';
 const mockSearch = {
-  sessionResults: [], sessionMatches: [], searchStatus: null, messageResults: [], navigationResults: [],
-  loading: false, expansionPending: false, expansionFailed: false, error: null, hasMore: false, loadMore: jest.fn(),
+  rows: [], sessionResults: [], searchStatus: null, titlePendingSessionIds: [],
+  loading: false, expansionPending: false, expansionFailed: false, error: null, hasMore: false,
+  loadMore: jest.fn(), retry: jest.fn(), searchFlowId: null,
 };
 const HANGUL = /[가-힣]/;
 const LANGUAGES = ['en', 'ja'] as const;
@@ -224,24 +225,50 @@ describe.each(LANGUAGES)('%s session screens', language => {
     expect(menu.result.current.items().map(item => item.label).filter(label => HANGUL.test(label))).toEqual([]);
   });
 
-  test('search filter, chips, scope controls and message rows', () => {
+  test('search filter, chips, scope controls and session rows', () => {
     const filters = { ...DEFAULT_SEARCH_FILTERS, folderId: 'folder-1', nodeId: 'node-1', statuses: ['running' as const],
-      backends: ['codex'], period: '7d' as const, eventCategories: ['messages' as const] };
+      backends: ['codex'], period: '7d' as const, eventCategories: ['messages' as const, 'tools' as const] };
     const folders = [{ id: 'folder-1', name: 'Sample folder' } as never];
+    const searchRow = {
+      session_id: 'session-1',
+      session: {
+        session_id: 'session-1', card_id: 'card-1', card_number: 7, card_title: 'Sample card',
+        card_status: 'running', folder_id: 'folder-1', node_id: 'node-1', status: 'running',
+        created_at: AT, backend: 'codex', agent_name: 'Sample agent', review_required: true,
+        title: 'Sample session', excerpt: 'Sample excerpt', updated_at: AT, folder_name: 'Sample folder',
+        parent_session_id: null,
+        best_match: { event_id: 42, match_source: 'message', excerpt: 'Sample preview', event_type: 'assistant_message' },
+        evidence: [{ source: 'tool', event_id: 43, excerpt: 'Tool preview', event_type: 'tool_result' }],
+        session_url: '/?session=session-1&event=42',
+      },
+      matches: [
+        { event_id: 42, event_type: 'assistant_message', excerpt: 'Sample preview', source: 'message' },
+        { event_id: 43, event_type: 'tool_result', excerpt: 'Tool preview', source: 'tool' },
+      ],
+    } as never;
+    const sessionlessRow = {
+      session_id: 'session-2', session: null,
+      matches: [{ event_id: 44, event_type: 'result', excerpt: 'Sample preview', source: 'highlight' }],
+    } as never;
     const screen = render(<>
       <SearchScopeSegment value="all" onChange={jest.fn()} />
       <SearchContentScopeToggles includeTurnSummaries includeHighlight includeStory={false} onChange={jest.fn()} />
       <SearchFilterChips filters={filters} folders={folders} onChange={jest.fn()} />
-      {['user_message', 'intervention_sent', 'assistant_text', 'result', 'complete', 'thinking_delta', 'tool_start', 'tool_result']
-        .map(eventType => <SearchResultMessageRow key={eventType} sessionTitle="Sample session" eventType={eventType}
-          matchSource="message" preview="Sample preview" query="Sample" onPress={jest.fn()} />)}
-      {(['turn_summary', 'highlight', 'story'] as const).map(matchSource => <SearchResultMessageRow key={matchSource}
-        sessionTitle="Sample session" eventType="session" matchSource={matchSource} preview="Sample preview" query="" onPress={jest.fn()} />)}
-      <SearchFilterModal visible tablet={false} filters={filters} folders={folders} nodeIds={['node-1']} backends={['codex', 'claude']}
+      <SessionSearchRowView row={searchRow} session={session({ historyArchived: true })} folderName="Sample folder"
+        showFolder scope="all" query="Sample" expanded onOpen={jest.fn()} onToggleExpanded={jest.fn()} onOpenSource={jest.fn()} />
+      <SessionSearchRowView row={sessionlessRow} session={undefined} folderName={null} showFolder scope="messages"
+        query="Sample" titlePending={false} onOpen={jest.fn()} onToggleExpanded={jest.fn()} onOpenSource={jest.fn()} />
+      <SearchFilterModal visible tablet={false} filters={filters} scope="all" folders={folders}
+        nodeIds={['node-1']} backends={['codex', 'claude']} retentionNotice="Sample retention"
+        onChange={jest.fn()} onClose={jest.fn()} />
+      <SearchFilterModal visible tablet={false} filters={filters} scope="sessions" folders={folders}
+        nodeIds={['node-1']} backends={['codex', 'claude']}
         onChange={jest.fn()} onClose={jest.fn()} />
     </>);
     expect(korean(screen)).toEqual([]);
     expect(screen.getByText(`${appTranslate('app-sessions:search.period')} · ${appTranslate('accounts:quota.weekly')} ×`)).toBeTruthy();
+    expect(screen.getByText(`${appTranslate('app-sessions:search.toolRecords')} ×`)).toBeTruthy();
+    expect(screen.getByText(appTranslate('app-sessions:search.archived'))).toBeTruthy();
   });
 
   test('search screen with no results', async () => {

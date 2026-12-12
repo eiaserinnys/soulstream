@@ -37,6 +37,8 @@ interface SearchState {
   focusRequestId: number;
   activationRequestId: number;
   selectedResultIndex: number;
+  selectedRowSessionId: string | null;
+  expandedRowSessionIds: string[];
   resultCount: number;
   arrival: SearchArrival | null;
   setQuery(query: string): void;
@@ -52,6 +54,8 @@ interface SearchState {
   requestSearchFocus(): void;
   requestActivateSelection(): void;
   setSelectedResultIndex(index: number): void;
+  selectRowSession(sessionId: string | null): void;
+  toggleRowSessionExpanded(sessionId: string): void;
   setResultCount(count: number): void;
   setArrival(arrival: SearchArrival): void;
   clearArrival(sessionId?: string): void;
@@ -70,6 +74,8 @@ const runtimeInitial = {
   focusRequestId: 0,
   activationRequestId: 0,
   selectedResultIndex: 0,
+  selectedRowSessionId: null as string | null,
+  expandedRowSessionIds: [] as string[],
   resultCount: 0,
   arrival: null as SearchArrival | null,
 };
@@ -104,15 +110,29 @@ export const useSearchStore = create<SearchState>()(
       filters: { ...DEFAULT_SEARCH_FILTERS },
       recentQueries: [],
       recentSessionIds: [],
-      setQuery: (query) => set({ query, selectedResultIndex: 0 }),
-      setScope: (scope) => set({ scope, selectedResultIndex: 0 }),
+      setQuery: (query) => set({
+        query,
+        selectedResultIndex: 0,
+        selectedRowSessionId: null,
+        expandedRowSessionIds: [],
+      }),
+      setScope: (scope) => set({
+        scope,
+        selectedResultIndex: 0,
+        selectedRowSessionId: null,
+        expandedRowSessionIds: [],
+      }),
       setFilters: (filters) => set((state) => ({
         filters: { ...state.filters, ...filters },
         selectedResultIndex: 0,
+        selectedRowSessionId: null,
+        expandedRowSessionIds: [],
       })),
       resetFilters: () => set({
         filters: { ...DEFAULT_SEARCH_FILTERS },
         selectedResultIndex: 0,
+        selectedRowSessionId: null,
+        expandedRowSessionIds: [],
       }),
       rememberQuery: (query) => set((state) => ({
         recentQueries: rememberRecentQuery(state.recentQueries, query),
@@ -129,6 +149,8 @@ export const useSearchStore = create<SearchState>()(
         tabletActive: false,
         query: '',
         selectedResultIndex: 0,
+        selectedRowSessionId: null,
+        expandedRowSessionIds: [],
       }),
       requestSearchFocus: () => set((state) => ({
         tabletActive: true,
@@ -138,6 +160,12 @@ export const useSearchStore = create<SearchState>()(
         activationRequestId: state.activationRequestId + 1,
       })),
       setSelectedResultIndex: (selectedResultIndex) => set({ selectedResultIndex }),
+      selectRowSession: (selectedRowSessionId) => set({ selectedRowSessionId }),
+      toggleRowSessionExpanded: (sessionId) => set((state) => ({
+        expandedRowSessionIds: state.expandedRowSessionIds.includes(sessionId)
+          ? state.expandedRowSessionIds.filter((id) => id !== sessionId)
+          : [...state.expandedRowSessionIds, sessionId],
+      })),
       setResultCount: (resultCount) => set({ resultCount }),
       setArrival: (arrival) => set({ arrival }),
       clearArrival: (sessionId) => set((state) => (
@@ -174,6 +202,8 @@ subscribeAuthScope(() => {
     query: '',
     tabletActive: false,
     selectedResultIndex: 0,
+    selectedRowSessionId: null,
+    expandedRowSessionIds: [],
     arrival: null,
   });
 });
