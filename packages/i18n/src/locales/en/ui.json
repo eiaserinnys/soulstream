@@ -33,6 +33,8 @@
     "selectSession": "Select a session",
     "searchMissing": "Couldn’t find this result in the conversation.",
     "searchMore": "Couldn’t find this result in the last {{pages}} pages. Load earlier messages to jump to it.",
+    "searchOriginalTitle": "Couldn’t find it in the last {{pages}} pages",
+    "searchOriginalFailed": "Couldn’t load the original",
     "loading": "Loading conversation",
     "emptyAfterError": "The session ended with an error and has no messages to show.",
     "waiting": "Waiting for messages",
