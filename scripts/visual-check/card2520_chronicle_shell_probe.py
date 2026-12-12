@@ -184,6 +184,29 @@ def sheet_scroll(page, ctx):
     close = popup.get_by_role('button', name='닫기', exact=True)
     first_header = header.bounding_box()
     first_close = close.bounding_box()
+    session_order = [OWNER, CHILD, *(sid for sid, _, _ in extra_sessions)]
+
+    def tab_through(key, expected_order):
+        visited = []
+        for sid in expected_order:
+            page.keyboard.press(key)
+            focused = popup.locator(':focus')
+            actual = focused.evaluate('el => el.closest("[data-session-id]")?.dataset.sessionId')
+            assert actual == sid, f'{key}: {sid} 대신 {actual}에 초점, 지나온 행 {visited}'
+            page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+            row = focused.bounding_box()
+            viewport = scroller.bounding_box()
+            assert viewport['y'] - 1 <= row['y'] and row['y'] + row['height'] <= viewport['y'] + viewport['height'] + 1, (sid, row, viewport)
+            visited.append(actual)
+        return visited
+
+    scroller.focus()
+    forward = tab_through('Tab', session_order)
+    popup.screenshot(path=str(ctx['out'] / f"sessions-sheet-keyboard-{ctx['width']}-{ctx['theme']}.png"))
+    page.keyboard.press('Tab')
+    expect(close).to_be_focused()
+    backward = tab_through('Shift+Tab', reversed(session_order))
+    scroller.evaluate('el => el.scrollTop = 0')
     x, y = first_view['x'] + first_view['width'] / 2, first_view['y'] + first_view['height'] / 2
     page.mouse.move(x, y)
     for _ in range(8):
@@ -214,7 +237,8 @@ def sheet_scroll(page, ctx):
 
     assert popup.bounding_box()['height'] <= 448
     assert header.bounding_box() == first_header and close.bounding_box() == first_close
-    note(ctx, session_list=position, last_session_visible=True, touch_checked=ctx['width'] == 390)
+    note(ctx, session_list=position, last_session_visible=True, touch_checked=ctx['width'] == 390,
+         tab_order=forward, shift_tab_order=backward)
     return popup
 
 
