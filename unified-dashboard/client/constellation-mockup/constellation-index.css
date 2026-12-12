@@ -1,0 +1,364 @@
+@font-face {
+  font-family: Pretendard;
+  src: url("/fonts/pretendard/1.3.9/PretendardVariable.woff2");
+}
+:root,
+html[data-design="index"] {
+  --bg: #080b0a;
+  --chrome-solid: #0c100e;
+  --chrome: rgb(10 13 12 / 80%);
+  --surface-2: #121715;
+  --ink: #e8eae6;
+  --ink-2: #b4b9b3;
+  --ink-3: #8a908a;
+  --rule: #273029;
+  --rule-strong: #e8eae6;
+  --accent: #4fd69c;
+  --accent-soft: rgb(79 214 156 / 10%);
+  --zero: 0px;
+  --line: 1px solid var(--rule);
+  --strong: 2px solid var(--rule-strong);
+  --active: 2px solid var(--accent);
+  --space: 16px;
+  --sm: 8px;
+  --md: 12px;
+  --xs: 4px;
+  --top: 48px;
+  --cap: 32px;
+  --glyph: 18px;
+  --left: 300px;
+  --right: 420px;
+  --meta: 500 13px/18px;
+  --badge: 600 13px/18px;
+  --sans: Pretendard, sans-serif;
+  --mono: "IBM Plex Mono", monospace;
+  --body: 400 14px/21px var(--sans);
+  --leader: 18px;
+  --tag: 52px;
+  --sheet: 440px;
+  --log: 200px;
+  --dot: 6px;
+  --scroll: thin;
+}
+html[data-design="index"] :is(.v3-shell, .v3-surface, .approved-dialog, .v3-frame-seat) {
+  --radius-root: var(--zero);
+  --radius-floor: var(--zero);
+  --radius-mark: var(--zero);
+  --v3-accent: var(--accent);
+  --v3-type-meta: var(--meta);
+  --v3-type-badge: var(--badge);
+  --v3-font-family: var(--sans);
+  --v3-text-primary: var(--ink);
+  --v3-text-secondary: var(--ink-2);
+  --muted-foreground: var(--ink-3);
+  --foreground: var(--ink);
+  --background: var(--chrome-solid);
+  --persistent-session-line: var(--rule);
+  --persistent-session-paper: var(--chrome-solid);
+  --v3-outer-inset: var(--zero);
+  --v3-card-gap: var(--sm);
+  font: var(--body);
+  color: var(--ink);
+  background: var(--chrome-solid);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.starIndex,
+.starIndex * {
+  box-sizing: border-box;
+  scrollbar-width: var(--scroll);
+  scrollbar-color: var(--rule) transparent;
+  border-radius: var(--zero) !important;
+  box-shadow: none !important;
+}
+.starIndex {
+  display: flex !important;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+.starIndex :focus-visible {
+  outline: var(--active);
+  outline-offset: calc(-1 * var(--xs));
+}
+.starIndex button {
+  cursor: pointer;
+  user-select: none;
+}
+.starIndex button:hover {
+  background-color: var(--surface-2);
+}
+.starIndex .bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  flex: none;
+}
+.starIndex .bar svg {
+  width: var(--glyph);
+  height: var(--glyph);
+}
+.starIndex .bar button {
+  display: grid;
+  place-items: center;
+  width: var(--cap);
+  height: var(--cap);
+  color: var(--ink-2);
+}
+.starIndex [role="banner"],
+.starIndex .head {
+  height: var(--top);
+  padding-inline: var(--space);
+  border-bottom: var(--line);
+}
+.starIndex [role="banner"] {
+  background: var(--chrome);
+  gap: var(--space);
+}
+.starIndex .head {
+  border-bottom: var(--strong);
+}
+.starIndex .head b,
+.starIndex [role="banner"] > span,
+.starIndex .dock span {
+  flex: 1;
+}
+.starIndex code,
+.starIndex time,
+.starIndex output,
+.starIndex .hud button,
+.starIndex .v3-card-summary-number,
+.starIndex .persistent-session-weekly-usage strong {
+  font: var(--meta) var(--mono);
+  color: var(--ink-2);
+}
+.starIndex code,
+.starIndex [aria-pressed="true"],
+.starIndex .dock b,
+.starIndex .hud button[data-state="run"] {
+  color: var(--accent);
+}
+.starIndex main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.starIndex aside,
+.starIndex .middle {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--chrome-solid);
+}
+.starIndex .ledger {
+  width: var(--left);
+  border-right: var(--line);
+}
+.starIndex .tasks {
+  width: var(--right);
+  border-left: var(--line);
+}
+.starIndex .roll,
+.starIndex .space,
+.starIndex .middle {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.starIndex .roll,
+.starIndex .history {
+  overflow: auto;
+}
+.starIndex .tasks .roll,
+.starIndex .usage,
+.starIndex .dock,
+.starIndex dialog {
+  padding: var(--space);
+}
+.starIndex .entry,
+.starIndex .v3-card-summary-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: var(--sm) var(--space);
+  border-bottom: var(--line);
+  background: var(--chrome-solid);
+}
+.starIndex .v3-card-summary-row {
+  display: grid;
+  padding-inline: var(--zero);
+}
+.starIndex .entry span,
+.starIndex .dock span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.starIndex .entry span:before {
+  content: "";
+  display: inline-block;
+  width: var(--dot);
+  height: var(--dot);
+  background: var(--ink-3);
+  margin-right: var(--sm);
+}
+.starIndex .ledger section:first-child .entry span:before,
+.starIndex .v3-card-unread-dot {
+  background: var(--accent);
+}
+.starIndex .entry[aria-current="true"] {
+  border-left: var(--active);
+  background: var(--accent-soft);
+}
+.starIndex time {
+  float: right;
+}
+.starIndex small,
+.starIndex h3,
+.starIndex .history {
+  color: var(--ink-3);
+  font: var(--meta) var(--sans);
+}
+.starIndex .ledger section h3,
+.starIndex p {
+  padding: var(--sm) var(--space);
+}
+.starIndex .usage,
+.starIndex .dock {
+  flex: none;
+  border-top: var(--line);
+}
+.starIndex .usage h3,
+.starIndex .dock > .bar:first-child {
+  margin-bottom: var(--md);
+}
+.starIndex .usage small {
+  display: block;
+  margin-top: var(--sm);
+}
+.starIndex input:not([type="checkbox"]) {
+  background: var(--surface-2);
+  border: var(--line);
+  padding: var(--sm) var(--md);
+  min-width: 0;
+  flex: 1;
+}
+.starIndex .ledger > input,
+.starIndex dialog > input:not([type="checkbox"]) {
+  margin: var(--md) var(--space);
+  flex: none;
+}
+.starIndex .space {
+  position: relative;
+  background: var(--bg);
+}
+.starIndex canvas,
+.starIndex .hud {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.starIndex .hud {
+  pointer-events: none;
+  overflow: hidden;
+}
+.starIndex .hud button,
+.starIndex output,
+.starIndex .controls,
+.starIndex [role="status"] {
+  position: absolute;
+  background: var(--chrome);
+  border: var(--line);
+  padding: var(--xs);
+}
+.starIndex .hud button {
+  pointer-events: auto;
+  top: 0;
+  left: 0;
+  width: var(--tag);
+}
+.starIndex .hud button:after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  height: var(--leader);
+  border-left: var(--line);
+}
+.starIndex output {
+  left: var(--space);
+  top: var(--space);
+}
+.starIndex .controls {
+  right: var(--space);
+  bottom: var(--space);
+}
+.starIndex [role="status"] {
+  left: var(--space);
+  bottom: var(--space);
+}
+.starIndex .dock button.bar {
+  width: 100%;
+  text-align: left;
+}
+.starIndex .history {
+  max-height: var(--log);
+}
+.starIndex .history p:nth-child(even) {
+  color: var(--ink);
+}
+.starIndex dialog {
+  margin: auto;
+  width: min(90%, var(--sheet));
+  max-height: 75vh;
+  border: var(--line);
+}
+.starIndex dialog::backdrop {
+  background: var(--chrome);
+}
+.starIndex dialog label {
+  display: block;
+  padding: var(--space);
+}
+.starIndex .tasks .v3-card-detail {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: var(--chrome-solid);
+  border: none;
+}
+.starIndex .tasks [class*="bubble"],
+.starIndex .tasks [class*="glass"],
+.starIndex .bar button {
+  background-image: none !important;
+}
+.starIndex .v3-chronicle-toolbar {
+  border-bottom: var(--strong);
+}
+@media (max-width: 1099px) {
+  .starIndex aside {
+    position: absolute;
+    inset-block: 0;
+    z-index: 2;
+  }
+  .starIndex .tasks {
+    right: 0;
+  }
+  .starIndex [role="banner"] code {
+    display: none;
+  }
+}
+.starIndex .tracked::after {
+  content: "";
+  position: absolute;
+  left: var(--planet-x);
+  top: var(--planet-y);
+  width: var(--cap);
+  height: var(--cap);
+  transform: translate(-50%, -50%);
+  border: var(--active);
+}
