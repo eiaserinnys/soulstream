@@ -819,13 +819,23 @@ def append_target(page, ctx):
     title = questions[2]["title"] * 5
     questions[2]["title"] = title
     prepare(page, ctx, questions=questions)
-    question(page, "q-answered").locator("[data-card-question-append]").click()
+    answered = question(page, "q-answered")
+    pane(page).hover()
+    page.mouse.wheel(0, -1)
+    scroll_card_head_into_view(page, "q-answered")
+    answered.locator("[data-card-question-append]").click()
+    expect(dock(page).locator("textarea")).to_be_focused()
     chip = dock(page).locator("[data-card-input-target]")
     assert title in chip.inner_text(), chip.inner_text()
     tops = chip.evaluate("el => [...el.children].map(c => c.getBoundingClientRect().top)")
     assert len(tops) == 3 and max(tops) - min(tops) <= 1, tops
-    note(ctx, tops=tops, title=title)
     scroll_card_head_into_view(page, "q-answered")
+    sticky = answered.locator("xpath=ancestor::*[@data-chapter]").locator("[data-sticky]").bounding_box()
+    head = answered.locator("[data-question-head]").bounding_box()
+    first = answered.locator(".v3-card-question-thread li").first.bounding_box()
+    assert sticky["y"] + sticky["height"] <= head["y"] < first["y"], (sticky, head, first)
+    assert first["y"] + first["height"] <= dock(page).bounding_box()["y"], first
+    note(ctx, tops=tops, title=title, sticky=sticky, head=head, first=first)
     return detail(page)
 
 
