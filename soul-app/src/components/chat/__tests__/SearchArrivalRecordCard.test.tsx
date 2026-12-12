@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import type { SessionEvent } from '../../../api/types';
 import { SearchArrivalRecordCard } from '../SearchArrivalRecordCard';
@@ -50,4 +50,20 @@ test('[원문 보기] 대화상자의 복사를 누르면 원문 전문이 클�
   await waitFor(() => expect(view.getByTestId('search-arrival-copy-record')).toBeTruthy());
   fireEvent.press(view.getByTestId('search-arrival-copy-record'));
   await waitFor(() => expect(Clipboard.setStringAsync).toHaveBeenCalledWith(text));
+});
+
+test.each([
+  ['긴 경로', `/${'folder/'.repeat(18)}일치.tsx 다음 단계`],
+  ['URL', `링크 https://example.invalid/일치/${'segment/'.repeat(15)}`],
+  ['공백 없는 문장', `${'文章'.repeat(60)}일치${'文章'.repeat(60)}`],
+  ['짧은 줄 JSON', JSON.stringify([...Array(30).fill(1), '일치', ...Array(30).fill(2)], null, 2)],
+  ['한글 40줄', Array.from({ length: 40 }, (_, i) => i === 36 ? '일치' : '이전 대화 내용입니다').join('\n')],
+])('%s 발췌에 검색어를 강조한다', async (_, text) => {
+  const view = render(
+    <SearchArrivalRecordCard sessionId="session-1" eventId={42} query="일치"
+      api={{ getSessionEvent: async () => record(text) }} onFindMore={() => {}} defaultExpanded />
+  );
+  const excerpt = await view.findByTestId('search-arrival-record-excerpt');
+  expect(excerpt).toHaveTextContent(/일치/);
+  expect(within(excerpt).getByText('일치').props.style.backgroundColor).toBeTruthy();
 });

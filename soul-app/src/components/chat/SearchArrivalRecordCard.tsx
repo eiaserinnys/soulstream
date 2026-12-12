@@ -196,20 +196,22 @@ function excerptAroundMatch(text: string, query: string): string {
     source,
     Math.max(0, index - EXCERPT_RADIUS),
     Math.min(source.length, index + needle.length + EXCERPT_RADIUS),
+    index,
+    index + needle.length,
   );
 }
 
-function sliceAtWord(text: string, start: number, end: number): string {
+function sliceAtWord(text: string, start: number, end: number, matchStart = 0, matchEnd = 0): string {
   let from = start;
   let to = end;
   if (from > 0) {
-    const space = text.slice(from).search(/\s/);
-    if (space >= 0 && from + space < to) from += space + 1;
+    const space = text.slice(from, matchStart).search(/\s/);
+    if (space >= 0) from += space + 1;
   }
   if (to < text.length) {
     const slice = text.slice(from, to);
     const lastBreak = Math.max(slice.lastIndexOf(' '), slice.lastIndexOf('\n'));
-    if (lastBreak > 0) to = from + lastBreak;
+    if (lastBreak > 0 && from + lastBreak >= matchEnd) to = from + lastBreak;
   }
   const prefix = from > 0 ? '… ' : '';
   const suffix = to < text.length ? ' …' : '';

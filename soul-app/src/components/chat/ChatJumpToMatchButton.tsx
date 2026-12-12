@@ -8,10 +8,11 @@ export function ChatJumpToMatchButton({ onPress }: { onPress: () => void }) {
   const { t: translate } = useTranslation();
   return (
     <LiquidGlassButton
+      iconOnly
       size="compact"
       variant="plain"
       borderRadius={t.foundation.radius.capsule}
-      style={{ backgroundColor: t.persistentSession.panel }}
+      style={{ width: 'auto', paddingHorizontal: t.spacing.md, backgroundColor: t.persistentSession.panel }}
       accessibilityLabel={translate('app-chat:searchArrival.jumpToMatch')}
       onPress={onPress}
       testID="search-jump-to-match"

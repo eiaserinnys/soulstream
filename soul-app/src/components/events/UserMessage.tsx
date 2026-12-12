@@ -429,7 +429,7 @@ function makeStyles(t: DesignTokens) {
       alignItems: 'flex-start',
       justifyContent: 'flex-end',
       marginLeft: t.spacing.xxxl,
-      marginRight: t.spacing.md,
+      marginRight: 0,
       marginTop: Math.min(t.spacing.xxxl, TABLET_SPACING.xxl),
       marginBottom: t.spacing.lg,
     },

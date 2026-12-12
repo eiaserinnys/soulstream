@@ -263,7 +263,6 @@ function makeStyles(t: DesignTokens, presentation: 'default' | 'manuscript', nar
       },
       manuscriptRow: {
         alignSelf: 'stretch',
-        marginHorizontal: t.spacing.md,
         marginVertical: sessionRoles.chat.messageGap / 2,
       },
       avatar: {

@@ -25,9 +25,9 @@ export function makeStyles(t: DesignTokens, presentation: 'default' | 'manuscrip
   const composer = sessionRoles.chat.composer;
   return StyleSheet.create({
     container: { flex: 1, ...roles.canvas.tokenStyle },
-    list: { flex: 1 },
+    list: { flex: 1, marginHorizontal: presentation === 'manuscript' ? -t.spacing.sm : 0 },
     listArea: { flex: 1 },
-    listContent: { paddingVertical: t.spacing.md },
+    listContent: { paddingVertical: t.spacing.md, paddingHorizontal: presentation === 'manuscript' ? t.spacing.sm : 0 },
     footerLoader: { paddingVertical: t.spacing.lg, alignItems: 'center' },
     footerLoaderText: {
       marginTop: t.spacing.xs,

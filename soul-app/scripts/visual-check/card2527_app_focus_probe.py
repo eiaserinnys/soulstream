@@ -1,21 +1,6 @@
-"""카드 #2527 앱 단위: 대화 화면의 검색 도착 강조 검수 견본.
-
-검수 창 대화 견본(`section=chat&sample=search-arrival`)을 export한 뒤 screen-probe로 돌린다.
-    node soul-app/scripts/export-components.mjs
-    python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run \
-        soul-app/scripts/visual-check/card2527_app_focus_probe.py --out <캡처 폴더>
-
-상태
-- rows: 운영 ChatEventList 경로의 사용자·에이전트 도착(기본형)
-- tool-arrival: 펼쳐진 도구 행 도착(기본형)
-- rows-manuscript / activity: 원고형 말풍선과 활동 묶음 도착
-- long-record: 40줄 원문 카드의 높이 제한과 발췌(네 폭)
-- long-modal: 원문 보기 대화상자의 스크롤·닫기·복사
-- overlap: 원고형에서 일치 위치로와 새 메시지 단추가 함께 뜸
-- record-loading / record-failed / record-retry: 단건 조회 대기, 실패, 다시 시도
-- op14-focus / op15-tab-escape / op16-narrow / op18-resize: ui-design 0절 조작 항목
-"""
+from io import BytesIO
 from pathlib import Path
+from PIL import Image
 
 from playwright.sync_api import expect
 
@@ -25,7 +10,6 @@ HEIGHTS = {360: 780, 390: 844, 834: 1210, 1210: 834}
 THEMES = ['light', 'dark']
 SAMPLE = 'review-search-arrival-samples'
 LONG_WIDTHS = [360, 390, 834, 1210]
-
 
 def open_sample(page, ctx, state=None):
     theme = '&theme=dark' if ctx['theme'] == 'dark' else ''
@@ -40,13 +24,11 @@ def open_sample(page, ctx, state=None):
     expect(sample).to_be_visible(timeout=30000)
     return sample
 
-
 def no_overflow(page, ctx):
     assert page.evaluate('document.scrollingElement.scrollWidth') <= ctx['width'] + 1, '문서 가로 넘침'
     sample = page.get_by_test_id(SAMPLE)
     sizes = sample.evaluate('el => ({client: el.clientWidth, scroll: el.scrollWidth})')
     assert sizes['scroll'] <= sizes['client'] + 1, f'견본 가로 넘침 {sizes}'
-
 
 def ring_info(scope):
     rings = scope.locator('[data-testid="search-focus-ring"]')
@@ -65,7 +47,6 @@ def ring_info(scope):
         })"""
     )
 
-
 def assert_rings(scope, count, viewport_width, edge=1):
     rings = ring_info(scope)
     assert len(rings) == count, rings
@@ -79,7 +60,6 @@ def assert_rings(scope, count, viewport_width, edge=1):
     assert rings[0]['color'] not in ('rgba(0, 0, 0, 0)', 'transparent'), rings
     return rings
 
-
 def assert_min_font(target, minimum=13):
     sizes = target.evaluate(
         """el => [...el.querySelectorAll('*')]
@@ -88,7 +68,6 @@ def assert_min_font(target, minimum=13):
     )
     assert sizes and all(size >= minimum for size in sizes), sizes
     return sizes
-
 
 def marked_backgrounds(page):
     return page.evaluate(
@@ -99,7 +78,6 @@ def marked_backgrounds(page):
                 .map(el => getComputedStyle(el).backgroundColor);
         }"""
     )
-
 
 def active(page):
     return page.evaluate(
@@ -117,7 +95,6 @@ def active(page):
             };
         }"""
     )
-
 
 def rows(page, ctx):
     sample = open_sample(page, ctx)
@@ -149,7 +126,6 @@ def rows(page, ctx):
     no_overflow(page, ctx)
     return scope
 
-
 def tool_arrival(page, ctx):
     sample = open_sample(page, ctx)
     scope = page.get_by_test_id('review-search-arrival-tool')
@@ -158,14 +134,12 @@ def tool_arrival(page, ctx):
     no_overflow(page, ctx)
     return scope
 
-
 def rows_manuscript(page, ctx):
     sample = open_sample(page, ctx)
     scope = page.get_by_test_id('review-search-arrival-manuscript')
     assert_rings(scope, 3, ctx['width'], edge=2)
     no_overflow(page, ctx)
-    return scope
-
+    return sample
 
 def activity(page, ctx):
     sample = open_sample(page, ctx)
@@ -176,18 +150,29 @@ def activity(page, ctx):
     no_overflow(page, ctx)
     return scope
 
-
 def long_record(page, ctx):
-    sample = open_sample(page, ctx)
+    open_sample(page, ctx)
     card = page.get_by_test_id('search-arrival-record-card').first
     card.scroll_into_view_if_needed()
     expect(card.get_by_test_id('search-arrival-record-excerpt')).to_contain_text('37번째 줄', timeout=30000)
     expect(card.get_by_test_id('search-arrival-record-excerpt')).not_to_contain_text('1번째 줄')
+    return check_card(page, ctx, card)
+
+def long_path(page, ctx):
+    page.set_viewport_size(dict(width=ctx['width'], height=HEIGHTS[ctx['width']]))
+    open_sample(page, ctx, 'long-path')
+    card = page.get_by_test_id('search-arrival-record-card').first
+    page.get_by_test_id('review-search-arrival-chatbody').scroll_into_view_if_needed()
+    mark = card.get_by_test_id('search-arrival-record-excerpt').get_by_text('도착', exact=True)
+    expect(mark).to_be_visible()
+    assert mark.evaluate("el => getComputedStyle(el).backgroundColor") != 'rgba(0, 0, 0, 0)'
+    return check_card(page, ctx, card)
+
+def check_card(page, ctx, card):
     viewport_h = page.evaluate('window.innerHeight')
     viewport_w = page.evaluate('window.innerWidth')
     box = card.bounding_box()
-    assert box is not None
-    assert box['height'] <= viewport_h * 0.5 + 2, (viewport_h, box)
+    assert box and box['height'] <= viewport_h * 0.5, (viewport_h, box)
     assert box['x'] >= 0 and box['x'] + box['width'] <= viewport_w + 1, (viewport_w, box)
     for test_id in ('search-arrival-open-record', 'search-arrival-find-more'):
         target = card.get_by_test_id(test_id)
@@ -203,9 +188,8 @@ def long_record(page, ctx):
     no_overflow(page, ctx)
     return card
 
-
 def long_modal(page, ctx):
-    sample = open_sample(page, ctx)
+    open_sample(page, ctx)
     card = page.get_by_test_id('search-arrival-record-card').first
     card.scroll_into_view_if_needed()
     expect(card.get_by_test_id('search-arrival-record-excerpt')).to_contain_text('37번째 줄', timeout=30000)
@@ -243,9 +227,8 @@ def long_modal(page, ctx):
     no_overflow(page, ctx)
     return page.get_by_test_id('review-search-arrival-chatbody')
 
-
 def overlap(page, ctx):
-    sample = open_sample(page, ctx)
+    open_sample(page, ctx)
     scope = page.get_by_test_id('review-search-arrival-chatbody')
     scope.scroll_into_view_if_needed()
     jump = page.get_by_test_id('search-jump-to-match')
@@ -255,13 +238,7 @@ def overlap(page, ctx):
     jump_box = jump.bounding_box()
     new_box = new_message.bounding_box()
     assert jump_box and new_box, (jump_box, new_box)
-    separated = (
-        jump_box['x'] + jump_box['width'] <= new_box['x']
-        or new_box['x'] + new_box['width'] <= jump_box['x']
-        or jump_box['y'] + jump_box['height'] <= new_box['y']
-        or new_box['y'] + new_box['height'] <= jump_box['y']
-    )
-    assert separated, (jump_box, new_box)
+    assert jump_box['x'] + jump_box['width'] <= new_box['x'], (jump_box, new_box)
     for test_id, box, surface_id in (
         ('search-jump-to-match', jump_box, 'search-jump-to-match-visual'),
         ('chat-new-message-button', new_box, 'chat-new-message-visual'),
@@ -295,11 +272,9 @@ def overlap(page, ctx):
             };
             const read = (root) => {
                 const surface = painted(root);
-                const radius = Math.max(
-                    parseFloat(getComputedStyle(root).borderTopLeftRadius),
-                    parseFloat(getComputedStyle(surface).borderTopLeftRadius),
-                );
-                return {radius, background: getComputedStyle(surface).backgroundColor};
+                const radius = parseFloat(getComputedStyle(surface).borderTopLeftRadius);
+                const {height, y} = surface.getBoundingClientRect();
+                return {radius, height, y, background: getComputedStyle(surface).backgroundColor};
             };
             const jumpRoot = document.querySelector('[data-testid="search-jump-to-match"]');
             const messageRoot = document.querySelector('[data-testid="chat-new-message-button"]');
@@ -307,12 +282,18 @@ def overlap(page, ctx):
             return {jump: read(jumpRoot), message: read(messageRoot)};
         }"""
     )
-    assert surfaces is not None, surfaces
-    assert surfaces['jump']['background'] == surfaces['message']['background'], surfaces
-    assert surfaces['jump']['radius'] > 20, surfaces
+    assert surfaces and surfaces["jump"]["background"] == surfaces['message']['background'], surfaces
+    button, message = surfaces['jump'], surfaces['message']
+    assert button['radius'] >= button['height'] / 2 and button['radius'] > 20, surfaces
+    assert button['height'] == message['height'] and abs(button['y'] - message['y']) <= 1, surfaces
+    visual = page.get_by_test_id('search-jump-to-match-visual')
+    box = visual.bounding_box()
+    image = Image.open(BytesIO(page.screenshot(scale='css')))
+    for x, dx in ((round(box['x']), -1), (round(box['x'] + box['width']) - 1, 1)):
+        for y in (round(box['y']), round(box['y'] + box['height']) - 1):
+            assert image.getpixel((x, y)) == image.getpixel((x + dx, y)), (x, y)
     no_overflow(page, ctx)
-    return scope
-
+    return jump.locator("..")
 
 def record_loading(page, ctx):
     sample = open_sample(page, ctx, 'record-loading')
@@ -323,7 +304,6 @@ def record_loading(page, ctx):
     no_overflow(page, ctx)
     return card
 
-
 def record_failed(page, ctx):
     sample = open_sample(page, ctx, 'record-failed')
     card = page.get_by_test_id('search-arrival-record-card').first
@@ -332,7 +312,6 @@ def record_failed(page, ctx):
     expect(card.get_by_test_id('search-arrival-retry')).to_be_visible()
     no_overflow(page, ctx)
     return card
-
 
 def record_retry(page, ctx):
     sample = open_sample(page, ctx, 'record-retry')
@@ -344,7 +323,6 @@ def record_retry(page, ctx):
     expect(card.get_by_test_id('search-arrival-retry')).to_have_count(0)
     no_overflow(page, ctx)
     return card
-
 
 def op14_focus(page, ctx):
     sample = open_sample(page, ctx)
@@ -369,7 +347,6 @@ def op14_focus(page, ctx):
     assert restored and restored['id'] == 'search-arrival-open-record', restored
     no_overflow(page, ctx)
     return belongs
-
 
 def op15_tab_escape(page, ctx):
     sample = open_sample(page, ctx)
@@ -398,7 +375,6 @@ def op15_tab_escape(page, ctx):
     expect(sample).to_be_visible()
     return belongs
 
-
 def op16_narrow(page, ctx):
     sample = open_sample(page, ctx)
     assert_rings(page.get_by_test_id('review-search-arrival-rows'), 1, ctx['width'])
@@ -418,7 +394,6 @@ def op16_narrow(page, ctx):
     no_overflow(page, ctx)
     return belongs
 
-
 def op18_resize(page, ctx):
     page.set_viewport_size({'width': 390, 'height': HEIGHTS[390]})
     sample = open_sample(page, ctx)
@@ -433,8 +408,10 @@ def op18_resize(page, ctx):
         assert_rings(page.get_by_test_id('review-search-arrival-rows'), 1, width)
     return belongs
 
-
 ALLOW = (
+    *({'rule': rule, 'selector': '[data-testid="settings-segment-review-section-track"] *',
+       'why': '공용 검수 창 상단의 구역 탭 43개가 한 줄로 압축된다. 앱 대화에 없는 검수 도구다.'}
+      for rule in ('small-target', 'collapsed')),
     {
         'rule': 'overlap',
         'selector': '[data-testid="settings-segment-review-section-track"] *',
@@ -477,16 +454,40 @@ ALLOW = (
     },
 )
 
+def pas_align(page, ctx):
+    page.goto(f"{ctx['base_url']}/assets/ios-components/index.html?section=chat")
+    col = page.get_by_test_id('manuscript-presentation-column-manuscript')
+    col.scroll_into_view_if_needed()
+    page.evaluate('async () => { await document.fonts.ready; }')
+    positions = col.evaluate("""col => {
+        const rows = [...col.children];
+        const box = i => rows.at(i).getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(rows[8]);
+        return [range.getBoundingClientRect().left, box(13).left, box(7).left,
+                box(-2).left, box(2).right, box(-2).right];
+    }""")
+    assert max(positions[:4]) - min(positions[:4]) <= 1, positions
+    assert abs(positions[4] - positions[5]) <= 1, positions
+    page.set_viewport_size(dict(width=ctx['width'], height=int(col.bounding_box()['height']) + 100))
+    col.screenshot(path=str(ctx['out'] / f"pas-column-{ctx['width']}.png"))
+    page.set_viewport_size(dict(width=ctx['width'], height=1000))
+    return col
 
 def scenario(probe):
     probe.serve(ROOT / 'unified-dashboard/dist')
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
     probe.before_page(lambda context, ctx: context.route(
         '**/api/auth/status', lambda route: route.fulfill(json={'authenticated': True})))
+    probe.state('pas-align', pas_align, widths=WIDTHS, themes=['light'], allow=ALLOW + (
+        {'rule': 'contrast', 'selector': '[data-testid="manuscript-presentation-column-manuscript"] > :nth-child(13) *, [data-testid="manuscript-presentation-column-default"] > :nth-child(10) *, [data-testid="manuscript-presentation-column-default"] > :nth-child(11) button div > div:nth-child(2)',
+         'why': '기본 채팅 견본의 기존 도구 오류 문구와 접기 기호 색상은 검색 강조와 무관하다.'},
+    ))
     probe.state('rows', rows, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('tool-arrival', tool_arrival, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('rows-manuscript', rows_manuscript, widths=[390], themes=THEMES, allow=ALLOW)
     probe.state('activity', activity, widths=[390], themes=THEMES, allow=ALLOW)
+    probe.state('long-path', long_path, widths=LONG_WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('long-record', long_record, widths=LONG_WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('long-modal', long_modal, widths=LONG_WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('overlap', overlap, widths=LONG_WIDTHS, themes=THEMES, allow=ALLOW)

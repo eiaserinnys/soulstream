@@ -57,7 +57,6 @@ export function ManuscriptActivitySegment({
 
   return (
     <View
-      testID={highlighted ? 'search-focus-ring' : undefined}
       style={[styles.row, highlighted && styles.rowHighlighted]}
     >
       <TouchableOpacity
@@ -117,6 +116,7 @@ export function ManuscriptActivitySegment({
           ))}
         </View>
       ) : null}
+      {highlighted && <View pointerEvents="none" testID="search-focus-ring" style={styles.ring} />}
     </View>
   );
 }
@@ -125,14 +125,18 @@ function makeStyles(t: DesignTokens) {
   const sessionRoles = createSessionVisualRoles(t);
   return StyleSheet.create({
     row: {
-      marginHorizontal: t.spacing.md,
       marginVertical: sessionRoles.chat.messageGap / 2,
-      borderWidth: 2,
-      borderColor: 'transparent',
+    },
+    rowHighlighted: {
+      marginHorizontal: -t.spacing.sm,
+      paddingHorizontal: t.spacing.sm,
       borderRadius: t.radius.root,
       overflow: 'hidden',
     },
-    rowHighlighted: {
+    ring: {
+      ...StyleSheet.absoluteFillObject,
+      borderWidth: 2,
+      borderRadius: t.radius.root,
       borderColor: t.colors.warning,
     },
     thinkingInset: {

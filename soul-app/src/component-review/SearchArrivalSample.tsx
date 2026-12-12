@@ -117,6 +117,9 @@ function recordApiFor(state: string | null) {
       if (state === 'record-loading') return new Promise<SessionEvent>(() => {});
       if (state === 'record-failed') throw new Error('review record failure');
       if (state === 'record-retry' && calls === 1) throw new Error('review record failure');
+      if (state === 'long-path') {
+        return event(42, 'assistant_message', { text: `/${'folder/'.repeat(18)}도착.tsx 다음 단계` });
+      }
       return event(42, 'assistant_message', { text: RECORD_TEXT });
     },
   };
