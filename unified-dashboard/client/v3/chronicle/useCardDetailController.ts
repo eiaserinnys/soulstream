@@ -17,6 +17,8 @@ import { dialoguesAssignment } from "../dialogues-api";
 import { useLocalDialogueUpload } from "../use-local-dialogue-upload";
 import { useCardSessionPages, projectCardSessionHistory } from "../useCardSessionPages";
 import type { CardDetailPaneProps } from "../CardDetailPane";
+
+const FOLLOW_DISTANCE = 40;
 const EMPTY_PENDING_CONFIRMATIONS:Readonly<Record<number,boolean>>={};
 export function useCardDetailController(props:CardDetailPaneProps){
  const {t,i18n}=useTranslation();
@@ -36,8 +38,7 @@ export function useCardDetailController(props:CardDetailPaneProps){
  const {user}=useAuth();
  const scroll=useRef<HTMLDivElement>(null);
  const followTimeline=useRef(true);
- const userScrolling=useRef(false);
- const scrollGeometry=useRef({top:0,height:0,viewport:0});
+ const scrollGeometry=useRef({height:0,viewport:0});
  const previousTimeline=useRef<{cardId:string;questions:number;reports:number;comments:number}|null>(null);
  const dock=useRef<HTMLDivElement>(null);
  const surface=useRef<HTMLElement>(null);
@@ -138,11 +139,24 @@ export function useCardDetailController(props:CardDetailPaneProps){
   observer.observe(element);setDockHeight(element.getBoundingClientRect().height);
   return ()=>observer.disconnect();
  },[cardId,cardAvailable,targetItemId,sentNotice]);
- const stopFollowingOnToggle=(target:EventTarget)=>{
-  if(target instanceof Element&&target.closest("a,button,input,iframe,[aria-expanded]")?.hasAttribute("aria-expanded"))followTimeline.current=false;
+ const trackScroll=(element:HTMLElement)=>{
+  const {scrollTop:top,scrollHeight:height,clientHeight:viewport}=element;
+  const previous=scrollGeometry.current;
+  if(height-viewport-top<=1)followTimeline.current=true;
+  else if(previous.height===height&&previous.viewport===viewport&&height-viewport-top>FOLLOW_DISTANCE)followTimeline.current=false;
+  scrollGeometry.current={height,viewport};
+ };
+ const stopFollowingOnInteraction=(target:EventTarget)=>{
+  const element=scroll.current;
+  if(!element)return;
+  if(element.scrollHeight-element.clientHeight-element.scrollTop>FOLLOW_DISTANCE||
+    target instanceof Element&&target.closest("a,button,input,iframe,[aria-expanded]")?.hasAttribute("aria-expanded"))followTimeline.current=false;
+ };
+ const stopFollowing=()=>{
+  followTimeline.current=false;
  };
  const followSent=()=>{
-  followTimeline.current=true;userScrolling.current=false;
+  followTimeline.current=true;
   if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
  };
  const answer=async(questionId:string,text:string)=>{
@@ -212,5 +226,5 @@ export function useCardDetailController(props:CardDetailPaneProps){
   changeColor:async(latest,color:CardColor)=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,color,version:latest.version+1}}));else await useCardStore.getState().mutate(cardId,"",{color},"PATCH",t);},
  };
 
- return {ready:true as const,t,cardId,card,detail,error,execution,scroll,scrollGeometry,followTimeline,userScrolling,dock,surface,webglActive,stopFollowingOnToggle,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations,dockHeight};
+ return {ready:true as const,t,cardId,card,detail,error,execution,scroll,trackScroll,stopFollowing,dock,surface,webglActive,stopFollowingOnInteraction,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations,dockHeight};
 }

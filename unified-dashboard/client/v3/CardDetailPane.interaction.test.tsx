@@ -31,6 +31,27 @@ const render=async(onClose=vi.fn())=>{await act(()=>root.render(<CardDetailPane 
 const unfold=async()=>{await act(()=>container.querySelector<HTMLButtonElement>("[data-card-instruct]")!.click());return container.querySelector("textarea")!;};
 const sheet=async(name:"sessions"|"notes")=>{await act(()=>container.querySelector<HTMLButtonElement>('[data-chronicle-menu]')!.click());await act(()=>document.querySelector<HTMLButtonElement>(`[data-chronicle-${name}]`)!.click());};
 const item=(id:number,display:"todo"|"doing"|"reported"|"changed"|"fix"|"confirmed"|"dropped")=>({id,title:`확인 항목 ${id}`,state:display==="confirmed"?"done" as const:display==="dropped"?"dropped" as const:display==="doing"||display==="fix"?"doing" as const:display==="reported"||display==="changed"?"done" as const:"todo" as const,result:display==="dropped"?"제외한 까닭":`항목 ${id} 결과`,evidence:[],caveat:null,rev:1,confirmed:display==="confirmed"?{at:card.createdAt,rev:1}:null,fixOpen:display==="fix"?2:0,reopened:display==="changed"?"변경 뒤 다시 확인":null,from:null,createdAt:card.createdAt,reportedAt:card.createdAt,display});
+it("지금 사람 줄은 실행 중인 하위 세션을 우선 표시한다", async () => {
+  const owner: CardDetail["sessions"][number] = {
+    sessionId: "owner", cardId: card.id, displayName: "담당 세션", nodeId: "node",
+    agentId: "owner-agent", status: "running", createdAt: card.createdAt,
+    updatedAt: card.updatedAt, callerSessionId: null,
+  };
+  const child = { ...owner, sessionId: "child", agentId: "child-agent", displayName: "하위 수행자", callerSessionId: owner.sessionId };
+  useCardStore.setState({ details: { inherit: { ...detail, sessions: [owner], descendantSessions: [child] } } });
+  await render();
+  expect(container.querySelector("[data-chronicle-tree-toggle] .v3-chronicle-name")?.textContent).toBe("하위 수행자");
+});
+
+it("담당 없는 카드의 지금 사람 줄에는 역할을 붙이지 않는다", async () => {
+  const unassigned = { ...card, assigneeAgentId: null, assigneeSessionId: null };
+  useCardStore.setState({ byId: { inherit: unassigned }, details: { inherit: { ...detail, card: unassigned } } });
+  await render();
+  const now = container.querySelector('[data-testid="chronicle-now"]')!;
+  expect(now.querySelector(".v3-chronicle-name")?.textContent).toBe("담당 없음");
+  expect(now.querySelector(".v3-chronicle-role")).toBeNull();
+});
+
 it("places evidence in the dock only for work history and omits an empty strip",async()=>{
  const reported={...item(8,"reported"),evidence:[{type:"image" as const,url:"/capture.png",label:"검수 화면",posterUrl:null,durationMs:null}]};
  const current={...card,items:[reported]};

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, NodeBadge, ProfileAvatar, SessionModelPresetBadge, StatusChip, getSessionStatusLabel, useAgentPortraitUrlResolver } from "@seosoyoung/soul-ui";
 import type { CardDetail, CardLinkedSession } from "@seosoyoung/soul-ui/cards/card-types";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, UserRound } from "lucide-react";
 import { isOpenCardQuestion } from "../CardQuestionBlock";
 
 type Node = { session: CardLinkedSession; children: Node[] };
@@ -25,25 +25,33 @@ export function ChronicleNow({detail,onOpenSession}:{detail:CardDetail;onOpenSes
  const resolvePortrait=useAgentPortraitUrlResolver();
  const tree=useMemo(()=>sessionTree(detail),[detail]);
  const sessions=[...detail.sessions,...(detail.descendantSessions??[])];
- const running=sessions.find(session=>session.status==="running");
- const head=running??sessions.find(session=>session.sessionId===detail.card.assigneeSessionId);
+ const assigneeId=detail.card.assigneeSessionId;
+ const running=sessions.find(session=>session.sessionId!==assigneeId&&session.callerSessionId&&session.status==="running");
+ const head=running??sessions.find(session=>session.sessionId===assigneeId);
+ const hasRunning=sessions.some(session=>session.status==="running");
  const agent=detail.card.assigneeAgent;
+ const hasAssignee=Boolean(assigneeId||detail.card.assigneeAgentId);
  const hasQuestion=detail.questions.some(isOpenCardQuestion);
  const count=new Set(sessions.map(session=>session.sessionId)).size;
  const identity=(session:CardLinkedSession|undefined)=>{
-  const name=session?.agentName||session?.displayName||agent?.agentName||session?.agentId||detail.card.assigneeAgentId||t("cards.chronicleUnassigned");
-  const portrait=session?.agentPortraitUrl||agent?.portraitUrl||resolvePortrait(session?.agentId??detail.card.assigneeAgentId);
-  return <><span className="v3-chronicle-avatar"><ProfileAvatar role="assistant" hasPortrait={Boolean(portrait)} portraitUrl={portrait} fallbackEmoji="🤖"/></span>
-   <strong className="v3-chronicle-name">{name}</strong><span className="v3-chronicle-role">{session?.sessionId===detail.card.assigneeSessionId||!session?t("cards.chronicleAssignee"):t("cards.chronicleMember")}</span>
-   {session?<><StatusChip tone={session.status} label={getSessionStatusLabel(session.status,undefined,t)}/><NodeBadge nodeId={session.nodeId}/>{session.modelLabel?<Badge variant="outline" size="sm">{session.modelLabel}</Badge>:<SessionModelPresetBadge session={session}/>}</>:<>{(agent?.nodeId||detail.card.nodeId)?<NodeBadge nodeId={(agent?.nodeId||detail.card.nodeId)!}/>:null}{agent?.modelLabel?<Badge variant="outline" size="sm">{agent.modelLabel}</Badge>:null}</>}</>;
+  const member=session&&session.sessionId!==assigneeId;
+  const name=(member?session.agentName||session.displayName||session.agentId:session?.agentName||session?.displayName||agent?.agentName||detail.card.assigneeAgentId||session?.agentId)||t("cards.chronicleUnassigned");
+  const portrait=session?.agentPortraitUrl||(!member&&agent?.portraitUrl)||resolvePortrait(session?.agentId??detail.card.assigneeAgentId);
+  return <><span className="v3-chronicle-avatar" aria-hidden="true">{session||hasAssignee?<ProfileAvatar role="assistant" hasPortrait={Boolean(portrait)} portraitUrl={portrait} fallbackEmoji="🤖"/>:<UserRound className="v3-chronicle-empty-avatar"/>}</span>
+   <span className="v3-chronicle-person"><strong className="v3-chronicle-name">{name}</strong>
+    {session||hasAssignee?<span className="v3-chronicle-role">{t(member?"cards.chronicleMember":"cards.chronicleAssignee")}</span>:null}
+    {session?<StatusChip tone={session.status} label={getSessionStatusLabel(session.status,undefined,t)}/>:null}
+   </span>
+   <span className="v3-chronicle-badges">{session?<><NodeBadge nodeId={session.nodeId}/>{session.modelLabel?<Badge variant="outline" size="sm">{session.modelLabel}</Badge>:<SessionModelPresetBadge session={session}/>}</>:<>{(agent?.nodeId||detail.card.nodeId)?<NodeBadge nodeId={(agent?.nodeId||detail.card.nodeId)!}/>:null}{agent?.modelLabel?<Badge variant="outline" size="sm">{agent.modelLabel}</Badge>:null}</>}</span></>;
  };
  const render=(nodes:Node[])=>nodes.map(node=><div className="v3-chronicle-branch" key={node.session.sessionId}>
   <div className="v3-chronicle-tree-row"><div className="v3-chronicle-identity">{identity(node.session)}</div><button type="button" className="v3-chronicle-open" data-chronicle-session={node.session.sessionId} onClick={()=>onOpenSession?.(node.session.sessionId)}>{t("cards.chronicleOpenSession")}</button></div>
   {node.children.length?<div className="v3-chronicle-children">{render(node.children)}</div>:null}
  </div>);
- return <section className="v3-chronicle-now" data-testid="chronicle-now">
-  <div className="v3-chronicle-now-line" data-my-turn={hasQuestion||undefined}>{running?<span className="v3-chronicle-live" aria-label={t("cards.status.running")}/>:null}<strong data-chronicle-now-label>{t(hasQuestion?"cards.chronicleMyTurn":"cards.now")}</strong><span className="v3-chronicle-now-text" data-v3-selectable-content="true">{detail.card.now?.text}</span></div>
-  <button type="button" className="v3-chronicle-who" data-chronicle-tree-toggle aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}><span className="v3-chronicle-identity">{identity(head)}</span><span className="v3-chronicle-more">{count>1?t("cards.chronicleOthers",{count:count-1}):t("cards.chronicleTree")}<ChevronDown className="size-4" aria-hidden="true"/></span></button>
+ return <section className="v3-chronicle-now" data-testid="chronicle-now" data-my-turn={hasQuestion||undefined}>
+  <div className="v3-chronicle-now-line">{hasRunning?<span className="v3-chronicle-live" aria-label={t("cards.status.running")}/>:null}<strong data-chronicle-now-label>{t(hasQuestion?"cards.chronicleMyTurn":"cards.now")}</strong><span className="v3-chronicle-now-text" data-v3-selectable-content="true">{detail.card.now?.text}</span></div>
+  {count?<button type="button" className="v3-chronicle-who" data-chronicle-tree-toggle aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}><span className="v3-chronicle-identity">{identity(head)}</span><span className="v3-chronicle-more">{count>1?t("cards.chronicleOthers",{count:count-1}):t("cards.chronicleTree")}<ChevronDown className="size-4" aria-hidden="true"/></span></button>
+    :<div className="v3-chronicle-who"><span className="v3-chronicle-identity">{identity(head)}</span></div>}
   {expanded&&tree.length?<div className="v3-chronicle-tree" role="group" aria-label={t("cards.chronicleTree")}>{render(tree)}</div>:null}
  </section>;
 }

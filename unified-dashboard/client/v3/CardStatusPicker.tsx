@@ -3,7 +3,7 @@ import type {CardExecutionState} from "@seosoyoung/soul-ui/cards/card-execution-
 import {cardExecutionState,subscribeCardExecution} from "@seosoyoung/soul-ui/cards/card-execution";
 import {CardApiError} from "@seosoyoung/soul-ui/cards/card-api";
 import {CardExecutionSettingsDialog} from "./CardExecutionSettings";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useImperativeHandle, useSyncExternalStore, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useImperativeHandle, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { Check, MoreHorizontal } from "lucide-react";
 import { CARD_COLOR_KEYS, type CardColor } from "../../../packages/wire-schema/src/card_colors";
 import type { CardStatus } from "../../../packages/wire-schema/generated/typescript/index";
@@ -27,8 +27,8 @@ function keepFocusOnMovedCard(cardId:string){
 }
 
 /** The existing status popup hosts all transition entry points. */
-export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activator,trigger="chip",triggerSize="small",menuItems,menuTriggerRef}: {
-  card:CardRow;control:CardStatusControl;onOpen():void;ref?:Ref<CardStatusHandle>;sampleExecution?:CardExecutionState;activator?:CardQueueStatusActivator;trigger?:"chip"|"more";triggerSize?:"small"|"default";menuItems?:{key:string;label:string;onSelect():void}[];menuTriggerRef?:Ref<HTMLButtonElement>;
+export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activator,trigger="chip",triggerSize="small",menuItems,menuFooter,menuTriggerRef}: {
+  card:CardRow;control:CardStatusControl;onOpen():void;ref?:Ref<CardStatusHandle>;sampleExecution?:CardExecutionState;activator?:CardQueueStatusActivator;trigger?:"chip"|"more";triggerSize?:"small"|"default";menuItems?:{key:string;label:string;disabled?:boolean;onSelect():void}[];menuFooter?:ReactNode;menuTriggerRef?:Ref<HTMLButtonElement>;
 }) {
  const {t}=useTranslation();
   const observedExecution=useSyncExternalStore(subscribeCardExecution,()=>cardExecutionState(card.id),()=>undefined);
@@ -129,7 +129,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
         {execution && execution.phase!=='pending'?<><p data-v3-selectable-content="true" role={execution.phase==='error'?'alert':'status'}>{execution.phase==="delayed"&&!sampleExecution?t("cards.executionDelayed"):execution.message}</p><Button size="sm" variant="ghost" disabled={busy} onClick={()=>void state.request('running')}>{execution.phase==='delayed'?t("cards.checkAgain"):t("cards.retry")}</Button></>:null}
         {loading ? <FrameLoading inline label={t("cards.loading")} /> : null}
         {error ? <><p data-v3-selectable-content="true" role={error.startsWith("실행 결과" /* i18n-ignore: 실행 결과 안내 접두사로 알림 역할을 판별합니다. */)?"status":"alert"}>{error}</p><Button size="sm" variant="ghost" disabled={busy} onClick={() => void refresh()}>{loaded ? t("cards.refreshAndRetry") : t("cards.reload")}</Button></> : null}
-        {view==="status"?<>{menuItems?<div ref={extraList}>{menuItems.map(item=><Button key={item.key} variant="menu" {...{[`data-chronicle-${item.key}`]:""}} onClick={()=>{state.close();item.onSelect();}}>{item.label}</Button>)}</div>:null}
+        {view==="status"?<>{menuItems?<div ref={extraList}>{menuItems.map(item=><Button key={item.key} variant="menu" disabled={item.disabled} {...{[`data-chronicle-${item.key}`]:""}} onClick={()=>{state.close();item.onSelect();}}>{item.label}</Button>)}</div>:null}
           {statusOutsideChoices?<p data-v3-selectable-content="true">{t("cards.statusOutsideChoices", {status:t(`cards.status.${statusOutsideChoices}`)})}</p>:null}
           <div ref={statusList} aria-label={t("cards.statusList")}>{cardStatusChoices.map(status => <Button key={status} variant="menu"
             aria-pressed={status === (detail?.card.status ?? card.status)} disabled={unavailable}
@@ -137,6 +137,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
           {control.changeColor?<Button variant="menu" aria-pressed="false" disabled={unavailable} onClick={showColors}>
             {t("cards.cardColor", {color:t(`cards.color.${currentColor}`)})}
           </Button>:null}
+          {menuFooter}
         </>:<>
           <div aria-label={t("cards.colorList")}>{CARD_COLOR_KEYS.map(color=>{
             const selected=color===currentColor;

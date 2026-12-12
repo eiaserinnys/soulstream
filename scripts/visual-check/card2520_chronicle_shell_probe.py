@@ -26,7 +26,10 @@ def stop(process):
 
 
 def prepare(page, ctx, mode="normal"):
-    cards = desk_cards(LONG_TITLE, LONG_NOW)
+    cards = desk_cards("짧은 카드 제목" if mode == "empty" else LONG_TITLE, LONG_NOW)
+    if mode == "keyboard":
+        cards[0]["dependsOn"] = [{"id": "prerequisite", "number": 74, "title": "선행 카드",
+                                  "status": "done", "archived": False, "met": True}]
     fake = prepare_desk(page, ctx, cards, UNREAD, ctx["width"])
     page.goto(f"{ctx['base_url']}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
     expect(page.get_by_role("button", name="작업 목록", exact=True)).to_be_enabled(timeout=120000)
@@ -58,7 +61,7 @@ def prepare(page, ctx, mode="normal"):
     task_list(page).locator('[data-card-id="desk-2120"]').click()
     settled(page)
     if mode not in ("loading", "error"):
-        expect(detail(page).get_by_test_id("chronicle-now")).to_be_visible()
+        expect(detail(page).locator(".v3-chronicle-who")).to_be_visible()
         detail(page).locator('.v3-card-panel-scroll').evaluate('(el) => el.scrollTop = 0')
     page.wait_for_timeout(500)
     return fake
@@ -81,15 +84,48 @@ def basic(page, ctx):
     expect(pane.locator('[role="tablist"]')).to_have_count(0)
     expect(pane.locator('.v3-card-panel-scroll [data-chronicle-items]')).to_have_count(1)
     expect(pane.locator('.v3-card-panel-scroll [data-chronicle-timeline]')).to_have_count(1)
+    layout = pane.locator('.v3-chronicle-content').evaluate('''el => {
+      const blocks = [...el.children].map(node => node.getBoundingClientRect());
+      const text = selector => {
+        const node = el.querySelector(selector), style = getComputedStyle(node);
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const lines = [...range.getClientRects()], box = node.getBoundingClientRect();
+        return {lines: lines.length, font: style.fontSize, weight: style.fontWeight,
+                fits: lines.every(line => line.right <= box.right + 1 && line.bottom <= box.bottom + 1)};
+      };
+      return {gaps: blocks.slice(1).map((block, i) => block.top - blocks[i].bottom),
+              width: blocks[0].width, title: text('.v3-card-title-button'), now: text('.v3-chronicle-now-text'),
+              section: text('h2')};
+    }''')
+    assert all(abs(gap - layout['gaps'][0]) <= 1 for gap in layout['gaps']), layout
+    assert all(layout[key]['fits'] for key in ('title', 'now', 'section')), layout
+    assert layout['title']['lines'] > 1 and layout['now']['lines'] > 1, layout
+    assert int(layout['title']['weight']) > int(layout['section']['weight']) > 400, layout
+    note(ctx, header_layout=layout)
     return page.locator('[data-testid="v3-card-workspace"]')
 
 
 def expanded(page, ctx):
     prepare(page, ctx)
     tree(page)
-    geometry=page.evaluate('''() => { const a=document.querySelector('.v3-chronicle-more').getBoundingClientRect();
-      const b=document.querySelector('[data-chronicle-session="chronicle-child"]').getBoundingClientRect(); return {more:a.right, open:b.right}; }''')
-    assert abs(geometry["more"]-geometry["open"]) <= 1, geometry
+    geometry=detail(page).get_by_test_id('chronicle-now').evaluate('''el => {
+      const more=el.querySelector('.v3-chronicle-more').getBoundingClientRect();
+      const rows=[...el.querySelectorAll('.v3-chronicle-tree-row')].map(row => {
+        const open=row.querySelector('.v3-chronicle-open');
+        const box=open.getBoundingClientRect(), style=getComputedStyle(open);
+        const person=row.querySelector('.v3-chronicle-person').getBoundingClientRect();
+        const badges=row.querySelector('.v3-chronicle-badges').getBoundingClientRect();
+        return {end:box.right,height:box.height,font:style.fontSize,person:person.left,badges:badges.left,
+                wrapped:badges.top >= person.bottom};
+      });
+      return {more:more.right,rows};
+    }''')
+    for row in geometry['rows']:
+        assert abs(geometry['more']-row['end']) <= 1 and row['height'] >= 24, geometry
+        assert row['font'] == '12px', geometry
+        if row['wrapped']:
+            assert abs(row['person']-row['badges']) <= 1, geometry
     note(ctx, tree_alignment=geometry)
     return page.locator('[data-testid="v3-card-workspace"]')
 
@@ -100,6 +136,12 @@ def chat(page, ctx):
     detail(page).locator(f'[data-chronicle-session="{CHILD}"]').click()
     expect(page.get_by_test_id('v3-card-session-chat')).to_be_visible()
     expect(page.get_by_test_id('v3-card-session-chat')).to_contain_text('하위 수행자')
+    heads = page.evaluate('''() => ['[data-chronicle-menu]', '.v3-chat-header .dashboard-icon-cap'].map(selector => {
+      const box = document.querySelector(selector).getBoundingClientRect();
+      return box.top + box.height / 2;
+    })''')
+    assert abs(heads[0] - heads[1]) <= 1, heads
+    note(ctx, header_centers=heads)
     return page.locator('[data-testid="v3-card-workspace"]')
 
 
@@ -107,9 +149,14 @@ def sheet(page, ctx, key):
     prepare(page, ctx)
     open_menu(page, key)
     if key == 'sessions':
-        rows = page.locator('[data-card-section=\"sessions\"]').evaluate("el => [...el.querySelectorAll(\"*\")].slice(0,12).map(n => ({tag:n.tagName, cls:n.className, height:n.getBoundingClientRect().height, client:n.clientHeight, scroll:n.scrollHeight}))")
-        assert rows[1]['client'] >= rows[4]['height'], rows
-        note(ctx, sessions=rows)
+        pane = page.locator('[data-card-section="sessions"]')
+        expect(pane.locator('.v3-run-open')).to_have_count(2)
+        page.wait_for_function('''() => {
+          const region = document.querySelector('[data-testid="card-session-virtual"]');
+          const list = region.querySelector('[data-testid="virtuoso-item-list"]');
+          return list && Math.abs(list.getBoundingClientRect().height - region.clientHeight) <= 1;
+        }''')
+        note(ctx, session_list_height=pane.locator('[data-testid="card-session-virtual"]').evaluate('el => el.clientHeight'))
     return page.locator('[data-slot="dialog-popup"]')
 
 
@@ -174,16 +221,76 @@ def narrow(page, ctx):
     return page.locator('[data-testid="v3-card-workspace"]')
 
 
+def keyboard_title(page, ctx):
+    prepare(page, ctx, 'keyboard')
+    pane = detail(page)
+    scroll = pane.locator('.v3-card-panel-scroll')
+    scroll.evaluate('el => el.scrollTop = el.scrollHeight')
+    pane.locator('[data-chronicle-menu]').focus()
+    page.keyboard.press('Tab')
+    expect(pane.locator('.v3-chronicle-head-meta button')).to_be_focused()
+    page.keyboard.press('Tab')
+    title = pane.locator('.v3-card-title-button')
+    expect(title).to_be_focused()
+    read_start = title.bounding_box()
+    read_font = title.evaluate('el => getComputedStyle(el).font')
+    page.keyboard.press('Enter')
+    editor = pane.locator('.v3-card-title-input')
+    expect(editor).to_be_focused()
+    page.wait_for_timeout(250)
+    box = editor.bounding_box()
+    viewport = scroll.bounding_box()
+    position = scroll.evaluate('el => ({top: el.scrollTop, end: el.scrollHeight - el.clientHeight})')
+    assert box and viewport and viewport['y'] <= box['y'] and box['y'] + box['height'] <= viewport['y'] + viewport['height'], (box, viewport, position)
+    assert position['top'] < position['end'] - 40, position
+    assert abs(box['x'] - read_start['x']) <= 1
+    assert editor.evaluate('el => getComputedStyle(el).font') == read_font
+    page.screenshot(path=str(ctx['out'] / f"title-edit-{ctx['width']}-{ctx['theme']}.png"))
+    page.keyboard.press('Escape')
+    status = pane.locator('.v3-chronicle-head-meta button')
+    status.focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('[data-card-status-picker]')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(status).to_be_focused()
+    summary = pane.locator('.v3-chronicle-head summary')
+    summary.focus()
+    page.keyboard.press('Enter')
+    expect(pane.get_by_role('button', name='선행 카드', exact=False)).to_be_in_viewport()
+    assert scroll.evaluate('el => el.scrollHeight - el.clientHeight - el.scrollTop') > 40
+    note(ctx, keyboard_title=position, status_escape='상태 칩', prerequisite='펼친 행이 화면 안에 있음')
+
+
+def unavailable_menu(page):
+    opener = detail(page).locator('[data-chronicle-menu]')
+    expect(opener).to_be_visible(timeout=2500)
+    opener.click()
+    menu = page.locator('[data-card-status-picker]')
+    for key in ('sessions', 'notes'):
+        expect(menu.locator(f'[data-chronicle-{key}]')).to_be_disabled()
+    expect(menu.locator('[data-card-snooze]')).to_be_enabled()
+    page.keyboard.press('Escape')
+    expect(opener).to_be_focused()
+
+
 def loading(page, ctx):
     fake=prepare(page, ctx, 'loading')
     assert fake.held
-    expect(detail(page).locator('[data-slot="frame-loading"], [data-testid="frame-loading"]').first).to_be_visible()
+    now = detail(page).get_by_test_id('chronicle-now')
+    now.scroll_into_view_if_needed()
+    expect(now.locator('[data-slot="frame-loading"]')).to_be_visible()
+    unavailable_menu(page)
 
 
 def error(page, ctx):
     prepare(page, ctx, 'error')
-    expect(detail(page).get_by_role('alert')).to_be_visible()
-    expect(detail(page).get_by_role('button', name='다시 시도')).to_be_visible()
+    now = detail(page).get_by_test_id('chronicle-now')
+    expect(now.get_by_role('alert')).to_be_visible()
+    now.scroll_into_view_if_needed()
+    expect(now.get_by_role('button', name='다시 시도')).to_be_visible()
+    unavailable_menu(page)
+    expect(now.locator('[data-slot="frame-loading"]')).to_have_count(0)
+    expect(detail(page).get_by_role('alert')).to_have_count(1)
 
 
 def retry(page, ctx):
@@ -191,23 +298,36 @@ def retry(page, ctx):
     expect(detail(page).get_by_role('alert')).to_be_visible()
     fake.fail_detail=False
     detail(page).get_by_role('button', name='다시 시도').click()
-    expect(detail(page).get_by_test_id('chronicle-now')).to_be_visible()
+    expect(detail(page).locator('.v3-chronicle-who')).to_be_visible()
 
 
 def empty(page, ctx):
     prepare(page, ctx, 'empty')
     expect(detail(page).get_by_test_id('chronicle-now')).to_contain_text('담당 없음')
+    title = detail(page).locator('.v3-card-title-button')
+    assert title.evaluate('el => Math.abs(el.clientHeight - parseFloat(getComputedStyle(el).lineHeight)) <= 1')
 
 
 def resize(page, ctx):
     prepare(page, ctx)
     detail(page).get_by_role('button',name='지시 적기').click()
-    editor=detail(page).locator('textarea')
+    editor=detail(page).locator('.v3-card-composer-slot textarea')
     editor.fill('크기 변경 뒤에도 남는 글')
     for width in (390, 1440):
         page.set_viewport_size({'width':width,'height':1000})
         expect(editor).to_have_value('크기 변경 뒤에도 남는 글')
         expect(detail(page).get_by_role('heading',level=1)).to_be_visible()
+
+
+def components(page, ctx):
+    prepare(page, ctx)
+    page.goto(f"{ctx['base_url']}/components", wait_until='domcontentloaded')
+    samples = page.locator('.v3-chronicle-samples')
+    expect(samples.get_by_test_id('chronicle-now')).to_have_count(4, timeout=60000)
+    samples.scroll_into_view_if_needed()
+    expect(samples.locator('[data-my-turn]')).to_have_count(1)
+    samples.locator('[data-chronicle-tree-toggle]').first.click()
+    return samples
 
 
 def scenario(probe):
@@ -223,14 +343,22 @@ def scenario(probe):
         {"rule":"contrast", "selector":".v3-card-detail .v3-task-default-values span", "why":"기존 실행 설정의 보조 문구"},
     )
     allowed=COVERED+CARD_DETAIL+DRAFT_SETTINGS+existing
+    outside_sample = (
+        {"rule": "overlap", "selector": '#components-board > :not(:has(.v3-chronicle-samples)) button',
+         "why": "대상 밖 기존 결함: 검토 페이지의 기존 카드 작업대 샘플 단추 겹침"},
+        {"rule": "contrast", "selector": '#components-board .v3-components-label',
+         "why": "대상 밖 기존 결함: 검토 페이지 공용 샘플 설명 문구의 낮은 대비"},
+    )
     for name, fn, widths, extra in [
-        ('two-panels',basic,[1440],()), ('three-panels',chat,[1440],CHAT_EDGE),
-        ('tree',expanded,[1440],()), ('sessions-sheet',lambda p,c:sheet(p,c,'sessions'),[1440],CHAT_EDGE),
-        ('notes-sheet',lambda p,c:sheet(p,c,'notes'),[1440],()), ('loading',loading,[1440],()),
-        ('error',error,[1440],({'rule':'console-error','selector':'console','why':'의도한 상세 503 응답'},)),
+        ('two-panels',basic,[1440,390],()), ('three-panels',chat,[1440],CHAT_EDGE),
+        ('tree',expanded,[1440,390],()), ('sessions-sheet',lambda p,c:sheet(p,c,'sessions'),[1440,390],CHAT_EDGE),
+        ('notes-sheet',lambda p,c:sheet(p,c,'notes'),[1440],()), ('loading',loading,[1440,390],()),
+        ('error',error,[1440,390],({'rule':'console-error','selector':'console','why':'의도한 상세 503 응답'},)),
         ('empty',empty,[1440],()), ('narrow',narrow,[390],DRAWER),
-        ('14-focus',focus_escape,[1440],CHAT_EDGE), ('15-tab-escape',focus_escape,[1440],CHAT_EDGE), ('16-long-narrow',narrow,[390],DRAWER),
+        ('14-focus',focus_escape,[1440],CHAT_EDGE), ('15-tab-escape',focus_escape,[1440],CHAT_EDGE),
+        ('15-keyboard-title',keyboard_title,[1440],()), ('16-long-narrow',narrow,[390],DRAWER),
         ('17-error',error,[1440],({'rule':'console-error','selector':'console','why':'의도한 상세 503 응답'},)),
         ('17-retry',retry,[1440],({'rule':'console-error','selector':'console','why':'의도한 상세 503 응답'},)),
         ('18-resize',resize,[1440],())]:
         probe.state(name,fn,widths=widths,themes=['light','dark'],allow=allowed+extra)
+    probe.state('components', components, widths=[1440,390], themes=['light','dark'], allow=outside_sample)
