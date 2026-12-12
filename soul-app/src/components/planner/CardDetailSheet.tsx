@@ -454,7 +454,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
           {detail && tab === 'comments' && keyboardOverlap === 0 ? <CardEvidenceStrip cardId={cardId} items={cardItems} pendingConfirmations={itemActions.pendingConfirmations} tablet={tablet} /> : null}
           {card ? <CardDecideBar key={cardId} ref={decideBar} api={api} card={card} sessions={detail?.sessions} composing={composing} onProcessed={onProcessed} planAdvance={planAdvance}
             question={question && detail ? cardQuestionViewFromDetail(question, detail.comments ?? [], card.title) : null}
-            onInstruct={unfoldComposer} onAnswerFreely={unfoldComposer}
+            onInstruct={unfoldComposer} onAnswerFreely={() => { setCardQuestionTarget(cardId, null, true); unfoldComposer(); }}
             onAskBack={() => { if (question) setCardQuestionTarget(cardId, { kind: 'ask', questionId: question.id }); unfoldComposer(); }}
             onChoose={answer => { if (question) questionHandlers.onChoose(question.id, answer); }} /> : null}
           {composing && !selectedItem && !questionTarget.target ? <CardComposerNotice testID="card-composer-fold" text={translate('persistent:thread.instruct')} onRelease={() => setComposing(false)} /> : null}
