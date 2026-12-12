@@ -7,6 +7,7 @@ export interface CardStatusControl {
   pending: boolean;
   assignment?: import("./AgentNodeAssignmentFields").AssignmentData;
   folders?: readonly import("@seosoyoung/soul-ui").CatalogFolder[];
+  refreshOnOpen?: boolean;
   saveSettings?(value:import("@seosoyoung/soul-ui/cards/card-execution").CardExecutionSettings,key:string):Promise<CardRow>;
   load(): Promise<CardDetail>;
   change(card: CardRow, status: CardStatus, reason?: string): Promise<unknown>;
@@ -29,7 +30,7 @@ export function useCardStatusCoordinator(card:CardRow,control:CardStatusControl)
   useEffect(()=>()=>{generation.current++;},[card.id]);
   const current=refreshed&&refreshed.card.version>=card.version?refreshed.card:card;
   const detail:CardDetail|null=open?{reports:[],questions:[],sessions:[],...refreshed,card:current}:null;
-  const close=()=>{generation.current++;setOpen(false);setRefreshed(null);setLoading(false);setView("status");};
+  const close=()=>{generation.current++;setOpen(false);setRefreshed(null);setLoading(false);setError("");setView("status");};
   const refresh=async()=>{
     const request=++generation.current;setError("");setLoading(true);
     try {const latest=await control.load();if(request===generation.current)setRefreshed(latest);}
@@ -47,7 +48,7 @@ export function useCardStatusCoordinator(card:CardRow,control:CardStatusControl)
   const request=async(status?:CardStatus)=>{
     if(writing.current||control.pending)return;
     writing.current=true;setOpen(true);setView("status");
-    const reading=refresh();
+    const reading=control.refreshOnOpen===false?undefined:refresh();
     try {if(status)await commit(latestCard.current,status);else void reading;}
     finally {writing.current=false;}
   };

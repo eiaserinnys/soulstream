@@ -8,7 +8,6 @@ import type { CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardDetailPane } from "./CardDetailPane";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-// Reuse the detail interaction tests' real root/store with only the ID provider mocked.
 const lookup = vi.hoisted(() => ({sessions: [] as SessionSummary[], loading: false}));
 vi.mock("./useCardSessionPages",async original=>({...await original<typeof import("./useCardSessionPages")>(),useCardSessionPages:()=>lookup}));
 vi.mock("@seosoyoung/soul-ui/cards/CardSessionVirtualList",()=>({CardSessionVirtualList:({data,itemContent}:any)=><>{data.map((row:any,index:number)=><div key={row.node.session.agentSessionId}>{itemContent(index,row)}</div>)}</>}));
@@ -41,11 +40,14 @@ beforeEach(()=>{
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStore.getState().reset();vi.restoreAllMocks();});
 
+const openSessions = async()=>{await act(()=>container.querySelector<HTMLButtonElement>("[data-chronicle-menu]")!.click());await act(()=>document.querySelector<HTMLButtonElement>("[data-chronicle-sessions]")!.click());};
+
 it("waits for a selection and preserves a manually selected linked session on updates",async()=>{
   useDashboardStore.setState({catalog:{sessionList:[owner,child]} as never});
   const open=vi.fn();await render(open);
   expect(open).not.toHaveBeenCalled();
-  await act(()=>container.querySelector<HTMLButtonElement>('[data-session-id="child"] button')!.click());
+  await openSessions();
+  await act(()=>document.querySelector<HTMLButtonElement>('[data-session-id="child"] .v3-run-open')!.click());
   expect(open).toHaveBeenCalledTimes(1);
   expect(open).toHaveBeenLastCalledWith(child,{source:'user'});
   await act(()=>useDashboardStore.setState({catalog:{sessionList:[{...owner,eventCount:2},child]} as never}));
@@ -70,7 +72,8 @@ it("does not open an assignee when navigating directly between cards",async()=>{
   put({...card,id:"b",assigneeSessionId:second.agentSessionId});
   const open=vi.fn();await render(open);await render(open,"b");
   expect(open).not.toHaveBeenCalled();
-  await act(()=>container.querySelector<HTMLButtonElement>('[data-session-id="second-owner"] button')!.click());
+  await openSessions();
+  await act(()=>document.querySelector<HTMLButtonElement>('[data-session-id="second-owner"] .v3-run-open')!.click());
   expect(open).toHaveBeenCalledWith(second,{source:'user'});
 });
 

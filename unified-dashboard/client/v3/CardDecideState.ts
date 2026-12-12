@@ -43,6 +43,7 @@ export function useCardComposerFold({ cardId, surface, dock, escapeRef, focus }:
     (dock.current?.querySelector<HTMLButtonElement>(opener.current) ?? dock.current?.querySelector<HTMLButtonElement>("[data-card-answer-freely]"))?.focus({ preventScroll: true });
   }, [dock, open]);
   const dismiss = () => {
+    if (dialogOpenOver(surface.current)) return false;
     if (open) fold(cardId);
     else if (menuOpen) setMenuOpen(false);
     else return false;
