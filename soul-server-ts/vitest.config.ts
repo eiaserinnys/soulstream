@@ -13,6 +13,7 @@ export default defineConfig({
     globalSetup: ["tests/setup/postgres_global_container.ts"],
     setupFiles: ["tests/setup/temp_dir_cleanup.ts", "tests/setup/require_postgres_in_ci.ts"],
     testTimeout: 10000,
-    hookTimeout: 10000,
+    // 공유 시험 DB에서 DROP DATABASE가 체크포인트를 기다려 집 PC에서 49초까지 걸렸다(카드 #2541).
+    hookTimeout: 180_000,
   },
 });

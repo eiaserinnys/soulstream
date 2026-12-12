@@ -9,11 +9,13 @@ export interface FullSchemaPostgresHarness {
   cleanup(): Promise<void>;
 }
 
-export async function createFullSchemaPostgresHarness(): Promise<FullSchemaPostgresHarness> {
+export async function createFullSchemaPostgresHarness(
+  options: { serialKey?: string } = {},
+): Promise<FullSchemaPostgresHarness> {
   const externalUrl = process.env.TEST_DATABASE_URL?.trim();
   if (externalUrl) {
     await assertSafeExternalDatabase(externalUrl);
-    return await connect(externalUrl);
+    return await connect(externalUrl, undefined, options.serialKey);
   }
 
   const container = startPostgresTestContainer({
@@ -25,6 +27,7 @@ export async function createFullSchemaPostgresHarness(): Promise<FullSchemaPostg
     return await connect(
       `postgres://board_yjs_seed_test:board_yjs_seed_test@127.0.0.1:${container.port}/board_yjs_seed_test_db`,
       container.stop,
+      options.serialKey,
     );
   } catch (error) {
     container.stop();
@@ -35,49 +38,89 @@ export async function createFullSchemaPostgresHarness(): Promise<FullSchemaPostg
 async function connect(
   url: string,
   stopContainer?: () => void,
+  serialKey?: string,
 ): Promise<FullSchemaPostgresHarness> {
-  const schema = `board_yjs_seed_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  const bootstrap = postgres(url, { max: 1, idle_timeout: 1, onnotice: () => {} });
+  const lock = serialKey ? await acquireSerialLock(url, serialKey) : undefined;
   try {
-    await waitForPostgres(bootstrap);
-    await bootstrap.unsafe(`CREATE SCHEMA ${schema}`);
-    await bootstrap.unsafe(`SET search_path TO ${schema}`);
-    const schemaSql = readFileSync(fileURLToPath(
-      new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
-    ), "utf8");
-    await bootstrap.unsafe(schemaSql);
-  } catch (error) {
-    await dropSchema(url, schema);
-    throw error;
-  } finally {
-    await bootstrap.end({ timeout: 2 });
-  }
+    const schema = `board_yjs_seed_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const bootstrap = postgres(url, { max: 1, idle_timeout: 1, onnotice: () => {} });
+    try {
+      await waitForPostgres(bootstrap);
+      await bootstrap.unsafe(`CREATE SCHEMA ${schema}`);
+      await bootstrap.unsafe(`SET search_path TO ${schema}`);
+      const schemaSql = readFileSync(fileURLToPath(
+        new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
+      ), "utf8");
+      await bootstrap.unsafe(schemaSql);
+    } catch (error) {
+      await dropSchema(url, schema);
+      throw error;
+    } finally {
+      await bootstrap.end({ timeout: 2 });
+    }
 
-  const connectionOptions = {
-    max: 1,
-    onnotice: () => {},
-    connection: { search_path: schema },
-  };
-  const sql = postgres(url, { ...connectionOptions, idle_timeout: 1 });
-  try {
-    await waitForPostgres(sql);
+    const connectionOptions = {
+      max: 1,
+      onnotice: () => {},
+      connection: { search_path: schema },
+    };
+    const sql = postgres(url, { ...connectionOptions, idle_timeout: 1 });
+    try {
+      await waitForPostgres(sql);
+    } catch (error) {
+      await sql.end({ timeout: 2 });
+      await dropSchema(url, schema);
+      throw error;
+    }
+    return {
+      sql,
+      connect: () => postgres(url, connectionOptions),
+      async cleanup() {
+        try {
+          await sql.end({ timeout: 2 });
+        } finally {
+          try {
+            await dropSchema(url, schema);
+          } finally {
+            await lock?.end({ timeout: 2 });
+            stopContainer?.();
+          }
+        }
+      },
+    };
   } catch (error) {
-    await sql.end({ timeout: 2 });
-    await dropSchema(url, schema);
+    await lock?.end({ timeout: 2 });
     throw error;
   }
-  return {
-    sql,
-    connect: () => postgres(url, connectionOptions),
-    async cleanup() {
-      try {
-        await sql.end({ timeout: 2 });
-      } finally {
-        await dropSchema(url, schema);
-        stopContainer?.();
+}
+
+async function acquireSerialLock(
+  url: string,
+  serialKey: string,
+): Promise<ReturnType<typeof postgres>> {
+  const lock = postgres(url, {
+    max: 1,
+    // 세션 잠금은 연결이 닫히면 풀리므로 이 연결은 쉬는 동안 닫히지 않게 둔다.
+    idle_timeout: 0,
+    max_lifetime: null,
+    onnotice: () => {},
+  });
+  try {
+    await waitForPostgres(lock);
+    const key = `soulstream_test_serial_${serialKey}`;
+    const deadline = Date.now() + 300_000;
+    while (true) {
+      const [row] = await lock`SELECT pg_try_advisory_lock(hashtextextended(${key}, 0)) AS locked`;
+      if (row?.locked) return lock;
+      if (Date.now() >= deadline) {
+        throw new Error(`serial lock ${serialKey} was not acquired within 300s`);
       }
-    },
-  };
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  } catch (error) {
+    await lock.end({ timeout: 2 });
+    throw error;
+  }
 }
 
 async function assertSafeExternalDatabase(url: string): Promise<void> {
