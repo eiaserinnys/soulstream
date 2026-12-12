@@ -291,8 +291,11 @@ def tab_escape(page, ctx):
         assert inside, page.evaluate("() => document.activeElement?.outerHTML.slice(0, 160)")
     page.keyboard.press("Escape")
     expect(page.get_by_role("dialog")).to_have_count(0)
+    # The lightbox returns focus to the tile it was opened from; wait for that before moving focus.
+    expect(tile).to_be_focused(timeout=5000)
     title = row(items, 5).locator(".v3-chronicle-item-title")
     title.focus()
+    expect(title).to_be_focused()
     page.keyboard.press("Enter")
     expect(title).to_have_attribute("aria-expanded", "false")
     page.keyboard.press("Enter")
