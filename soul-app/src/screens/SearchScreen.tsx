@@ -467,15 +467,18 @@ export function SearchScreen({
           <AppGlassPressable
             testID="search-session-projection-result"
             accessibilityLabel={translate('app-shell:searchScreen.sessionResultValue1', { value1: item.match.title ?? translate('app-sessions:search.untitled') })}
-            contentStyle={styles.navigationRow}
             onPress={() => openEntry(item)}
           >
-            <Text style={styles.navigationKind}>{translate('folders:common.session')}</Text>
-            <Text style={styles.navigationTitle}>{item.match.title ?? translate('app-sessions:search.untitled')}</Text>
+            <View style={styles.navigationRow}>
+              <Text style={styles.navigationKind}>{translate('folders:common.session')}</Text>
+              <Text style={styles.navigationTitle} numberOfLines={1}>{item.match.title ?? translate('app-sessions:search.untitled')}</Text>
+            </View>
             {item.match.excerpt ? (
-              <Text style={styles.sessionResultExcerpt} numberOfLines={2}>
-                {item.match.excerpt}
-              </Text>
+              <View style={[styles.sessionResultDetails, styles.projectionResultDetails]}>
+                <Text style={styles.sessionResultExcerpt} numberOfLines={2}>
+                  {item.match.excerpt}
+                </Text>
+              </View>
             ) : null}
           </AppGlassPressable>
         </View>
@@ -519,6 +522,7 @@ export function SearchScreen({
     styles.navigationKind,
     styles.navigationRow,
     styles.navigationTitle,
+    styles.projectionResultDetails,
     styles.selected,
     styles.sessionResultDetails,
     styles.sessionResultExcerpt,

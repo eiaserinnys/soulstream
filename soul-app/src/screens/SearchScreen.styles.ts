@@ -4,6 +4,7 @@ import { createSurfaceRoles } from '../theme/surfaceRoles';
 
 export function makeSearchScreenStyles(t: DesignTokens) {
   const roles = createSurfaceRoles(t);
+  const navigationKindWidth = 64;
   return StyleSheet.create({
     container: { flex: 1, ...roles.canvas.tokenStyle },
     content: {
@@ -51,9 +52,7 @@ export function makeSearchScreenStyles(t: DesignTokens) {
       paddingHorizontal: t.spacing.md,
     },
     navigationKind: {
-      // This is the only badge before a navigation title. Message badges follow
-      // their title, while SessionCard is a separate result layout.
-      width: 64,
+      width: navigationKindWidth,
       flexShrink: 0,
       textAlign: 'center',
       color: t.colors.textMuted,
@@ -68,6 +67,9 @@ export function makeSearchScreenStyles(t: DesignTokens) {
       gap: t.spacing.xs,
       paddingHorizontal: t.spacing.md,
       paddingBottom: t.spacing.sm,
+    },
+    projectionResultDetails: {
+      paddingLeft: t.spacing.md + navigationKindWidth + t.spacing.sm,
     },
     sessionResultExcerpt: {
       color: t.colors.textSecondary,

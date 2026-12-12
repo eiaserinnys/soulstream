@@ -38,21 +38,34 @@ function matchPayload() {
   };
 }
 
+function titleLayoutPayload() {
+  const sample = matchPayload();
+  return {
+    ...sample,
+    session_results: [
+      projection('public-search-title-empty', null, '검색어 sample이 들어간 긴 발췌입니다. 제목이 충분한 공간을 차지하는지 확인하기 위한 대화 내용입니다.', 1, 'completed'),
+      projection('public-search-title-long', '검색 결과에서 한 줄 말줄임으로 표시해야 하는 아주 길고 자세한 세션 제목입니다', '검색어 sample이 들어간 다른 세션의 발췌입니다.', 0, 'completed'),
+    ],
+    results: sample.results.slice(0, 1),
+  };
+}
+
 export function searchSampleApi() {
   const search = typeof window === 'undefined' ? '' : window.location?.search ?? '';
   if (new URLSearchParams(search).get('searchSample') !== '1') return {};
+  const titleLayout = new URLSearchParams(search).get('searchTitleSample') === '1';
   const { searchSessionMessages } = createSearchEndpoints({
     ...createApiRequestContext(''),
     authFetch: async (url: string) => {
       const query = new URL(url, 'https://review.invalid').searchParams.get('q') ?? '';
-      return new Response(JSON.stringify(query.includes('sample') ? matchPayload() : {}),
+      return new Response(JSON.stringify(query.includes('sample') ? (titleLayout ? titleLayoutPayload() : matchPayload()) : {}),
         { headers: { 'Content-Type': 'application/json' } });
     },
   });
   return {
     searchSessionMessages,
     searchSessions: async ({ query }: { query: string }) => {
-      const sessions = query.includes('sample') ? entryShellSessions.slice(0, 2) : [];
+      const sessions = query.includes('sample') && !titleLayout ? entryShellSessions.slice(0, 2) : [];
       return { sessions, total: sessions.length, hasMore: false, nextCursor: null };
     },
   };
