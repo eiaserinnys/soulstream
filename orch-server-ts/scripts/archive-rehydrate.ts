@@ -24,9 +24,10 @@ export type ArchiveRehydrateCliOutcome = {
   message?: string;
 };
 
-function originalBytes(parts: readonly ArchivePart[]): number {
+function partBytes(part: ArchivePart): number {
   let bytes = 0;
-  for (const part of parts) for (const row of [...part.events, ...part.facts]) bytes += Buffer.byteLength(row, "utf8");
+  for (const row of part.events) bytes += Buffer.byteLength(row, "utf8");
+  for (const row of part.facts) bytes += Buffer.byteLength(row, "utf8");
   return bytes;
 }
 
@@ -44,13 +45,13 @@ export async function runRehydrateCli(sql: SqlClient, args: readonly string[], s
   const committed = rows.filter(row => row.state === "committed");
   const compressedBytes = committed.reduce((total, row) => total + Number(row.compressed_bytes), 0);
   if (dryRun) {
-    const parts: ArchivePart[] = [];
+    let requiredBytes = 0;
     try {
-      for (const row of committed) parts.push(await readArchivePart(store, row));
+      for (const row of committed) requiredBytes += partBytes(await readArchivePart(store, row));
     } catch (error) {
       return { exitCode: 1, errorCode: error instanceof ArchiveStorageError ? error.code : "rehydrate_failed", message: error instanceof Error ? error.message : String(error) };
     }
-    return { exitCode: 0, dryRun: true, sessions: sessionIds.length, parts: rows.length, compressedBytes, requiredBytes: originalBytes(parts) };
+    return { exitCode: 0, dryRun: true, sessions: sessionIds.length, parts: rows.length, compressedBytes, requiredBytes };
   }
   const lock = await sql.reserve();
   let locked = false;
