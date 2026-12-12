@@ -88,7 +88,8 @@ it('shows check items and progress in the same scroll without tabs',()=>{
 it('restores menu focus after notes and opens a selected history session in chat',async()=>{
  await click('[data-chronicle-menu]');
  await click('[data-chronicle-notes]');
- expect(document.querySelector('[role="dialog"]')?.textContent).toContain('노트');
+ await vi.waitFor(()=>expect(document.querySelector('[data-slot="dialog-popup"]')?.textContent).toContain('노트'));
+ await vi.waitFor(()=>expect(document.activeElement?.closest('[data-slot="dialog-popup"]')).not.toBeNull());
  await act(async()=>document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
  await vi.waitFor(()=>expect(document.activeElement).toBe(button('[data-chronicle-menu]')));
  await click('[data-chronicle-menu]');

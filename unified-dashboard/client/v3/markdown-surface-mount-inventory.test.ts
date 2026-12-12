@@ -65,7 +65,7 @@ describe("markdown surface mount inventory", () => {
     expect(inventoryMounts("DocumentMarkdown")).toEqual([
       "packages/soul-ui/src/components/AttachmentViewer.tsx",
     ]);
-    const cardDetailPane = readSource("unified-dashboard/client/v3/CardDetailPane.tsx");
+    const cardDetailPane = readSource("unified-dashboard/client/v3/chronicle/ChronicleMenu.tsx");
     const cardNotes = readSource("unified-dashboard/client/v3/CardNotes.tsx");
 
     expect(cardDetailPane).toContain("<CardNotes");

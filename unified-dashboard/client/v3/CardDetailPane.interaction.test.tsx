@@ -367,3 +367,10 @@ it("does not focus the next card's composer after clearing the item target",asyn
  expect(container.querySelector('textarea')?.value).toBe("다음 카드의 초안");
  expect(document.activeElement).not.toBe(container.querySelector('textarea'));
 });
+it("keeps the composer open when Escape targets the body while a sheet is open",async()=>{
+ await render();
+ const textarea=await unfold();
+ await sheet("notes");
+ await act(()=>document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
+ expect(container.querySelector('textarea')).toBe(textarea);
+});

@@ -64,13 +64,13 @@ export function useCardDetailController(props:CardDetailPaneProps){
  const linkedSessions=useMemo(()=>[...(detail?.sessions??[]),...(detail?.descendantSessions??[])],[detail?.sessions,detail?.descendantSessions]);
  const catalogSessions=useDashboardStore(state=>state.catalog?.sessionList);
  const targeted=useCardSessionPages(sessionIds,linkedSessions);
- const initialChosen=useRef<string|null>(null);
+ const initialChosen=useRef<{cardId:string;sessionId:string}|null>(null);
  useEffect(()=>{initialChosen.current=null;},[cardId]);
  useEffect(()=>{
-  if(!initialSessionId||initialChosen.current===cardId)return;
+  if(!initialSessionId||(initialChosen.current?.cardId===cardId&&initialChosen.current.sessionId===initialSessionId))return;
   const resolved=projectCardSessionHistory(sessionIds,linkedSessions,catalogSessions??[],targeted);
   const session=resolved.sessions.find(value=>value.agentSessionId===initialSessionId);
-  if(session){initialChosen.current=cardId;onOpenSession(session,{source:"automatic"});}
+  if(session){initialChosen.current={cardId,sessionId:initialSessionId};onOpenSession(session,{source:"automatic"});}
  },[cardId,initialSessionId,sessionIds,linkedSessions,catalogSessions,targeted.sessions,targeted.loading,targeted.hasMore,onOpenSession]);
  const assignee=catalogAssignee ?? detail?.sessions.find(session=>session.sessionId===card?.assigneeSessionId);
  const nodeId=assignee?.nodeId ?? card?.nodeId;

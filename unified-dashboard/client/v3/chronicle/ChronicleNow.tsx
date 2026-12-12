@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Badge, NodeBadge, ProfileAvatar, SessionModelPresetBadge, StatusChip, getSessionStatusLabel, useAgentPortraitUrlResolver } from "@seosoyoung/soul-ui";
 import type { CardDetail, CardLinkedSession } from "@seosoyoung/soul-ui/cards/card-types";
 import { ChevronDown } from "lucide-react";
+import { isOpenCardQuestion } from "../CardQuestionBlock";
 
 type Node = { session: CardLinkedSession; children: Node[] };
 function sessionTree(detail:CardDetail):Node[] {
@@ -27,7 +28,7 @@ export function ChronicleNow({detail,onOpenSession}:{detail:CardDetail;onOpenSes
  const running=sessions.find(session=>session.status==="running");
  const head=running??sessions.find(session=>session.sessionId===detail.card.assigneeSessionId);
  const agent=detail.card.assigneeAgent;
- const hasQuestion=detail.questions.some(q=>q.answer===null&&q.answeredAt===null&&!q.withdrawnAt);
+ const hasQuestion=detail.questions.some(isOpenCardQuestion);
  const count=new Set(sessions.map(session=>session.sessionId)).size;
  const identity=(session:CardLinkedSession|undefined)=>{
   const name=session?.agentName||session?.displayName||agent?.agentName||session?.agentId||detail.card.assigneeAgentId||t("cards.chronicleUnassigned");

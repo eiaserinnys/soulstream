@@ -1,5 +1,5 @@
-import { memo } from "react";
-import { Button, DashboardIconCap, FrameLoading, StatusChip } from "@seosoyoung/soul-ui";
+import { memo, type ReactNode, type Ref } from "react";
+import { Button, DashboardIconCap, FrameLoading, StatusChip, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { ArrowLeft, Check, Play, LoaderCircle, RotateCw, ChevronRight } from "lucide-react";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { CardStatusPicker } from "./CardStatusPicker";
@@ -20,12 +20,10 @@ import { cardDependencyStopReason } from "../../../packages/wire-schema/src/card
 import { useCardDetailController } from "./chronicle/useCardDetailController";
 import { ChronicleNow } from "./chronicle/ChronicleNow";
 import { ChronicleMenu } from "./chronicle/ChronicleMenu";
-import type { CatalogFolder, SessionSummary } from "@seosoyoung/soul-ui";
 import type { CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
 import type { CardExecutionState } from "@seosoyoung/soul-ui/cards/card-execution-state";
 import type { CardEscapeLayer } from "./CardDecideState";
 import type { CardSessionSelection } from "./CardSessionHistory";
-import type { ReactNode, Ref } from "react";
 import "./v3-cards.css";
 import "./v3-card-chronicle.css";
 export { cardRequestMarkdown } from "./card-request-markdown";
