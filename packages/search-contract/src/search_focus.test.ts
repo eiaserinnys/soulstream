@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { resolveSearchChatFocus } from "./search-focus";
+
+import { resolveSearchChatFocus } from "./search_focus.js";
 
 describe("resolveSearchChatFocus", () => {
   it("maps result and complete events to their visible assistant turn", () => {
@@ -18,9 +19,20 @@ describe("resolveSearchChatFocus", () => {
       eventId: null,
       target: "session",
     });
-    expect(resolveSearchChatFocus(45, "assistant_message")).toEqual({
+    expect(resolveSearchChatFocus(45, "tool_use")).toEqual({
       eventId: 45,
       target: "event",
+    });
+  });
+
+  it("opens the session when the hit has no event id", () => {
+    expect(resolveSearchChatFocus(null, "assistant_message")).toEqual({
+      eventId: null,
+      target: "session",
+    });
+    expect(resolveSearchChatFocus(null, "result")).toEqual({
+      eventId: null,
+      target: "session",
     });
   });
 });

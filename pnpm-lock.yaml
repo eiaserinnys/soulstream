@@ -283,6 +283,9 @@ importers:
       '@soulstream/page-model':
         specifier: workspace:*
         version: link:../page-model
+      '@soulstream/search-contract':
+        specifier: workspace:*
+        version: link:../search-contract
       '@soulstream/wire-schema':
         specifier: workspace:*
         version: link:../wire-schema

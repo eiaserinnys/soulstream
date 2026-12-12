@@ -6,7 +6,8 @@ export interface SearchChatFocus {
   target: ChatFocusTarget;
 }
 
-export function resolveSearchChatFocus(eventId: number, eventType: string): SearchChatFocus {
+export function resolveSearchChatFocus(eventId: number | null, eventType: string): SearchChatFocus {
+  if (eventId === null) return { eventId: null, target: "session" };
   if (eventType === "thinking") return { eventId: null, target: "session" };
   if (eventType === "result" || eventType === "complete") {
     return { eventId, target: "assistant_turn" };
