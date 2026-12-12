@@ -1,12 +1,14 @@
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { zonedDate, zonedMidnight } from "../usage/system_timezone.js";
 import { runArchiveOnce, type ArchiveRunResult } from "./archive_run.js";
-import { isArchiveScheduleDue, nextArchiveRunAt } from "./run_schedule.js";
+import { isArchiveScheduleDue, isArchiveVerifyDue, nextArchiveRunAt } from "./run_schedule.js";
 import { ArchiveRunSettingsError, createArchiveRunSettings, type ArchiveRunSettingsView } from "./run_settings.js";
 import type { createArchiveStorageSettings } from "./settings.js";
+import { verifyArchiveOnce, type ArchiveVerifyResult } from "./verify.js";
 
 type Storage = Pick<ReturnType<typeof createArchiveStorageSettings>, "resolve" | "resolveActive">;
 type RunInput = { dryRun?: boolean; maxSessions?: number; now?: Date };
+type VerifyInput = { sample?: number; now?: Date };
 
 export type ArchiveRunTrigger = "schedule" | "api" | "cli";
 export type ArchiveRunView = {
@@ -53,6 +55,7 @@ const runView = (row: RunRow): ArchiveRunView => ({
 export function createArchiveRunService(options: ArchiveRunServiceOptions) {
   const runSettings = createArchiveRunSettings(async () => options.sql);
   let active: Promise<ArchiveRunResult> | undefined;
+  let activeVerify: Promise<ArchiveVerifyResult> | undefined;
 
   function start(trigger: ArchiveRunTrigger, input: RunInput, retentionDays: number): Promise<ArchiveRunResult> {
     const now = input.now ?? options.now?.() ?? new Date();
@@ -65,6 +68,47 @@ export function createArchiveRunService(options: ArchiveRunServiceOptions) {
     tracked = running.finally(() => { if (active === tracked) active = undefined; });
     active = tracked;
     return tracked;
+  }
+
+  function startVerify(trigger: ArchiveRunTrigger, input: VerifyInput): Promise<ArchiveVerifyResult> {
+    const now = input.now ?? options.now?.() ?? new Date();
+    const running = verifyArchiveOnce(options.sql, options.storage, {
+      trigger, now,
+      ...(input.sample === undefined ? {} : { sample: input.sample }),
+    });
+    let tracked: Promise<ArchiveVerifyResult>;
+    tracked = running.finally(() => { if (activeVerify === tracked) activeVerify = undefined; });
+    activeVerify = tracked;
+    return tracked;
+  }
+
+  async function verifyNow(input: { sample?: unknown }): Promise<{ status: "started" }> {
+    const { value } = await runSettings.getSettings();
+    if (value.mode === "off") throw new ArchiveRunSettingsError(409, "archive_run_off", "Archive runs are disabled");
+    let sample: number | undefined;
+    if (input.sample !== undefined) {
+      if (typeof input.sample !== "number" || !Number.isSafeInteger(input.sample) || input.sample < 0) {
+        throw new ArchiveRunSettingsError(400, "archive_run_invalid", "sample must be a non-negative integer");
+      }
+      sample = input.sample;
+    }
+    if (activeVerify) throw new ArchiveRunSettingsError(409, "already_running", "An archive verification is already in progress");
+    const started = startVerify("api", sample === undefined ? {} : { sample });
+    void started.catch((error: unknown) => options.onRunError?.(error));
+    return { status: "started" };
+  }
+
+  async function runVerifyScheduled(at?: Date): Promise<ArchiveVerifyResult | null> {
+    if (activeVerify) return null;
+    const now = at ?? options.now?.() ?? new Date();
+    const timezone = options.systemTimezone();
+    const { value } = await runSettings.getSettings();
+    if (value.mode === "off") return null;
+    const rows = await options.sql`SELECT started_at, status FROM archive_runs
+      WHERE kind='verify' AND status <> 'interrupted' ORDER BY started_at DESC LIMIT 10`;
+    const runs = rows.map(row => ({ startedAt: row.started_at as Date, status: String(row.status) }));
+    if (!isArchiveVerifyDue(value, now, timezone, runs)) return null;
+    return await startVerify("schedule", { now });
   }
 
   function validate(input: RunInput): void {
@@ -150,5 +194,5 @@ export function createArchiveRunService(options: ArchiveRunServiceOptions) {
     };
   }
 
-  return { getSettings: runSettings.getSettings, updateSettings: runSettings.updateSettings, runNow, getStatus, runScheduled };
+  return { getSettings: runSettings.getSettings, updateSettings: runSettings.updateSettings, runNow, getStatus, runScheduled, verifyNow, runVerifyScheduled };
 }

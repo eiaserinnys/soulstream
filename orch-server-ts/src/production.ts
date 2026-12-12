@@ -1514,6 +1514,8 @@ export async function createLiveProductionApplication(
     runArchiveSchedule: async () => {
       const result = await archiveRuns.runScheduled();
       if (result) app.log.info({ runId: result.runId, status: result.status }, "Archive schedule run finished");
+      const verification = await archiveRuns.runVerifyScheduled();
+      if (verification) app.log.info({ runId: verification.runId, status: verification.status }, "Archive verify schedule run finished");
     },
     onArchiveScheduleError: (error) => {
       context.warn(warningMessage("archive schedule run failed", error));

@@ -68,12 +68,14 @@ async function insertPartRows(tx: SqlClient, sessionId: string, parts: ArchivePa
   }
 }
 
+export async function restorePartsInTransaction(tx: SqlClient, sessionId: string, parts: ArchivePart[]) {
+  const current = await currentColumns(tx);
+  await tx`SET LOCAL soulstream.skip_event_search_index = 'on'`;
+  await insertPartRows(tx, sessionId, parts, current);
+}
+
 export async function restoreParts(sql: SqlClient, sessionId: string, parts: ArchivePart[]) {
-  const current = await currentColumns(sql);
-  await sql.begin(async tx => {
-    await tx`SET LOCAL soulstream.skip_event_search_index = 'on'`;
-    await insertPartRows(tx as unknown as SqlClient, sessionId, parts, current);
-  });
+  await sql.begin(async tx => { await restorePartsInTransaction(tx as unknown as SqlClient, sessionId, parts); });
 }
 
 export async function thawParts(sql: SqlClient, sessionId: string, parts: ArchivePart[]) {
