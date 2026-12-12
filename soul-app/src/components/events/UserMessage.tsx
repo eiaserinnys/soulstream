@@ -35,6 +35,7 @@ import { makeStyles as makeChatBodyStyles } from '../chat/ChatBody.styles';
 import { removeGeneratedAttachmentPathNotes } from '../../lib/attachment-message-match';
 import type { AttachmentReadContext } from '../../../../packages/wire-schema/src/attachments';
 import { getMessageAttachmentSignals, useMessageAttachments } from '../../hooks/useMessageAttachments';
+import { SearchMarkedText } from '../chat/searchHighlight';
 
 interface Props {
   messageKind?: React.ReactNode;
@@ -55,6 +56,10 @@ interface Props {
   onRestore?: () => void;
   presentation?: 'default' | 'manuscript';
   readContext?: AttachmentReadContext;
+  /** 검색 도착으로 강조할 일치 단어. 없으면 본문을 그대로 그린다. */
+  highlightQuery?: string;
+  /** 검색 도착 지점의 말풍선에 호박색 고리를 두른다. */
+  highlighted?: boolean;
 }
 
 /**
@@ -118,6 +123,8 @@ export function UserMessage({
   onRestore,
   presentation = 'default',
   readContext,
+  highlightQuery,
+  highlighted = false,
 }: Props) {
   const t = useTokens();
   const { t: translate } = useTranslation();
@@ -212,6 +219,9 @@ export function UserMessage({
         testID="user-message-bubble"
         style={[children == null ? bubbleStyle : [bubbleStyle, { backgroundColor: t.colors.accentTint }],
           ...(manuscriptImageItems.length > 0 ? [styles.manuscriptImageBubble] : []),
+          ...(highlighted && presentation !== 'manuscript'
+            ? [{ borderWidth: 2, borderColor: t.colors.warning }]
+            : []),
           ...(attachmentSignals.hasSignal && rowWidth > 0 ? [{
             minWidth: Math.min(attachmentMinimum, presentation === 'manuscript'
               ? rowWidth : rowWidth * parseFloat(sessionRoles.chat.bubbleMaxWidth) / 100),
@@ -238,6 +248,13 @@ export function UserMessage({
               actionColor={presentation === 'manuscript'
                 ? t.colors.textPrimary
                 : variant === 'intervention' ? t.colors.interventionText : t.colors.accentText}
+            />
+          ) : highlightQuery ? (
+            <SearchMarkedText
+              testID="user-message-text"
+              text={content}
+              query={highlightQuery}
+              style={textStyle}
             />
           ) : (
             <Text
@@ -336,6 +353,13 @@ export function UserMessage({
             </View>
           </View>
         ) : null}
+        {presentation === 'manuscript' && highlighted ? (
+          <View
+            testID="search-focus-ring"
+            pointerEvents="none"
+            style={styles.manuscriptHighlightRing}
+          />
+        ) : null}
       </View>
       {presentation === 'manuscript' ? null : isSystem ? (
         <Image
@@ -412,6 +436,16 @@ function makeStyles(t: DesignTokens) {
     manuscriptBubble: {
       flexShrink: 1,
       alignSelf: 'flex-end',
+    },
+    manuscriptHighlightRing: {
+      position: 'absolute',
+      top: -t.spacing.sm,
+      bottom: -t.spacing.sm,
+      left: -t.spacing.sm,
+      right: -t.spacing.sm,
+      borderWidth: 2,
+      borderColor: t.colors.warning,
+      borderRadius: t.radius.root,
     },
     manuscriptImageBubble: {
       width: '100%',

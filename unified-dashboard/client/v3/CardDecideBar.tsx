@@ -43,7 +43,7 @@ export function CardDecideBar({ mode, question, snooze, composing = false, busy,
     if (wanted === null) return;
     follow.current = null;
     const active = document.activeElement as HTMLButtonElement | null;
-    if (active && active !== document.body && !active.disabled) return;
+    if (active && active !== document.body && !active.disabled && !bar.current?.contains(active)) return;
     const find = (selector: string) => [...bar.current?.querySelectorAll<HTMLButtonElement>(selector) ?? []].find(button => !button.disabled);
     (find(wanted) ?? find("button"))?.focus({ preventScroll: true });
   });

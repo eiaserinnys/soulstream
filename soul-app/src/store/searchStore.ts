@@ -19,6 +19,14 @@ import { isRecord } from '../../../packages/wire-schema/src/json_record';
 
 const SEARCH_STORE_VERSION = 2;
 
+/** 검색 결과에서 대화로 들어올 때의 도착 정보. 앱을 다시 열어도 남기지 않는다. */
+export interface SearchArrival {
+  sessionId: string;
+  eventId: number | null;
+  eventType: string;
+  query: string;
+}
+
 interface SearchState {
   query: string;
   scope: SearchScope;
@@ -30,6 +38,7 @@ interface SearchState {
   activationRequestId: number;
   selectedResultIndex: number;
   resultCount: number;
+  arrival: SearchArrival | null;
   setQuery(query: string): void;
   setScope(scope: SearchScope): void;
   setFilters(filters: Partial<SearchFilters>): void;
@@ -44,6 +53,8 @@ interface SearchState {
   requestActivateSelection(): void;
   setSelectedResultIndex(index: number): void;
   setResultCount(count: number): void;
+  setArrival(arrival: SearchArrival): void;
+  clearArrival(sessionId?: string): void;
   reset(): void;
 }
 
@@ -60,6 +71,7 @@ const runtimeInitial = {
   activationRequestId: 0,
   selectedResultIndex: 0,
   resultCount: 0,
+  arrival: null as SearchArrival | null,
 };
 
 export function migrateSearchPersistedState(
@@ -127,6 +139,12 @@ export const useSearchStore = create<SearchState>()(
       })),
       setSelectedResultIndex: (selectedResultIndex) => set({ selectedResultIndex }),
       setResultCount: (resultCount) => set({ resultCount }),
+      setArrival: (arrival) => set({ arrival }),
+      clearArrival: (sessionId) => set((state) => (
+        sessionId !== undefined && state.arrival?.sessionId !== sessionId
+          ? state
+          : { arrival: null }
+      )),
       reset: () => set({
         ...runtimeInitial,
         scope: 'all',
@@ -156,6 +174,7 @@ subscribeAuthScope(() => {
     query: '',
     tabletActive: false,
     selectedResultIndex: 0,
+    arrival: null,
   });
 });
 

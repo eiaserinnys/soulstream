@@ -12,12 +12,13 @@ import { SettingsOptionRow } from '../components/settings/SettingsOptionRow';
 import { SettingsModal } from '../components/settings/SettingsModal';
 import { CardStatusMenu } from '../components/planner/CardStatusMenu';
 import { AttachmentPreviewModal } from '../components/AttachmentPreviewModal';
+import { SearchArrivalRecordCard } from '../components/chat/SearchArrivalRecordCard';
 import { attachmentDialogueItems } from './ReviewAttachments';
 import { ImageViewerModal } from '../components/ImageViewerModal';
 import { DEFAULT_SEARCH_FILTERS } from '../../../packages/search-contract/src/search_model';
 import { createSessionSuccessionFailureRecord } from '../lib/session-succession-diagnostics';
 import { createPlannerMutationPort } from '../api/plannerMutationPort';
-import { makeCard } from './fixtures';
+import { makeCard, message } from './fixtures';
 import { ApiHttpError } from '../api/clientCore';
 import type { ApiClient } from '../api/client';
 import { dialogueApi, dialogueChildFolder, dialogueFolder, dialogueFolders } from './dialogue-fixtures';
@@ -58,6 +59,9 @@ const exhaustedAssignments: Record<string, typeof assignment> = {
   'auto-long': { ...assignment, agentId: 'public-exhausted-long-agent', modelPreset: null },
 };
 const reviewAssignment = (exhaustedSample && exhaustedAssignments[exhaustedSample]) || assignment;
+const searchArrivalRecordApi = {
+  getSessionEvent: async () => message('user_message', '도착 지점의 원문 글입니다.'),
+};
 
 // Both the section and single-frame preview mount the same original owners.
 export function ReviewDialogueSurface({ opened, onClose, onResult, preview = false }: {
@@ -94,6 +98,8 @@ export function ReviewDialogueSurface({ opened, onClose, onResult, preview = fal
       {opened === 'card-status' && reasonSample === 'startRefused' ? <CardStatusMenu api={startRefusedApi} card={startCard} requestedStatus="running" onClose={close} /> : null}
       {opened === 'attachment-preview' ? <AttachmentPreviewModal item={attachmentDialogueItems[0]} items={attachmentDialogueItems} onClose={close} /> : null}
       {opened === 'image-viewer' ? <ImageViewerModal sources={[require('../../assets/icon.png')]} initialIndex={0} onClose={close} /> : null}
+      {opened === 'search-arrival-record' ? <SearchArrivalRecordCard sessionId="public-idle" eventId={42} query="도착"
+        api={searchArrivalRecordApi} defaultExpanded onFindMore={() => setResult('검색 도착 원문: 더 찾기')} /> : null}
       <ReviewDialogueOwners opened={opened} preview={preview} onClose={close} />
   </>;
 }

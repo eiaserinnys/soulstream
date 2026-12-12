@@ -32,6 +32,7 @@ import { TypingIndicator } from '../components/chat/TypingIndicator';
 import type { PersistentTurnUsageMode } from '../../../packages/wire-schema/src/persistent_session_settings';
 import { appendAttachmentPathNotes } from '../../../packages/wire-schema/src/attachment_path_notes';
 import { ReviewNoticeInput } from './ReviewNoticeInput';
+import { SearchArrivalSamples } from './SearchArrivalSample';
 
 const reviewImageUris = [
   Asset.fromModule(require('../../assets/icon.png')).uri,
@@ -525,6 +526,7 @@ export function ReviewChat() {
     : null;
   const markdown = '**공개 예시 답변**\n\n> 핵심 내용을 인용문으로 표시합니다.\n\n- 본문 크기와 줄 간격\n- `코드`와 **강조**\n\n```ts\nconst answer = "코드 블록 복사";\n```\n\n[공개 문서](https://expo.dev)';
   const finalReply = '조사 결과를 확인했습니다. 다음 단계에서 수정 내용을 검증하겠습니다.';
+  if (sample === 'search-arrival') return <SearchArrivalSamples />;
   if (sample === 'external-sender') return <ExternalSenderSamples presentation={new URLSearchParams(window.location.search).get('presentation') === 'manuscript' ? 'manuscript' : 'default'} />;
   if (sample === 'delivery-failure') return <DeliveryFailureSamples />;
   if (sample === 'pas-images') return <MessageAttachmentLoaderProvider loader={reviewAttachmentLoader}><ReviewChatPasImageSample /></MessageAttachmentLoaderProvider>;

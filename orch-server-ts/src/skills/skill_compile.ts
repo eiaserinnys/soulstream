@@ -21,11 +21,18 @@ export interface LinkSource {
   chars: number;
 }
 
+export interface CompiledShardSelection {
+  name: string;
+  node_id: string;
+  jev_score: number;
+}
+
 export interface CompiledLinkSelection {
   name: string;
   reason: "include" | "above" | "pinned" | "only" | "jev";
   jev_score?: number;
   source?: LinkSource;
+  shards?: CompiledShardSelection[];
 }
 
 export interface CompiledLink {
@@ -341,11 +348,47 @@ async function compileWithinDeadline(input: CompileSkillInput, deadlineAt: numbe
         ensureTime();
         const source = sourceFor(selectedBody);
         expandedCatalogSources.set(normalizedName(selection.catalog.name), source);
+        let shardField: CompiledShardSelection[] | undefined;
+        let shardText = "";
+        if (selection.shards?.length) {
+          try {
+            const shardBodies: Array<{ name: string; nodeId: string; jevScore: number; markdown: string }> = [];
+            for (const picked of selection.shards) {
+              ensureTime();
+              const shardBody = await input.readBody(picked.shard.nodeId);
+              ensureTime();
+              shardBodies.push({
+                name: picked.shard.name,
+                nodeId: picked.shard.nodeId,
+                jevScore: picked.jevScore,
+                markdown: shardBody.markdown,
+              });
+            }
+            const parts: string[] = [];
+            for (const shardBody of shardBodies) {
+              const rendered = await renderExpandedText(shardBody.markdown, false, true);
+              parts.push(`> 갈래: ${shardBody.name} (jev ${shardBody.jevScore.toFixed(2)})\n${rendered.endsWith("\n") ? rendered : `${rendered}\n`}`);
+            }
+            shardField = shardBodies.map(({ name, nodeId, jevScore }) => ({
+              name,
+              node_id: nodeId,
+              jev_score: jevScore,
+            }));
+            shardText = parts.join("");
+          } catch {
+            warnings.push(warning(
+              "shard_pick_failed",
+              `${selection.catalog.name} 샤드 본문을 읽지 못했습니다. 샤드 표의 node_id로 필요한 갈래를 직접 읽으세요.`,
+              block.line,
+            ));
+          }
+        }
         link.selected.push({
           name: selection.catalog.name,
           reason: selection.reason,
           ...(selection.jevScore === undefined ? {} : { jev_score: selection.jevScore }),
           source,
+          ...(shardField ? { shards: shardField } : {}),
         });
         const selectionLabel = selection.reason === "jev"
           ? ` (Jev ${selection.jevScore!.toFixed(2)})`
@@ -362,6 +405,7 @@ async function compileWithinDeadline(input: CompileSkillInput, deadlineAt: numbe
         const nestedResult = await renderExpandedText(selectedText, false, true);
         output += nestedResult;
         if (!nestedResult.endsWith("\n")) output += "\n";
+        output += shardText;
       }
       if (!plan.unresolvedCode) {
         const selectedNames = new Set(plan.selections.map(({ catalog }) => catalog.name));
