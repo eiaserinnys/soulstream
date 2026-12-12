@@ -1,32 +1,6 @@
 import { Text, type StyleProp, type TextStyle } from 'react-native';
 import { useTokens } from '../../theme';
-
-export function highlightParts(
-  text: string,
-  query: string,
-): Array<{ text: string; highlighted: boolean }> {
-  const needle = query.trim().toLocaleLowerCase();
-  if (!needle) return [{ text, highlighted: false }];
-  const lower = text.toLocaleLowerCase();
-  const result: Array<{ text: string; highlighted: boolean }> = [];
-  let cursor = 0;
-  while (cursor < text.length) {
-    const index = lower.indexOf(needle, cursor);
-    if (index < 0) {
-      result.push({ text: text.slice(cursor), highlighted: false });
-      break;
-    }
-    if (index > cursor) {
-      result.push({ text: text.slice(cursor, index), highlighted: false });
-    }
-    result.push({
-      text: text.slice(index, index + needle.length),
-      highlighted: true,
-    });
-    cursor = index + needle.length;
-  }
-  return result.length > 0 ? result : [{ text, highlighted: false }];
-}
+import { highlightParts } from '../search/SearchResultMessageRow';
 
 /** 일치 단어를 호박색 바탕으로 표시하는 말풍선 본문. */
 export function SearchMarkedText({

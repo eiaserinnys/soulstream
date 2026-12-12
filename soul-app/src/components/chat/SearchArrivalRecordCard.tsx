@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View } from 'react-native';
 import type { SessionEvent } from '../../api/types';
 import { AppGlassCard } from '../AppGlassCard';
 import { AppModalSurface } from '../AppModalSurface';
+import { DisclosureIcon } from '../DisclosureIcon';
 import { GlassButton } from '../GlassSurface';
 import { useTokens, type DesignTokens } from '../../theme';
 import { SearchMarkedText } from './searchHighlight';
@@ -74,11 +74,7 @@ export function SearchArrivalRecordCard({
         onPress={toggle}
       >
         <View style={styles.toggleContent}>
-          <Ionicons
-            name={expanded ? 'chevron-down' : 'chevron-forward'}
-            size={t.iconSize.compact}
-            color={t.colors.textSecondary}
-          />
+          <DisclosureIcon expanded={expanded} tone="secondary" />
           <Text style={styles.toggleText} numberOfLines={2}>
             {translate('app-chat:searchArrival.notFound')}
           </Text>
