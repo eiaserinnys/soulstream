@@ -14,7 +14,7 @@ from ipad_parity_sessions import SEARCH_TITLE, open_title_results
 from parity_harness import BundleServer, PREFIX
 
 HEIGHTS = {360: 844, 390: 844, 834: 1210, 1210: 834}
-BASELINE_HEIGHTS = {390: (44, 70), 834: (48, 82), 1210: (48, 82)}
+BASELINE_HEIGHTS = {360: (44, 70), 390: (44, 70), 834: (48, 82), 1210: (48, 82)}
 LONG_TITLE = '검색 결과에서 한 줄 말줄임으로 표시해야 하는 아주 길고 자세한 세션 제목입니다'
 EXCERPTS = (
     '검색어 sample이 들어간 긴 발췌입니다. 제목이 충분한 공간을 차지하는지 확인하기 위한 대화 내용입니다.',
@@ -51,6 +51,7 @@ def metrics(page):
           left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
           lineHeight: style.lineHeight, clamp: style.webkitLineClamp, textWidth: range.getBoundingClientRect().width,
           overflow: style.textOverflow, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
+          scrollHeight: el.scrollHeight, clientHeight: el.clientHeight,
           rects: [...range.getClientRects()].map(r => ({top: r.top, bottom: r.bottom})) };
       };
       const projections = [...document.querySelectorAll('[data-testid="search-session-projection-result"]')];
@@ -74,11 +75,16 @@ def note(ctx, **values):
 def assert_layout(page, width):
     values = metrics(page)
     for title, excerpt, badge, row in zip(values['titles'], values['excerpts'], values['badges'], values['projections']):
+        assert abs(excerpt['left'] - title['left']) <= 1, f"제목 {title['left']}px, 발췌 {excerpt['left']}px, 차이 {abs(excerpt['left'] - title['left'])}px"
         assert abs(title['height'] - float(title['lineHeight'].removesuffix('px'))) <= 1, title
         assert title['overflow'] == 'ellipsis' and title['width'] >= values['titles'][0]['textWidth'], title
-        assert excerpt['height'] > 0 and excerpt['top'] >= title['bottom'] - 1, (title, excerpt)
+        assert excerpt['clamp'] == '2' and excerpt['overflow'] == 'ellipsis' and excerpt['height'] <= 2 * float(excerpt['lineHeight'].removesuffix('px')), excerpt
+        assert row['height'] == (96 if width < 600 else 104), row
+        assert excerpt['top'] - title['bottom'] == (11 if width < 600 else 13), (title, excerpt)
+        assert row['bottom'] - excerpt['bottom'] == (8 if width < 600 else 12), (row, excerpt)
         assert badge['width'] == 64 and row['left'] >= 0 and row['right'] <= width, (badge, row)
     assert values['titles'][1]['scrollWidth'] > values['titles'][1]['clientWidth'], values['titles'][1]
+    assert values['excerpts'][0]['scrollHeight'] > values['excerpts'][0]['clientHeight'], values['excerpts'][0]
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert not page.unexpected_errors, page.unexpected_errors
     return values
@@ -148,7 +154,7 @@ def scenario(probe):
                     for rule in ('contrast', 'overlap', 'clipped-text', 'h-overflow'))
     outside += ({'rule': 'console-error', 'selector': 'console',
                  'why': '대상 밖 기존 결함: 아이패드 보드의 중첩 glassSoft 경고; 다른 콘솔 오류는 별도 단언'},)
-    probe.state('layout', layout, widths=[390, 834, 1210], themes=['light', 'dark'], allow=outside)
+    probe.state('layout', layout, widths=[360, 390, 834, 1210], themes=['light', 'dark'], allow=outside)
     probe.state('op14-focus', op14_focus, widths=[834], themes=['light'], allow=outside)
     probe.state('op15-tab', op15_tab, widths=[390, 834], themes=['light'], allow=outside)
     probe.state('op16-narrow', op16_narrow, widths=[360], themes=['light'], allow=outside)

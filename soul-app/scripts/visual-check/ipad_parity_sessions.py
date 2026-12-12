@@ -106,6 +106,15 @@ def capture_all(run: Run) -> None:
         def act(page: Page, frame: str, width: int, action=action, ready=ready, area=area) -> None:
             action(page, frame, width)
             run.check(f"{frame}: {area} shows {ready}", visible(page, page.get_by_test_id(ready)), ready)
+            if area == "session-search-results":
+                excerpt = page.get_by_text("검색어 sample이 들어간 공개 예시 발췌", exact=True)
+                placement = excerpt.evaluate("""element => {
+                  const text = element.getBoundingClientRect();
+                  const wrapper = element.parentElement.parentElement.getBoundingClientRect();
+                  return {left: text.left, wrapperLeft: wrapper.left, inset: text.left - wrapper.left};
+                }""")
+                run.check(f"{frame}: SessionCard excerpt keeps its inset",
+                          placement["inset"] == (12 if frame == "phone" else 17), placement)
 
         capture_area(run, area, FRAMES, act, section=section)
     for area, section, text in ARCHIVE_AREAS:

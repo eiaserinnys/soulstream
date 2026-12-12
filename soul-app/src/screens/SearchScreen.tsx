@@ -474,7 +474,7 @@ export function SearchScreen({
               <Text style={styles.navigationTitle} numberOfLines={1}>{item.match.title ?? translate('app-sessions:search.untitled')}</Text>
             </View>
             {item.match.excerpt ? (
-              <View style={styles.sessionResultDetails}>
+              <View style={[styles.sessionResultDetails, styles.projectionResultDetails]}>
                 <Text style={styles.sessionResultExcerpt} numberOfLines={2}>
                   {item.match.excerpt}
                 </Text>
@@ -522,6 +522,7 @@ export function SearchScreen({
     styles.navigationKind,
     styles.navigationRow,
     styles.navigationTitle,
+    styles.projectionResultDetails,
     styles.selected,
     styles.sessionResultDetails,
     styles.sessionResultExcerpt,
