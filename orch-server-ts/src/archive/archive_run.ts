@@ -12,8 +12,11 @@ export type ArchiveRunOptions = { trigger: "schedule" | "api" | "cli"; retention
   now?: Date; maxSessions?: number; dryRun?: boolean };
 export type ArchiveRunSummary = ArchiveCandidates & { candidates: number; archived: number; failed: number;
   deletedRows: number; compressedBytes: number; refrozen: number };
-export type ArchiveRunResult = { status: "succeeded" | "skipped" | "failed" | "already_running"; runId?: number;
+export type ArchiveRunStatus = "running" | "succeeded" | "skipped" | "failed" | "interrupted";
+export type ArchiveRunResult = { status: Exclude<ArchiveRunStatus, "running" | "interrupted"> | "already_running"; runId?: number;
   summary: ArchiveRunSummary; errorCode?: string };
+
+const SESSION_DATA_ERRORS = new Set(["session_not_found", "invalid_key", "already_archived", "unsupported_row", "row_count_mismatch", "state_conflict"]);
 
 function emptySummary(): ArchiveRunSummary {
   return { candidateSessionIds: [], skipped: {}, candidates: 0, archived: 0, failed: 0, deletedRows: 0, compressedBytes: 0, refrozen: 0 };
@@ -74,10 +77,15 @@ export async function runArchiveOnce(sql: SqlClient, settings: Storage, options:
             if (cutover.committed) { summary.archived++; summary.deletedRows += cutover.deletedRows; }
             else summary.skipped[cutover.reason] = (summary.skipped[cutover.reason] ?? 0) + 1;
           } catch (error) {
-            summary.failed++;
             if (error instanceof ArchiveStorageError) {
+              if (SESSION_DATA_ERRORS.has(error.code)) {
+                summary.skipped[error.code] = (summary.skipped[error.code] ?? 0) + 1;
+                continue;
+              }
+              summary.failed++;
               status = "failed"; errorCode = "storage_failed"; errorMessage = error.message; break;
             }
+            summary.failed++;
           }
         }
       }

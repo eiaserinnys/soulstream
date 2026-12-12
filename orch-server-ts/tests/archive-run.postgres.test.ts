@@ -55,7 +55,7 @@ describe("archive run", () => {
   it("archives all unprotected trace types while preserving skeleton, protected rows, facts and readable events", async () => {
     await seed("Normal"); await protectRows(db.sql, "Normal");
     await db.sql`INSERT INTO events(session_id,id,event_type,created_at) VALUES
-      ('Normal',13,'tool_start','2026-01-01'),('Normal',14,'debug','2026-01-01')`;
+      ('Normal',13,'tool_start','2026-01-01T00:00:00Z'),('Normal',14,'debug','2026-01-01T00:00:00Z')`;
     await db.sql`INSERT INTO session_statistics_facts(session_id,event_id,part_key,fact_kind,recorded_at,source_event_type,normalization_version,provider)
       SELECT session_id,id,'trace','tool_call',created_at,event_type,1,'fixture' FROM events WHERE session_id='Normal' AND id IN (13,14)`;
     await db.sql`SELECT process_event_search_outbox_batch(10000)`;
@@ -87,7 +87,7 @@ describe("archive run", () => {
     await db.sql`INSERT INTO event_ingress_receipts(node_id,stream_id,source_seq,session_id,payload_hash,event_id)
       VALUES ('fixture',gen_random_uuid(),1,'Receipt',${"a".repeat(64)},5)`;
     await db.sql`INSERT INTO events(session_id,id,event_type,created_at) VALUES ('Unfolded',13,'turn_summary','2026-01-01')`;
-    await db.sql`UPDATE session_statistics_facts SET recorded_at='2026-01-02' WHERE session_id='Facts'`;
+    await db.sql`UPDATE session_statistics_facts SET recorded_at='2026-01-02T00:00:00Z' WHERE session_id='Facts'`;
     const dry = await run({ dryRun: true });
     expect(dry.summary.candidateSessionIds).toEqual([]);
     expect(await db.sql`SELECT * FROM archive_runs`).toHaveLength(0);
@@ -125,6 +125,17 @@ describe("archive run", () => {
     expect(await archiveStates(db.sql, "First")).toEqual(["committed"]);
     expect(await eventIds(db.sql, "Second")).toContain(5);
     expect(await runRow()).toMatchObject({ status: "failed", error_code: "storage_failed" });
+  });
+  it("skips invalid session data and archives the next session", async () => {
+    await seed("Invalid_data"); await seed("Next_session");
+    await db.sql`UPDATE sessions SET updated_at='2025-12-31' WHERE session_id='Invalid_data'`;
+    await db.sql`UPDATE events SET payload='null'::jsonb WHERE session_id='Invalid_data' AND id=5`;
+    await db.sql`SELECT process_event_search_outbox_batch(10000)`;
+    const result = await run();
+    expect(result.status).toBe("succeeded");
+    expect(result.summary.skipped.unsupported_row).toBe(1);
+    expect(await archiveStates(db.sql, "Next_session")).toEqual(["committed"]);
+    expect(await eventIds(db.sql, "Invalid_data")).toContain(5);
   });
   it("leaves uploaded rows intact when an event appears after export and retries", async () => {
     await seed("Changed"); await exportSession(db.sql, settings, "Changed");
