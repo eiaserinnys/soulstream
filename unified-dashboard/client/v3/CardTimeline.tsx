@@ -3,6 +3,7 @@ import { formatTime } from "./CardCheckItemRow";
 import { useTranslation } from "react-i18next";
 import { useChatTypography } from "@seosoyoung/soul-ui/components/chat/useChatTypography";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Button, MarkdownContent, LinkSessionProvider, useInternalLinkClick } from "@seosoyoung/soul-ui";
 import { UserMessage } from "@seosoyoung/soul-ui/components/chat/UserMessage";
 import { AssistantMessage } from "@seosoyoung/soul-ui/components/chat/AssistantMessage";
@@ -92,6 +93,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const [chapterOverrides,setChapterOverrides]=useState<ReadonlyMap<string,boolean>>(()=>new Map());
  const [latestVisible,setLatestVisible]=useState(false);
  const [newReports,setNewReports]=useState(0);
+ const [floatersHost,setFloatersHost]=useState<HTMLElement|null>(null);
  const openWorkGroups=useRef(new Set<string>()).current;
  const openedReferences=useRef<readonly CardAttachmentReference[]>([]);
  const imageTrigger=useRef<HTMLElement|null>(null);
@@ -183,7 +185,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    if(detailQuestions){
     const view=cardQuestionDetailView(q,detail?.comments??[],card.title);
     return [
-     {id:`q-${q.id}`,at:view.open?"9999-12-31T00:00:00Z":(view.revisedAt??q.askedAt),shownAt:view.revisedAt??q.askedAt,revised:Boolean(view.revisedAt),kind:q.kind==="request"?"ask" as const:"question" as const,role:"assistant" as const,withdrawn,questionOpen,body:<div className="v3-card-question-body">
+     {id:`q-${q.id}`,at:view.revisedAt??q.askedAt,shownAt:view.revisedAt??q.askedAt,revised:Boolean(view.revisedAt),kind:q.kind==="request"?"ask" as const:"question" as const,role:"assistant" as const,withdrawn,questionOpen,decision:Boolean(q.answer),body:<div className="v3-card-question-body">
       {view.title?<h3 className="v3-card-question-title">{view.title}</h3>:null}
       <CardQuestionBody view={view} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl} layout="columns" readOnly/>
       {withdrawn&&q.withdrawalReason?<p className="v3-card-question-withdrawal">{q.withdrawalReason}</p>:null}
@@ -192,7 +194,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
     ];
    }
    return [
-    {id:`q-${q.id}`,at:q.askedAt,kind:"question" as const,role:"assistant" as const,withdrawn,questionOpen,body:<><MarkdownContent content={questionMarkdown} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,questionReferences,trigger)} sourceLinkComponent={questionLink}/>{withdrawn&&q.withdrawalReason?<p className="v3-card-question-withdrawal">{q.withdrawalReason}</p>:null}{!withdrawn&&!q.answer&&q.options?.length?<div className="v3-card-answer-options">{q.options.map(option=><Button key={option} variant="outline" disabled={pending} onClick={()=>onAnswer(q.id,option)}>{option}</Button>)}</div>:null}</>},
+    {id:`q-${q.id}`,at:q.askedAt,kind:"question" as const,role:"assistant" as const,withdrawn,questionOpen,decision:Boolean(q.answer),body:<><MarkdownContent content={questionMarkdown} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,questionReferences,trigger)} sourceLinkComponent={questionLink}/>{withdrawn&&q.withdrawalReason?<p className="v3-card-question-withdrawal">{q.withdrawalReason}</p>:null}{!withdrawn&&!q.answer&&q.options?.length?<div className="v3-card-answer-options">{q.options.map(option=><Button key={option} variant="outline" disabled={pending} onClick={()=>onAnswer(q.id,option)}>{option}</Button>)}</div>:null}</>},
     ...(q.answer?[{id:`a-${q.id}`,at:q.answeredAt??q.askedAt,kind:"answer" as const,role:"user" as const,text:q.answer,body:<MarkdownContent content={answerMarkdown} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,answerReferences,trigger)} sourceLinkComponent={answerLink}/>}]:[]),
    ];
   }),
@@ -238,10 +240,14 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    };
    return [{id:item.id,kind:"special" as const,at:new Date(item.at).toISOString(),sessions:[...new Set(item.entries.map(entry=>entry.sessionId))],body:<CardProgress entries={item.entries} markdownForEntry={markdownForEntry}/>}];
   }
-  const ids=item.kind==="request"?["request"]:item.kind==="comments"?item.comments.map(comment=>comment.id):item.kind==="report"?[item.report.id]:[`q-${item.question.id}`,`a-${item.question.id}`];
+  const ids=item.kind==="request"?["request"]:item.kind==="comments"?item.comments.map(comment=>comment.id):item.kind==="report"?[item.report.id]:[`q-${item.question.id}`];
   return ids.flatMap(id=>byId.get(id)??[]);
  };
- return grouped.flatMap<StreamEntry>(item=>item.kind==="work-group"?[{id:item.id,kind:"special" as const,at:new Date(item.items[0]!.at).toISOString(),body:<CardWorkGroup id={item.id} openIds={openWorkGroups} count={item.items.length} earlier={item.earlier}>{item.items.flatMap(renderItem).map(entry=><div key={entry.id}>{entry.kind==="special"?entry.body:null}</div>)}</CardWorkGroup>}]:renderItem(item));
+ const rendered=grouped.flatMap<StreamEntry>(item=>item.kind==="work-group"?[{id:item.id,kind:"special" as const,at:new Date(item.items[0]!.at).toISOString(),body:<CardWorkGroup id={item.id} openIds={openWorkGroups} count={item.items.length} earlier={item.earlier}>{item.items.flatMap(renderItem).map(entry=><div key={entry.id}>{entry.kind==="special"?entry.body:null}</div>)}</CardWorkGroup>}]:renderItem(item));
+ const included=new Set(rendered.map(entry=>entry.id));
+ const lateAnswers=entries.filter(entry=>entry.kind==="answer"&&!included.has(entry.id));
+ const timeOf=(entry:StreamEntry)=>Date.parse(entry.kind!=="special"&&entry.kind!=="error-session"&&entry.shownAt?entry.shownAt:entry.at)||0;
+ return [...rendered,...lateAnswers].sort((a,b)=>timeOf(a)-timeOf(b));
  },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,detailQuestions,t,onOpenSessionById]);
 
  const chapters=useMemo(()=>buildChapters(entries,card.title),[entries,card.title]);
@@ -278,6 +284,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   if(commentsOnly)return;
   const element=timeline.current?.closest<HTMLElement>("[data-chronicle-scroll]")??null;
   scrollHost.current=element;
+  setFloatersHost(element?.querySelector<HTMLElement>("[data-chronicle-floaters-slot]")??null);
   if(!element)return;
   const measure=()=>{
    const distance=element.scrollHeight-element.clientHeight-element.scrollTop;
@@ -357,24 +364,28 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   seamAnchor.current=element&&anchor?{element:anchor,top:anchor.getBoundingClientRect().top,received}:null;
   olderHistory.onLoad();
  }}/>:null;
- let renderedDay="";
  const chapterBodies=chapters.map((chapter,index)=>{
-  if(!openState[index])return {chapter,items:[] as {entry:StreamEntry;divider:boolean}[]};
+  if(!openState[index])return {chapter,items:[] as {entry:StreamEntry;divider:boolean;shownAt:string}[]};
+  let renderedDay="";
   return {chapter,items:chapter.entries.map(entry=>{
-   const day=dayOf(entry.at);
+   const shownAt=entry.shownAt??entry.at;
+   const day=dayOf(shownAt);
    const divider=renderedDay!==""&&day!==renderedDay;
    renderedDay=day;
-   return {entry:entry as StreamEntry,divider};
+   return {entry:entry as StreamEntry,divider,shownAt};
   })};
  });
- return <><LinkSessionProvider sessionId={card.assigneeSessionId}><div ref={timeline} className={isLongList(entries.length)?"v3-chat-surface":"v3-card-timeline v3-chat-surface"} style={chatTypographyStyle}>
+ const floaters=<StreamFloaters latest={latestVisible} newReports={newReports} collapsible={collapsibleKeys.length>0} onLatest={scrollToLatest} onCollapseAll={collapseAll}/>;
+ return <><LinkSessionProvider sessionId={card.assigneeSessionId}><div ref={timeline} className={commentsOnly&&isLongList(entries.length)?"v3-chat-surface":"v3-card-timeline v3-chat-surface"} style={chatTypographyStyle}>
   {commentsOnly
    ? <VirtualRows items={entries} itemKey={entry=>entry.id} virtualClassName="v3-card-timeline" onRangeChange={setRenderedRange}>{renderEntry}</VirtualRows>
-   : <>{seam}{chapterBodies.map(({chapter,items},index)=><ChapterSection key={chapter.key} chapter={chapter} open={openState[index]??false} past={chapter!==lastChapter} sessions={sessions} onOpen={()=>expandChapter(chapter.key)} onCollapse={()=>collapseChapter(chapter.key)}>
-     {items.map(({entry,divider})=><Fragment key={entry.id}>{divider?<DateDivider at={entry.at}/>:null}{renderEntry(entry)}</Fragment>)}
+   : <div className="v3-card-chapter-flow">{seam}{chapterBodies.map(({chapter,items},index)=><ChapterSection key={chapter.key} chapter={chapter} open={openState[index]??false} past={chapter!==lastChapter} sessions={sessions} onOpen={()=>expandChapter(chapter.key)} onCollapse={()=>collapseChapter(chapter.key)}>
+     {items.map(({entry,divider,shownAt})=><Fragment key={entry.id}>{divider?<DateDivider at={shownAt}/>:null}{renderEntry(entry)}</Fragment>)}
     </ChapterSection>)}
-    <StreamFloaters latest={latestVisible} newReports={newReports} collapsible={collapsibleKeys.length>0} onLatest={scrollToLatest} onCollapseAll={collapseAll}/></>}
- </div></LinkSessionProvider><CardImageViewer image={image} attachments={imageAttachments} attachmentStatus={viewerStatuses} returnFocus={imageTrigger.current} onClose={closeImage}/></>;
+    {floatersHost?null:floaters}</div>}
+ </div></LinkSessionProvider>
+ {floatersHost?createPortal(floaters,floatersHost):null}
+ <CardImageViewer image={image} attachments={imageAttachments} attachmentStatus={viewerStatuses} returnFocus={imageTrigger.current} onClose={closeImage}/></>;
 }
 
 function CardWorkGroup({id,openIds,count,earlier,children}:{id:string;openIds:Set<string>;count:number;earlier?:boolean;children:ReactNode}) {

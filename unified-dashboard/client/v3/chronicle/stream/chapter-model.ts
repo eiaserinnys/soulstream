@@ -3,12 +3,14 @@ export type ChapterKind = "request" | "comment" | "answer";
 export type ChapterEntry = {
   id: string;
   at: string;
+  shownAt?: string;
   kind: string;
   role?: "user" | "assistant";
   text?: string;
   evidence?: number;
   sessions?: readonly string[];
   questionOpen?: boolean;
+  decision?: boolean;
 };
 
 export type Chapter = {
@@ -70,7 +72,7 @@ export function buildChapters(entries: readonly ChapterEntry[], fallbackText: st
   for (const chapter of chapters) {
     let participants: string[] = [];
     for (const entry of chapter.entries) {
-      if (entry.kind === "answer") chapter.decisions += 1;
+      if (entry.decision) chapter.decisions += 1;
       chapter.evidence += entry.evidence ?? 0;
       if (entry.kind === "error-session") chapter.errors += 1;
       for (const sessionId of entry.sessions ?? []) if (!participants.includes(sessionId)) participants.push(sessionId);
@@ -85,7 +87,7 @@ function chapter(kind: ChapterKind, entry: ChapterEntry): Chapter {
   return {
     key: `${kind}:${entry.id}`,
     kind,
-    at: entry.at,
+    at: entry.shownAt ?? entry.at,
     text: firstLine(entry.text ?? ""),
     count: 1,
     entries: [],

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import atexit
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -21,6 +22,18 @@ WORKER = "stream-worker"
 FINDER = "stream-finder"
 PID_FILE = Path(__file__).resolve().parents[2] / ".local/tmp/card2520-c-vite.pid"
 
+AVATAR_EMOJI = ({"rule": "contrast",
+                 "selector": "[data-chapter-body] span[class*='rounded-floor']",
+                 "why": "대상 밖 기존 결함: 공용 ProfileAvatar의 장식용 이모지 대체 그림"},)
+CHECK_ITEM_TEXT = ({"rule": "contrast",
+                    "selector": ".v3-card-check-item-body, .v3-card-check-item-body *",
+                    "why": "대상 밖 기존 결함: 확인 항목 본문의 기존 흐린 글자(확인 항목은 단위 D 몫)"},)
+FLOATERS = ({"rule": "overlap",
+             "selector": "[data-chronicle-scroll] [data-chapter], [data-chronicle-scroll] [data-chapter] *, "
+                         "[data-chronicle-scroll] .v3-card-check-item-row, [data-chronicle-scroll] .v3-card-check-item-row *, "
+                         "[data-chronicle-scroll] .v3-card-stream-seam, [data-chronicle-scroll] .v3-card-stream-seam *",
+             "why": "의도한 덮음: 부유 칩은 경과 스크롤 보이는 영역 위에 떠 장과 확인 항목을 덮는다"},)
+
 NOW = datetime.now(timezone.utc)
 def at(days, hour, minute=0):
     return (NOW - timedelta(days=days)).replace(hour=hour, minute=minute, second=0, microsecond=0).isoformat()
@@ -38,6 +51,18 @@ RECENT = [{"id": f"recent-{index}", "text": text, "turn": "agent", "ask": None, 
               (at(0, 3, 30), "마지막 보고를 정리합니다"),
           ], start=1)]
 TOTAL = len(OLDER) + len(RECENT)
+LATE_ANSWER = False
+MANY_COMMENTS = 0
+EXTRA_REPORT = False
+CAPTURE_ES = """
+(() => {
+  const Native = window.EventSource;
+  window.__es = [];
+  window.EventSource = class extends Native {
+    constructor(url, options) { super(url, options); window.__es.push(this); }
+  };
+})();
+"""
 
 
 def session(session_id, name, status, created, caller):
@@ -93,6 +118,16 @@ def detail_for(mode):
         "nowHistoryTotal": TOTAL,
         "nowHistoryCursor": "stream-cursor-1",
     }
+    if LATE_ANSWER:
+        value["questions"][0]["answeredAt"] = at(2, 3)
+    if EXTRA_REPORT:
+        value["reports"] = [*value["reports"], report("rx-new", at(0, 4), "새로 들어온 보고입니다.")]
+    if MANY_COMMENTS:
+        extra = []
+        for index in range(MANY_COMMENTS):
+            extra.append(comment(f"many-u{index}", f"추가 지시 {index}번입니다.", at(4, 1, index * 3), "user"))
+            extra.append(comment(f"many-a{index}", f"추가 지시 {index}번을 반영했습니다.", at(4, 1, index * 3 + 1), "agent"))
+        value["comments"] = extra + value["comments"]
     if mode == "progress-loading":
         value["progressLoading"] = True
     return value
@@ -161,6 +196,35 @@ def scroll_state(page):
     return pane(page).evaluate("el => ({top: el.scrollTop, height: el.clientHeight, total: el.scrollHeight})")
 
 
+def pane_box(page):
+    return pane(page).evaluate("el => { const r = el.getBoundingClientRect(); return {left: r.left, right: r.right, top: r.top, bottom: r.bottom}; }")
+
+
+def chip_rects(page):
+    return detail(page).locator(".v3-card-stream-chip").evaluate_all(
+        "els => els.map(el => { const r = el.getBoundingClientRect(); return {text: el.innerText, left: r.left, right: r.right, top: r.top, bottom: r.bottom}; })")
+
+
+def assert_chips_in_view(page):
+    box = pane_box(page)
+    chips = chip_rects(page)
+    group = detail(page).locator("[data-stream-floaters]").bounding_box()
+    style = detail(page).locator("[data-stream-floaters]").evaluate(
+        "el => { const own = getComputedStyle(el); return {position: own.position, bottom: own.bottom, display: own.display}; }")
+    assert chips and group, "부유 칩이 없다"
+    for chip in chips:
+        assert box["left"] - 0.5 <= chip["left"] and chip["right"] <= box["right"] + 0.5, (box, chip, style)
+        assert box["top"] - 0.5 <= chip["top"] and chip["bottom"] <= box["bottom"] + 0.5, (box, chip, style)
+    assert group["x"] > (box["left"] + box["right"]) / 2, (box, group)
+    assert group["x"] + group["width"] >= box["right"] - 32, (box, group)
+    assert group["y"] + group["height"] >= box["bottom"] - 40, (box, group)
+    return chips
+
+
+def pseudo_before(locator):
+    return locator.evaluate("el => { const style = getComputedStyle(el, '::before'); return [style.content, style.borderInlineStartWidth]; }")
+
+
 def chapters(page, ctx):
     prepare(page, ctx)
     pane(page).evaluate("el => el.scrollTop = el.scrollHeight")
@@ -174,21 +238,32 @@ def chapters(page, ctx):
         values = [edge[column] for edge in edges]
         assert max(values) - min(values) <= 1, edges
     merged = chapter(page, "물류 목록의 정렬 기준을 먼저")
-    assert "외 1" in merged.locator("[data-chapter-head]").inner_text()
-    assert "증거 1" in merged.locator("[data-chapter-head]").inner_text()
+    merged_head = merged.locator("[data-chapter-head]").inner_text()
+    assert "외 1" in merged_head and "증거 1" in merged_head and "결정 1" in merged_head, merged_head
     error = chapter(page, "오류가 난 수행자")
     error_head = error.locator("[data-chapter-head]").inner_text()
     assert "오류 1" in error_head and "증거 1" in error_head, error_head
-    assert "결정 1" in chapter(page, "서버 기준으로 맞춥니다").locator("[data-chapter-head]").inner_text()
+    answer_head = chapter(page, "서버 기준으로 맞춥니다").locator("[data-chapter-head]").inner_text()
+    assert "결정" not in answer_head, answer_head
+    text = detail(page).inner_text()
+    assert "9999" not in text
+    stamps = heads.evaluate_all("els => els.map(el => el.querySelector('time').innerText)")
+    for stamp in stamps:
+        assert re.fullmatch(r"\d{1,2}\.\d{2} \d{2}:\d{2}", stamp), stamps
+    assert len(set(stamps)) == len(stamps), stamps
     before = scroll_state(page)
     expand(page, "오류가 난 수행자")
     pane(page).evaluate("el => el.scrollTop = 0")
     head = chapter(page, "오류가 난 수행자").locator("[data-chapter-open-head]")
     sticky = head.evaluate("el => getComputedStyle(el).position")
     assert sticky == "sticky", sticky
+    assert "오류가 난 수행자는 세션 열기로" in head.inner_text(), head.inner_text()
     days = chapter(page, "오류가 난 수행자").locator("[data-chapter-day]")
     expect(days).to_have_count(1)
     assert "년" in days.first.inner_text(), days.first.inner_text()
+    body = chapter(page, "오류가 난 수행자").locator("[data-chapter-body]")
+    first_entry = body.locator("[data-card-entry]").first
+    assert first_entry.evaluate("el => el.compareDocumentPosition(el.parentElement.querySelector('[data-chapter-day]')) & Node.DOCUMENT_POSITION_FOLLOWING") != 0
     toggle = chapter(page, "오류가 난 수행자").locator(".pas-rt-notes-toggle")
     assert "작업 3건" in toggle.inner_text(), toggle.inner_text()
     toggle.click()
@@ -203,8 +278,10 @@ def chapters(page, ctx):
     page.set_viewport_size(size)
     page.wait_for_timeout(150)
     assert heads.evaluate_all("els => els.map(el => el.dataset.open)") == open_before_resize
-    chapter(page, "서버 기준으로 맞춥니다").evaluate("el => el.scrollIntoView({block: 'center'})")
-    page.wait_for_timeout(150)
+    chapter(page, "서버 기준으로 맞춥니다").evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+    page.wait_for_timeout(300)
+    page.evaluate("() => document.fonts.ready")
+    page.wait_for_timeout(100)
     note(ctx, chapters=heads.count(), open=heads.evaluate_all("els => els.map(el => el.dataset.open)"),
          kinds=kinds, merged=merged.locator("[data-chapter-head]").inner_text(), error=error_head,
          date=days.first.inner_text(), sticky=sticky, work=toggle.inner_text(), before=before,
@@ -246,9 +323,11 @@ def seam_view(page, ctx):
     seam_locator = detail(page).locator('[data-stream-seam="idle"]')
     expect(seam_locator).to_be_visible()
     assert "이전 기록 8건" in seam_locator.inner_text()
+    rail = pseudo_before(seam_locator)
+    assert rail[0] in ("none", ""), rail
     seam_locator.evaluate("el => el.scrollIntoView({block: 'center'})")
     page.wait_for_timeout(150)
-    note(ctx, seam=seam_locator.inner_text())
+    note(ctx, seam=seam_locator.inner_text(), rail=rail)
 
 
 def seam(page, ctx):
@@ -281,15 +360,41 @@ def seam(page, ctx):
          older_first=OLDER[0]["text"], older_last=OLDER[-1]["text"])
 
 
+def seam_loading(page, ctx):
+    fake = prepare(page, ctx)
+    fake.older_hold = True
+    seam_locator = detail(page).locator('[data-stream-seam="idle"]')
+    seam_locator.scroll_into_view_if_needed()
+    seam_locator.get_by_role("button", name="불러오기").click()
+    loading = detail(page).locator('[data-stream-seam="loading"]')
+    expect(loading).to_be_visible(timeout=5000)
+    assert fake.held_older
+    rail = pseudo_before(loading)
+    assert rail[0] in ("none", ""), rail
+    note(ctx, text=loading.inner_text(), rail=rail)
+
+
 def seam_error(page, ctx):
+    fake = prepare(page, ctx)
+    fake.older_fail = True
+    seam_locator = detail(page).locator('[data-stream-seam="idle"]')
+    seam_locator.scroll_into_view_if_needed()
+    seam_locator.get_by_role("button", name="불러오기").click()
+    failed = detail(page).locator('[data-stream-seam="error"]')
+    expect(failed).to_be_visible()
+    assert "이전 기록을 받지 못했습니다" in failed.inner_text()
+    expect(chapter(page, "오늘 지시")).to_have_attribute("data-open", "true")
+    rail = pseudo_before(failed)
+    assert rail[0] in ("none", ""), rail
+    note(ctx, text=failed.inner_text(), rail=rail)
+
+
+def seam_retry(page, ctx):
     fake = prepare(page, ctx)
     fake.older_fail = True
     detail(page).locator('[data-stream-seam="idle"]').get_by_role("button", name="불러오기").click()
     failed = detail(page).locator('[data-stream-seam="error"]')
     expect(failed).to_be_visible()
-    assert "이전 기록을 받지 못했습니다" in failed.inner_text()
-    expect(chapter(page, "오늘 지시")).to_have_attribute("data-open", "true")
-    assert "오늘 지시" in detail(page).inner_text()
     fake.older_fail = False
     failed.get_by_role("button", name="다시 시도").click()
     expect(detail(page).locator("[data-stream-seam]")).to_have_count(0, timeout=10000)
@@ -305,17 +410,63 @@ def floaters(page, ctx):
     collapse_all = detail(page).locator("[data-stream-collapse-all]")
     expect(latest).to_be_visible()
     expect(collapse_all).to_be_visible()
-    latest.evaluate("el => el.click()")
-    page.wait_for_timeout(200)
+    chips = assert_chips_in_view(page)
+    rail = pseudo_before(detail(page).locator("[data-stream-floaters]"))
+    assert rail[0] in ("none", ""), rail
+    latest.click()
+    page.wait_for_timeout(250)
     position = scroll_state(page)
     assert position["total"] - position["height"] - position["top"] <= 1, position
+    last_entry = detail(page).locator("[data-chapter]").last.locator("[data-chapter-body] [data-card-entry]").last
+    if last_entry.count():
+        entry_box = last_entry.bounding_box()
+        floater_box = detail(page).locator("[data-stream-floaters]").bounding_box()
+        assert entry_box["y"] + entry_box["height"] <= floater_box["y"] + 1, (entry_box, floater_box)
     pane(page).evaluate("el => { el.scrollTop = 300; }")
-    page.wait_for_timeout(150)
-    expect(detail(page).locator("[data-stream-collapse-all]")).to_be_visible()
-    detail(page).locator("[data-stream-collapse-all]").evaluate("el => el.click()")
+    page.wait_for_timeout(200)
+    collapse_all = detail(page).locator("[data-stream-collapse-all]")
+    expect(collapse_all).to_be_visible()
+    assert_chips_in_view(page)
+    collapse_all.click()
     expect(chapter(page, "오류가 난 수행자")).to_have_attribute("data-open", "false")
     expect(detail(page).locator("[data-stream-collapse-all]")).to_have_count(0)
-    note(ctx, scroll_top=state, floaters=["최신으로", "모두 접기"], bottom=position)
+    note(ctx, scroll_top=state, floaters=["최신으로", "모두 접기"], bottom=position, chips=chips, rail=rail)
+
+
+def floaters_in_chat(page, ctx):
+    prepare(page, ctx)
+    expand(page, "오류가 난 수행자")
+    detail(page).locator(f'[data-error-session="{WORKER}"]').get_by_role("button", name="세션 열기").click()
+    expect(page.get_by_test_id("v3-card-session-chat")).to_be_visible()
+    page.wait_for_timeout(300)
+    pane(page).evaluate("el => { el.scrollTop = Math.min(320, el.scrollHeight - el.clientHeight - 200); }")
+    page.wait_for_timeout(250)
+    expect(detail(page).locator("[data-stream-latest]")).to_be_visible()
+    chips = assert_chips_in_view(page)
+    note(ctx, floaters=chips, pane=pane_box(page), chat="3패널")
+
+
+def new_report(page, ctx):
+    page.add_init_script(CAPTURE_ES)
+    prepare(page, ctx)
+    pane(page).evaluate("el => { el.scrollTop = el.scrollHeight - el.clientHeight - 260; }")
+    page.wait_for_timeout(200)
+    global EXTRA_REPORT
+    EXTRA_REPORT = True
+    try:
+        page.evaluate("() => { for (const es of window.__es || []) es.dispatchEvent(new MessageEvent('card_updated', {data: JSON.stringify({type: 'card_updated', cardId: 'desk-2120', folderId: 'f'})})); }")
+        chip = detail(page).locator("[data-stream-new-reports]")
+        expect(chip).to_be_visible(timeout=8000)
+        chips = assert_chips_in_view(page)
+        assert any("새 보고 1" in item["text"] for item in chips), chips
+        chip.click()
+        page.wait_for_timeout(250)
+        position = scroll_state(page)
+        assert position["total"] - position["height"] - position["top"] <= 1, position
+        expect(chip).to_have_count(0)
+        note(ctx, chips=chips, bottom=position)
+    finally:
+        EXTRA_REPORT = False
 
 
 def request_only(page, ctx):
@@ -342,6 +493,85 @@ def detail_loading(page, ctx):
     expect(detail(page).locator('[data-chapter]').first).to_be_visible(timeout=10000)
 
 
+def head(page, ctx):
+    prepare(page, ctx)
+    pane(page).evaluate("el => el.scrollTop = el.scrollHeight")
+    page.wait_for_timeout(200)
+    fonts = detail(page).evaluate("""
+      (root) => {
+        const font = (el) => { const style = getComputedStyle(el); return {size: style.fontSize, line: style.lineHeight, weight: style.fontWeight}; };
+        const collapsed = root.querySelector('[data-chapter-head]');
+        const open = root.querySelector('[data-chapter-open-head]');
+        const text = collapsed.querySelector('.v3-card-chapter-text');
+        const openText = open.querySelector('.v3-card-chapter-text');
+        const meta = text.parentElement.querySelector('.v3-card-chapter-meta');
+        return {
+          collapsed: font(collapsed), open: font(open), text: font(text), openText: font(openText),
+          headWidth: Math.round(collapsed.getBoundingClientRect().width), textWidth: Math.round(text.getBoundingClientRect().width),
+          ownRow: text.getBoundingClientRect().bottom <= meta.getBoundingClientRect().top + 1,
+        };
+      }
+    """)
+    assert fonts["collapsed"]["size"] == "12px" and fonts["collapsed"]["weight"] == "500", fonts
+    assert fonts["open"]["size"] == "12px", fonts
+    assert fonts["text"]["size"] == "14px" and fonts["openText"]["size"] == "14px", fonts
+    assert fonts["ownRow"], fonts
+    assert fonts["textWidth"] >= fonts["headWidth"] * 0.8, fonts
+    error_color = detail(page).locator("[data-chapter-errors]").first.evaluate("el => getComputedStyle(el).color")
+    expand(page, "오류가 난 수행자")
+    dot_color = detail(page).locator(".v3-card-chapter-error-dot").first.evaluate("el => getComputedStyle(el).backgroundColor")
+    assert error_color == dot_color, (error_color, dot_color)
+    sticky = chapter(page, "오류가 난 수행자").locator("[data-chapter-open-head]")
+    assert "오류가 난 수행자는 세션 열기로" in sticky.inner_text(), sticky.inner_text()
+    note(ctx, fonts=fonts, error_color=error_color, sticky=sticky.inner_text())
+
+
+def long_card(page, ctx):
+    global MANY_COMMENTS
+    MANY_COMMENTS = 18
+    try:
+        prepare(page, ctx)
+    finally:
+        MANY_COMMENTS = 0
+    pane(page).evaluate("el => el.scrollTop = el.scrollHeight")
+    page.wait_for_timeout(200)
+    assert detail(page).locator("[data-chronicle-timeline] > .v3-card-timeline").count() == 1
+    wrapper = detail(page).locator(".v3-card-chapter-flow")
+    assert wrapper.count() == 1
+    gap = wrapper.evaluate("el => getComputedStyle(el).rowGap")
+    assert gap == "16px", gap
+    count = detail(page).locator("[data-chapter]").count()
+    assert count >= 19, count
+    pane(page).evaluate("el => { el.scrollTop = Math.min(320, el.scrollHeight - el.clientHeight - 200); }")
+    page.wait_for_timeout(250)
+    chips = assert_chips_in_view(page)
+    note(ctx, chapters=count, gap=gap, chips=chips)
+
+
+def late_answer(page, ctx):
+    global LATE_ANSWER
+    LATE_ANSWER = True
+    try:
+        prepare(page, ctx)
+    finally:
+        LATE_ANSWER = False
+    values = detail(page).locator("[data-chapter]").evaluate_all(
+        "els => els.map(el => ({kind: el.dataset.chapterKind, text: el.querySelector('[data-chapter-head], [data-chapter-open-head]').innerText}))")
+    kinds = [value["kind"] for value in values]
+    assert kinds == ["request", "comment", "comment", "answer", "comment", "comment"], kinds
+    answer_index = kinds.index("answer")
+    comment_index = next(index for index, value in enumerate(values) if "오류가 난 수행자" in value["text"])
+    assert answer_index == comment_index + 1, values
+    assert "서버 기준으로 맞춥니다" in values[answer_index]["text"], values
+    assert "결정" not in values[answer_index]["text"], values
+    question_index = next(index for index, value in enumerate(values) if "물류 목록의 정렬 기준을 먼저" in value["text"])
+    assert "결정 1" in values[question_index]["text"], values
+    expand(page, "물류 목록의 정렬 기준을 먼저")
+    body = chapter(page, "물류 목록의 정렬 기준을 먼저").locator("[data-chapter-body]").inner_text()
+    assert "정렬 기준을 어느 쪽으로 맞출까요?" in body, body
+    note(ctx, kinds=kinds, answer=values[answer_index]["text"], question=values[question_index]["text"])
+
+
 CLIPPED = ({"rule": "clipped-text", "selector": ".v3-card-chapter-text, .v3-card-chapter-text *",
             "why": "의도한 말줄임: 접힌 장 머리는 디렉터 말 첫 줄만 남기고 줄임"},)
 BUBBLES = ({"rule": "contrast",
@@ -360,15 +590,22 @@ def scenario(probe):
     atexit.register(stop, process)
     probe.base_url = probe.base_url or base
     probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce")
-    allowed = COVERED + CARD_DETAIL + DRAFT_SETTINGS + CLIPPED + BUBBLES
+    allowed = COVERED + CARD_DETAIL + DRAFT_SETTINGS + CLIPPED + BUBBLES + CHECK_ITEM_TEXT + FLOATERS + AVATAR_EMOJI
     for name, fn, widths, extra in [
         ("chapters", chapters, [1440, 390], ()),
+        ("head", head, [1440, 390], ()),
         ("collapse", collapse, [1440], ()),
         ("error-session", error_row, [1440], CHAT_EDGE),
         ("seam-view", seam_view, [1440, 390], ()),
+        ("seam-loading", seam_loading, [1440, 390], ()),
         ("seam", seam, [1440, 390], ()),
-        ("seam-error", seam_error, [1440], INTENDED_503),
-        ("floaters", floaters, [1440, 390], ()),
+        ("seam-error", seam_error, [1440], INTENDED_503 + FLOATERS),
+        ("seam-retry", seam_retry, [1440], INTENDED_503),
+        ("floaters", floaters, [1440, 390], FLOATERS),
+        ("floaters-chat", floaters_in_chat, [1440], CHAT_EDGE + FLOATERS),
+        ("new-report", new_report, [1440, 390], ()),
+        ("long-card", long_card, [1440], ()),
+        ("late-answer", late_answer, [1440], ()),
         ("request-only", request_only, [1440], ()),
         ("progress-loading", progress_loading, [1440], ()),
         ("detail-loading", detail_loading, [1440], ()),

@@ -83,9 +83,10 @@ it("groups the stream into director chapters, merges neighboring comments and op
   expect(mergedHead.textContent).toContain("증거 1");
   expect(mergedHead.textContent).toContain("오류 1");
 
+  expect(mergedHead.textContent).toContain("결정 1");
   const answerHead = chapters[2]!.querySelector<HTMLElement>("[data-chapter-head]")!;
   expect(answerHead.textContent).toContain("답변 본문");
-  expect(answerHead.textContent).toContain("결정 1");
+  expect(answerHead.textContent).not.toContain("결정");
 
   const lastBody = chapters[3]!.querySelector<HTMLElement>("[data-chapter-body]")!;
   expect(lastBody.textContent).toContain("마지막 지시");
@@ -172,4 +173,81 @@ it("shows a new-report chip when a report arrives while scrolled away and clears
   await act(() => chip.click());
   expect(scroll.scrollTop).toBe(1000);
   expect(host.querySelector("[data-stream-new-reports]")).toBeNull();
+});
+
+it("opens the chapter that holds an unanswered question even when it is not the last chapter", async () => {
+  const value = detail({
+    card: card({ request: "원래 요청" }),
+    comments: [
+      comment("c1", "첫 날 지시", "2026-10-01T01:00:00Z"),
+      comment("c2", "둘째 날 지시", "2026-10-02T01:00:00Z"),
+    ],
+    questions: [question("q1", { askedAt: "2026-10-01T02:00:00Z" })],
+  });
+  await draw(value, { detailQuestions: true });
+
+  const chapters = [...host.querySelectorAll<HTMLElement>("[data-chapter]")];
+  expect(chapters.map(chapter => chapter.dataset.chapterKind)).toEqual(["request", "comment", "comment"]);
+  expect(chapters.map(chapter => chapter.dataset.open)).toEqual(["false", "true", "true"]);
+  expect(chapters[1]!.textContent).toContain("질문 q1");
+});
+
+it("opens a late answer at the time it was answered and counts the decision in the question chapter", async () => {
+  const value = detail({
+    card: card({ request: "원래 요청" }),
+    comments: [
+      comment("c1", "첫 지시", "2026-10-01T00:01:00Z"),
+      comment("c2", "사이 지시", "2026-10-01T00:03:00Z"),
+      comment("c3", "마지막 지시", "2026-10-01T00:05:00Z"),
+      comment("a1", "사이 답", "2026-10-01T00:02:30Z", "agent"),
+    ],
+    questions: [question("q1", { text: "질문 본문", askedAt: "2026-10-01T00:02:00Z", answer: "답변 본문", answeredAt: "2026-10-01T00:04:00Z" })],
+  });
+  await draw(value, { detailQuestions: true });
+
+  const chapters = [...host.querySelectorAll<HTMLElement>("[data-chapter]")];
+  expect(chapters.map(chapter => chapter.dataset.chapterKind)).toEqual(["request", "comment", "comment", "answer", "comment"]);
+  expect(chapters[1]!.querySelector("[data-chapter-head]")!.textContent).toContain("결정 1");
+  const answerHead = chapters[3]!.querySelector("[data-chapter-head]")!;
+  expect(answerHead.textContent).toContain("답변 본문");
+  expect(answerHead.textContent).not.toContain("결정");
+
+  for (const chapter of chapters) {
+    const head = chapter.querySelector<HTMLButtonElement>("[data-chapter-head]");
+    if (head) await act(() => head.click());
+  }
+  expect(chapters[1]!.textContent).toContain("질문 본문");
+  expect(chapters[1]!.textContent).toContain("사이 답");
+  expect(chapters[2]!.textContent).toContain("사이 지시");
+  expect(chapters[2]!.textContent).not.toContain("답변 본문");
+  expect(chapters[3]!.textContent).toContain("답변 본문");
+});
+
+it("shows the date on chapter heads and keeps day dividers inside the chapter that spans days", async () => {
+  const value = detail({
+    card: card({ request: "원래 요청" }),
+    comments: [
+      comment("c1", "첫 날 지시", "2026-10-01T01:00:00Z"),
+      comment("c2", "둘째 날 지시", "2026-10-02T10:00:00Z"),
+    ],
+    questions: [question("q1", { askedAt: "2026-10-01T02:00:00Z" })],
+    reports: [report("r1", "2026-10-02T09:00:00Z"), report("r2", "2026-10-03T09:00:00Z")],
+  });
+  await draw(value, { detailQuestions: true });
+
+  expect(host.textContent).not.toContain("9999");
+  const chapters = [...host.querySelectorAll<HTMLElement>("[data-chapter]")];
+  const stamps = chapters.map(chapter => chapter.querySelector<HTMLElement>("[data-chapter-head], [data-chapter-open-head]")!.querySelector<HTMLElement>("time")!.textContent!);
+  for (const stamp of stamps) expect(stamp).toMatch(/^\d{1,2}\.\d{2} \d{2}:\d{2}$/);
+  expect(new Set(stamps).size).toBeGreaterThan(1);
+
+  for (const chapter of chapters) {
+    const body = chapter.querySelector<HTMLElement>("[data-chapter-body]");
+    if (!body) continue;
+    const firstEntry = body.querySelector<HTMLElement>("[data-card-entry]");
+    const firstDay = body.querySelector<HTMLElement>("[data-chapter-day]");
+    if (firstEntry && firstDay) expect(firstEntry.compareDocumentPosition(firstDay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  const lastBody = chapters.at(-1)!.querySelector<HTMLElement>("[data-chapter-body]")!;
+  expect(lastBody.querySelectorAll("[data-chapter-day]")).toHaveLength(1);
 });

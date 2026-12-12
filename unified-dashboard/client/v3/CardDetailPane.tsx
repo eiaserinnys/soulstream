@@ -73,6 +73,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
     </section>}
     <section className="v3-detail-section" data-chronicle-items><div className="v3-detail-section-head"><h2>{t("cards.checkItems")}</h2><span>{card.items?.length??0}</span></div><CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem}/></section>
     <section className="v3-detail-section" data-chronicle-timeline><div className="v3-detail-section-head"><h2>{t("cards.chronicleProgress")}</h2></div>{detail?.progressLoading?<FrameLoading label={t("cards.loadingCards")}/>:<CardTimeline key={cardId} card={card} detail={detail} olderHistory={olderHistory} portraitUrl={portrait} userPortraitUrl={user?.picture??""} onOpenSessionById={props.onOpenSessionById} detailQuestions/>}</section>
+    <div className="v3-chronicle-floaters-slot" data-chronicle-floaters-slot/>
    </div>
   </div>
   <div className="v3-card-composer-slot" ref={dock}>
