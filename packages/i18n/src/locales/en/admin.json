@@ -231,6 +231,11 @@
             "storage_failed": "The archive run failed with a storage error.",
             "run_failed": "The archive run failed with an error.",
             "unknown": "The archive run failed. Check the recent runs."
+          },
+          "verifyError": {
+            "archive_mismatch": "The integrity check found storage objects that differ from the archive record. Check the archive storage.",
+            "storage_unavailable": "The integrity check could not reach the archive storage. Check the storage settings.",
+            "unknown": "The integrity check failed."
           }
         }
       }

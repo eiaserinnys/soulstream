@@ -22,6 +22,7 @@ function versionFor(scene: string): number {
   if (scene === "internal") return 3;
   if (scene === "failure") return 4;
   if (scene === "verify-warning") return 5;
+  if (scene === "verify-failure") return 6;
   if (scene === "empty") return 1;
   return 7;
 }
@@ -36,6 +37,7 @@ function recentFor(scene: string): ArchiveRunView[] {
 function verifyFor(scene: string): ArchiveRunView | null {
   if (scene === "off" || scene === "empty") return null;
   if (scene === "verify-warning") return run(9, "api", "succeeded", -9 * day, -9 * day + 30_000, {});
+  if (scene === "verify-failure") return run(9, "api", "failed", -2 * day, -2 * day + 30_000, {}, "archive_mismatch");
   if (scene === "failure") return run(8, "api", "succeeded", -3 * day, -3 * day + 30_000, {});
   return run(7, "api", "succeeded", -2 * day, -2 * day + 30_000, {});
 }

@@ -76,6 +76,13 @@ def verify_warning(page, ctx):
     return status
 
 
+def verify_failure(page, ctx):
+    dialog, settings, status = run_section(page, ctx, 'verify-failure')
+    expect(status.get_by_role('alert')).to_contain_text('정합성 검증에서 저장소 객체가 보관 기록과 어긋났습니다')
+    expect(status).not_to_contain_text('보관 실행이 실패했습니다')
+    return status
+
+
 def empty(page, ctx):
     dialog, settings, status = run_section(page, ctx, 'empty')
     expect(status.get_by_text('아직 보관 실행 기록이 없습니다')).to_be_visible()
@@ -231,7 +238,7 @@ def scenario(probe):
         {'rule': 'contrast', 'selector': "[data-testid='file-storage-tab'] [data-testid='config-field-row'] > .opacity-60 :is(span, label, p)", 'why': '잠긴 칸의 공용 흐림 표시 대비'},
     ]
     for name, fn in [('run-off', off), ('run-internal', internal), ('run-external', external), ('run-failure', failure),
-                     ('run-verify-warning', verify_warning), ('run-empty', empty), ('run-loading', loading), ('run-load-error', load_error),
+                     ('run-verify-warning', verify_warning), ('run-verify-failure', verify_failure), ('run-empty', empty), ('run-loading', loading), ('run-load-error', load_error),
                      ('run-save-success', save_scene('save-success', '설정을 저장했습니다')),
                      ('run-save-conflict', save_scene('save-conflict', '최신 설정')),
                      ('run-save-failure', save_scene('save-failure', '보관 실행 설정을 사용할 수 없습니다'))]:

@@ -231,6 +231,11 @@
             "storage_failed": "归档过程中因存储错误失败。",
             "run_failed": "归档运行时因错误失败。",
             "unknown": "归档运行失败。请检查最近运行记录。"
+          },
+          "verifyError": {
+            "archive_mismatch": "一致性检查发现存储对象与归档记录不一致。请检查归档存储。",
+            "storage_unavailable": "一致性检查期间无法连接归档存储。请检查存储设置。",
+            "unknown": "一致性检查失败。"
           }
         }
       }

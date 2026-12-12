@@ -69,6 +69,15 @@ it("keeps the draft and shows the failure when saving fails", async () => {
   expect(container.textContent).toContain("보관 실행 설정을 사용할 수 없습니다");
 });
 
+it("explains a mismatched integrity check without calling it a failed run", async () => {
+  const mismatched = { id: 9, trigger: "api", status: "failed", startedAt: "2026-10-02T03:00:00Z", finishedAt: "2026-10-02T03:01:00Z", summary: {}, errorCode: "archive_mismatch" };
+  const status = { settings: off, running: false, nextRunAt: null, recentRuns: [], lastVerify: mismatched, totals: { sessions: 3, parts: 4, compressedBytes: 1048576, thawedSessions: 1 } };
+  const request = vi.fn(async (url: RequestInfo | URL) => url === "/api/admin/settings/archive-run" ? Response.json(off) : Response.json(status));
+  const container = await render(request as typeof fetch);
+  expect(container.textContent).toContain("정합성 검증에서 저장소 객체가 보관 기록과 어긋났습니다");
+  expect(container.textContent).not.toContain("보관 실행이 실패했습니다");
+});
+
 it("warns about a failed latest run and guides external calls without a time field", async () => {
   const external = { value: { mode: "external", retentionDays: 14, runAt: "03:00" }, version: 2 };
   const failed = { id: 5, trigger: "api", status: "failed", startedAt: "2026-10-02T03:00:00Z", finishedAt: "2026-10-02T03:01:00Z", summary: { archived: 0, failed: 1, compressedBytes: 0 }, errorCode: "storage_unavailable" };

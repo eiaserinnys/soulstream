@@ -37,6 +37,7 @@ const staleVerifyMs = 8 * 24 * 60 * 60 * 1000;
 const runStates = new Set(["running", "succeeded", "skipped", "failed", "interrupted"]);
 const triggers = new Set(["schedule", "api", "cli"]);
 const runErrorCodes = new Set(["storage_disabled", "storage_unavailable", "storage_failed", "run_failed"]);
+const verifyErrorCodes = new Set(["archive_mismatch", "storage_unavailable"]);
 
 function draftFrom(view: ArchiveRunSettingsView): Draft {
   return { mode: view.value.mode, retentionDays: String(view.value.retentionDays), runAt: view.value.runAt };
@@ -183,6 +184,7 @@ function ArchiveRunStatus({ request, reloadToken }: { request: typeof fetch; rel
   const stateText = (state: string) => runStates.has(state) ? t(`admin.storage.archive.run.status.state.${state}`) : state;
   const triggerText = (trigger: string) => triggers.has(trigger) ? t(`admin.storage.archive.run.status.trigger.${trigger}`) : trigger;
   const errorText = (code: string | null) => t(`admin.storage.archive.run.status.error.${code && runErrorCodes.has(code) ? code : "unknown"}`);
+  const verifyErrorText = (code: string | null) => t(`admin.storage.archive.run.status.verifyError.${code && verifyErrorCodes.has(code) ? code : "unknown"}`);
   const noTime = t("admin.storage.archive.run.status.noTime");
   const lastVerify = status?.lastVerify ?? null;
   const verifyAt = lastVerify ? Date.parse(lastVerify.finishedAt ?? lastVerify.startedAt ?? "") : Number.NaN;
@@ -206,7 +208,7 @@ function ArchiveRunStatus({ request, reloadToken }: { request: typeof fetch; rel
         </div>
         {staleVerify && <SettingsAlert>{t("admin.storage.archive.run.status.verifyStale")}</SettingsAlert>}
         {failedRun && <V3ErrorNotice message={errorText(failedRun.errorCode)} />}
-        {failedVerify && <V3ErrorNotice message={errorText(failedVerify.errorCode)} />}
+        {failedVerify && <V3ErrorNotice message={verifyErrorText(failedVerify.errorCode)} />}
         <SettingsGroupBox title={t("admin.storage.archive.run.status.recent")}>
           {recentRuns.length === 0 ? <p className="text-xs text-muted-foreground">{t("admin.storage.archive.run.status.empty")}</p> : <div className="space-y-2">
             {recentRuns.map(run => {

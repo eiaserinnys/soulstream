@@ -3,9 +3,9 @@ import { Button } from "@seosoyoung/soul-ui";
 import { ArchiveRunSection } from "../components/ArchiveRunSection";
 import { createArchiveRunFixture } from "./dialogues-api-archive-run";
 
-type Scene = "off" | "internal" | "external" | "failure" | "verify-warning" | "empty" | "loading" | "load-error" | "save-conflict" | "save-failure";
+type Scene = "off" | "internal" | "external" | "failure" | "verify-warning" | "verify-failure" | "empty" | "loading" | "load-error" | "save-conflict" | "save-failure";
 const labels: Record<Scene, string> = {
-  off: "꺼짐", internal: "내장", external: "외부", failure: "실패 경고", "verify-warning": "검증 경고", empty: "빈 목록",
+  off: "꺼짐", internal: "내장", external: "외부", failure: "실패 경고", "verify-warning": "검증 경고", "verify-failure": "검증 실패", empty: "빈 목록",
   loading: "불러오는 중", "load-error": "불러오기 오류", "save-conflict": "저장 충돌", "save-failure": "저장 실패",
 };
 export function ArchiveRunReviewSample({ frame = true }: { frame?: boolean }) {
