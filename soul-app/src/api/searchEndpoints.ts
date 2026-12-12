@@ -2,45 +2,27 @@ import type { ApiRequestContext } from './clientCore';
 import { toSession } from './mappers';
 import type { Session } from './types';
 import type { SearchMatchSource } from '../../../packages/search-contract/src/search_core';
+import {
+  buildCogitoSearchQuery,
+  buildSessionListSearchQuery,
+} from '../../../packages/search-contract/src/search_model';
+import type {
+  SessionMessageSearchParams,
+  SessionMetadataSearchParams,
+} from '../../../packages/search-contract/src/search_model';
 import { asRecord } from '../../../packages/wire-schema/src/json_record';
 
-export interface SessionMetadataSearchParams {
-  query: string;
-  folderId?: string | null;
-  nodeId?: string | null;
-  statuses?: readonly string[];
-  backends?: readonly string[];
-  updatedAfter?: string | null;
-  limit?: number;
-  offset?: number;
-}
+export type {
+  SessionMessageSearchParams,
+  SessionMetadataSearchParams,
+  SessionSearchFilters,
+} from '../../../packages/search-contract/src/search_model';
 
 export interface SessionMetadataSearchPage {
   sessions: Session[];
   total: number;
   hasMore: boolean;
   nextCursor: string | null;
-}
-
-export interface SessionMessageSearchParams {
-  query: string;
-  topK?: number;
-  eventCategories?: readonly string[] | null;
-  searchSessionId?: boolean;
-  includeTurnSummaries?: boolean;
-  includeHighlight?: boolean;
-  includeStory?: boolean;
-  includeSessionResults?: boolean;
-  sessionSearchMode?: 'lexical' | 'expanded';
-  sessionFilters?: SessionSearchFilters;
-}
-
-export interface SessionSearchFilters {
-  folderId?: string | null;
-  nodeId?: string | null;
-  statuses?: readonly string[];
-  backends?: readonly string[];
-  updatedAfter?: string | null;
 }
 
 export interface SessionMessageSearchResult {
@@ -126,18 +108,7 @@ export function createSearchEndpoints({
       params: SessionMetadataSearchParams,
       signal?: AbortSignal,
     ): Promise<SessionMetadataSearchPage> => {
-      const query = new URLSearchParams({ search: params.query });
-      if (params.folderId) query.set('folder_id', params.folderId);
-      if (params.nodeId) query.set('node_id', params.nodeId);
-      if (params.statuses && params.statuses.length > 0) {
-        query.set('status', params.statuses.join(','));
-      }
-      if (params.backends && params.backends.length > 0) {
-        query.set('backend', params.backends.join(','));
-      }
-      if (params.updatedAfter) query.set('updated_after', params.updatedAfter);
-      if (params.limit !== undefined) query.set('limit', String(params.limit));
-      if (params.offset !== undefined) query.set('offset', String(params.offset));
+      const query = buildSessionListSearchQuery(params);
       const response = await authFetch(`${base}/api/sessions?${query.toString()}`, {
         signal,
       });
@@ -162,42 +133,7 @@ export function createSearchEndpoints({
       params: SessionMessageSearchParams,
       signal?: AbortSignal,
     ): Promise<SessionMessageSearchResponse> => {
-      const query = new URLSearchParams({
-        q: params.query,
-        top_k: String(params.topK ?? 20),
-        search_session_id: String(params.searchSessionId ?? true),
-        include_session_results: String(params.includeSessionResults ?? true),
-      });
-      if (params.sessionSearchMode) {
-        query.set('session_search_mode', params.sessionSearchMode);
-      }
-      if (params.sessionFilters) {
-        const filters = params.sessionFilters;
-        if (filters.folderId) query.set('session_folder_id', filters.folderId);
-        if (filters.nodeId) query.set('session_node_id', filters.nodeId);
-        if (filters.statuses && filters.statuses.length > 0) {
-          query.set('session_statuses', filters.statuses.join(','));
-        }
-        if (filters.backends && filters.backends.length > 0) {
-          query.set('session_backends', filters.backends.join(','));
-        }
-        if (filters.updatedAfter) query.set('session_updated_after', filters.updatedAfter);
-      }
-      if (
-        params.eventCategories !== null &&
-        params.eventCategories !== undefined
-      ) {
-        query.set('event_categories', params.eventCategories.join(','));
-      }
-      if (params.includeTurnSummaries) {
-        query.set('include_turn_summaries', 'true');
-      }
-      if (params.includeHighlight) {
-        query.set('include_highlight', 'true');
-      }
-      if (params.includeStory) {
-        query.set('include_story', 'true');
-      }
+      const query = buildCogitoSearchQuery(params);
       const response = await authFetch(`${base}/cogito/search?${query.toString()}`, {
         signal,
       });

@@ -52,6 +52,16 @@ test('최근 검색과 최근 본 세션은 중복을 앞으로 옮기고 상한
   ]);
 });
 
+test('최근 검색어 하나를 지우면 그것만 사라지고 나머지 순서는 그대로다', () => {
+  useSearchStore.getState().rememberQuery('alpha');
+  useSearchStore.getState().rememberQuery('beta');
+  useSearchStore.getState().rememberQuery('gamma');
+
+  useSearchStore.getState().removeRecentQuery('beta');
+
+  expect(useSearchStore.getState().recentQueries).toEqual(['gamma', 'alpha']);
+});
+
 test('저장 스코프와 전체 필터를 한 정본에서 갱신·초기화한다', () => {
   useSearchStore.getState().setScope('messages');
   useSearchStore.getState().setFilters({

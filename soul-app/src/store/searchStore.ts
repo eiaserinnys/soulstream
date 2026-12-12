@@ -3,38 +3,30 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import * as SecureStore from 'expo-secure-store';
 import { subscribeAuthScope } from '../lib/auth-scope';
 import { withDiagnosticStateStorage } from './diagnosticStateStorage';
+import {
+  DEFAULT_SEARCH_FILTERS,
+  rememberRecentQuery,
+  rememberRecentSession,
+  removeRecentQuery,
+} from '../../../packages/search-contract/src/search_model';
+import type {
+  SearchFilters,
+  SearchScope,
+} from '../../../packages/search-contract/src/search_model';
+import type { SearchEventCategory } from '../../../packages/search-contract/src/search_core';
 import { isRecord } from '../../../packages/wire-schema/src/json_record';
 
-export type SearchScope = 'all' | 'sessions' | 'messages';
-export type SearchPeriod = 'today' | '7d' | '30d' | 'all';
+export { DEFAULT_SEARCH_FILTERS } from '../../../packages/search-contract/src/search_model';
+export type {
+  SearchFilters,
+  SearchPeriod,
+  SearchScope,
+} from '../../../packages/search-contract/src/search_model';
+
 export type HumanSearchEventCategory =
   | 'messages'
   | 'responses'
   | 'thinking';
-
-export interface SearchFilters {
-  folderId: string | null;
-  nodeId: string | null;
-  statuses: string[];
-  backends: string[];
-  period: SearchPeriod;
-  eventCategories: HumanSearchEventCategory[];
-  includeTurnSummaries: boolean;
-  includeHighlight: boolean;
-  includeStory: boolean;
-}
-
-export const DEFAULT_SEARCH_FILTERS: SearchFilters = {
-  folderId: null,
-  nodeId: null,
-  statuses: [],
-  backends: [],
-  period: 'all',
-  eventCategories: ['messages', 'responses'],
-  includeTurnSummaries: false,
-  includeHighlight: false,
-  includeStory: false,
-};
 
 const SEARCH_STORE_VERSION = 2;
 const HUMAN_SEARCH_EVENT_CATEGORIES = [
@@ -59,6 +51,7 @@ interface SearchState {
   setFilters(filters: Partial<SearchFilters>): void;
   resetFilters(): void;
   rememberQuery(query: string): void;
+  removeRecentQuery(query: string): void;
   clearRecentQueries(): void;
   rememberSession(sessionId: string): void;
   openTabletSearch(): void;
@@ -97,7 +90,7 @@ export function migrateSearchPersistedState(
     filters: {
       ...DEFAULT_SEARCH_FILTERS,
       ...persistedFilters,
-      eventCategories: normalizeHumanSearchEventCategories(
+      eventCategories: normalizePersistedSearchEventCategories(
         persistedFilters.eventCategories,
       ),
       includeTurnSummaries: persistedFilters.includeTurnSummaries === true,
@@ -125,16 +118,15 @@ export const useSearchStore = create<SearchState>()(
         filters: { ...DEFAULT_SEARCH_FILTERS },
         selectedResultIndex: 0,
       }),
-      rememberQuery: (query) => set((state) => {
-        const normalized = query.trim();
-        if (!normalized) return state;
-        return {
-          recentQueries: moveToFront(state.recentQueries, normalized, 8),
-        };
-      }),
+      rememberQuery: (query) => set((state) => ({
+        recentQueries: rememberRecentQuery(state.recentQueries, query),
+      })),
+      removeRecentQuery: (query) => set((state) => ({
+        recentQueries: removeRecentQuery(state.recentQueries, query),
+      })),
       clearRecentQueries: () => set({ recentQueries: [] }),
       rememberSession: (sessionId) => set((state) => ({
-        recentSessionIds: moveToFront(state.recentSessionIds, sessionId, 5),
+        recentSessionIds: rememberRecentSession(state.recentSessionIds, sessionId),
       })),
       openTabletSearch: () => set({ tabletActive: true }),
       closeTabletSearch: () => set({
@@ -183,13 +175,9 @@ subscribeAuthScope(() => {
   });
 });
 
-function moveToFront(values: string[], value: string, limit: number): string[] {
-  return [value, ...values.filter((item) => item !== value)].slice(0, limit);
-}
-
-function normalizeHumanSearchEventCategories(
+function normalizePersistedSearchEventCategories(
   value: unknown,
-): HumanSearchEventCategory[] {
+): SearchEventCategory[] {
   if (!Array.isArray(value)) {
     return [...DEFAULT_SEARCH_FILTERS.eventCategories];
   }
