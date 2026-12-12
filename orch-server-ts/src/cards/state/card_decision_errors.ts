@@ -34,7 +34,7 @@ export const CARD_FAILURES:Record<string,{statusCode:number|null;code:string|nul
  questionItem:{statusCode:422,code:'INVALID_CARD_REQUEST',message:'질문 글타래에는 항목을 함께 줄 수 없습니다'},
  questionSpoken:{statusCode:422,code:'INVALID_CARD_REQUEST',message:'질문 글타래에는 spoken을 쓸 수 없습니다'},
  workOwner:{statusCode:422,code:'INVALID_CARD_WORK',message:WORK_OWNER},
- workExecution:{statusCode:422,code:'INVALID_CARD_WORK',message:'이 세션의 카드 실행 신원이 없거나 낡았거나 자동 배정용 세션이라 작업을 착수할 수 없습니다. 상태만 바꾸려면 set_card_status(running)를 쓰세요.'},
+ workExecution:{statusCode:422,code:'INVALID_CARD_WORK',message:'이 세션의 카드 실행 신원이 없거나 낡아 작업을 착수할 수 없습니다. 상태만 바꾸려면 set_card_status(running)를 쓰세요.'},
  executionMatches:{statusCode:422,code:'INVALID_CARD_REQUEST',message:'실행 세션과 카드 담당이 일치하지 않습니다.'},
  queued:{statusCode:422,code:'INVALID_CARD_REQUEST',message:'Only queued cards may dispatch'},
  pending:{statusCode:409,code:'CARD_EXECUTION_PENDING',message:'실행 결과 확인 중입니다. 같은 요청의 결과를 확인하세요.'},

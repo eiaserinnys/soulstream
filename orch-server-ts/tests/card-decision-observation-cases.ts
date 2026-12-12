@@ -85,7 +85,7 @@ export async function collectAdditionalObservations(world: CardMachineWorld) {
   step = 'extra-33: start human INVALID_CARD_WORK';
   await expect(cards.startCardWork({ ...human, cardId, execution: { registrationId: 'old', executionCommandId: 'old' } })).rejects.toMatchObject({ statusCode: 422, code: 'INVALID_CARD_WORK' });
   step = 'extra-34: start stale execution INVALID_CARD_WORK';
-  await expect(cards.startCardWork({ ...owner, cardId, execution: { registrationId: 'old', executionCommandId: 'old' } })).rejects.toMatchObject({ statusCode: 422, code: 'INVALID_CARD_WORK', message: '이 세션의 카드 실행 신원이 없거나 낡았거나 자동 배정용 세션이라 작업을 착수할 수 없습니다. 상태만 바꾸려면 set_card_status(running)를 쓰세요.' });
+  await expect(cards.startCardWork({ ...owner, cardId, execution: { registrationId: 'old', executionCommandId: 'old' } })).rejects.toMatchObject({ statusCode: 422, code: 'INVALID_CARD_WORK', message: '이 세션의 카드 실행 신원이 없거나 낡아 작업을 착수할 수 없습니다. 상태만 바꾸려면 set_card_status(running)를 쓰세요.' });
   step = 'extra-38: prepare followup owner';
   await world.reset();
   await world.apply('CREATE_QUEUED');

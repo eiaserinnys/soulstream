@@ -1,5 +1,4 @@
 import { FolderContentSqlResolver } from "../board/folder_content_sql.js";
-import type { DefaultExecutionNodeLookup } from "../settings/default_execution_node_settings.js";
 import type { CardAttachmentSourceStoreDeps } from "../attachments/card_attachment_source_import.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import type { InMemorySseReplayBroadcaster, SessionStreamEvent } from "../sse/replay_broadcaster.js";
@@ -33,7 +32,6 @@ export async function appendCardUpdated(
 export function createCardControlPlaneServiceProvider(options: {
   sqlResolver: LiveDbSqlResolver;
   broadcaster: InMemorySseReplayBroadcaster<SessionStreamEvent>;
-  defaultExecutionNodeId: DefaultExecutionNodeLookup;
   systemTimezone?: () => string;
   onFolderHeaderUpdated?: () => Promise<void>;
   warn: (message: string) => void;
