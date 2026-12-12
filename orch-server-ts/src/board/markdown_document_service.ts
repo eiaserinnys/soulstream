@@ -100,32 +100,47 @@ export class MarkdownDocumentService {
   }
 
   async move(id: string, folderId: string): Promise<CatalogBoardItemRow> {
+    const [item] = await this.moveMany([id], folderId);
+    return item!;
+  }
+
+  async moveMany(ids: readonly string[], folderId: string): Promise<CatalogBoardItemRow[]> {
     const sql = await this.resolver.resolveSql();
-    const result = await sql.begin(async tx => {
-      const docs = await tx<readonly MarkdownDbRow[]>`SELECT * FROM markdown_documents WHERE id = ${id} FOR UPDATE`;
-      if (!docs[0]) throw Object.assign(new Error("Document not found"), { statusCode: 404 });
-      const references = await tx<readonly { id: string }[]>`
-        DELETE FROM board_items WHERE folder_id = ${folderId} AND item_type = 'markdown'
-          AND item_id = ${id} AND membership_kind <> 'primary' RETURNING id
-      `;
-      await tx`UPDATE markdown_documents SET folder_id = ${folderId} WHERE id = ${id}`;
-      let items = await tx<readonly BoardItemDbRow[]>`
-        UPDATE board_items SET folder_id = ${folderId}, updated_at = NOW()
-        WHERE item_type = 'markdown' AND item_id = ${id} AND membership_kind = 'primary' RETURNING *
-      `;
-      if (!items[0]) {
-        items = await tx<readonly BoardItemDbRow[]>`
-          INSERT INTO board_items (id, folder_id, membership_kind, item_type, item_id, x, y, metadata)
-          VALUES (${'markdown:' + id}, ${folderId}, 'primary', 'markdown', ${id}, 0, 0,
-            ${tx.json({ title: docs[0].title, preview: preview(docs[0].body), version: Number(docs[0].version) })}::jsonb)
-          RETURNING *
+    const results = await sql.begin(async tx => {
+      const moved: MarkdownMutation[] = [];
+      for (const id of [...new Set(ids)].sort()) {
+        const docs = await tx<readonly MarkdownDbRow[]>`SELECT * FROM markdown_documents WHERE id = ${id} FOR UPDATE`;
+        if (!docs[0]) throw Object.assign(new Error("Document not found"), { statusCode: 404 });
+        const references = await tx<readonly { id: string }[]>`
+          DELETE FROM board_items WHERE folder_id = ${folderId} AND item_type = 'markdown'
+            AND item_id = ${id} AND membership_kind <> 'primary' RETURNING id
         `;
+        await tx`UPDATE markdown_documents SET folder_id = ${folderId} WHERE id = ${id}`;
+        let items = await tx<readonly BoardItemDbRow[]>`
+          UPDATE board_items SET folder_id = ${folderId}, updated_at = NOW()
+          WHERE item_type = 'markdown' AND item_id = ${id} AND membership_kind = 'primary' RETURNING *
+        `;
+        if (!items[0]) {
+          items = await tx<readonly BoardItemDbRow[]>`
+            INSERT INTO board_items (id, folder_id, membership_kind, item_type, item_id, x, y, metadata)
+            VALUES (${'markdown:' + id}, ${folderId}, 'primary', 'markdown', ${id}, 0, 0,
+              ${tx.json({ title: docs[0].title, preview: preview(docs[0].body), version: Number(docs[0].version) })}::jsonb)
+            RETURNING *
+          `;
+        }
+        const source = docs[0].folder_id;
+        moved.push({
+          documentId: id,
+          version: Number(docs[0].version),
+          folderIds: source && source !== folderId ? [source, folderId] : [folderId],
+          boardItems: [toCatalogBoardItemRow(items[0]!)],
+          deletedBoardItemIds: references.map(reference => reference.id),
+        });
       }
-      return { source: docs[0].folder_id, version: Number(docs[0].version), boardItem: toCatalogBoardItemRow(items[0]!),
-        deletedBoardItemIds: references.map(reference => reference.id) };
+      return moved;
     });
-    await this.notify({ documentId: id, version: result.version, folderIds: [...new Set([result.source, folderId].filter((value): value is string => value !== null))], boardItems: [result.boardItem], deletedBoardItemIds: result.deletedBoardItemIds });
-    return result.boardItem;
+    for (const result of results) await this.notify(result);
+    return results.flatMap(result => result.boardItems ?? []);
   }
 }
 

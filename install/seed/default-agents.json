@@ -92,6 +92,7 @@
           "mcp__soulstream__download_session_history",
           "mcp__soulstream__create_folder",
           "mcp__soulstream__delete_folder",
+          "mcp__soulstream__move_markdown_documents",
           "mcp__soulstream__move_folder",
           "mcp__soulstream__rename_folder",
           "mcp__soulstream__archive_folder",

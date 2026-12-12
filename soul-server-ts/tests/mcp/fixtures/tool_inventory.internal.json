@@ -3724,6 +3724,35 @@
     "name": "move_folder"
   },
   {
+    "description": "마크다운 문서를 다른 폴더로 이동한다. 문서 ID와 기존 링크는 유지된다.",
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "document_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "folder_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "document_ids",
+        "folder_id"
+      ],
+      "type": "object"
+    },
+    "name": "move_markdown_documents"
+  },
+  {
     "description": "세션들을 폴더로 이동. folder_id=null/미지정 → 폴더 해제.",
     "execution": {
       "taskSupport": "forbidden"

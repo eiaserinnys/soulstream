@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardInternalLinks, useDashboardInternalLinks, useRegisterDashboardLinkOpeners, type DashboardLinkOpeners } from "./DashboardInternalLinks";
 import { type InternalLinkTarget, useInternalLinkClick } from "@seosoyoung/soul-ui";
 import { MarkdownContent } from "@seosoyoung/soul-ui/components/MarkdownContent";
+import { CardEvidence } from "./CardEvidence";
 import { InternalLinkViewers } from "./InternalLinkViewers";
 import { createDomView, enableReactAct, settle, type DomView } from "../tests/dom_test_helpers";
 
@@ -140,6 +141,28 @@ describe("DashboardInternalLinks", () => {
 
     expect(mocks.fetchDocument).not.toHaveBeenCalled();
     expect(mocks.notify).not.toHaveBeenCalled();
+  });
+
+  it("opens a moved document from its original card evidence link", async () => {
+    const request = vi.fn(async () => Response.json({
+      id: "doc-1", folderId: "destination", title: "Moved document", body: "Original evidence",
+    }));
+    vi.stubGlobal("fetch", request);
+    function Evidence() {
+      const onInternalLinkClick = useInternalLinkClick();
+      return <CardEvidence
+        evidence={[{ type: "link", url: "/?document=doc-1", label: "Document evidence" }]}
+        onInternalLinkClick={onInternalLinkClick} onOpenImage={vi.fn()}
+      />;
+    }
+
+    const anchor = await mount(<><InternalLinkViewers/><Evidence/></>);
+    await click(anchor);
+    await waitForViewer(() => {
+      expect(request).toHaveBeenCalledWith("/api/markdown-documents/doc-1", expect.anything());
+      expect(document.body.querySelector('[data-testid="internal-document-dialog"]')?.textContent)
+        .toContain("Original evidence");
+    });
   });
 
   it("closes the document before opening another screen", async () => {

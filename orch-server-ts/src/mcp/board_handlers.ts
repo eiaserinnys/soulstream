@@ -62,6 +62,11 @@ export const boardHandlers = {
     };
     return call(a);
   },
+  move_markdown_documents: async (o, a) => run(async () => {
+    const { document_ids, folder_id } = a;
+    const items = await o.board.host.documents.moveMany(document_ids, folder_id);
+    return { ok: true, folder_id, document_ids: items.map(item => item.itemId) };
+  }),
   move_sessions_to_folder: async (o, a, c) => {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ session_ids, folder_id }) => {
