@@ -346,6 +346,47 @@ def revision_rows(page, ctx):
     return target
 
 
+def single_compare(page, ctx):
+    single = item(31, "두 판 모두 한 장", "reported", rev=2, result="2판 결과",
+                  evidence=[picture("2판 화면")],
+                  revisions=[revision(1, "1판 결과", [picture("1판 화면")])])
+    mixed = item(32, "지난 판은 두 장", "reported", rev=2, result="2판 결과",
+                 evidence=[picture("2판 화면")],
+                 revisions=[revision(1, "1판 결과", [picture("첫째"), picture("둘째")])])
+    items = prepare(page, ctx, [single, mixed, REVISIONS])
+    for number, previous in [(31, False), (32, False), (2, True), (2, False)]:
+        target = row(items, number)
+        title = target.locator(".v3-chronicle-item-title")
+        if title.get_attribute("aria-expanded") != "true":
+            title.click()
+        if number == 2:
+            target.locator(".v3-chronicle-item-revision", has_text="1판" if previous else "3판").click()
+        gallery_tile(items, 0, number).click()
+        dialog = page.get_by_role("dialog")
+        assert wait_dialog_image(page)
+        page.wait_for_timeout(300)
+        before = dialog.evaluate(BOX)
+        toggle = dialog.locator(".v3-chronicle-viewer-actions button", has_text="비교")
+        toggle.click()
+        shots = dialog.locator(".v3-chronicle-compare-shot")
+        expect(shots).to_have_count(2)
+        panel = dialog.locator(".chat-image-viewer-panel").evaluate(BOX)
+        cells = [shot.evaluate(BOX) for shot in shots.all()]
+        content = dialog.locator(".v3-chronicle-compare-viewer").evaluate(BOX)
+        minimum = panel["w"] * 0.4 if ctx["width"] == 1440 else content["w"]
+        assert all(c["h"] > 0 and c["w"] > 0 and c["w"] >= minimum
+                   for c in cells), cells
+        if number == 31:
+            page.screenshot(path=str(ctx["out"] / f"card2520-d-single-{ctx['width']}-{ctx['theme']}.png"))
+        toggle.click()
+        assert wait_dialog_image(page)
+        page.wait_for_timeout(300)
+        after = dialog.evaluate(BOX)
+        assert (before["w"], before["h"]) == (after["w"], after["h"]), (before, after)
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+
+
 def viewer(page, ctx):
     items = prepare(page, ctx, [REVISIONS, LONG_EVIDENCE])
     tile = gallery_tile(items, 0)
@@ -429,8 +470,9 @@ def viewer(page, ctx):
     wait_dialog_image(page)
     dialog.locator(".v3-chronicle-viewer-actions button", has_text="이 증거에 지시 달기").click()
     expect(page.get_by_role("dialog")).to_have_count(0)
-    notice = detail(page).locator(".v3-card-target-notice")
-    expect(notice).to_contain_text("대상: 2번")
+    notice = detail(page).locator('[data-card-input-target][data-target-kind="item"]')
+    expect(notice).to_contain_text("항목 2")
+    expect(notice).to_contain_text(REVISIONS["title"])
     editor = detail(page).locator(".v3-card-composer-slot textarea")
     expect(editor).to_be_focused()
     focus_after_target = page.evaluate("""() => ({tag: document.activeElement?.tagName,
@@ -490,8 +532,9 @@ def fix_input(page, ctx):
     target = row(items, 2).locator(".v3-card-check-item-target")
     target.scroll_into_view_if_needed()
     target.click()
-    notice = detail(page).locator(".v3-card-target-notice")
-    expect(notice).to_contain_text("대상: 2번")
+    notice = detail(page).locator('[data-card-input-target][data-target-kind="item"]')
+    expect(notice).to_contain_text("항목 2")
+    expect(notice).to_contain_text(REVISIONS["title"])
     editor = detail(page).locator(".v3-card-composer-slot textarea")
     expect(editor).to_be_visible()
     expect(editor).to_be_focused()
@@ -601,7 +644,8 @@ def scenario(probe):
         {"rule": "contrast", "selector": ".v3-card-check-item-row button span", "why": "대상 밖 기존 결함: 확인 항목 행의 보조 문구"},
         {"rule": "contrast", "selector": ".v3-card-detail .v3-task-default-values span", "why": "대상 밖 기존 결함: 실행 설정의 보조 문구"},
         {"rule": "contrast", "selector": ".v3-card-notes .v3-detail-empty", "why": "대상 밖 기존 결함: 노트의 빈 상태 문구"},
-        {"rule": "contrast", "selector": ".v3-card-target-notice button", "why": "대상 밖 기존 결함: 지시 대상 안내의 해제 단추"},
+        {"rule": "small-target", "selector": '.v3-chronicle-head-meta .v3-postit-status-trigger',
+         "why": "대상 밖 기존 결함: 카드 머리 검수 대기 단추 높이 21px"},
     )
     # The stacked evidence thumbnails overlap on purpose: each later thumbnail is drawn behind and inset.
     intended = ({"rule": "overlap", "selector": ".v3-chronicle-item-stack-tile",
@@ -612,6 +656,12 @@ def scenario(probe):
                              "[data-chronicle-scroll] .v3-card-stream-seam, [data-chronicle-scroll] .v3-card-stream-seam *",
                  "why": "의도한 덮음: 경과 부유 칩은 스크롤 보이는 영역 위에 떠 장과 확인 항목을 덮는다"},)
     outside_sample = (
+        {"rule": "control-selectable", "selector": "#components-bubbles *",
+         "why": "대상 밖 기존 결함: 채팅 샘플의 앱 먼저 선택 문구"},
+        {"rule": "small-target", "selector": "#components-bubbles *, #components-controls *",
+         "why": "대상 밖 기존 결함: 말풍선과 설정 샘플 단추 크기"},
+        {"rule": "row-mismatch", "selector": "#components-bubbles *, #components-controls *",
+         "why": "대상 밖 기존 결함: 말풍선 예약 행과 설정 샘플 정렬"},
         {"rule": "overlap", "selector": "#components-board > :not(:has(.v3-chronicle-samples)) button",
          "why": "대상 밖 기존 결함: 검토 페이지의 기존 카드 작업대 샘플 단추 겹침"},
         {"rule": "contrast", "selector": "#components-board .v3-components-label",
@@ -623,6 +673,7 @@ def scenario(probe):
             ("items-three-panels", three_panels, [1440], CHAT_EDGE),
             ("items-compare", compare, [1440], ()),
             ("items-lightbox", lightbox, [1440], ()),
+            ("items-single", single_compare, [1440, 390], ()),
             ("items-viewer", viewer, [1440, 390], ()),
             ("items-revision-rows", revision_rows, [1440, 390], ()),
             ("items-stack-hit", stack_hit, [1440, 390], ()),
