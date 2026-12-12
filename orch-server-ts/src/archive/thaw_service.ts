@@ -1,5 +1,6 @@
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import { fetchArchiveParts, type ArchivePartRow } from "./download.js";
+import type { ArchivePart } from "./archive_format.js";
+import { readArchivePart, type ArchiveRow } from "./archive_read.js";
 import { ArchiveStorageError, type ArchiveErrorCode } from "./object_store.js";
 import type { createArchiveStorageSettings } from "./settings.js";
 import { thawParts } from "./transfer_db.js";
@@ -56,7 +57,7 @@ export function createArchiveThawService(
 
   async function run(sessionId: string, userKey: string): Promise<Flight> {
     try {
-      const rows = await sql<ArchivePartRow[]>`SELECT * FROM session_event_archives
+      const rows = await sql<ArchiveRow[]>`SELECT * FROM session_event_archives
         WHERE session_id=${sessionId} ORDER BY part_seq`;
       const committed = rows.filter(row => row.state === "committed");
       const thawed = rows.filter(row => row.state === "thawed");
@@ -66,7 +67,8 @@ export function createArchiveThawService(
       }
       await acquire(userKey);
       try {
-        const parts = await fetchArchiveParts(settings, sessionId, committed);
+        const parts: ArchivePart[] = [];
+        for (const row of committed) parts.push(await readArchivePart(settings, row));
         await thawParts(sql, sessionId, parts);
         return { kind: "ready", thawed: true };
       } finally {
