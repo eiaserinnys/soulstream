@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
-import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
 import { appendCardEventTx, recordWorkReceipt } from "./card-work-postgres-fixture.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
@@ -11,10 +10,8 @@ const human={actorKind:"user" as const,actorSessionId:null};
 beforeAll(async()=>{
   h=await createPagePostgresHarness({ currentSchema: true });
   expect(Number((await h.sql`SELECT COUNT(*) AS n FROM sessions`)[0]!.n)).toBe(0);
-  await upsertSystemSetting(h.sql, "card_orchestration", { enabled: false });
   await h.sql`INSERT INTO folders(id,name) VALUES('reservation','한도 예약')`;
-  cards=new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql),{appendEventTx:appendCardEventTx},
-    undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,{defaultExecutionNodeId:()=>"node-a"});
+  cards=new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql),{appendEventTx:appendCardEventTx});
 },60000);
 beforeEach(async()=>{
   await h.sql`DELETE FROM folder_operations`;await h.sql`DELETE FROM cards`;await h.sql`DELETE FROM sessions`;

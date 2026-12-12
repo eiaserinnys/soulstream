@@ -46,7 +46,6 @@ ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS backend TEXT;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS model TEXT;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS max_turns INTEGER;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS context_scope TEXT;
-ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS dedicated_purpose TEXT CHECK (dedicated_purpose IN ('card_orchestration_decision'));
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS claude_auto_memory_enabled BOOLEAN;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS requires_trusted_execution BOOLEAN;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS env JSONB;
@@ -4481,40 +4480,6 @@ VALUES
   ('board_r2', '{"endpoint":"","bucket":"","accessKeyId":"","secretAccessKey":""}'::jsonb, 1, 'migration:r2-storage'),
   ('attachment_r2', '{"endpoint":"","bucket":"","accessKeyId":"","secretAccessKey":""}'::jsonb, 1, 'migration:r2-storage')
 ON CONFLICT (setting_key) DO NOTHING;
-
--- A deployed policy is inert until an administrator explicitly enables it.
-INSERT INTO system_settings(setting_key,value,updated_by)
-VALUES('card_orchestration','{"enabled":false,"candidates":[],"usageMaxAgeMs":300000,"sessionFolderId":null,"systemFolderParentId":null}'::jsonb,'migration')
-ON CONFLICT(setting_key) DO NOTHING;
-CREATE TABLE IF NOT EXISTS card_orchestration_state (
- id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK(id),
- last_decision_input_hash TEXT,
- state TEXT NOT NULL DEFAULT 'off', reason TEXT,
- provision_id TEXT, provision_request JSONB, resolved_folder_id TEXT,
- updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-INSERT INTO card_orchestration_state(id) VALUES(TRUE) ON CONFLICT(id) DO NOTHING;
-CREATE TABLE IF NOT EXISTS card_orchestration_runs (
- id TEXT PRIMARY KEY, policy_version INTEGER NOT NULL,
- input_hash TEXT NOT NULL, snapshot JSONB NOT NULL, input_context JSONB NOT NULL DEFAULT '{}',
- target JSONB NOT NULL, session_id TEXT NOT NULL UNIQUE,
- execution_token TEXT NOT NULL, execution_claimed BOOLEAN NOT NULL DEFAULT FALSE,
- lease_token TEXT NOT NULL, lease_expires_at TIMESTAMPTZ NOT NULL,
- state TEXT NOT NULL CHECK(state IN ('reserved','judging','decided','completed','blocked','cancelled')),
- attempt INTEGER NOT NULL DEFAULT 1, retry_after TIMESTAMPTZ NOT NULL DEFAULT NOW(),
- decision JSONB, decision_event_id BIGINT, instructions_revision TEXT, reason TEXT,
- created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE UNIQUE INDEX IF NOT EXISTS card_orchestration_one_active ON card_orchestration_runs((TRUE)) WHERE state IN ('reserved','judging','decided');
-CREATE TABLE IF NOT EXISTS card_orchestration_dispatches (
- run_id TEXT NOT NULL REFERENCES card_orchestration_runs(id),card_id TEXT NOT NULL,
- session_id TEXT NOT NULL,node_id TEXT NOT NULL, input JSONB NOT NULL,
- launch_token TEXT NOT NULL,launch_accepted BOOLEAN NOT NULL DEFAULT FALSE,launch_deadline TIMESTAMPTZ NOT NULL DEFAULT NOW()+INTERVAL '2 minutes',
- state TEXT NOT NULL CHECK(state IN ('admitted','launching','running','rejected')),
- reason TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
- PRIMARY KEY(run_id,card_id)
-);
-CREATE UNIQUE INDEX IF NOT EXISTS card_orchestration_one_pending_worker ON card_orchestration_dispatches(session_id) WHERE state IN ('admitted','launching');
 
 CREATE TABLE IF NOT EXISTS card_execution_requests (
   id TEXT PRIMARY KEY,

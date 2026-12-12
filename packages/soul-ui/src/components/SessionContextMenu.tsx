@@ -64,7 +64,6 @@ function resumeIneligibleReason(
   t: ReturnType<typeof useTranslation>["t"],
 ): string | null {
   switch (eligibility?.reason_code) {
-    case "card_policy": return t("ui.session.resumeReasons.cardPolicy");
     case "not_limit_stopped": return t("ui.session.resumeReasons.notLimitStopped");
     case "terminal_record_missing": return t("ui.session.resumeReasons.terminalRecordMissing");
     case "reset_time_missing": return t("ui.session.resumeReasons.resetTimeMissing");

@@ -48,6 +48,10 @@
     {
       "id": "012_archive_runs.sql",
       "sha256": "7fb75e0500de60f1234e8afc9d544dda48795efa9b079a9d5fc4e0dec5ec6a10"
+    },
+    {
+      "id": "013_drop_card_orchestration.sql",
+      "sha256": "251acccedc6b54e9df5b298cc424dee0f1c1f10eda8c9059db756d50c0f45e23"
     }
   ]
 }

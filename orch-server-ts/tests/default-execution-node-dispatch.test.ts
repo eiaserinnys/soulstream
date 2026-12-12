@@ -67,28 +67,6 @@ async function dispatchRuntime(settings: DefaultExecutionNodeSettings) {
   return { dispatch, recordDispatch, warn };
 }
 
-function admissionService(defaultExecutionNodeId: () => string | null) {
-  const sql = Object.assign(async (strings: TemplateStringsArray) => {
-    const query = strings.join("");
-    if (query.includes("SELECT * FROM cards")) return [{ ...queuedCard }];
-    if (query.includes("setting_key='card_orchestration'")) return [{ enabled: true, version: 1 }];
-    return [];
-  }, { json: (value: unknown) => value, array: (value: unknown) => value });
-  const service = Object.create(CardControlPlaneService.prototype) as CardControlPlaneService;
-  Object.assign(service, {
-    repo: { getCard: async () => ({ ...queuedCard }) },
-    repoSql: sql,
-    core: { mutate: async (params: { apply: (sql: unknown, eventId: number) => Promise<void>; payload: unknown }) => {
-      await params.apply(sql, 1);
-      return { idempotent: false, operation: { payload_json: params.payload } };
-    } },
-    patch: async () => {},
-    patchDecided: async () => {},
-    control: { defaultExecutionNodeId },
-  });
-  return service;
-}
-
 describe("dispatch of a card that names no node", () => {
   it("goes to the stored default node and follows a saved change without a restart", async () => {
     const settings = await settingsFor("node-a");
@@ -110,10 +88,5 @@ describe("dispatch of a card that names no node", () => {
 
     expect(f.recordDispatch).not.toHaveBeenCalled();
     expect(f.warn).toHaveBeenCalledWith(expect.stringContaining(DEFAULT_EXECUTION_NODE_UNSET_MESSAGE));
-    vi.restoreAllMocks();
-    await expect(admissionService(settings.current).recordDispatch({
-      cardId: "card-a", expectedVersion: 1, sessionId: "session-a", nodeId: "node-a",
-      admission: { runId: "run", leaseToken: "lease", workerInput: { agentId: "agent-a" } },
-    })).rejects.toThrow(DEFAULT_EXECUTION_NODE_UNSET_MESSAGE);
   });
 });

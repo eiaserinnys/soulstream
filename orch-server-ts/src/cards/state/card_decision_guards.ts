@@ -41,10 +41,8 @@ reject('ADD_COMMENT','replyLength','replyLength',and([fact('reply'),or([fact('ha
 reject('ADD_COMMENT','userInput','replyUserInput',and([fact('reply'),or([fact('hasItems'),fact('hasQuestion')]),not(fact('userInput'))]));
 reject('ADD_COMMENT','itemMissing','itemMissing',and([fact('hasItem'),not(fact('itemExists'))]));
 need('START_WORK','execution');reject('START_WORK','execution','workExecution',not(fact('execution')));
-need('START_WORK','workAdmission');
-reject('START_WORK','admission','workAdmission',and([fact('admissionReceipt'),not(fact('admissionValid'))]));
-need('START_WORK','claim',not(fact('admitted')));
-reject('START_WORK','owner','workOwner',not(or([effectiveOwner,fact('admitted')])));
+need('START_WORK','claim');
+reject('START_WORK','owner','workOwner',not(effectiveOwner));
 need('CONFIRM_EXECUTION','executionSession');
 reject('CONFIRM_EXECUTION','executionMatches','executionMatches',not(fact('sessionMatch')));
 need('CONFIRM_EXECUTION','executionStatus');
@@ -57,13 +55,6 @@ reject('RESUME_SHORT_LIMIT','sameDueReservation','shortReservation',not(and([ins
 reject('RESUME_LONG_LIMIT','sameLongReservation','longReservation',not(and([inside('s_limit'),inside('arch_active'),fact('sessionMatch'),inside('r_longLimit')])));
 reject('RESUME_VERIFICATION','sameReservation','verificationReservation',not(and([inside('s_verification'),inside('a_session'),fact('sessionMatch'),inside('r_verify'),fact('verificationTimeMatch')])));
 for(const c of ['DISPATCH','RESUME_LONG_LIMIT','RESUME_SHORT_LIMIT'] as const){need(c,'pending');reject(c,'pending','pending',fact('pending'));}
-for(const c of ['DISPATCH','RESUME_LONG_LIMIT'] as const){
- need(c,'policy');
- reject(c,'policyDisabled','policyDisabled',and([not(fact('policyEnabled')),fact('hasAdmission')]));
- reject(c,'admissionRequired','admissionRequired',and([fact('policyEnabled'),not(fact('hasAdmission'))]));
- need(c,'admission',fact('policyEnabled'),fact('hasAdmission'));
- for(const a of ['lockedPolicyDisabled','stale','capacity','missingCapacity','ineligible'])reject(c,a,`admission_${a}`,and([fact('policyEnabled'),fact('hasAdmission'),fact('admission',a)]));
-}
 reject('BULK_SET_STATUS','human','bulkHuman',inside('a_human'));
 reject('BULK_SET_STATUS','cardRunning','bulkRunning',and([fact('hasOwnerSession'),inside('s_running')]));
 need('BULK_SET_STATUS','ownerState');

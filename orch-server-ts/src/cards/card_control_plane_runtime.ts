@@ -65,7 +65,7 @@ export function createCardControlPlaneServiceProvider(options: {
         await appendCardUpdated(options, service!, cardId, folderId);
       },
     },options.onMutation,options.onReportsChanged,options.warn,options.corsAllowedOrigins,options.onQuestionAsked,options.appendTimeline,
-      options.attachmentPreparation,{defaultExecutionNodeId:options.defaultExecutionNodeId,systemTimezone:options.systemTimezone});
+      options.attachmentPreparation,{systemTimezone:options.systemTimezone});
     return service;
   };
 }

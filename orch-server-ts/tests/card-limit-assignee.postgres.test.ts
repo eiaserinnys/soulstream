@@ -24,15 +24,13 @@ describe("only the current assignee's quota termination blocks a card", () => {
     const sql = createFolderContentSqlAdapter(h.liveSql);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx },
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      { defaultExecutionNodeId: ()=>"node" });
+      );
     repo = new CardDispatchRepository(async () => sql);
     dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a", repository: repo, cards: async () => cards, resolveTarget: target,
       launch, sendMessage, notify: async () => {}, deliveryExists: async () => false, abandonDelivery: async () => {}, warn });
   }, 60000);
   beforeEach(async () => {
     await dispatcher.drain();
-    await h.sql`DELETE FROM card_orchestration_dispatches`;
-    await h.sql`DELETE FROM card_orchestration_runs`;
     await h.sql`DELETE FROM folder_operations`;
     await h.sql`DELETE FROM cards`;
     await h.sql`DELETE FROM sessions`;

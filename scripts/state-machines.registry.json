@@ -197,23 +197,6 @@
       ]
     },
     {
-      "id": "card-orchestration-runs-state",
-      "kind": "sql",
-      "store": "pg:card_orchestration_runs.state",
-      "writers": [
-        "orch-server-ts/src/cards/**"
-      ]
-    },
-    {
-      "id": "card-orchestration-dispatches-state",
-      "kind": "sql",
-      "store": "pg:card_orchestration_dispatches.state",
-      "writers": [
-        "orch-server-ts/src/cards/**"
-      ],
-      "note": "dispatch의 running은 사실상 끝 값이다. finish()가 dispatch를 건드리지 않고, 용량 계산(card_capacity.ts)이 running을 끝난 것으로 읽는다"
-    },
-    {
       "id": "card-execution-requests-state",
       "kind": "sql",
       "store": "pg:card_execution_requests.state",
@@ -291,12 +274,6 @@
       "writers": [
         "soul-server-ts/src/runner/**"
       ]
-    },
-    {
-      "id": "card-orchestration-state-state",
-      "kind": "value",
-      "store": "pg:card_orchestration_state.state",
-      "note": "단일 행 설정 칸으로, 오케스트레이션의 마지막 결과 값을 덮어쓸 뿐 허용 전이를 두지 않는다"
     },
     {
       "id": "card-execution-requests-previous-status",

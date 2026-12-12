@@ -21,7 +21,7 @@ describe("explicit manual card work", () => {
     await recordWorkReceipt(h,"owner","running",execution);
     cards = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: appendCardEventTx },
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      { defaultExecutionNodeId: ()=>"node-a" });
+      );
   }, 60000);
   beforeEach(async () => { await h.sql`UPDATE cards SET archived=TRUE,limit_resume_session_id=NULL,limit_resume_at=NULL`; });
   afterAll(async () => h?.cleanup());
