@@ -79,6 +79,30 @@ describe("folder-board-custom-view MCP roundtrip", () => {
       if (name === "browse_folder") expect(items(next).find(item => item.agent_session_id === "header-session")?.agent?.name).toBe("라온빈");
     } finally { h.distinguishRemoteNames(false); }
   });
+  it("moves markdown documents together and preserves their IDs", async () => {
+    await h.seed();
+    const source = "00000000-0000-4000-8000-000000000001";
+    const target = "00000000-0000-4000-8000-000000000002";
+    const items = async (folder_id: string) =>
+      ((await h.call("browse_folder", { folder_id, limit: 100 }, context)).structuredContent as { items: unknown[] }).items;
+    const get = async (document_id: string) =>
+      (await h.call("get_markdown_document", { document_id }, context)).structuredContent as Record<string, unknown>;
+    const move = (document_ids: string[]) => h.call("move_markdown_documents", { document_ids, folder_id: target }, context);
+    const listing = (id: string) => expect.objectContaining({ type: "markdown", id });
+
+    expect(await items(source)).toContainEqual(listing("doc-1"));
+    const before = await get("doc-1");
+    expect((await move(["doc-1", "missing"])).isError).toBe(true);
+    expect(await items(source)).toContainEqual(listing("doc-1"));
+    expect(await items(target)).not.toContainEqual(listing("doc-1"));
+
+    expect((await move(["doc-1", "orphan"])).structuredContent).toEqual({
+      ok: true, folder_id: target, document_ids: ["doc-1", "orphan"],
+    });
+    expect(await items(source)).not.toContainEqual(listing("doc-1"));
+    expect(await items(target)).toEqual(expect.arrayContaining([listing("doc-1"), listing("orphan")]));
+    expect(await get("doc-1")).toEqual({ ...before, folderId: target });
+  });
   it("queries agent profiles once per node within each tool call", async () => {
     await h.seed(); h.listAgentProfiles.mockClear();
     const args = { folder_id: "00000000-0000-4000-8000-000000000001" };

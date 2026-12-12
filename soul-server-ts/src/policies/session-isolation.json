@@ -278,6 +278,9 @@
     "move_folder": {
       "category": "allow"
     },
+    "move_markdown_documents": {
+      "category": "allow"
+    },
     "move_sessions_to_folder": {
       "category": "allow"
     },

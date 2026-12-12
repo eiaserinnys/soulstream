@@ -28,6 +28,13 @@ export const boardTools = {
       description: "폴더 삭제.",
       inputSchema: { folder_id: z.string() },
     }, audience: "internal" },
+  move_markdown_documents: { name: "move_markdown_documents", timeoutMs: 60000, config: {
+      description: "마크다운 문서를 다른 폴더로 이동한다. 문서 ID와 기존 링크는 유지된다.",
+      inputSchema: {
+        document_ids: z.array(z.string().min(1)).min(1),
+        folder_id: z.string().min(1),
+      },
+    }, audience: "all" },
   move_sessions_to_folder: { name: "move_sessions_to_folder", config: {
       description: "세션들을 폴더로 이동. folder_id=null/미지정 → 폴더 해제.",
       inputSchema: {
