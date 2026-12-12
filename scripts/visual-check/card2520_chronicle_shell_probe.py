@@ -284,9 +284,12 @@ def focus_escape(page, ctx):
     page.keyboard.press('Enter')
     expect(page.get_by_role('dialog')).to_be_visible()
     session_first=page.locator(':focus').evaluate("el => el.getAttribute('aria-label') || el.textContent.trim() || el.tagName")
-    row=page.locator('[data-card-section="sessions"] .v3-run-open').first
+    session_rows=page.locator('[data-card-section="sessions"] .v3-run-open')
+    expect(session_rows).to_have_count(2)
+    row=session_rows.first
     row.focus()
-    page.keyboard.press('Enter')
+    expect(row).to_be_focused()
+    row.press('Enter')
     expect(page.get_by_role('dialog')).to_have_count(0)
     expect(page.get_by_test_id('v3-card-session-chat')).to_be_visible()
     expect(editor).to_have_value('시트를 닫아도 남는 초안')
