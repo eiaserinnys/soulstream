@@ -1,10 +1,12 @@
 import { z } from "zod";
 import {
+  ARCHIVE_THAW_WAIT_MS,
   sessionTools,
   errorResult,
   jsonResult,
   serializeSessionStoryTurnSummary,
 } from "@soulstream/mcp-contract";
+import { archiveThawBlocked } from "./archive_thaw_gate.js";
 import { applyToolContentPolicy } from "./session_content_policy.js";
 import { SessionConsumptionBoundary } from "./session_consumption_boundary.js";
 import { readSessionFolders, sessionReadAdapter } from "./session_read_adapter.js";
@@ -108,7 +110,13 @@ export const sessionListQueryHandlers = {
         if (parsedPeriod.error) return errorResult(parsedPeriod.error);
         const session = await runtime.db.getSession(session_id);
         if (!session) return errorResult(`세션을 찾을 수 없습니다: ${session_id}`);
-        if (context.principal === "internal") await options.sessions?.archiveThaw?.ensureThawed(session_id, { userKey: "mcp-internal", waitMs: 120_000 });
+        if (context.principal === "internal") {
+          const thaw = await options.sessions?.archiveThaw?.ensureThawed(session_id, {
+            userKey: "mcp-internal", waitMs: ARCHIVE_THAW_WAIT_MS,
+          });
+          const blocked = archiveThawBlocked(thaw);
+          if (blocked) return blocked;
+        }
         const lim = limit ?? 20;
         const cur = cursor ?? 0;
         const fetched = parsedPeriod.period === undefined

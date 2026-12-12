@@ -1,5 +1,6 @@
 import type { RepositorySql } from "./card_types.js";
 import type { CardItemSource } from "../card_item_rules.js";
+import type { LastUserInstruction } from "../card_followup_gate.js";
 
 export async function readCardItemSourceTx(
   sql: RepositorySql,
@@ -11,6 +12,16 @@ export async function readCardItemSourceTx(
     WHERE card_id=${cardId} AND id=${commentId} AND author_kind='user' AND kind IN ('comment','spoken')
   `)[0];
   return row ? { commentId: row.id, kind: row.kind, at: row.created_at.toISOString() } : null;
+}
+
+/** 카드에 남은 사용자 지시(커멘트, 채팅 직접 글, 후속 지시) 가운데 가장 늦은 글을 읽는다. 질문 글타래 글은 뺀다. */
+export async function readLastUserInstructionTx(sql: RepositorySql, cardId: string): Promise<LastUserInstruction | null> {
+  const row = (await sql<{ id: string; created_at: Date }[]>`
+    SELECT id, created_at FROM card_comments
+    WHERE card_id=${cardId} AND author_kind='user' AND kind IN ('comment','spoken') AND question_id IS NULL
+    ORDER BY created_at DESC, id DESC LIMIT 1
+  `)[0];
+  return row ? { commentId: row.id, at: row.created_at.toISOString() } : null;
 }
 
 export async function hasUserInputAfterLastReplyTx(sql: RepositorySql, cardId: string): Promise<boolean> {

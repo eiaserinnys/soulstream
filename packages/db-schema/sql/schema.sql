@@ -886,8 +886,8 @@ CREATE TABLE IF NOT EXISTS session_statistics_facts (
     approximate_tokens BIGINT,
     boundary_type TEXT,
     PRIMARY KEY (session_id, event_id, part_key),
-    FOREIGN KEY (session_id, event_id)
-        REFERENCES events(session_id, id) ON DELETE CASCADE
+    CONSTRAINT session_statistics_facts_session_id_fkey
+        FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_session_statistics_facts_usage_input

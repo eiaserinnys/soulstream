@@ -75,7 +75,7 @@ export const cardOperationSchemas={
   answer_card_question:append.extend({ questionId:id,answer:nonBlank("답 내용이 필요합니다") }),
   set_card_items:checkedAppend.extend({ items:z.array(z.object({title:id,check:cardCheckSchema.optional()}).strict()) }),
   add_card_item:append.extend({ title:id,fromCommentId:id,check:cardCheckSchema.optional() }),
-  report_card_item:checkedAppend.extend({ itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:evidence.optional(),caveat:z.string().optional(),reopenReason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional() }),
+  report_card_item:checkedAppend.extend({ itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:evidence.optional(),caveat:z.string().optional(),reopenReason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional(),noNewEvidenceReason:z.string().optional() }),
   confirm_card_item:append.extend({ itemId,confirmed:z.boolean() }),
   update_card_now:checkedAppend.extend({ now:z.string(),turn:z.enum(["agent","user","outside"]),ask:z.string().optional() }),
   set_card_links:append.extend({ links:z.array(z.object({to_card_id:id,on_status:z.enum(["review","done","cancelled","blocked"]),on_outcome:outcome.nullable().optional()})).max(10) }),

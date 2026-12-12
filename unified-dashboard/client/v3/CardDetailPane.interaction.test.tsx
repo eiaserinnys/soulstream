@@ -27,7 +27,8 @@ beforeEach(()=>{
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStore.getState().reset();vi.restoreAllMocks();});
 
-const render=async(onClose=vi.fn())=>{await act(()=>root.render(<CardDetailPane cardId="inherit" folders={[]} onClose={onClose} onOpenSession={()=>{}}/>));return onClose;};
+const reveal=async()=>{await act(()=>{for(const head of [...container.querySelectorAll<HTMLButtonElement>("[data-chapter-head]")])head.click();});};
+const render=async(onClose=vi.fn())=>{await act(()=>root.render(<CardDetailPane cardId="inherit" folders={[]} onClose={onClose} onOpenSession={()=>{}}/>));await reveal();const sc=container.querySelector<HTMLDivElement>('.v3-card-panel-scroll');if(sc){sc.scrollTop=sc.scrollHeight;sc.dispatchEvent(new Event('scroll'));}return onClose;};
 const unfold=async()=>{await act(()=>container.querySelector<HTMLButtonElement>("[data-card-instruct]")!.click());return container.querySelector("textarea")!;};
 const sheet=async(name:"sessions"|"notes")=>{await act(()=>container.querySelector<HTMLButtonElement>('[data-chronicle-menu]')!.click());await act(()=>document.querySelector<HTMLButtonElement>(`[data-chronicle-${name}]`)!.click());};
 const item=(id:number,display:"todo"|"doing"|"reported"|"changed"|"fix"|"confirmed"|"dropped")=>({id,title:`확인 항목 ${id}`,state:display==="confirmed"?"done" as const:display==="dropped"?"dropped" as const:display==="doing"||display==="fix"?"doing" as const:display==="reported"||display==="changed"?"done" as const:"todo" as const,result:display==="dropped"?"제외한 까닭":`항목 ${id} 결과`,evidence:[],caveat:null,rev:1,confirmed:display==="confirmed"?{at:card.createdAt,rev:1}:null,fixOpen:display==="fix"?2:0,reopened:display==="changed"?"변경 뒤 다시 확인":null,from:null,createdAt:card.createdAt,reportedAt:card.createdAt,display});
@@ -290,6 +291,7 @@ it("resets the selected tab when a different card opens",async()=>{
  await render();await sheet("sessions");await act(()=>document.activeElement!.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
  const other={...card,id:"other"};await act(()=>useCardStore.setState({byId:{inherit:card,other},details:{inherit:detail,other:{...detail,card:other}}}));
  await act(()=>root.render(<CardDetailPane cardId="other" folders={[]} onClose={()=>{}} onOpenSession={()=>{}}/>));
+ await reveal();
  expect(container.querySelector('[data-chronicle-timeline]')).not.toBeNull();
  expect(container.querySelector('[data-card-entry="지시"]')).not.toBeNull();
 });

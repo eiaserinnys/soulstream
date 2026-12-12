@@ -37,7 +37,7 @@ beforeEach(() => {
       excerpt: 'Relevant session excerpt',
       updatedAt: '2026-07-02T00:00:00.000Z',
       folderId: 'linked-folder',
-      folderTitle: 'Alpha linked task',
+      folderName: 'Alpha linked task',
       parentSessionId: null,
       bestMatch: {
         eventId: 44,
@@ -369,13 +369,13 @@ test('세션 수화 전에도 lexical projection을 열고 확장 순위 변경 
   const matches = [
     {
       sessionId: 'session-a', title: 'Alpha', excerpt: 'first hit', updatedAt: null,
-      folderTitle: null, parentSessionId: null,
+      folderName: null, parentSessionId: null,
       bestMatch: { eventId: 81, matchSource: 'message', excerpt: 'first hit' },
       sessionUrl: '/?session=session-a&event=81',
     },
     {
       sessionId: 'session-b', title: 'Beta', excerpt: 'second hit', updatedAt: null,
-      folderTitle: null, parentSessionId: null,
+      folderName: null, parentSessionId: null,
       bestMatch: { eventId: 82, matchSource: 'message', excerpt: 'second hit' },
       sessionUrl: '/?session=session-b&event=82',
     },

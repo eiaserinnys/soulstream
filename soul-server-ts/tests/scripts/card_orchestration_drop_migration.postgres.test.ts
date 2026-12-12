@@ -14,7 +14,7 @@ const SCHEMA_PATH = fileURLToPath(
   new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url),
 );
 const MIGRATION_PATH = fileURLToPath(
-  new URL("../../../packages/db-schema/sql/migrations/013_drop_card_orchestration.sql", import.meta.url),
+  new URL("../../../packages/db-schema/sql/migrations/014_drop_card_orchestration.sql", import.meta.url),
 );
 
 const describeWithPostgres = hasTestDatabaseResource() ? describe : describe.skip;

@@ -65,8 +65,9 @@ describe("archive run", () => {
     expect(await archiveStates(db.sql, "Normal")).toEqual(["committed"]);
     expect((await runRow()).status).toBe("succeeded");
     expect(normalize(await readEventStreamRaw(db.sql, settings, "Normal"))).toEqual(normalize(before));
+    expect(await db.sql`SELECT id FROM events WHERE session_id='Normal' AND id IN (13,14)`).toHaveLength(0);
     const facts = await db.sql`SELECT event_id FROM session_statistics_facts WHERE session_id='Normal' ORDER BY event_id`;
-    expect(facts.map(row => Number(row.event_id))).toEqual([1,2,3,4,7,10,11]);
+    expect(facts.map(row => Number(row.event_id))).toEqual([1,2,3,4,5,6,7,8,9,10,11,12,13,14]);
   });
   it("excludes recent, active, persistent, open card, receipt, unfolded and unready facts sessions", async () => {
     const ids = ["Recent", "RecentEvent", "Active", "Persistent", "Card", "Resume", "Receipt", "Notice", "Unfolded", "Facts"];

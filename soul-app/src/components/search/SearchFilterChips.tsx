@@ -5,7 +5,7 @@ import type { Folder } from '../../api/types';
 import {
   DEFAULT_SEARCH_FILTERS,
   type SearchFilters,
-} from '../../store/searchStore';
+} from '../../../../packages/search-contract/src/search_model';
 import { useTokens, type DesignTokens } from '../../theme';
 import { AppGlassPressable } from '../AppGlassCard';
 import { PERIOD_KEYS } from './SearchFilterModal';

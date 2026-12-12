@@ -14,7 +14,7 @@ import { CardStatusMenu } from '../components/planner/CardStatusMenu';
 import { AttachmentPreviewModal } from '../components/AttachmentPreviewModal';
 import { attachmentDialogueItems } from './ReviewAttachments';
 import { ImageViewerModal } from '../components/ImageViewerModal';
-import { DEFAULT_SEARCH_FILTERS } from '../store/searchStore';
+import { DEFAULT_SEARCH_FILTERS } from '../../../packages/search-contract/src/search_model';
 import { createSessionSuccessionFailureRecord } from '../lib/session-succession-diagnostics';
 import { createPlannerMutationPort } from '../api/plannerMutationPort';
 import { makeCard } from './fixtures';

@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { sessionTools, errorResult, jsonResult, serializeSessionStoryView, serializeSessionStoryTurnSummary, type SessionStoryView } from "@soulstream/mcp-contract";
+import { ARCHIVE_THAW_WAIT_MS, sessionTools, errorResult, jsonResult, serializeSessionStoryView, serializeSessionStoryTurnSummary, type SessionStoryView } from "@soulstream/mcp-contract";
 import { searchSessionEvents, SessionHistorySearchDeadlineError as RequestDeadlineError } from "@soulstream/search-contract";
 import { DEFAULT_EXCLUDED_USER_MESSAGE_SOURCES } from "../control_plane/repositories/event_read_repository.js";
 import { SessionHistorySearchDeadlineError as DatabaseDeadlineError } from "../control_plane/repositories/session_history_search_repository.js";
 import { LiveSearchDeadlineError } from "../runtime/live_db_sql.js";
 import { SessionConsumptionBoundary } from "./session_consumption_boundary.js";
+import { archiveThawBlocked } from "./archive_thaw_gate.js";
 import { sessionReadAdapter, type McpSessionReadAdapter, type McpSessionRow } from "./session_read_adapter.js";
 import { sessionListQueryHandlers } from "./session_list_query_handlers.js";
 import { persistentSessionHistoryHandlers } from "./persistent_session_history_handlers.js";
@@ -28,7 +29,13 @@ export const sessionQueryHandlers = {
       if (!session) {
         return errorResult(`세션을 찾을 수 없습니다: ${session_id}`);
       }
-      if (context.principal === "internal") await options.sessions?.archiveThaw?.ensureThawed(session_id, { userKey: "mcp-internal", waitMs: 120_000 });
+      if (context.principal === "internal") {
+        const thaw = await options.sessions?.archiveThaw?.ensureThawed(session_id, {
+          userKey: "mcp-internal", waitMs: ARCHIVE_THAW_WAIT_MS,
+        });
+        const blocked = archiveThawBlocked(thaw);
+        if (blocked) return blocked;
+      }
       const ev = await runtime.db.readOneEvent(session_id, event_id);
       if (!ev) {
         return errorResult(
@@ -353,7 +360,13 @@ export const sessionQueryHandlers = {
         if (!session) {
           return errorResult(`세션을 찾을 수 없습니다: ${sessionId}`);
         }
-        if (context.principal === "internal") await options.sessions?.archiveThaw?.ensureThawed(sessionId, { userKey: "mcp-internal", waitMs: 120_000 });
+        if (context.principal === "internal") {
+          const thaw = await options.sessions?.archiveThaw?.ensureThawed(sessionId, {
+            userKey: "mcp-internal", waitMs: ARCHIVE_THAW_WAIT_MS,
+          });
+          const blocked = archiveThawBlocked(thaw);
+          if (blocked) return blocked;
+        }
         const summaries = await runtime.db.loadTurnSummaryRange(
           sessionId,
           fromTurnNumber,

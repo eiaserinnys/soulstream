@@ -97,7 +97,7 @@ describe("SearchModal search retention notice", () => {
     await settle(2);
     expect(document.body.textContent).not.toContain("최근 7일 것만 검색됩니다");
 
-    const thinking = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[3];
+    const thinking = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[2];
     expect(thinking).toBeDefined();
     await click(thinking);
     await settle();
@@ -132,7 +132,7 @@ describe("SearchModal search retention notice", () => {
     root = view.root;
 
     await settle(2);
-    const thinking = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[3];
+    const thinking = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[2];
     await click(thinking);
     await settle();
 

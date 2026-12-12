@@ -31,6 +31,11 @@ beforeEach(()=>{
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();vi.unstubAllGlobals();vi.restoreAllMocks();});
 
+const draw=async(render:()=>void)=>{
+ await act(render);
+ await act(()=>{for(const head of [...container.querySelectorAll<HTMLButtonElement>("[data-chapter-head]")])head.click();});
+};
+
 it("uses explicit attachment URL context and scopes only contextless same-origin content to the current card",()=>{
  expect(cardAttachmentSelectionFromUrl(cardUrl,"card-1","http://localhost:3000")).toEqual({attachmentId:"card-image",context:{type:"card",id:"card-1"}});
  expect(cardAttachmentSelectionFromUrl("/api/attachments/card-image/content","card-1","http://localhost:3000")).toEqual({attachmentId:"card-image",context:{type:"card",id:"card-1"}});
@@ -47,7 +52,7 @@ it("opens card markdown attachments with fetched metadata and keeps external lin
  vi.stubGlobal("fetch",fetchMock);
  const contextlessUrl="/api/attachments/card-image/content";
  const request=`![요청 이미지](${contextlessUrl})\n\n[외부 안내](https://example.test/guide)`;
- await act(()=>root.render(<CardTimeline card={{...card,request}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={{...card,request}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const requestEntry=container.querySelector('[data-card-entry="지시"]')!;
  const image=requestEntry.querySelector<HTMLImageElement>("img")!;
  expect(image.getAttribute("src")).toBe(cardUrl);
@@ -59,7 +64,7 @@ it("opens card markdown attachments with fetched metadata and keeps external lin
 
 it("keeps a short request readable without an expand action",async()=>{
  vi.stubGlobal("ResizeObserver",class {observe(){} disconnect(){}});
- await act(()=>root.render(<CardTimeline card={{...card,request:"짧은 요청"}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={{...card,request:"짧은 요청"}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const request=container.querySelector('[data-card-entry="지시"]')!;
  const bubble=request.querySelector<HTMLElement>('[data-slot="chat-message-bubble"]')!;
  expect(request.querySelector('.v3-card-collapse-hint')).toBeNull();
@@ -72,7 +77,7 @@ it("folds a long request until it is expanded",async()=>{
  vi.spyOn(HTMLElement.prototype,"scrollHeight","get").mockReturnValue(240);
  vi.spyOn(HTMLElement.prototype,"clientHeight","get").mockReturnValue(60);
  const text=Array.from({length:8},(_,index)=>`긴 요청 문장 ${index+1}`).join("\n\n");
- await act(()=>root.render(<CardTimeline card={{...card,request:text}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={{...card,request:text}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const request=container.querySelector('[data-card-entry="지시"]')!;
  const bubble=request.querySelector<HTMLElement>('[data-slot="chat-message-bubble"]')!;
  expect(bubble.getAttribute("role")).toBe("button");
@@ -87,7 +92,7 @@ it("folds a long request until it is expanded",async()=>{
 
 it.each([false,true])("keeps short comments fully readable without an expand action (commentsOnly=%s)",async(commentsOnly)=>{
  vi.stubGlobal("ResizeObserver",class {observe(){} disconnect(){}});
- await act(()=>root.render(<CardTimeline card={card} detail={detail} commentsOnly={commentsOnly} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={card} detail={detail} commentsOnly={commentsOnly} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const comment=container.querySelector('[data-card-entry="커멘트"]')!;
  const bubble=comment.querySelector<HTMLElement>('[data-slot="chat-message-bubble"]')!;
  expect(comment.querySelector('.v3-card-collapse-hint')).toBeNull();
@@ -101,7 +106,7 @@ it.each([false,true])("only folds overflowing PAS comments (commentsOnly=%s)",as
  vi.spyOn(HTMLElement.prototype,"scrollHeight","get").mockReturnValue(240);
  vi.spyOn(HTMLElement.prototype,"clientHeight","get").mockReturnValue(60);
  const longComment={...detail.comments![0]!,body:Array.from({length:8},(_,index)=>`긴 후속 지시 문장 ${index+1}`).join("\n\n")};
- await act(()=>root.render(<CardTimeline card={card} detail={{...detail,comments:[longComment]}} commentsOnly={commentsOnly} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={card} detail={{...detail,comments:[longComment]}} commentsOnly={commentsOnly} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const comment=container.querySelector('[data-card-entry="커멘트"]')!;
  const bubble=comment.querySelector<HTMLElement>('[data-slot="chat-message-bubble"]')!;
  expect(bubble.getAttribute("aria-expanded")).toBe("false");
@@ -120,7 +125,7 @@ it("uses explicit session context for card body attachments and shows 403 withou
  const fetchMock=vi.fn(async(_input:RequestInfo|URL)=>new Response(null,{status:403}));
  vi.stubGlobal("fetch",fetchMock);
  const request=`![세션 첨부](${sessionUrl})`;
- await act(()=>root.render(<CardTimeline card={{...card,request}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={{...card,request}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const image=container.querySelector<HTMLImageElement>('[data-card-entry="지시"] img')!;
  expect(image.getAttribute("src")).toBe(sessionUrl);
  await act(async()=>{image.click();await new Promise(resolve=>setTimeout(resolve,0));});
@@ -134,7 +139,7 @@ it("uses explicit session context for card body attachments and shows 403 withou
 
 it("opens card body legacy attachments through card-scoped URLs",async()=>{
  const legacyCard={...card,attachments:[{nodeId:"worker one",path:"/incoming/manual.pdf",name:"manual.pdf",mimeType:"application/pdf"}]} as CardRow;
- await act(()=>root.render(<CardTimeline card={legacyCard} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={legacyCard} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const link=container.querySelector<HTMLAnchorElement>('[data-card-entry="지시"] .v3-card-report-thumbnails a')!;
  expect(link.getAttribute("href")).toBe("/api/attachments/files?nodeId=worker%20one&path=%2Fincoming%2Fmanual.pdf&context_type=card&context_id=card-1&download=true");
  await act(()=>link.click());
@@ -163,7 +168,7 @@ it("keeps report and comment attachments in their own card-scoped viewer lists a
  vi.stubGlobal("fetch",fetchMock);
  const report={...detail.reports[0]!,body:`[보고 파일](${reportFile})\n\n![보고 화면](${reportImage})`};
  const comment={...detail.comments![0]!,body:`![커멘트 화면](${commentImage})`};
- await act(()=>root.render(<CardTimeline card={card} detail={{...detail,reports:[report,detail.reports[1]!],comments:[comment]}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={card} detail={{...detail,reports:[report,detail.reports[1]!],comments:[comment]}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const reportRoot=container.querySelector('[data-report-id="markdown-report"]')!;
  const reportBubble=reportRoot.closest('[data-card-entry="보고"]')?.querySelector<HTMLElement>('[data-slot="chat-message-bubble"]')!;
  await act(()=>reportBubble.click());
@@ -202,7 +207,7 @@ it("keeps report and comment attachments in their own card-scoped viewer lists a
 });
 
 it("keeps server-projected card URLs in request, collapsed and expanded report, and comment markdown",async()=>{
- await act(()=>root.render(<CardTimeline card={card} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={card} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const source=(element:ParentNode|null)=>element?.querySelector<HTMLImageElement>("img")?.getAttribute("src");
  const request=container.querySelector('[data-card-entry="지시"]');
  expect(source(request)).toBe(cardUrl);
@@ -234,7 +239,7 @@ it("opens contextless legacy Markdown attachments in the current card context wh
  });
  vi.stubGlobal("fetch",fetchMock);
  const request=`[카드 파일](${contextlessLegacy})\n\n[세션 파일](${explicitLegacy})`;
- await act(()=>root.render(<CardTimeline card={{...card,request}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={{...card,request}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const requestEntry=container.querySelector('[data-card-entry="지시"]')!;
  const cardFileUrl=`${contextlessLegacy}&context_type=card&context_id=card-1`;
  // jsdom's attribute selector rejects this percent-encoded URL even on a single anchor.
@@ -263,7 +268,7 @@ const closeViewer=async()=>{await act(()=>document.body.querySelector<HTMLButton
 
 it("R2 uses the existing user bubble link tone for request, answer and user comment",async()=>{
  const body="[첨부](/api/attachments/tone/content)";
- await act(()=>root.render(<CardTimeline card={{...card,request:body}} detail={{...detail,questions:[{id:"q",text:body,options:null,answer:body,askedAt:card.createdAt,answeredAt:card.createdAt}],comments:[{...detail.comments![0]!,body}]}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={{...card,request:body}} detail={{...detail,questions:[{id:"q",text:body,options:null,answer:body,askedAt:card.createdAt,answeredAt:card.createdAt}],comments:[{...detail.comments![0]!,body}]}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  for(const entry of ["지시","답","커멘트"]){
   const link=container.querySelector(`[data-card-entry="${entry}"] a`)!;
   expect(link.classList.contains("text-white")).toBe(true);
@@ -280,7 +285,7 @@ it.each([503,"network"] as const)("R4 retries only the selected metadata after a
   return metadataResponse(String(input).includes("second")?"second":"first",String(input).includes("second")?"둘째.txt":"첫째.txt");
  });
  vi.stubGlobal("fetch",fetchMock);
- await act(()=>root.render(<CardTimeline card={{...card,request:"[첫 파일](/api/attachments/first/content)\n\n[둘째 파일](/api/attachments/second/content)"}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={{...card,request:"[첫 파일](/api/attachments/first/content)\n\n[둘째 파일](/api/attachments/second/content)"}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  await act(async()=>{container.querySelector<HTMLAnchorElement>('a')!.click();await new Promise(resolve=>setTimeout(resolve,0));});
  const retry=document.body.querySelector<HTMLButtonElement>('.chat-image-viewer-panel button');
  expect(document.body.querySelector('.chat-image-viewer-panel [role="status"]')?.textContent).toContain("첨부를 불러오지 못했습니다.");
@@ -295,7 +300,7 @@ it.each([503,"network"] as const)("R4 retries only the selected metadata after a
 
 it.each([401,403,404])("R4 keeps metadata %s terminal with no retry",async status=>{
  vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{status})));
- await act(()=>root.render(<CardTimeline card={{...card,request:"[첨부](/api/attachments/denied/content)"}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={{...card,request:"[첨부](/api/attachments/denied/content)"}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  await act(async()=>{container.querySelector<HTMLAnchorElement>('a')!.click();await new Promise(resolve=>setTimeout(resolve,0));});
  expect(document.body.querySelector('.chat-image-viewer-panel [role="status"]')?.textContent).toBe(status===404?"첨부를 찾을 수 없습니다.":"첨부를 읽을 수 없습니다.");
  expect(document.body.querySelector(".chat-image-viewer-panel button")).toBeNull();
@@ -306,7 +311,7 @@ it("R6 includes full, collapsed and shortcut reference links in display order",a
   const id=String(input).match(/attachments\/([^?]+)/)![1]!;return metadataResponse(id,`${id}.txt`);
  }));
  const request="[첫 파일][a]\n\n[둘 파일][]\n\n[셋 파일]\n\n[a]: /api/attachments/first/content\n[둘 파일]: /api/attachments/second/content\n[셋 파일]: /api/attachments/third/content\n\n`[코드][a]`";
- await act(()=>root.render(<CardTimeline card={{...card,request}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={{...card,request}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  await act(async()=>{container.querySelector<HTMLAnchorElement>('a')!.click();await new Promise(resolve=>setTimeout(resolve,0));});
  expect(document.body.querySelector(".chat-image-viewer-count")?.textContent).toBe("1/3");
  await act(async()=>{next().click();await new Promise(resolve=>setTimeout(resolve,0));});expect(title()).toBe("second.txt");
@@ -317,7 +322,7 @@ it("R7 opens the clicked legacy occurrence when the request also lists the same 
  vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{status:200,headers:{"content-length":"0"}})));
  const legacy="/api/attachments/files?nodeId=legacy-node&path=%2Fincoming%2Fnotes.txt";
  const value={...card,request:`[기존 파일](${legacy})`,attachments:[{nodeId:"legacy-node",path:"/incoming/notes.txt",name:"notes.txt",mimeType:"text/plain"}]};
- await act(()=>root.render(<CardTimeline card={value} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={value} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const trigger=container.querySelector<HTMLAnchorElement>('.v3-card-report-thumbnails a')!;
  await act(async()=>{trigger.click();await new Promise(resolve=>setTimeout(resolve,0));});
  expect(document.body.querySelector(".chat-image-viewer-count")?.textContent).toBe("2/2");
@@ -332,7 +337,7 @@ it("R7 opens the clicked legacy occurrence when the request also lists the same 
 it("R8 opens the existing loading surface before metadata resolves",async()=>{
  let resolve!: (response:Response)=>void;
  vi.stubGlobal("fetch",vi.fn(()=>new Promise<Response>(done=>{resolve=done;})));
- await act(()=>root.render(<CardTimeline card={{...card,request:"[첨부](/api/attachments/pending/content)"}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ await draw(()=>root.render(<CardTimeline card={{...card,request:"[첨부](/api/attachments/pending/content)"}} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  await act(()=>container.querySelector<HTMLAnchorElement>('a')!.click());
  expect(document.body.querySelector('.chat-image-viewer-panel [role="status"]')?.textContent).toBe("미리보기를 불러오는 중…");
  await act(async()=>{resolve(metadataResponse("pending","완료.txt"));await new Promise(done=>setTimeout(done,0));});
