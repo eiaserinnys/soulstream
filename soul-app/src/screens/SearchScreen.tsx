@@ -451,9 +451,9 @@ export function SearchScreen({
                   {item.searchMatch.excerpt}
                 </Text>
               ) : null}
-              {item.searchMatch.folderTitle ? (
+              {item.searchMatch.folderName ? (
                 <Text style={styles.sessionResultFolder} numberOfLines={1}>
-                  {translate('app-shell:searchScreen.folder')} {item.searchMatch.folderTitle}
+                  {translate('app-shell:searchScreen.folder')} {item.searchMatch.folderName}
                 </Text>
               ) : null}
             </View>
