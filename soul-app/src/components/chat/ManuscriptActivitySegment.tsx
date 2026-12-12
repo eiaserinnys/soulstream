@@ -134,7 +134,7 @@ function makeStyles(t: DesignTokens) {
       overflow: 'hidden',
     },
     ring: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       borderWidth: 2,
       borderRadius: t.radius.root,
       borderColor: t.colors.warning,
