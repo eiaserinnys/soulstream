@@ -1,3 +1,4 @@
+import { cardNowHistoryPage } from "./card_now_history.js";
 import { readRemainingCardDecision } from './card_remaining_evidence_reader.js';
 import type { CardCommand } from './state/card_decision_facts.js';
 import { cardServerEvidenceReader } from './card_server_evidence_reader.js';
@@ -185,8 +186,9 @@ export class CardControlPlaneService {
       this.repo.listCardStatusHistory(cardId),
     ]);
     return { card:Object.assign((await this.repo.projectCards([card],allowedFolderIds))[0]!,{
-      links:await readCardLinks(this.repoSql,cardId,allowedFolderIds) }),reports,questions,comments,sessions,descendantSessions,notes,nowHistory,statusHistory };
+      links:await readCardLinks(this.repoSql,cardId,allowedFolderIds) }),reports,questions,comments,sessions,descendantSessions,notes,nowHistory:nowHistory.items,statusHistory,nowHistoryTotal:nowHistory.total,nowHistoryCursor:nowHistory.cursor };
   }
+  getCardNowHistoryPage(cardId: string, cursor: string, limit: number) { return cardNowHistoryPage(this.repoSql,cardId,cursor,limit); }
   getCardAccessMeta(cardId: string) { return this.repo.getCardAccessMeta(cardId); }
   async getCardSummary(cardId: string, allowedFolderIds: readonly string[] | null = null) {
     const card=await this.repo.getCard(cardId);

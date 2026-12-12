@@ -1,3 +1,4 @@
+import { cardNowHistoryLatest } from "../card_now_history.js";
 import type { CardMutationSnapshot, CardRow, FolderRow, FolderSnapshot, FolderOperationRow, FolderOperationTargetKind, ProjectedCard, SqlClient, RepositorySql } from "./card_types.js";
 import { normalizeOperation } from "./card_models.js";
 import { projectCardActivity } from "../card_latest_activity.js";
@@ -168,19 +169,7 @@ export class CardRepositoryRead {
       WHERE card_id=${cardId} AND kind='note' ORDER BY created_at,id`;
     return this.projectSourceRows(cardId, rows);
   }
-  async listCardNowHistory(cardId:string) {
-    const rows=await this.sql<{id:string;payload_json:Record<string,unknown>;created_at:Date}[]>`SELECT id,payload_json,created_at FROM folder_operations
-      WHERE target_kind='card' AND target_id=${cardId} AND operation_type='update_card_now'
-      ORDER BY created_at DESC,id DESC LIMIT 20`;
-    return rows.reverse().map(({id,payload_json,created_at})=>({
-      id,
-      text:payload_json.text,
-      turn:payload_json.turn,
-      ask:payload_json.ask ?? null,
-      ...(payload_json.system != null && {system:payload_json.system}),
-      at:created_at.toISOString(),
-    }));
-  }
+  listCardNowHistory(cardId:string) { return cardNowHistoryLatest(this.sql,cardId); }
   /** 상태가 바뀐 기록만, nowHistory와 같은 정렬과 개수로 돌려준다. */
   async listCardStatusHistory(cardId:string) {
     const rows=await this.sql<StatusHistorySourceRow[]>`SELECT payload_json,actor_kind,actor_session_id,created_at FROM folder_operations

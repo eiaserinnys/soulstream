@@ -23,12 +23,14 @@ export interface CardItemEvidence {
   originalUrl?: string;
   availability?: "missing" | "unavailable";
 }
+export interface CardItemRevision { rev: number; result: string | null; evidence: CardItemEvidence[]; verdict?: CardVerdict; caveat: string | null; reportedAt: string | null }
 export interface CardCheckItem {
   id: number; title: string; state: "todo" | "doing" | "done" | "dropped"; result: string | null;
   evidence: CardItemEvidence[]; caveat: string | null; rev: number; confirmed: { at: string; rev: number } | null;
   fixOpen: number; reopened: string | null; from: { commentId: string; kind: "comment" | "spoken"; at: string } | null;
   createdAt: string; reportedAt: string | null; display: CardItemDisplay;
   check?: CardCheck | null; verdict?: CardVerdict;
+  revisions?: CardItemRevision[];
   machinePassed?: boolean;
   effectiveCheck?: CardCheck | null;
 }
@@ -72,6 +74,6 @@ export interface CardQuestion {
 export interface CardLinkedSession { sessionId: string; cardId: string | null; displayName: string | null; nodeId: string; agentId: string; status: import("@soulstream/wire-schema").SessionStatus; createdAt: string; callerSessionId: string | null; updatedAt: string
   agentName?: string | null; agentPortraitUrl?: string | null; lastActivity?: LastActivity | null;
   modelPreset?: string | null; modelLabel?: string | null; backend?: string | null; lastMessage?: LastChatMessage | null; sessionType?: "claude" | "llm" | null }
-export interface CardComment { id: string; cardId: string; authorKind: "user" | "agent"; authorId: string; sessionId: string | null; kind: "comment" | "spoken" | "note"; itemId?: number | null; questionId?: string | null; body: string; createdAt: string }
-export interface CardDetail { card: CardRow; reports: CardReport[]; questions: CardQuestion[]; sessions: CardLinkedSession[]; descendantSessions?: CardLinkedSession[]; comments?: CardComment[]; notes?: CardComment[]; nowHistory?: CardNowHistoryEntry[]; statusHistory?: CardStatusHistoryEntry[]; progress?: CardProgress; progressError?: boolean; progressLoading?: boolean }
+export interface CardComment { id: string; cardId: string; authorKind: "user" | "agent"; authorId: string; sessionId: string | null; kind: "comment" | "spoken" | "note"; itemId?: number | null; questionId?: string | null; body: string; createdAt: string; deliveredAt?: string | null }
+export interface CardDetail { card: CardRow; reports: CardReport[]; questions: CardQuestion[]; sessions: CardLinkedSession[]; descendantSessions?: CardLinkedSession[]; comments?: CardComment[]; notes?: CardComment[]; nowHistory?: CardNowHistoryEntry[]; nowHistoryTotal?: number; nowHistoryCursor?: string | null; statusHistory?: CardStatusHistoryEntry[]; progress?: CardProgress; progressError?: boolean; progressLoading?: boolean }
 export interface CardAssignment { folderId: string; nodeId: string; agentId: string; modelPreset: string }

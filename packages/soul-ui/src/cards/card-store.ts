@@ -4,7 +4,7 @@ import { retainEqualValue } from "../lib/structural-sharing";
 import { cardRequest, cardPath, cardMutationKey, confirmCardItem, fetchCards, CardApiError, type CardTranslate } from "./card-api";
 import { answeredQuestion, cardPatch, confirmItemPatch, createCardWrites, itemCommentPatch, statusPatch } from "./card-optimistic";
 import { toastManager } from "../components/ui/toast";
-import type { CardCheckItem, CardComment, CardDetail, CardRow } from "./card-types";
+import type { CardCheckItem, CardComment, CardDetail, CardNowHistoryEntry, CardRow } from "./card-types";
 import { toSessionSummary } from "../shared/mappers";
 import type { CardUpdatedStreamEvent, SessionCreatedStreamEvent, SessionUpdatedStreamEvent } from "../shared/stream-events";
 import type { CardProgress } from "../lib/pas-report-thread-core";
@@ -18,6 +18,10 @@ let observedReplay=0;
 let rowClock=0;
 const rowSequences=new Map<string,number>();
 const detailVersions=new Map<string,number>();
+const olderHistorySequences=new Map<string,number>();
+const historySelections=new Map<string,{ older:CardNowHistoryEntry[]; latest:CardNowHistoryEntry[]; result:CardNowHistoryEntry[] }>();
+const emptyHistory:CardNowHistoryEntry[]=[];
+let olderHistorySequence=0;
 let globalMembership:{ids:Set<string>;scopeRevision:number}|null=null;
 const markRow=(id:string)=>{rowSequences.set(id,++rowClock);};
 type ListedCardItem=Pick<CardCheckItem,"id"|"title"|"display"|"state"|"confirmed">;
@@ -39,9 +43,11 @@ export const wasCardDeltaApplied=(event:object)=>appliedDeltas.has(event);
 const ASSIGNEE_KEYS=["assigneeKind","assigneeAgentId","assigneeSessionId","nodeId","modelPreset"] as const;
 const placeInFolder=(folderIds:Record<string,string[]>,cardId:string,folderId:string)=>retainEqualValue(folderIds,Object.fromEntries(
   Object.entries(folderIds).map(([id,ids])=>[id,id===folderId?[...new Set([...ids,cardId])]:ids.filter(known=>known!==cardId)])));
+type OlderNowHistory = { items: CardNowHistoryEntry[]; nextCursor: string | null; status: "loading" | "ready" | "error"; error?: string };
 interface CardState {
   byId: Record<string, CardRow>; details: Record<string, CardDetail>; errors: Record<string, string>;
   pendingItemConfirmations: Record<string, Record<number, boolean>>;
+  olderNowHistory: Record<string, OlderNowHistory>;
   folderIds: Record<string, string[]>;
   localRevision: number;
   putCards(cards: readonly CardRow[], startedAt?: number): void;
@@ -50,6 +56,7 @@ interface CardState {
   markLocalChange(cardId?: string): void;
   loadFolder(folderId: string,t?:CardTranslate): Promise<void>;
   loadCard(id: string,t?:CardTranslate): Promise<CardDetail>;
+  loadOlderNowHistory(id: string,t?:CardTranslate): Promise<void>;
   mutate(id: string, suffix: string, body: object, method?: string,t?:CardTranslate): Promise<CardDetail>;
   execute(id:string,version:number,...screen:CardExecutionScreen):Promise<CardExecutionResult>;
   confirmItem(id:string,itemId:number,confirmed:boolean,t?:CardTranslate):Promise<CardRow>;
@@ -66,8 +73,24 @@ interface CardState {
   observeReplay(revision: number): void;
   reset(): void;
 }
+export const selectCardNowHistory = (state: CardState, id: string): CardNowHistoryEntry[] => {
+  const latest = state.details[id]?.nowHistory ?? emptyHistory;
+  const previous = state.olderNowHistory[id]?.items ?? emptyHistory;
+  const cached = historySelections.get(id);
+  if (cached?.older === previous && cached.latest === latest) return cached.result;
+  const latestIds = new Set(latest.map(item => item.id));
+  const seen = new Set<string>();
+  const older = previous.filter(item => {
+    if (latestIds.has(item.id) || seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+  const result = [...older, ...latest];
+  historySelections.set(id,{older:previous,latest,result});
+  return result;
+};
 export const useCardStore = create<CardState>((set,get) => ({
-  byId: {}, details: {}, errors: {}, pendingItemConfirmations:{}, folderIds: {}, localRevision: 0,
+  byId: {}, details: {}, errors: {}, pendingItemConfirmations:{}, olderNowHistory:{}, folderIds: {}, localRevision: 0,
   // 늦게 도착한 오래된 목록이 이미 최신인 행을 과거 상태로 되돌리지 않게 버전을 본다.
   putCards(cards, startedAt = ++rowClock) { set(s=>{
     let byId=s.byId,details=s.details;
@@ -131,6 +154,23 @@ export const useCardStore = create<CardState>((set,get) => ({
       return get().details[id]!;
     } catch(error) {
       set(s=>({errors:{...s.errors,[id]:error instanceof Error ? error.message : String(error)}})); throw error;
+    }
+  },
+  async loadOlderNowHistory(id,t) {
+    const previous = get().olderNowHistory[id];
+    if (previous?.status === "loading") return;
+    const cursor = previous ? previous.nextCursor : get().details[id]?.nowHistoryCursor;
+    if (!cursor) return;
+    const sequence = ++olderHistorySequence;
+    olderHistorySequences.set(id,sequence);
+    set(s=>({olderNowHistory:{...s.olderNowHistory,[id]:{items:previous?.items ?? [],nextCursor:cursor,status:"loading"}}}));
+    try {
+      const page = await cardRequest<{items:CardNowHistoryEntry[];nextCursor:string|null}>(cardPath(id)+"/now-history?cursor="+encodeURIComponent(cursor),"GET",undefined,undefined,t);
+      if (olderHistorySequences.get(id)!==sequence) return;
+      set(s=>({olderNowHistory:{...s.olderNowHistory,[id]:{items:[...page.items,...(s.olderNowHistory[id]?.items ?? [])],nextCursor:page.nextCursor,status:"ready"}}}));
+    } catch(error) {
+      if (olderHistorySequences.get(id)!==sequence) return;
+      set(s=>({olderNowHistory:{...s.olderNowHistory,[id]:{items:s.olderNowHistory[id]?.items ?? [],nextCursor:cursor,status:"error",error:error instanceof Error?error.message:String(error)}}}));
     }
   },
   async mutate(id,suffix,body,method="POST",t) {
@@ -347,7 +387,7 @@ export const useCardStore = create<CardState>((set,get) => ({
     observedReplay=revision;
     for(const id of Object.keys(get().byId))staleCards.set(id,++updateSequence);
   },
-  reset(){openCards.clear();for(const timer of sessionRefreshTimers.values())clearTimeout(timer);sessionRefreshTimers.clear();resetCardExecutions();pendingListUpdates.clear();staleCards.clear();rowSequences.clear();detailVersions.clear();writes.dispose();writes=createCardWrites(publishCard);rowClock=0;globalMembership=null;observedReplay=0;set({byId:{},details:{},errors:{},pendingItemConfirmations:{},folderIds:{},localRevision:0});},
+  reset(){openCards.clear();for(const timer of sessionRefreshTimers.values())clearTimeout(timer);sessionRefreshTimers.clear();resetCardExecutions();pendingListUpdates.clear();staleCards.clear();rowSequences.clear();detailVersions.clear();olderHistorySequences.clear();historySelections.clear();writes.dispose();writes=createCardWrites(publishCard);rowClock=0;globalMembership=null;observedReplay=0;set({byId:{},details:{},errors:{},pendingItemConfirmations:{},olderNowHistory:{},folderIds:{},localRevision:0});},
 }));
 
 function publishCard(cardId:string,incoming:CardRow){
