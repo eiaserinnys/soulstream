@@ -84,7 +84,12 @@ def prepare(page, ctx, items):
                  for sid, name, parent in ((OWNER, "담당자", None), (CHILD, "하위 수행자", OWNER))]
     page.route("**/api/sessions?**", lambda route: route.fulfill(json={"sessions": summaries, "total": len(summaries)}))
     page.goto(f"{ctx['base_url']}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
-    expect(page.get_by_role("button", name="작업 목록", exact=True)).to_be_enabled(timeout=120000)
+    task_button = page.get_by_role("button", name="작업 목록", exact=True)
+    try:
+        expect(task_button).to_be_enabled(timeout=20000)
+    except Exception:
+        page.reload(wait_until="domcontentloaded")
+        expect(task_button).to_be_enabled(timeout=120000)
     open_task_list(page)
     task_list(page).locator('[data-card-id="desk-2120"]').click()
     settled(page)
@@ -173,11 +178,12 @@ def three_panels(page, ctx):
     page.wait_for_timeout(400)
     narrow = measure(items)
     assert narrow["columns"] == 2, narrow
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-three-panels-1440-{ctx['theme']}.png"))
     page.set_viewport_size({"width": 1700, "height": 1000})
     page.wait_for_timeout(400)
     wide = measure(items)
     assert 560 <= wide["pane"] < 860 and wide["columns"] == 3, wide
-    page.screenshot(path=str(ctx["out"] / f"card2520-d-three-panels-{ctx['width']}-{ctx['theme']}.png"))
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-three-panels-1700-{ctx['theme']}.png"))
     note(ctx, three_panels={"1440": narrow, "1700": wide})
     return page.get_by_test_id("v3-card-workspace")
 
@@ -189,19 +195,24 @@ def compare(page, ctx):
     title.click()
     expect(title).to_have_attribute("aria-expanded", "true")
     expect(row(items, 1).locator(".v3-chronicle-item-body")).to_be_visible()
-    row(items, 2).locator(".v3-chronicle-item-revision", has_text="2판").click()
+    focus_after_title = page.evaluate("() => document.activeElement?.textContent?.trim()")
+    revision = row(items, 2).locator(".v3-chronicle-item-revision", has_text="2판")
+    revision.click()
     expect(row(items, 2).locator(".v3-chronicle-item-result")).to_have_text("2판에서 고친 결과입니다.")
     expect(row(items, 2).locator(".v3-chronicle-evidence-caption").first).to_have_text("2판 화면 첫째")
+    focus_after_revision = page.evaluate("() => document.activeElement?.textContent?.trim()")
     button = row(items, 2).locator(".v3-chronicle-item-compare")
     assert "2판 ⇄ 3판 비교" in button.inner_text()
     button.click()
     expect(button).to_have_attribute("aria-pressed", "true")
+    focus_after_compare = page.evaluate("() => document.activeElement?.textContent?.trim()")
     panel = row(items, 2).locator(".v3-chronicle-compare")
     expect(panel).to_contain_text("2판에서 고친 결과입니다.")
     expect(panel).to_contain_text("3판에서 고친 결과입니다.")
     panel.scroll_into_view_if_needed()
     page.wait_for_timeout(200)
     page.screenshot(path=str(ctx["out"] / f"card2520-d-compare-{ctx['width']}-{ctx['theme']}.png"))
+    note(ctx, compare_focus={"title": focus_after_title, "revision": focus_after_revision, "compare": focus_after_compare})
     return page.get_by_test_id("v3-card-workspace")
 
 
@@ -270,6 +281,7 @@ def viewer_compare(page, ctx):
     tile.click()
     dialog = page.get_by_role("dialog")
     expect(dialog).to_be_visible()
+    page.wait_for_function('() => Boolean(document.activeElement?.closest(\'[role="dialog"]\'))')
     toggle = dialog.locator(".v3-chronicle-viewer-actions button", has_text="2판 ⇄ 3판 비교")
     expect(toggle).to_have_count(1)
     toggle.click()
@@ -283,8 +295,66 @@ def viewer_compare(page, ctx):
     expect(page.get_by_role("dialog")).to_have_count(0)
     notice = detail(page).locator(".v3-card-target-notice")
     expect(notice).to_contain_text("대상: 2번")
-    note(ctx, target_notice=notice.inner_text())
+    focus_after_target = page.evaluate("""() => ({tag: document.activeElement?.tagName,
+      label: document.activeElement?.getAttribute('aria-label'), text: document.activeElement?.textContent?.trim().slice(0, 30)})""")
+    note(ctx, target_notice=notice.inner_text(), viewer_focus={"opened": "dialog", "after_target_action": focus_after_target})
     return page.get_by_test_id("v3-card-workspace")
+
+
+def fix_input(page, ctx):
+    items = prepare(page, ctx, [NO_EVIDENCE, REVISIONS])
+    target = row(items, 2).locator(".v3-card-check-item-target")
+    target.scroll_into_view_if_needed()
+    target.click()
+    notice = detail(page).locator(".v3-card-target-notice")
+    expect(notice).to_contain_text("대상: 2번")
+    editor = detail(page).locator(".v3-card-composer-slot textarea")
+    expect(editor).to_be_visible()
+    expect(editor).to_be_focused()
+    draft = "2판 화면의 오른쪽 여백을 조금 줄여 주세요."
+    editor.fill(draft)
+    expect(editor).to_have_value(draft)
+    page.evaluate("""() => document.querySelector('[data-item-id="2"]').scrollIntoView({block: 'start'})""")
+    page.wait_for_timeout(150)
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-fix-input-{ctx['width']}-{ctx['theme']}.png"))
+    note(ctx, fix_input={"notice": notice.inner_text(), "first_focus": "지시 입력", "value": draft})
+    return page.get_by_test_id("v3-card-workspace")
+
+
+def confirm_check(page, ctx):
+    items = prepare(page, ctx, [JUDGED])
+    page.route("**/api/cards/*/items/*/confirm", lambda route: None)
+    checkbox = row(items, 5).locator('[role="checkbox"]')
+    checkbox.scroll_into_view_if_needed()
+    checkbox.click()
+    page.wait_for_timeout(200)
+    state = checkbox.evaluate("""el => ({checked: el.getAttribute('aria-checked'),
+      disabled: el.getAttribute('aria-disabled'), focus: document.activeElement === el})""")
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-confirm-{ctx['width']}-{ctx['theme']}.png"))
+    note(ctx, confirm_check=state)
+    return page.get_by_test_id("v3-card-workspace")
+
+
+def components_sample(page, ctx):
+    prepare(page, ctx, [REVISIONS])
+    failed = []
+    page.on("response", lambda response: failed.append([response.status, response.url]) if response.status >= 400 else None)
+    page.route("**/api/sessions/components-review-manuscript/schedules",
+               lambda route: route.fulfill(json={"schedules": []}))
+    page.goto(f"{ctx['base_url']}/components", wait_until="domcontentloaded")
+    sample = page.get_by_test_id("chronicle-items-samples")
+    expect(sample).to_be_visible(timeout=120000)
+    sample.scroll_into_view_if_needed()
+    page.wait_for_timeout(400)
+    title = sample.locator('[data-item-id="21"] .v3-chronicle-item-title')
+    if title.get_attribute("aria-expanded") != "true": title.click()
+    expect(title).to_have_attribute("aria-expanded", "true")
+    page.wait_for_timeout(300)
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-components-{ctx['width']}-{ctx['theme']}.png"))
+    note(ctx, components={"items": sample.locator("[data-item-id]").count(),
+                          "expanded": title.get_attribute("aria-expanded"),
+                          "failed": failed[:12]})
+    return sample
 
 
 def narrow(page, ctx):
@@ -352,13 +422,27 @@ def scenario(probe):
     # The stacked evidence thumbnails overlap on purpose: each later thumbnail is drawn behind and inset.
     intended = ({"rule": "overlap", "selector": ".v3-chronicle-item-stack-tile",
                  "why": "의도한 겹침: 증거 스택 썸네일 셋을 겹쳐 놓은 시안 구조"},)
-    allowed = COVERED + CARD_DETAIL + existing + intended
+    floaters = ({"rule": "overlap",
+                 "selector": "[data-chronicle-scroll] [data-chapter], [data-chronicle-scroll] [data-chapter] *, "
+                             "[data-chronicle-scroll] .v3-card-check-item-row, [data-chronicle-scroll] .v3-card-check-item-row *, "
+                             "[data-chronicle-scroll] .v3-card-stream-seam, [data-chronicle-scroll] .v3-card-stream-seam *",
+                 "why": "의도한 덮음: 경과 부유 칩은 스크롤 보이는 영역 위에 떠 장과 확인 항목을 덮는다"},)
+    outside_sample = (
+        {"rule": "overlap", "selector": "#components-board > :not(:has(.v3-chronicle-samples)) button",
+         "why": "대상 밖 기존 결함: 검토 페이지의 기존 카드 작업대 샘플 단추 겹침"},
+        {"rule": "contrast", "selector": "#components-board .v3-components-label",
+         "why": "대상 밖 기존 결함: 검토 페이지 공용 샘플 설명 문구의 낮은 대비"},
+    )
+    allowed = COVERED + CARD_DETAIL + existing + intended + floaters
     for name, fn, widths, extra in [
             ("items-wide", wide, [1440], ()),
             ("items-three-panels", three_panels, [1440], CHAT_EDGE),
             ("items-compare", compare, [1440], ()),
             ("items-lightbox", lightbox, [1440], ()),
             ("items-viewer-compare", viewer_compare, [1440], ()),
+            ("items-fix-input", fix_input, [1440], ()),
+            ("items-confirm", confirm_check, [1440], ()),
+            ("items-components", components_sample, [1440, 390], outside_sample),
             ("14-focus", focus_state, [1440], ()),
             ("15-tab-escape", tab_escape, [1440], ()),
             ("16-long-narrow", narrow, [390], DRAWER),

@@ -38,6 +38,7 @@
   overflow-wrap: anywhere;
   cursor: pointer;
 }
+.v3-chronicle-item-row[data-item-display="confirmed"] .v3-chronicle-item-title { color: var(--v3-text-primary); }
 .v3-chronicle-item-title:disabled { cursor: default; }
 .v3-chronicle-item-title:focus-visible { outline: 2px solid var(--ring); outline-offset: var(--v3-space-1); border-radius: var(--radius-floor); }
 .v3-chronicle-item-sub { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--v3-space-1) var(--v3-space-2); color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); }
