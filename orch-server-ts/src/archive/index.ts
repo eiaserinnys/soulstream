@@ -6,6 +6,12 @@ import { ArchiveStorageError, sha256, validateKey } from "./object_store.js";
 import type { createArchiveStorageSettings } from "./settings.js";
 import { archiveColumns, eventSizes, readPart, restoreParts, saveUploading } from "./transfer_db.js";
 
+export { createArchiveThawService } from "./thaw_service.js";
+export type { ThawLimits, ThawResult, ThawService } from "./thaw_service.js";
+export { refreezeSession, refreezeThawedSessions } from "./refreeze.js";
+export type { RefreezeResult, RefreezeSweepOptions, RefreezeSweepResult, RefreezeSkipReason } from "./refreeze.js";
+export { deleteTraceRows, selectTraceRows, TRACE_EVENT_TYPES } from "./trace_rows.js";
+export type { ArchiveRange } from "./trace_rows.js";
 export { purgeArchiveDeletions, type ArchiveDeletionPurgeOptions, type ArchiveDeletionPurgeResult } from "./purge.js";
 
 type Storage = Pick<ReturnType<typeof createArchiveStorageSettings>, "resolve" | "resolveActive">;
