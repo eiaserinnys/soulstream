@@ -4185,7 +4185,7 @@
     "name": "reply_to_external_request"
   },
   {
-    "description": "담당 항목을 doing, done, dropped로 알립니다. 끝나거나 빼면 result에 결과나 까닭 한 줄(80자까지)을 쓰고 evidence에 캡처와 링크를 넷까지 답니다(설명 40자까지). 못 본 것은 caveat(60자까지)에 적습니다. 사용자가 확인한 항목을 고칠 때는 reopen_reason(80자까지)이 필요합니다. 커밋, 경로, URL 같은 식별자는 노트에 적습니다.",
+    "description": "담당 항목을 doing, done, dropped로 알립니다. 끝나거나 빼면 result에 결과나 까닭 한 줄(80자까지)을 쓰고 evidence에 캡처와 링크를 넷까지 답니다(설명 40자까지). 못 본 것은 caveat(60자까지)에 적습니다. 사용자가 확인한 항목을 고칠 때는 reopen_reason(80자까지)이 필요합니다. 눈으로 보는 항목(eye, taste)을 증거 없이 완료하거나 직전과 같은 증거로 다시 완료할 때는 no_new_evidence_reason(80자까지)에 까닭을 한 줄로 적습니다. 커밋, 경로, URL 같은 식별자는 노트에 적습니다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -4279,6 +4279,11 @@
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991,
           "type": "integer"
+        },
+        "no_new_evidence_reason": {
+          "description": "새 증거 없이 완료를 다시 보고하는 까닭 한 줄. 80자까지",
+          "maxLength": 80,
+          "type": "string"
         },
         "reopen_reason": {
           "type": "string"
