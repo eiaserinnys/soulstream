@@ -1,12 +1,20 @@
 """카드 #1961: 상주 세션 보고, 새 세션 시트, 검색 결과를 세 폭에서 같은 표본으로 찍고 화면이 섰는지 본다."""
 from __future__ import annotations
 
+import json
+
 from playwright.sync_api import Page
 
 from parity_harness import FRAMES, Run, capture_area, visible
 
 NEW_SESSION = "section=dialogues&sample=session-create&reasonSample=model&effortSample=1&safeArea=fixture"
 SEARCH = "section=entryShell&safeArea=fixture&searchSample=1"
+ARCHIVED_ROW = "section=rows"
+ARCHIVE_THAWING = "section=entryShell&safeArea=fixture&timelineSample=thawing"
+ARCHIVE_UNAVAILABLE = "section=entryShell&safeArea=fixture&timelineSample=unavailable"
+THAW_TEXT = "보관된 기록을 불러오는 중"
+UNAVAILABLE_TEXT = "보관된 도구 기록을 불러오지 못했습니다. 대화는 그대로 보입니다."
+RETENTION_TEXT = "도구 출력은 최근 7일 것만 검색됩니다"
 
 
 def open_results(page: Page, frame: str, width: int) -> None:
@@ -26,9 +34,48 @@ def open_new_session(page: Page, frame: str, width: int) -> None:
     page.wait_for_timeout(900)
 
 
+def open_archived_row(page: Page, frame: str, width: int) -> None:
+    chip = page.get_by_test_id("session-card-archived-chip").filter(visible=True).first
+    chip.evaluate("""element => {
+      let node = element.parentElement;
+      while (node && node !== document.body) {
+        const style = getComputedStyle(node);
+        if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 4) {
+          node.scrollTop += element.getBoundingClientRect().top - node.getBoundingClientRect().top - 160;
+          return;
+        }
+        node = node.parentElement;
+      }
+      element.scrollIntoView({ block: 'center' });
+    }""")
+    page.wait_for_timeout(800)
+
+
+def open_search_retention(page: Page, frame: str, width: int) -> None:
+    page.route("**/api/admin/settings/search-index-retention", lambda route: route.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({"value": {"toolIndexRetentionDays": 7}, "version": 0, "source": "settings"})))
+    open_results(page, frame, width)
+
+
+def open_archive_chat(page: Page, frame: str) -> None:
+    if frame == "phone":
+        page.get_by_test_id("phone-tab-FeedTab").click()
+        page.wait_for_timeout(900)
+    page.get_by_text("공개 예시 세션 10", exact=True).first.click()
+    page.wait_for_timeout(1500)
+
+
 AREAS = (
     ("session-new", NEW_SESSION, open_new_session, "succession-selection-effort"),
     ("session-search-results", SEARCH, open_results, "search-message-result"),
+    ("session-archived", ARCHIVED_ROW, open_archived_row, "session-card-archived-chip"),
+    ("session-search-retention", SEARCH, open_search_retention, "search-retention-notice"),
+)
+
+ARCHIVE_AREAS = (
+    ("session-chat-thawing", ARCHIVE_THAWING, THAW_TEXT),
+    ("session-chat-unavailable", ARCHIVE_UNAVAILABLE, UNAVAILABLE_TEXT),
 )
 
 
@@ -37,5 +84,12 @@ def capture_all(run: Run) -> None:
         def act(page: Page, frame: str, width: int, action=action, ready=ready, area=area) -> None:
             action(page, frame, width)
             run.check(f"{frame}: {area} shows {ready}", visible(page, page.get_by_test_id(ready)), ready)
+
+        capture_area(run, area, FRAMES, act, section=section)
+    for area, section, text in ARCHIVE_AREAS:
+        def act(page: Page, frame: str, width: int, text=text, area=area) -> None:
+            open_archive_chat(page, frame)
+            run.check(f"{frame}: {area} shows the archive state",
+                      visible(page, page.get_by_text(text, exact=True).filter(visible=True).first), text)
 
         capture_area(run, area, FRAMES, act, section=section)

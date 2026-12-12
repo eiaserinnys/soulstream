@@ -19,41 +19,26 @@ import type { SoulSSEEvent } from "@shared/types";
 import { useChatStore, useChatStoreApi } from "../../stores/chat-store-scope";
 import { diag } from "../../lib/diag";
 import { hasFilledHistoryViewport } from "./ChatView.viewport-geometry";
+import {
+  ARCHIVE_THAW_TIMEOUT_MS,
+  fetchHistoryPage,
+  waitForArchiveRetry,
+  type HistoricalMessage,
+  type HistoryPageResult,
+} from "./messageHistoryArchive";
 
-/** 초기 로드 / prepend 페이지 크기 (soul-app ChatBody.tsx:43과 동기화 — atom 88d8c640) */
-export const HISTORY_PAGE_SIZE = 100;
+export {
+  ARCHIVE_THAW_TIMEOUT_MS,
+  CHAT_HISTORY_EVENT_TYPES,
+  HISTORY_PAGE_SIZE,
+  archiveRetryDelayMs,
+  buildHistoryPageUrl,
+  waitForArchiveRetry,
+  type HistoricalMessage,
+} from "./messageHistoryArchive";
+
 /** 화면을 채운 뒤 reverse scroll을 바로 재개할 수 있게 남기는 여유. */
 export const VIEWPORT_FILL_MARGIN_PX = 200;
-
-/**
- * Chat transcript가 생성하거나 상태를 해소하는 timeline 타입만 요청한다.
- * thinking은 라이브 표시에는 쓰이지만 과거 transcript 복원에서는 제외한다.
- * 원문 payload가 큰 고빈도 thinking/context/realtime 행이 페이지·응답 byte 예산을
- * 잠식하지 않게 하는 것이 이 서버-side projection의 목적이다.
- */
-export const CHAT_HISTORY_EVENT_TYPES = [
-  "user_message",
-  "intervention_sent",
-  "session_notification",
-  "assistant_message",
-  "turn_summary",
-  "debug",
-  "generation_started",
-  "report_timeline",
-  "report_timeline_question_closed",
-  "tool_start",
-  "tool_result",
-  "error",
-  "assistant_error",
-  "system_message",
-  "compact",
-  "input_request",
-  "input_request_expired",
-  "input_request_responded",
-  "tool_approval_requested",
-  "tool_approval_resolved",
-  "away_summary",
-] as const;
 
 export type HistoryLoadBlockReason = "error";
 export type HistoryRequestSource = "automatic" | "manual";
@@ -63,22 +48,6 @@ export type HistoryPageOutcome =
   | "reachedTop"
   | "failed"
   | "stale";
-
-/** 서버 응답의 단일 메시지 (soul_common.db.session_db.read_timeline) */
-export interface HistoricalMessage {
-  id: number;
-  parent_event_id: number | null;
-  event_type: string;
-  payload: Record<string, unknown>;
-  /** ISO8601 timestamp */
-  created_at: string;
-}
-
-interface TimelineResponse {
-  messages: HistoricalMessage[];
-  /** 다음 페이지 커서 (ISO timestamp). null이면 더 이상 과거 메시지 없음 */
-  next_cursor: string | null;
-}
 
 interface FillRun {
   generation: HistoryGeneration;
@@ -113,8 +82,14 @@ export interface UseMessageHistoryBufferResult {
   reachedTop: boolean;
   canLoadOlder: boolean;
   blockedReason: HistoryLoadBlockReason | null;
+  /** 보관 기록을 되살리는 중(202)이라 같은 요청을 기다렸다 다시 보내는 상태. */
+  thawing: boolean;
+  /** 저장소에 닿지 못해 보관된 도구 기록을 읽지 못한 상태(대화는 그대로 보인다). */
+  archiveUnavailable: boolean;
   /** startReached/자동 채움/수동 재시도의 단일 controller 진입점. */
   requestOlder: (source?: HistoryRequestSource) => void;
+  /** 보관 불가 뒤 timeline을 처음부터 다시 받는다. */
+  retryFromStart: () => void;
   /** scroller bind/items commit/list height 변경이 공유하는 geometry 재평가 경로. */
   notifyViewportGeometry: () => void;
 }
@@ -131,38 +106,6 @@ export function toSSEEvent(m: HistoricalMessage): { event: SoulSSEEvent; eventId
   return { event, eventId: m.id };
 }
 
-export function buildHistoryPageUrl(
-  sessionId: string,
-  before: string | null,
-  includeTurnUsage = false,
-): string {
-  const eventTypes = includeTurnUsage
-    ? [...CHAT_HISTORY_EVENT_TYPES, "context_usage", "complete"]
-    : CHAT_HISTORY_EVENT_TYPES;
-  const qs = new URLSearchParams({
-    limit: String(HISTORY_PAGE_SIZE),
-    event_types: eventTypes.join(","),
-  });
-  if (before !== null) qs.set("before", before);
-  return `/api/sessions/${encodeURIComponent(sessionId)}/timeline?${qs}`;
-}
-
-async function fetchHistoryPage(
-  sessionId: string,
-  before: string | null,
-  signal: AbortSignal,
-  includeTurnUsage: boolean,
-): Promise<TimelineResponse> {
-  const response = await fetch(buildHistoryPageUrl(sessionId, before, includeTurnUsage), {
-    credentials: "include",
-    signal,
-  });
-  if (!response.ok) {
-    throw new Error(`timeline request failed: ${response.status}`);
-  }
-  return (await response.json()) as TimelineResponse;
-}
-
 export function useMessageHistoryBuffer(
   sessionId: string | null,
   scrollerRef: RefObject<HTMLElement | null>,
@@ -175,6 +118,8 @@ export function useMessageHistoryBuffer(
   const [reachedTop, setReachedTop] = useState(false);
   const [blockedReason, setBlockedReason] =
     useState<HistoryLoadBlockReason | null>(null);
+  const [thawing, setThawing] = useState(false);
+  const [archiveUnavailable, setArchiveUnavailable] = useState(false);
 
   // activeRequestRef가 in-flight의 유일한 동기 정본이다. state는 표시용 projection이다.
   const reachedTopRef = useRef(false);
@@ -252,14 +197,34 @@ export function useMessageHistoryBuffer(
     activeRequestRef.current = requestOwner;
     run.requestedScrollHeight = scrollerRef.current?.scrollHeight ?? null;
     setLoading(true);
+    let thawStartedAt: number | null = null;
     try {
-      const data = await fetchHistoryPage(
-        generation.sessionId,
-        before,
-        abortController.signal,
-        includeTurnUsage,
-      );
-      if (!isActiveGeneration(generation)) return "stale";
+      let result: HistoryPageResult;
+      for (;;) {
+        result = await fetchHistoryPage(
+          generation.sessionId,
+          before,
+          abortController.signal,
+          includeTurnUsage,
+        );
+        if (result.kind === "page") break;
+        if (!isActiveGeneration(generation)) return "stale";
+        thawStartedAt ??= Date.now();
+        if (Date.now() - thawStartedAt >= ARCHIVE_THAW_TIMEOUT_MS) {
+          fillRunRef.current = null;
+          updateBlockedReason("error");
+          diag("history", "viewport fill archive thaw timed out", {
+            sessionId: generation.sessionId,
+          });
+          return "failed";
+        }
+        setThawing(true);
+        await waitForArchiveRetry(result.retryAfterMs, abortController.signal);
+        if (!isActiveGeneration(generation)) return "stale";
+      }
+      setThawing(false);
+      const data = result.page;
+      if (result.archiveUnavailable) setArchiveUnavailable(true);
 
       const messages = Array.isArray(data.messages) ? data.messages : [];
       const nextCursor = data.next_cursor ?? null;
@@ -328,7 +293,10 @@ export function useMessageHistoryBuffer(
       // 늦은 finally는 새 generation/request의 owner와 일치하지 않는다.
       if (activeRequestRef.current === requestOwner) {
         activeRequestRef.current = null;
-        if (isActiveGeneration(generation)) setLoading(false);
+        if (isActiveGeneration(generation)) {
+          setLoading(false);
+          setThawing(false);
+        }
       }
     }
   }, [chatStore, includeTurnUsage, isActiveGeneration, scrollerRef, updateBlockedReason, updateReachedTop]);
@@ -370,6 +338,31 @@ export function useMessageHistoryBuffer(
     if (generation !== null) beginFillRun(generation, source);
   }, [activationTarget, beginFillRun, resolveCommittedGeneration]);
 
+  const retryFromStart = useCallback(() => {
+    const generation = resolveCommittedGeneration(activationTarget);
+    if (generation === null || activeRequestRef.current !== null) return;
+    initialPageLoadedRef.current = false;
+    nextCursorRef.current = null;
+    reachedTopRef.current = false;
+    setReachedTop(false);
+    updateBlockedReason(null);
+    setArchiveUnavailable(false);
+    chatStore.getState().setHistoryCursor({
+      sessionId: generation.sessionId,
+      historyResetVersion: generation.historyResetVersion,
+      nextCursor: null,
+      initialPageLoaded: false,
+      reachedTop: false,
+    });
+    beginFillRun(generation, "manual");
+  }, [
+    activationTarget,
+    beginFillRun,
+    chatStore,
+    resolveCommittedGeneration,
+    updateBlockedReason,
+  ]);
+
   const notifyViewportGeometry = useCallback(() => {
     const generation = resolveCommittedGeneration(activationTarget);
     if (generation === null || activeRequestRef.current !== null) return;
@@ -410,6 +403,8 @@ export function useMessageHistoryBuffer(
     staleRequest?.abortController.abort();
     fillRunRef.current = null;
     setLoading(false);
+    setThawing(false);
+    setArchiveUnavailable(false);
 
     const configuredHistory = configuredHistoryRef.current;
     const configurationChanged = activationTarget.sessionId === null
@@ -470,7 +465,10 @@ export function useMessageHistoryBuffer(
     reachedTop,
     canLoadOlder: initialPageLoadedRef.current && nextCursorRef.current !== null,
     blockedReason,
+    thawing,
+    archiveUnavailable,
     requestOlder,
+    retryFromStart,
     notifyViewportGeometry,
   };
 }

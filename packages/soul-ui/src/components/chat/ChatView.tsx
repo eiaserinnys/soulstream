@@ -942,16 +942,21 @@ function ChatViewContent({
       const status = transcriptFallback ?? <ChatHistoryStatus
         loading={history.loading}
         blockedReason={history.blockedReason}
-        onRetry={requestOlderManually}
+        thawing={history.thawing}
+        archiveUnavailable={history.archiveUnavailable}
+        onRetry={history.archiveUnavailable ? history.retryFromStart : requestOlderManually}
       />;
       return presentation === "manuscript" ? <div data-slot="chat-manuscript-list-header" className="flow-root pt-6">{status}</div> : status;
     },
     [
       presentation,
       transcriptFallback,
+      history.archiveUnavailable,
       history.blockedReason,
       history.canLoadOlder,
       history.loading,
+      history.retryFromStart,
+      history.thawing,
       requestOlderManually,
     ],
   );
@@ -1005,14 +1010,16 @@ function ChatViewContent({
       {timelineItems.length === 0 && (history.loading ? (
         // 보이는 행이 0개인 첫 로딩은 머리 자리 한 줄이 아니라 대화 목록 영역을 채우는 부품으로 기다린다.
         <div data-slot="chat-transcript-fill" className="flex min-h-0 flex-1 flex-col">
-          <FrameLoading label={t("ui.chat.loading")} />
+          <FrameLoading label={t(history.thawing ? "ui.chat.archiveThawing" : "ui.chat.loading")} />
         </div>
       ) : (
         <div className={transcriptFallbackLayout === "fill" ? "flex min-h-0 flex-1 flex-col" : "contents"}>
           <ChatHistoryStatus
             loading={false}
             blockedReason={history.blockedReason}
-            onRetry={requestOlderManually}
+            thawing={history.thawing}
+            archiveUnavailable={history.archiveUnavailable}
+            onRetry={history.archiveUnavailable ? history.retryFromStart : requestOlderManually}
           />
           {history.blockedReason === null && (
             <div className="p-5 text-center text-muted-foreground text-sm">

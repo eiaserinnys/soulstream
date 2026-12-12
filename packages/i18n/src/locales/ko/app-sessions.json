@@ -4,7 +4,9 @@
     "needsReview": "검수 필요",
     "reviewButton": "검수 필요",
     "acknowledgeResult": "검수 결과 확인",
-    "acknowledgeHint": "이 세션의 결과를 확인한 것으로 표시합니다"
+    "acknowledgeHint": "이 세션의 결과를 확인한 것으로 표시합니다",
+    "historyArchived": "기록 보관됨",
+    "historyArchivedHint": "처음 열 때 잠시 걸릴 수 있습니다"
   },
   "reviewAcknowledge": {
     "networkError": "네트워크 오류",
@@ -36,6 +38,7 @@
   },
   "search": {
     "includeScope": "포함 범위",
+    "retentionNotice": "도구 출력은 최근 {{days}}일 것만 검색됩니다",
     "include": "{{label}} 포함",
     "clearFilter": "{{label}} 필터 해제",
     "backend": "백엔드",

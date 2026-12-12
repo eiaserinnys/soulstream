@@ -81,6 +81,10 @@ export function makeSearchScreenStyles(t: DesignTokens) {
       color: t.colors.textMuted,
       ...t.foundation.typography.label,
     },
+    retentionNotice: {
+      color: t.colors.textMuted,
+      ...t.foundation.typography.label,
+    },
     loading: { padding: t.spacing.xl },
     more: {
       minHeight: t.foundation.minHeight.primary,

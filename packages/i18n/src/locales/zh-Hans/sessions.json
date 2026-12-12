@@ -64,6 +64,8 @@
   "folderDescriptionSaved": "文件夹说明已保存。",
   "folderInfoMissing": "找不到此会话的文件夹信息。",
   "folderSettings": "文件夹设置",
+  "historyArchived": "记录已归档",
+  "historyArchivedHint": "首次打开时可能需要稍等片刻",
   "historyLoadFailed": "无法加载更多会话。",
   "historyTruncated": "记录过长，较早的编辑已省略。",
   "home": "首页",

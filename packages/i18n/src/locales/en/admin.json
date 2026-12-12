@@ -220,6 +220,7 @@
     "cancelError": "The previous search may still be stopping. Try again shortly.",
     "semanticUnavailable": "Semantic search is unavailable. Showing text matches only.",
     "semanticLimited": "Semantic search is limited. Text matches are included.",
+    "toolRetentionNotice": "Only tool output from the last {{days}} days is searched",
     "title": "Search session history",
     "placeholder": "Enter a search term…",
     "scope": "Search scope",

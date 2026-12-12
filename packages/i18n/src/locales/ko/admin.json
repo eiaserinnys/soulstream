@@ -220,6 +220,7 @@
     "cancelError": "검색 요청 정리가 지연될 수 있습니다. 잠시 후 다시 검색해 주세요.",
     "semanticUnavailable": "의미 검색 설정을 사용할 수 없어 원문 검색만 표시합니다.",
     "semanticLimited": "의미 검색이 제한되어 원문 검색 결과를 함께 표시합니다.",
+    "toolRetentionNotice": "도구 출력은 최근 {{days}}일 것만 검색됩니다",
     "title": "세션 기록 검색",
     "placeholder": "검색어를 입력하세요...",
     "scope": "검색 포함 범위",

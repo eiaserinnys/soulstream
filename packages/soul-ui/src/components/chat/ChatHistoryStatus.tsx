@@ -5,6 +5,8 @@ import type { HistoryLoadBlockReason } from "./useMessageHistoryBuffer";
 interface ChatHistoryStatusProps {
   loading: boolean;
   blockedReason: HistoryLoadBlockReason | null;
+  thawing?: boolean;
+  archiveUnavailable?: boolean;
   onRetry: () => void;
 }
 
@@ -15,6 +17,8 @@ interface ChatHistoryStatusProps {
 export function ChatHistoryStatus({
   loading,
   blockedReason,
+  thawing = false,
+  archiveUnavailable = false,
   onRetry,
 }: ChatHistoryStatusProps) {
   const { t } = useTranslation();
@@ -31,6 +35,28 @@ export function ChatHistoryStatus({
         </button>
       </div>
     );
+  }
+
+  if (archiveUnavailable) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-1 px-12 py-2">
+        <p className="text-center text-sm text-muted-foreground">
+          {t("ui.chat.archiveUnavailable")}
+        </p>
+        <button
+          type="button"
+          disabled={loading}
+          onClick={onRetry}
+          className="rounded-full border border-glass-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:cursor-wait disabled:opacity-60"
+        >
+          {t("ui.common.retry")}
+        </button>
+      </div>
+    );
+  }
+
+  if (thawing) {
+    return <FrameLoading inline label={t("ui.chat.archiveThawing")} />;
   }
 
   if (loading) {

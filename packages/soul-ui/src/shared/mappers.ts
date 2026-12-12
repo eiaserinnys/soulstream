@@ -36,6 +36,9 @@ export function toSessionSummary(raw: Record<string, unknown>): SessionSummary {
     bindingWarnings: normalizeSessionBindingWarnings(
       raw.binding_warnings ?? raw.bindingWarnings,
     ),
+    ...(raw.history_archived === undefined && raw.historyArchived === undefined
+      ? {}
+      : { historyArchived: (raw.history_archived ?? raw.historyArchived) === true }),
     eventCount: (raw.event_count ?? raw.eventCount ?? 0) as number,
     createdAt: (raw.created_at ?? raw.createdAt) as string | undefined,
     updatedAt: (raw.updated_at ?? raw.updatedAt) as string | undefined,

@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Animated,
   FlatList,
+  Text,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -75,7 +76,10 @@ interface Props {
   historyLoading: boolean;
   reachedTop: boolean;
   hasFetchError: boolean;
+  archiveThawing: boolean;
+  archiveUnavailable: boolean;
   retryFromError: () => void;
+  retryArchiveFromStart: () => void;
   mvcpEnabled: boolean;
   highlightedItemKey?: string | null;
   onContentSizeChange: (height: number) => void;
@@ -109,7 +113,10 @@ export const ChatEventList = memo(function ChatEventList({
   historyLoading,
   reachedTop,
   hasFetchError,
+  archiveThawing,
+  archiveUnavailable,
   retryFromError,
+  retryArchiveFromStart,
   mvcpEnabled,
   highlightedItemKey = null,
   onContentSizeChange,
@@ -121,6 +128,7 @@ export const ChatEventList = memo(function ChatEventList({
   onOpenReportCard,
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const [activeSelection, setActiveSelection] = useState<{
     eventKey: string;
     model: MessageSelectionModel;
@@ -191,9 +199,19 @@ export const ChatEventList = memo(function ChatEventList({
         historyLoading && !reachedTop ? (
           <View style={styles.footerLoader}>
             <ActivityIndicator color={accentColor} />
+            {archiveThawing ? (
+              <Text style={styles.footerLoaderText}>
+                {translate('app-chat:history.archiveThawing')}
+              </Text>
+            ) : null}
           </View>
         ) : hasFetchError && !reachedTop ? (
           <HistoryFetchError onRetry={retryFromError} />
+        ) : archiveUnavailable ? (
+          <HistoryFetchError
+            message={translate('app-chat:history.archiveUnavailable')}
+            onRetry={retryArchiveFromStart}
+          />
         ) : null
       }
     />

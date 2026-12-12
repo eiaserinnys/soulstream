@@ -147,7 +147,8 @@ test('채팅 목록의 가상화 창은 windowSize 11, 첫 렌더 15건이다', 
   const screen = render(
     <ChatEventList flatListRef={createRef()} items={[]} session={undefined} sessionId="u13" api={null}
       styles={{} as never} accentColor="#000" requestOlder={jest.fn()} onScroll={jest.fn()} onScrollBeginDrag={jest.fn()}
-      historyLoading={false} reachedTop hasFetchError={false} retryFromError={jest.fn()} mvcpEnabled
+      historyLoading={false} reachedTop hasFetchError={false} retryFromError={jest.fn()}
+      archiveThawing={false} archiveUnavailable={false} retryArchiveFromStart={jest.fn()} mvcpEnabled
       onContentSizeChange={jest.fn()} />,
   );
 

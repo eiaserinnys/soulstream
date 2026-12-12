@@ -220,6 +220,7 @@
     "cancelError": "清理搜索请求可能需要一点时间。请稍后再搜索。",
     "semanticUnavailable": "语义搜索配置不可用，仅显示原文搜索结果。",
     "semanticLimited": "语义搜索受限，同时显示原文搜索结果。",
+    "toolRetentionNotice": "仅搜索最近 {{days}} 天的工具输出",
     "title": "搜索会话记录",
     "placeholder": "输入搜索词…",
     "scope": "搜索范围",

@@ -17,6 +17,35 @@ import {
 // 한 번에 가져올 메시지 페이지 크기. 화면 분량 대비 부족하면 사용자 스크롤 시
 // 보충 로딩이 시각적으로 노출되므로 1.5~2 화면 분량을 목표로 한다.
 const HISTORY_PAGE_SIZE = 100;
+/** 처음 202를 받은 때부터 이만큼 지나도 202면 기존 이력 실패로 바꾼다. */
+const ARCHIVE_THAW_TIMEOUT_MS = 120_000;
+const ARCHIVE_RETRY_MIN_MS = 1_000;
+const ARCHIVE_RETRY_MAX_MS = 10_000;
+
+function archiveRetryDelayMs(value: unknown): number {
+  const ms = typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : ARCHIVE_RETRY_MIN_MS;
+  return Math.min(ARCHIVE_RETRY_MAX_MS, Math.max(ARCHIVE_RETRY_MIN_MS, ms));
+}
+
+function waitForArchiveRetry(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error('aborted'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('aborted'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 export interface UseChatHistoryPaginationDeps {
   /** API 클라이언트 (없으면 fetch 발사 안 함). */
@@ -68,8 +97,14 @@ export interface UseChatHistoryPaginationResult {
   historyLoadingRef: { current: boolean };
   /** 자동 retry 1회까지 실패해 사용자 재시도가 필요한 상태. */
   hasFetchError: boolean;
+  /** 보관 기록을 되살리는 중(202)이라 같은 요청을 기다렸다 다시 보내는 상태. */
+  archiveThawing: boolean;
+  /** 저장소에 닿지 못해 보관된 도구 기록을 읽지 못한 상태(대화는 그대로 보인다). */
+  archiveUnavailable: boolean;
   /** 현재 cursor에서 사용자 수동 재시도를 시작한다. */
   retryFromError: () => void;
+  /** 보관 불가 뒤 timeline을 처음부터 다시 받는다. */
+  retryArchiveFromStart: () => void;
 }
 
 export function useChatHistoryPagination(
@@ -103,6 +138,8 @@ export function useChatHistoryPagination(
   // HistoryFetchError(에러 + 재시도 버튼)를 표시할지 결정하는 신호. 자연 재시도 경로 성공 시
   // try success branch가 자동으로 false로 reset.
   const [hasFetchError, setHasFetchError] = useState(false);
+  const [archiveThawing, setArchiveThawing] = useState(false);
+  const [archiveUnavailable, setArchiveUnavailable] = useState(false);
 
   const historyLoadingRef = useRef(false);
   // Detect a cursor cycle within this session/auth/snapshot owner. Comparing only with the
@@ -192,10 +229,30 @@ export function useChatHistoryPagination(
         if (timelineEventTypes !== undefined) {
           params.eventTypes = [...timelineEventTypes];
         }
-        const res = await api.getTimeline(requestSessionId, params);
-        if (!isActiveHistoryRequest(requestGeneration, requestAuthScope, requestSessionId, controller)) {
-          return;
+        let res: MessagesResponse;
+        let thawStartedAt: number | null = null;
+        for (;;) {
+          res = await api.getTimeline(requestSessionId, params);
+          if (!isActiveHistoryRequest(requestGeneration, requestAuthScope, requestSessionId, controller)) {
+            return;
+          }
+          if (res.code !== 'SESSION_ARCHIVE_THAWING') break;
+          thawStartedAt ??= Date.now();
+          if (Date.now() - thawStartedAt >= ARCHIVE_THAW_TIMEOUT_MS) {
+            setHasFetchError(true);
+            return;
+          }
+          setArchiveThawing(true);
+          await waitForArchiveRetry(
+            archiveRetryDelayMs(res.retryAfterMs),
+            controller?.signal,
+          );
+          if (!isActiveHistoryRequest(requestGeneration, requestAuthScope, requestSessionId, controller)) {
+            return;
+          }
         }
+        setArchiveThawing(false);
+        if (res.archive?.state === 'unavailable') setArchiveUnavailable(true);
         const cursorDidNotAdvance = before !== undefined && res.next_cursor === before;
         const cursorWasAlreadyIssued = res.next_cursor !== null
           && issuedHistoryCursorsRef.current.has(res.next_cursor);
@@ -311,6 +368,7 @@ export function useChatHistoryPagination(
         activeRequestRef.current = null;
         historyLoadingRef.current = false;
         setHistoryLoading(false);
+        setArchiveThawing(false);
         // F-H-1: fetch 응답 처리(성공 mergeEvents 또는 실패 catch) 직후 frontier 해제 —
         // 사용자가 새 events 위로 자유롭게 스크롤 가능. 실패 시에도 finally가 실행되므로
         // 자연 재시도(다시 onEndReached 트리거 또는 catch의 자동 retry)가 보장된다.
@@ -390,6 +448,8 @@ export function useChatHistoryPagination(
     // F-H-2 보강: 세션 전환 시 ErrorBox 영구 표시 차단. cross-session에서 이전 세션의
     // 에러 상태가 새 세션 fetch 흐름에 끼어드는 결함 방지 (4 ref 리셋과 같은 패턴).
     setHasFetchError(false);
+    setArchiveThawing(false);
+    setArchiveUnavailable(false);
     const generation = sessionGenerationRef.current;
     return () => {
       const active = activeRequestRef.current;
@@ -428,6 +488,7 @@ export function useChatHistoryPagination(
       activeRequestRef.current = null;
       historyLoadingRef.current = false;
       setHistoryLoading(false);
+      setArchiveThawing(false);
       fetchFrontierRef.current = null;
       if (retryTimeoutRef.current !== null) {
         clearTimeout(retryTimeoutRef.current);
@@ -521,6 +582,18 @@ export function useChatHistoryPagination(
     loadHistoryPage(before);
   }, [historyCursor, loadHistoryPage]);
 
+  const retryArchiveFromStart = useCallback(() => {
+    setArchiveUnavailable(false);
+    setHasFetchError(false);
+    setReachedTop(false);
+    setHistoryCursor(undefined);
+    issuedHistoryCursorsRef.current.clear();
+    initialPageCommittedRef.current = false;
+    autoSupplementedRef.current = false;
+    retryCountRef.current = 0;
+    loadHistoryPage(undefined);
+  }, [loadHistoryPage]);
+
   return {
     historyLoading,
     reachedTop,
@@ -529,6 +602,9 @@ export function useChatHistoryPagination(
     onScroll,
     historyLoadingRef,
     hasFetchError,
+    archiveThawing,
+    archiveUnavailable,
     retryFromError,
+    retryArchiveFromStart,
   };
 }

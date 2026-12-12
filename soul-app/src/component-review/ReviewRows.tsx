@@ -35,6 +35,9 @@ export function ReviewRows() {
           folderName="공개 예시 프로젝트" serverUrl="" jwt={null}
           review={{ inFlight: false, acknowledge: async () => setReviewed(true) }}
           onPress={() => setSelected(session.displayName ?? '')} />)}
+        <SessionCardView session={{ ...sessions[0], agentSessionId: 'review-archived', historyArchived: true }}
+          folderName="공개 예시 프로젝트" serverUrl="" jwt={null}
+          review={{ inFlight: false, acknowledge: async () => {} }} onPress={() => setSelected('기록 보관됨 세션 행')} />
         <SessionCardView session={sessions[0]} small embedded folderName="공개 예시 프로젝트" serverUrl="" jwt={null}
           review={{ inFlight: false, acknowledge: async () => {} }} onPress={() => setSelected('작은 내장 세션 행')} />
       </View>

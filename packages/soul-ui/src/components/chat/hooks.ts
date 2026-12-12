@@ -6,10 +6,15 @@
  */
 
 import { useTranslation } from "react-i18next";
-import { useMemo, useState, useRef, useCallback } from "react";
+import { useMemo, useState, useRef, useCallback, useEffect } from "react";
 import { useChatStore } from "../../stores/chat-store-scope";
 import type { ChatMessage } from "../../lib/flatten-tree";
 import { toolResultToText } from "../../shared/tool-result";
+import {
+  ARCHIVE_THAW_TIMEOUT_MS,
+  archiveRetryDelayMs,
+  waitForArchiveRetry,
+} from "./useMessageHistoryBuffer";
 
 // === LLM Context ===
 
@@ -161,23 +166,61 @@ export function useLazyLoadToolTrace(
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loadingRef = useRef(false);
+  const activeSessionKeyRef = useRef(activeSessionKey);
+  activeSessionKeyRef.current = activeSessionKey;
+  const archiveAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    archiveAbortRef.current?.abort();
+    archiveAbortRef.current = null;
+  }, [activeSessionKey]);
 
   const loadTrace = useCallback(async () => {
     if (!activeSessionKey || !msg.toolTraceId || trace || loadingRef.current) return;
+    const sessionKey = activeSessionKey;
+    const controller = new AbortController();
+    archiveAbortRef.current?.abort();
+    archiveAbortRef.current = controller;
     loadingRef.current = true;
     setLoading(true);
     setError(null);
+    let thawStartedAt: number | null = null;
     try {
-      const res = await fetch(buildToolTraceUrl(activeSessionKey, msg.toolTraceId), {
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setTrace((await res.json()) as ToolTraceResponse);
+      for (;;) {
+        const res = await fetch(buildToolTraceUrl(sessionKey, msg.toolTraceId), {
+          credentials: "include",
+          signal: controller.signal,
+        });
+        if (res.status === 202) {
+          const body = await res.json().catch(() => null) as {
+            code?: unknown;
+            retryAfterMs?: unknown;
+          } | null;
+          if (body?.code === "SESSION_ARCHIVE_THAWING") {
+            thawStartedAt ??= Date.now();
+            if (Date.now() - thawStartedAt >= ARCHIVE_THAW_TIMEOUT_MS) {
+              throw new Error("archive thaw timed out");
+            }
+            await waitForArchiveRetry(
+              archiveRetryDelayMs(body.retryAfterMs),
+              controller.signal,
+            );
+            if (controller.signal.aborted || activeSessionKeyRef.current !== sessionKey) return;
+            continue;
+          }
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (activeSessionKeyRef.current !== sessionKey) return;
+        setTrace((await res.json()) as ToolTraceResponse);
+        return;
+      }
     } catch {
+      if (controller.signal.aborted || activeSessionKeyRef.current !== sessionKey) return;
       setError(t("ui.chat.traceLoadFailed"));
     } finally {
+      if (archiveAbortRef.current === controller) archiveAbortRef.current = null;
       loadingRef.current = false;
-      setLoading(false);
+      if (activeSessionKeyRef.current === sessionKey) setLoading(false);
     }
   }, [activeSessionKey, msg.toolTraceId, trace, t]);
 

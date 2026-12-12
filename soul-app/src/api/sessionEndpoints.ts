@@ -145,7 +145,10 @@ export function createSessionEndpoints({
       return authFetch(
         `${base}/api/sessions/${sessionId}/timeline${qs ? `?${qs}` : ''}`,
         signal ? { signal } : undefined,
-      ).then((r) => readJson(r, 'getTimeline'));
+      ).then(async (r) => {
+        if (r.status === 202) return r.json() as Promise<MessagesResponse>;
+        return readJson<MessagesResponse>(r, 'getTimeline');
+      });
     },
 
     getTimelineTrace: (

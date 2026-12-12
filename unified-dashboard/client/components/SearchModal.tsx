@@ -64,6 +64,18 @@ const DERIVED_FILTER_LABELS: { key: keyof FilterState; labelKey: string }[] = [
   { key: "includeStory", labelKey: "admin.search.story" },
 ];
 
+function readToolIndexRetentionDays(payload: unknown): number | null {
+  if (!payload || typeof payload !== "object") return null;
+  const body = payload as {
+    toolIndexRetentionDays?: unknown;
+    value?: { toolIndexRetentionDays?: unknown } | null;
+  };
+  const direct = body.toolIndexRetentionDays;
+  if (typeof direct === "number" && Number.isFinite(direct)) return direct;
+  const nested = body.value?.toolIndexRetentionDays;
+  return typeof nested === "number" && Number.isFinite(nested) ? nested : null;
+}
+
 function toSearchFilters(state: FilterState): SearchFilters {
   const eventCategories: SearchEventCategory[] = [];
   if (state.userMessage) eventCategories.push("messages");
@@ -292,6 +304,7 @@ export function SearchModal({
   const markEntry = useUiEventEntryMarker();
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTER_STATE);
+  const [toolIndexRetentionDays, setToolIndexRetentionDays] = useState<number | null>(null);
   const sessionById = useMemo(() => {
     const byId = new Map<string, SessionSummary>();
     for (const session of catalog?.sessionList ?? []) {
@@ -311,6 +324,28 @@ export function SearchModal({
   queryRef.current = query;
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
+
+  useEffect(() => {
+    if (!open) {
+      setToolIndexRetentionDays(null);
+      return;
+    }
+    let cancelled = false;
+    const fetchJson = request ?? fetch;
+    void fetchJson("/api/admin/settings/search-index-retention", {
+      credentials: "include",
+    })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        if (!cancelled) setToolIndexRetentionDays(readToolIndexRetentionDays(payload));
+      })
+      .catch(() => {
+        if (!cancelled) setToolIndexRetentionDays(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, request]);
 
   // 모달 닫힐 때 상태 초기화
   useEffect(() => {
@@ -517,6 +552,12 @@ export function SearchModal({
               </label>
             ))}
           </div>
+
+          {toolIndexRetentionDays !== null && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              {t("admin.search.toolRetentionNotice", { days: toolIndexRetentionDays })}
+            </p>
+          )}
 
           {showPartialSearchBanner && (
             <div role="status" className="mb-2 rounded-floor bg-muted/40 px-3 py-2 text-xs text-muted-foreground" data-v3-selectable-content="true">

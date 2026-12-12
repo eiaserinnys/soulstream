@@ -6,7 +6,12 @@ import { Button, FrameLoading } from "@seosoyoung/soul-ui";
 import { providerQuotaName, type ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
 import { pairTurnUsage } from "@seosoyoung/soul-ui/lib/persistent-turn-usage";
 import { formatTurnUsageCaptionTitle } from "@seosoyoung/soul-ui/lib/turn-usage-format";
-import { HISTORY_PAGE_SIZE } from "@seosoyoung/soul-ui/components/chat/useMessageHistoryBuffer";
+import {
+  ARCHIVE_THAW_TIMEOUT_MS,
+  HISTORY_PAGE_SIZE,
+  archiveRetryDelayMs,
+  waitForArchiveRetry,
+} from "@seosoyoung/soul-ui/components/chat/useMessageHistoryBuffer";
 import { asRecord } from "../../../packages/wire-schema/src/json_record";
 import type { PersistentSession } from "../lib/persistent-sessions";
 import { fetchNodeModelPresets } from "@seosoyoung/soul-ui/shared/model-presets";
@@ -297,12 +302,29 @@ export function persistentSessionQuotaRows(resource: PersistentSession, presets:
 
 async function readTimeline(t: Translate, request: typeof fetch, sessionId: string, parameters: Record<string, string>): Promise<TimelinePage> {
   const query = new URLSearchParams(parameters);
-  const response = await request(`/api/sessions/${encodeURIComponent(sessionId)}/timeline?${query.toString()}`, {
-    credentials: "same-origin",
-    headers: { Accept: "application/json" },
-  });
-  if (!response.ok) throw new Error(t("jobs.monitoring.requestError", { status: response.status }));
-  return await response.json() as TimelinePage;
+  let thawStartedAt: number | null = null;
+  for (;;) {
+    const response = await request(`/api/sessions/${encodeURIComponent(sessionId)}/timeline?${query.toString()}`, {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
+    if (response.status === 202) {
+      const body = await response.json().catch(() => null) as {
+        code?: unknown;
+        retryAfterMs?: unknown;
+      } | null;
+      if (body?.code === "SESSION_ARCHIVE_THAWING") {
+        thawStartedAt ??= Date.now();
+        if (Date.now() - thawStartedAt >= ARCHIVE_THAW_TIMEOUT_MS) {
+          throw new Error(t("jobs.monitoring.requestError", { status: response.status }));
+        }
+        await waitForArchiveRetry(archiveRetryDelayMs(body.retryAfterMs));
+        continue;
+      }
+    }
+    if (!response.ok) throw new Error(t("jobs.monitoring.requestError", { status: response.status }));
+    return await response.json() as TimelinePage;
+  }
 }
 
 function normalizeTimelineEvents(events: readonly TimelineEvent[]): TimelineEvent[] {

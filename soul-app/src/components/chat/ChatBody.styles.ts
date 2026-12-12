@@ -28,6 +28,11 @@ export function makeStyles(t: DesignTokens, presentation: 'default' | 'manuscrip
     list: { flex: 1 },
     listContent: { paddingVertical: t.spacing.md },
     footerLoader: { paddingVertical: t.spacing.lg, alignItems: 'center' },
+    footerLoaderText: {
+      marginTop: t.spacing.xs,
+      color: c.textSecondary,
+      fontSize: t.chatFontSize.meta,
+    },
     errorText: {
       color: c.errorText,
       fontSize: t.chatFontSize.meta,

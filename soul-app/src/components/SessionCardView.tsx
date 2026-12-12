@@ -24,6 +24,7 @@ import { StatusPulseShimmer, useStatusPulseDecoration, withAlphaColor } from './
 import { makeSessionCardStyles } from './sessionCardFrame';
 import { AppGlassCard } from './AppGlassCard';
 import { CompactTouchTarget } from './CompactTouchTarget';
+import { StatusChip } from './StatusChip';
 import { translate as appTranslate } from '../i18n/appI18n';
 import { SESSION_STATUS_KEYS } from '../lib/session-status-keys';
 import { formatRelativeTime, formatShortRelativeTime } from '../lib/relative-time';
@@ -146,6 +147,7 @@ export function SessionCardView({
     caller.accessibilityLabel,
     contextText,
     modelLabel,
+    session.historyArchived ? translate('app-sessions:sessionCard.historyArchived') : null,
     formatRelativeTime(activityTimestamp),
   ].filter(Boolean).join(', ');
 
@@ -219,6 +221,19 @@ export function SessionCardView({
               {contextText}
             </Text>
           </View>}
+          {session.historyArchived ? (
+            <View testID="session-card-archive-row" style={{ alignSelf: 'flex-start', marginTop: t.uiSpacing.xxs }}>
+              <StatusChip
+                testID="session-card-archived-chip"
+                label={translate('app-sessions:sessionCard.historyArchived')}
+                color={statusColor}
+                tint={statusColor}
+                accessibilityHint={translate('app-sessions:sessionCard.historyArchivedHint')}
+                size="small"
+                flush
+              />
+            </View>
+          ) : null}
         </View>
         {!narrow || needsReview ? (
         <View testID="session-card-right-rail" style={styles.rightRail}>

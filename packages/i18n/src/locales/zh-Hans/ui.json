@@ -17,6 +17,8 @@
     "awaySummary": "※ 摘要：",
     "historyLoading": "正在加载历史对话",
     "historyRetry": "无法加载历史对话。请重试。",
+    "archiveThawing": "正在加载归档记录",
+    "archiveUnavailable": "无法加载归档的工具记录。对话仍照常显示。",
     "question": "问题",
     "timedOut": "⏱️ 超时",
     "answered": "已回复",
