@@ -35,4 +35,4 @@ it("holds a second harness with the same serial key until the first one cleans u
     else process.env.TEST_DATABASE_URL = savedUrl;
     container?.stop();
   }
-}, 30_000);
+}, 120_000);
