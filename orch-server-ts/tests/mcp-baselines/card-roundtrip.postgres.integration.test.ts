@@ -1,5 +1,4 @@
 import { unusedClusterDependencies } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
-import { readFile } from "node:fs/promises";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CardControlPlaneService } from "../../../orch-server-ts/src/cards/card_control_plane_service.js";
@@ -23,7 +22,6 @@ describe("card orchestrator MCP roundtrip", () => {
   beforeAll(async () => {
     h = await createPagePostgresHarness();
     await prepareCardWorkSchema(h);
-    await installCardOrchestrationSchema(h);
     const cards = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: appendCardEventTx }, {
       emitFolderUpdated: async () => {}, emitCardUpdated: async () => {},
     });
@@ -76,13 +74,6 @@ describe("card orchestrator MCP roundtrip", () => {
     if (name === "ask_card_question" && !fails) expect(next.structuredContent).toHaveProperty("guidance", "질문이 등록되었다. 이 턴을 끝내고 답을 기다린다.");
   });
 });
-
-async function installCardOrchestrationSchema(h: PagePostgresHarness) {
-  const schema = await readFile(new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url), "utf8");
-  const ddl = schema.match(/INSERT INTO system_settings\(setting_key,value,updated_by\)\nVALUES\('card_orchestration'[\s\S]*?card_orchestration_one_pending_worker[^;]*;/)?.[0];
-  if (!ddl) throw new Error("Actual schema is missing the card orchestration objects");
-  await h.sql.unsafe(ddl);
-}
 
 // Paths are relative to both parsed content JSON and structuredContent; seed IDs are never masked.
 const randomIdPaths: Record<string, readonly string[]> = {

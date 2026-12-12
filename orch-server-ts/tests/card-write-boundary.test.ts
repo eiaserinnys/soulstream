@@ -4,7 +4,7 @@ import { decideCardTransition } from '../src/cards/state/card_decision.js';
 import { decodeCardDecision } from '../src/cards/state/card_decision_decoder.js';
 import { remainingCardEvidence } from '../src/cards/state/card_remaining_evidence.js';
 import { rowToStateValue, stateValueToColumns } from '../src/cards/state/card_state_value.js';
-import { CARD_CONTENT_COLUMNS, CARD_DECISION_COLUMNS, CARD_DECISION_SPREAD_KEYS, CARD_STATE_COLUMNS } from '../src/cards/state/card_columns.js';
+import { CARD_CONTENT_COLUMNS, CARD_COMMAND_COLUMNS, CARD_COMMAND_SPREAD_KEYS, CARD_STATE_COLUMNS } from '../src/cards/state/card_columns.js';
 import { patchCardContentTx } from '../src/cards/control_plane/card_patch.js';
 import type { CardRow, FolderActorParams, RepositorySql } from '../src/cards/control_plane/card_types.js';
 
@@ -41,7 +41,7 @@ it('refuses caller spread keys outside the closed lists', () => {
   expect(decision.kind).toBe('apply');
   expect(() => decodeCardDecision(decision, bindings(row, command, { status: 'done' }))).toThrow('status');
   expect(() => decodeCardDecision(decision, bindings(row, command, { title: 'ok', node_id: null }))).not.toThrow();
-  for (const key of CARD_DECISION_SPREAD_KEYS.control) expect(() => decodeCardDecision(decision, bindings(row, command, { [key]: null })), key).not.toThrow();
+  for (const key of CARD_COMMAND_SPREAD_KEYS.control) expect(() => decodeCardDecision(decision, bindings(row, command, { [key]: null })), key).not.toThrow();
 });
 
 it('keeps every column the decision machine can write inside the decision column list',() => {
@@ -57,9 +57,9 @@ it('keeps every column the decision machine can write inside the decision column
   };
   visit(cardDecisionMachine.root);
   expect(written.size).toBeGreaterThan(10);
-  expect([...written].filter(key => !(CARD_DECISION_COLUMNS as readonly string[]).includes(key))).toEqual([]);
-  for (const key of [...CARD_DECISION_SPREAD_KEYS.control, ...CARD_DECISION_SPREAD_KEYS.assignment])
-    expect(CARD_DECISION_COLUMNS as readonly string[], key).toContain(key);
+  expect([...written].filter(key => !(CARD_COMMAND_COLUMNS as readonly string[]).includes(key))).toEqual([]);
+  for (const key of [...CARD_COMMAND_SPREAD_KEYS.control, ...CARD_COMMAND_SPREAD_KEYS.assignment])
+    expect(CARD_COMMAND_COLUMNS as readonly string[], key).toContain(key);
   for (const key of CARD_CONTENT_COLUMNS) expect(CARD_STATE_COLUMNS as readonly string[]).not.toContain(key);
 });
 

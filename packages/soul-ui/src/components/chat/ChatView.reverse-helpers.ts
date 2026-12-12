@@ -13,7 +13,7 @@
  */
 
 import type { ChatTimelineItem } from "./ChatView.thinking-indicator";
-import type { ChatFocusTarget } from "../../shared/search-focus";
+import type { ChatFocusTarget } from "@soulstream/search-contract";
 
 /** virtuoso 권장 패턴: 큰 시작 인덱스에서 prepend 때마다 차감 */
 export const START_INDEX = 10_000;

@@ -8,9 +8,6 @@ import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js
 import { CardDispatcher } from "../src/cards/card_dispatcher.js";
 import { createCardDispatchRuntime } from "../src/cards/card_dispatch_runtime.js";
 import { createSessionOwnerResolver } from "../src/session/session_owner.js";
-import { CardOrchestrationRepository } from "../src/cards/card_orchestration_repository.js";
-import { CardOrchestrationCoordinator } from "../src/cards/card_orchestration_coordinator.js";
-import { readCardOrchestrationSettings } from "../src/cards/card_orchestration_settings.js";
 
 const human = { actorKind: "user" as const, actorSessionId: null };
 const proof = { registrationId: "registration", executionCommandId: "command" };
@@ -25,10 +22,9 @@ describe("start prompt version at the three launch boundaries", () => {
   beforeAll(async () => {
     h = await createPagePostgresHarness({ currentSchema: true });
     await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 4 } });
-    await h.sql`UPDATE system_settings SET value=jsonb_set(value,'{enabled}','true') WHERE setting_key='card_orchestration'`;
     await h.sql`INSERT INTO folders(id,name) VALUES('prompt-start','작업')`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
-    cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: ()=>"node" });
+    cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
     dispatch = new CardDispatchRepository(async () => sql);
   }, 60000);
   beforeEach(async () => { await h.sql`UPDATE cards SET archived=TRUE`; });
@@ -43,7 +39,6 @@ describe("start prompt version at the three launch boundaries", () => {
     expect((await cards.getCard(id))!.card.status).toBe("running");
   }
   it("dispatchCard sends the version after dispatch", async () => {
-    await h.sql`UPDATE system_settings SET value=jsonb_set(value,'{enabled}','false') WHERE setting_key='card_orchestration'`;
     const id = await make(true);
     let sent: { sessionId: string; prompt: string } | undefined;
     const dispatcher = new CardDispatcher({ defaultNodeId: ()=>"node", repository: dispatch, cards: async () => cards,
@@ -65,35 +60,13 @@ describe("start prompt version at the three launch boundaries", () => {
       router: { selectNodeForCreate: () => ({ nodeId: "node", profileId: "worker", modelPresetId: "model" }), createSession, waitForCreatedSession: async () => true } as any,
       bridge: { sendPendingCommand: async (routed: any) => { const p = routed.command.payload; await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,model_preset) VALUES(${p.agentSessionId},'node','worker','initializing',${id},'model')`; await recordWorkReceipt(h,p.agentSessionId,"running",proof); return { type: "session_created", agentSessionId: p.agentSessionId, status: "ok" }; } } as any,
       availability: { resolveForNode: () => ({ available: true }), requireAvailable: () => undefined } as any,
-      notifier: {} as any, admin: {} as any, broadcaster: { append: () => {} } as any, warn: vi.fn(), onFolderHeaderUpdated: async () => {}, usageSnapshot: () => ({}) as any,
-      ensureSystemFolder: async () => {}, validateFolder: async () => true, resolveSessionOwner: owner, findUserByEmail: async () => null });
+      notifier: {} as any, admin: {} as any, broadcaster: { append: () => {} } as any, warn: vi.fn(), onFolderHeaderUpdated: async () => {},
+      resolveSessionOwner: owner, findUserByEmail: async () => null });
     const result = await (await runtime.executionServiceProvider()).execute({ ...human, cardId: id, expectedVersion: 1, idempotencyKey: `execute-${id}` });
     const payload = createSession.mock.calls[0]![0];
     expect((await cards.getCard(id))!.card.version).toBeGreaterThan(version(payload.prompt));
     await start(id, result.execution.sessionId, payload.prompt);
     await runtime.dispatcher.drain();
     await h.sql`UPDATE cards SET archived=TRUE WHERE id=${id}`;
-  });
-  it("coordinator sends the admitted version to an assignee that can start work", async () => {
-    await h.sql`UPDATE system_settings SET value=jsonb_set(value,'{enabled}','true') WHERE setting_key='card_orchestration'`;
-    const id = await make(true);
-    const repo = new CardOrchestrationRepository(async () => createFolderContentSqlAdapter(h.liveSql));
-    const target = { agentId: "judge", nodeId: "node", modelPreset: "model", minimumRemainingPercent: 15 };
-    const card = (await cards.getCard(id))!.card;
-    const run = (await repo.claim({ inputHash: id, policyVersion: 1, snapshot: [{ cardId: id, cardVersion: card.version, folderName: "작업" }], target }))!;
-    await repo.prepareLaunch(run);
-    await repo.decide(run, { decisions: [{ cardId: id, cardVersion: card.version, action: "run", reason: "준비" }] }, 1, "revision");
-    await h.sql`UPDATE card_orchestration_runs SET lease_expires_at=NOW()-INTERVAL '1 second' WHERE id=${run.id}`;
-    let sent: { sessionId: string; prompt: string } | undefined;
-    const coordinator = new CardOrchestrationCoordinator({ repository: repo, cards: async () => cards, dispatch,
-      settings: async () => readCardOrchestrationSettings(createFolderContentSqlAdapter(h.liveSql)),
-      resolveTarget: () => ({ nodeId: "node", agentId: "worker", modelPreset: "model", available: true, reason: null }),
-      selectOrchestrator: async () => ({ candidate: target, reason: null, instructionsRevision: "revision" }), ensureFolder: async () => "prompt-start",
-      launchDecision: async () => {}, launchWorker: async input => { sent = input; expect(await repo.authorizeWorker({ ...input.orchestrationAdmission!, sessionId: input.sessionId, nodeId: "node" })).toBe(true); await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,model_preset) VALUES(${input.sessionId},'node','worker','running',${id},'model')`; await recordWorkReceipt(h,input.sessionId,"running",proof); },
-      sendMessage: async () => {}, warn: vi.fn() });
-    await coordinator.kick();
-    expect(sent).toBeDefined();
-    expect(version(sent!.prompt)).toBe((await cards.getCard(id))!.card.version);
-    await start(id, sent!.sessionId, sent!.prompt);
   });
 });

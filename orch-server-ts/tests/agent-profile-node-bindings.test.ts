@@ -7,7 +7,7 @@ import { registerProductionAuthGuard } from "../src/runtime/production_auth_guar
 import { createFakeAgentPortraits } from "./fake_agent_portraits.js";
 
 const fields = {
-  backend: "codex", model: "model-a", max_turns: 12, context_scope: "focused", dedicated_purpose: "card_orchestration_decision",
+  backend: "codex", model: "model-a", max_turns: 12, context_scope: "focused",
   claude_auto_memory_enabled: false, requires_trusted_execution: true,
   env: { VARIABLE_A: "value-a" }, mcp_profile: "profile-a",
   agents_sdk: { entry_agent: "agent-b", agents: [{ id: "agent-b", name: "Agent B", instructions: "Follow instructions", handoffs: [], tools: [], hosted_tools: [], mcp_servers: [] }], guardrails: { input_blocklist: [], output_blocklist: [] } },
@@ -65,7 +65,7 @@ describe("central execution fields and node bindings", () => {
     expect((await f.put({ name: "Agent A", expected_version: null, ...fields })).statusCode).toBe(200);
     expect(await f.get()).toMatchObject({ ...fields, version: 1 });
     const runtime = await f.app.inject({ url: "/api/agent-profiles/runtime", headers: { authorization: "Bearer node-a" } });
-    expect(runtime.json().profiles[0]).toMatchObject({ context_scope: "focused", dedicated_purpose: "card_orchestration_decision" });
+    expect(runtime.json().profiles[0]).toMatchObject({ context_scope: "focused" });
     const list = await f.app.inject({ url: "/api/agent-profiles", headers: { authorization: "Bearer service" } });
     expect(list.json().profiles).toEqual([expect.objectContaining({ ...fields, version: 1 })]);
     expect((await f.put({ name: "Renamed", expected_version: 1 })).statusCode).toBe(200);
@@ -96,7 +96,7 @@ describe("central execution fields and node bindings", () => {
     const f = setup();
     await f.put({ name: "Agent A", expected_version: null, ...fields, node_bindings: bindings });
     const before = await f.get();
-    for (const invalid of [{ backend: "unknown" }, { context_scope: "unknown" }, { dedicated_purpose: "unknown" }, { max_turns: 0 }, { env: { VARIABLE_A: 1 } }, { node_bindings: [bindings[0], bindings[0]] }]) {
+    for (const invalid of [{ backend: "unknown" }, { context_scope: "unknown" }, { max_turns: 0 }, { env: { VARIABLE_A: 1 } }, { node_bindings: [bindings[0], bindings[0]] }]) {
       const result = await f.put({ expected_version: 1, ...invalid });
       expect(result.statusCode).toBeGreaterThanOrEqual(400);
       expect(await f.get()).toEqual(before);

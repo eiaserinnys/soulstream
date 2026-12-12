@@ -10,7 +10,6 @@ export * from "./card_close_contract.js";
 export * from "./attachment_tools.js";
 export * from "./orch_error_envelope.js";
 export * from "./recurring_jobs.js";
-export * from "./card_orchestration.js";
 export * from "./multi_node.js";
 export * from "./board_tools.js";
 export * from "./page_tools.js";

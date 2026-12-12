@@ -154,7 +154,7 @@ describe("card notices are written to the delivery ledger in the card transactio
       source: "card_change", intent: "durable_next_turn", producer_id: null });
     expect(before[0]!.payload.text).toContain("[카드 커멘트] 사용자가 카드 「커멘트 알림」");
 
-    const sendMessage = vi.fn(async (sessionId: string, text: string, _admission?: unknown,
+    const sendMessage = vi.fn(async (sessionId: string, text: string,
       delivery?: Parameters<typeof cardChangeIntervenePayload>[2]) => {
       const parsed = cardChangeIntervenePayload(sessionId, text, delivery!);
       if (!parsed.ok) throw new Error(parsed.message);

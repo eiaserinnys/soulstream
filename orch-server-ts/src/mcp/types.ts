@@ -1,6 +1,5 @@
 import type { SessionActionCommandRouteOptions } from "../session/session_action_command_routes.js";
 import type { RecurringJobHostRouteOptions } from "../recurring-jobs/recurring_job_host_routes.js";
-import type { CardOrchestrationRouteOptions } from "../cards/card_orchestration_routes.js";
 import type { NodeSnapshotRouteOptions } from "../node/node_snapshot_routes.js";
 import type { NodeAgentProfileRouteOptions, NodeAgentProfileProvider } from "../node/node_agent_profile_routes.js";
 import type { CogitoRouteOptions } from "../cogito/cogito_routes.js";
@@ -72,7 +71,6 @@ export interface McpHostOptions {
   /** Node pairing credentials; `null` is explicit outside production composition. */
   nodeCredentials: import("../node_credentials/types.js").NodeCredentialResolver | null;
   recurringJobs: RecurringJobHostRouteOptions;
-  cardOrchestration: CardOrchestrationRouteOptions;
   cluster: {
     nodes: NodeSnapshotRouteOptions;
     nodeAgentProfiles: NodeAgentProfileRouteOptions;

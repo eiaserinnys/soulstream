@@ -3,7 +3,6 @@ import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.j
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
 import { CardDispatcher } from "../src/cards/card_dispatcher.js";
-import { CardOrchestrationCoordinator } from "../src/cards/card_orchestration_coordinator.js";
 import { createCardDispatchRuntime } from "../src/cards/card_dispatch_runtime.js";
 import { createSessionOwnerResolver } from "../src/session/session_owner.js";
 import { listCardRouteBody, mutateCardRouteBody, readCardRouteBody } from "../src/cards/card_route_body.js";
@@ -218,32 +217,6 @@ describe("card dependencies", () => {
     await h.sql`UPDATE sessions SET status='completed' WHERE session_id=${launch.mock.calls[0]![0].sessionId}`;
   },60000);
 
-  it("includes predecessor status in a centrally admitted card prompt", async () => {
-    const first = (await cards.createCard({...actor,folderId:"dependencies",title:"중앙 선행",request:"",
-      assignee:{kind:"agent",agentId:"dev"},idempotencyKey:key()})).operation.target_id;
-    const second = (await cards.createCard({...actor,folderId:"dependencies",title:"중앙 뒤",request:"",queue:true,
-      assignee:{kind:"agent",agentId:"dev"},dependsOn:[first],idempotencyKey:key()})).operation.target_id;
-    const card = (await cards.getCard(second))!.card;
-    const target = {nodeId:"node",agentId:"dev",modelPreset:"test",available:true,reason:null};
-    const run = {id:"decision",lease_token:"lease",policy_version:1,state:"decided",target,
-      snapshot:[{cardId:second,cardVersion:card.version,folderName:"선행 시험"}],
-      decision:{decisions:[{cardId:second,cardVersion:card.version,action:"run",reason:"준비"}]}};
-    let active = true;
-    const admit = vi.fn(async(_input:unknown)=>{});
-    const repository = {pendingWorkers:async()=>[],active:async()=>active?run:null,claim:async()=>run,
-      finish:async()=>{active=false;},note:async()=>{}};
-    const coordinator = new CardOrchestrationCoordinator({repository:repository as never,
-      cards:async()=>({getCard:(id:string)=>cards.getCard(id),recordDispatch:admit}) as never,
-      dispatch:{running:async()=>[]} as never,
-      settings:async()=>({version:1,policy:{enabled:active,candidates:[]}}) as never,
-      resolveTarget:()=>target,selectOrchestrator:async()=>({candidate:target,reason:null}) as never,
-      ensureFolder:async()=>"dependencies",launchDecision:async()=>{},launchWorker:async()=>{},sendMessage:async()=>{},
-      warn:message=>{throw new Error(message);} });
-    await coordinator.kick();
-    expect(admit).toHaveBeenCalledOnce();
-    expect(admit.mock.calls[0]![0]).toMatchObject({admission:{workerInput:{prompt:expect.stringContaining("중앙 선행(할 일)")}}});
-  },60000);
-
   it("includes unfinished predecessors when run_card starts a card manually", async () => {
     const db = await createPagePostgresHarness({ currentSchema: true });
     let runtime: Awaited<ReturnType<typeof createCardDispatchRuntime>> | undefined;
@@ -273,7 +246,7 @@ describe("card dependencies", () => {
           routeExistingSessionPendingCommand:async()=>({}),waitForCreatedSession:async()=>true} as any,
         bridge:bridge as any,availability:{resolveForNode:()=>({available:true}),requireAvailable:()=>{}} as any,
         notifier:{} as any,admin:{} as any,broadcaster:{append:()=>{}} as any,warn:()=>{},onFolderHeaderUpdated:async()=>{},
-        usageSnapshot:()=>({}) as any,ensureSystemFolder:async()=>{},validateFolder:async()=>true,resolveSessionOwner,findUserByEmail});
+        resolveSessionOwner,findUserByEmail});
       const execution = await runtime.executionServiceProvider();
       await execution.execute({actorKind:"user",actorSessionId:null,actorUserId:owner,cardId:second,expectedVersion:1,idempotencyKey:key()});
       expect(createSession.mock.calls[0]![0].prompt).toContain("수동 선행(할 일)");
@@ -284,10 +257,9 @@ describe("card dependencies", () => {
   },60000);
 
   it.each([
-    { enabled: false, central: false, starts: false },
-    { enabled: true, central: false, starts: true },
-    { enabled: true, central: true, starts: false },
-  ])("starts released cards at zero capacity only with immediate start and no central dispatcher: $enabled/$central", async ({ enabled, central, starts }) => {
+    { enabled: false, starts: false },
+    { enabled: true, starts: true },
+  ])("starts released cards at zero capacity only with immediate start: $enabled", async ({ enabled, starts }) => {
     await h.sql`UPDATE system_settings SET value=${h.sql.json({ nodeConcurrency: { default: 0 }, startReleasedDependents: enabled })} WHERE setting_key='card_dispatch'`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
     let dispatcher: CardDispatcher;
@@ -300,8 +272,7 @@ describe("card dependencies", () => {
     dispatcher = new CardDispatcher({ repository: queue, cards: async () => liveCards, defaultNodeId: ()=>"node",
       resolveTarget: card => ({ nodeId: "node", agentId: card.assignee_agent_id!, modelPreset: "test", available: true, reason: null }),
       launch, sendMessage: async () => {}, deliveryExists: async () => false, abandonDelivery: async () => {},
-      notify: async () => {}, warn: message => { throw new Error(message); },
-      orchestration: { enabled: async () => central, kick: async () => {}, ownsSession: async () => false } });
+      notify: async () => {}, warn: message => { throw new Error(message); } });
     const make = async (title: string, dependsOn?: string[]) => (await liveCards.createCard({ ...actor,
       folderId: "dependencies", title, request: "", queue: true, assignee: { kind: "agent", agentId: "dev" },
       idempotencyKey: key(), dependsOn })).operation.target_id;

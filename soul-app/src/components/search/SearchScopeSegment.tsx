@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import { AppGlassPressable } from '../AppGlassCard';
-import type { SearchScope } from '../../store/searchStore';
+import type { SearchScope } from '../../../../packages/search-contract/src/search_model';
 import { useTokens, type DesignTokens } from '../../theme';
 
 const OPTIONS: Array<{ value: SearchScope; labelKey: string }> = [

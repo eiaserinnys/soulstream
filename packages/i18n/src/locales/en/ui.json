@@ -226,7 +226,6 @@
     "checkingSchedule": "Checking if scheduling is available…",
     "limitResetsAt": "Limit resets {{time}}",
     "resumeReasons": {
-      "cardPolicy": "The card assignment policy will resume this session automatically after checking the available usage.",
       "notLimitStopped": "This session was not stopped by a usage limit.",
       "terminalRecordMissing": "The record of this session stopping due to a usage limit is unavailable.",
       "resetTimeMissing": "The usage limit reset time is unavailable."

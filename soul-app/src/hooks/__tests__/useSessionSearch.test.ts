@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react-native';
-import type { ApiClient } from '../../api/client';
+import { createApiClient, type ApiClient } from '../../api/client';
 import { useSessionSearch } from '../useSessionSearch';
+import { useAuthStore } from '../../store/authStore';
 import { useSearchStore } from '../../store/searchStore';
 import { useSessionStore } from '../../store/sessionStore';
 import {
@@ -66,7 +67,7 @@ function sessionHit(
 ) {
   return {
     sessionId, title, excerpt, updatedAt: null, folderId: null, nodeId: null, status: null,
-    backend: null, folderTitle: null, parentSessionId: null,
+    backend: null, folderName: null, parentSessionId: null,
     bestMatch: { eventId, matchSource, excerpt },
     sessionUrl: `/?session=${sessionId}${eventId === null ? '' : `&event=${eventId}`}`,
     ...overrides,
@@ -96,8 +97,11 @@ beforeEach(() => {
   });
 });
 
+const originalFetch = global.fetch;
+
 afterEach(() => {
   jest.useRealTimers();
+  global.fetch = originalFetch;
 });
 
 test('300ms 뒤 lexical session projection을 먼저 요청하고 세션 수화는 화면을 막지 않는다', async () => {
@@ -137,6 +141,31 @@ test('300ms 뒤 lexical session projection을 먼저 요청하고 세션 수화�
     .toEqual([]);
   expect(result.current.messageResults).toHaveLength(1);
   expect(Object.keys(useSessionStore.getState().sessions)).toContain('body-1');
+});
+
+test('tools 범주를 켜면 /cogito/search 요청 event_categories에 tools가 나간다', async () => {
+  useAuthStore.setState({ jwt: 'search-jwt' });
+  const body = { results: [], navigation_results: [] };
+  const fetchMock = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    statusText: 'OK',
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+    headers: new Headers({ 'Content-Type': 'application/json' }),
+  } as Response);
+  global.fetch = fetchMock as unknown as typeof fetch;
+  useSearchStore.getState().setFilters({ eventCategories: ['tools'] });
+  useSearchStore.getState().setQuery('도구 기록');
+  const api = createApiClient('https://search.test');
+  renderHook(() => useSessionSearch(api));
+
+  await finishDebounce(2);
+
+  expect(fetchMock).toHaveBeenCalled();
+  const url = new URL(fetchMock.mock.calls[0][0] as string);
+  expect(url.pathname).toBe('/cogito/search');
+  expect(url.searchParams.get('event_categories')).toBe('tools');
 });
 
 test('session projection is immediate, hydrates in the background, and removes its duplicate event row', async () => {

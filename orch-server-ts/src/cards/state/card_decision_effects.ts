@@ -2,14 +2,14 @@ import type { DecisionAction } from './card_decision.js';
 import { type CardWriteStep, bind, literal, type CardBinding } from './card_write_intent.js';
 type WriteStage=NonNullable<NonNullable<DecisionAction['params']>['stage']>;
 import { and, or, not } from 'xstate';
-import { CARD_DECISION_SOURCES, CARD_COMMAND_ENTRANCES, CARD_COMMAND_CALLERS } from './card_decision_inventory.js';
+import { CARD_COMMAND_SOURCES, CARD_COMMAND_ENTRANCES, CARD_COMMAND_CALLERS } from './card_decision_inventory.js';
 import { CARD_FACT_VALUES, TARGETS, type CardDecisionCommand } from './card_decision_facts.js';
 import { permitted, inside, any, fact } from './card_decision_guards.js';
 export const COMMAND_LABELS:Record<CardDecisionCommand,string>={CREATE:'카드를 만든다',SET_STATUS:'상태를 옮긴다',REQUEST_REVIEW:'검수를 요청한다',HUMAN_INPUT:'사용자가 담당에게 말한다',ASK_QUESTION:'질문을 올린다',ANSWER_QUESTION:'질문에 답한다',WITHDRAW_QUESTION:'질문을 철회한다',ADD_COMMENT:'커멘트를 남긴다',START_WORK:'작업 착수를 확인한다',CONFIRM_EXECUTION:'서버가 실행을 확인한다',DISPATCH:'서버가 실행을 배정한다',BLOCK_FOR_LIMIT:'현재 담당의 한도 종료를 기록한다',RESUME_SHORT_LIMIT:'짧은 한도 시각이 되어 잇는다',RESUME_LONG_LIMIT:'시각 없는 한도 예약을 잇는다',RESUME_VERIFICATION:'검증 시각이 되어 잇는다',NOTE_MISSING:'담당 에이전트 없음을 적는다',BULK_SET_STATUS:'여러 카드의 상태를 옮긴다',MERGE_SOURCE:'시작 전 카드를 합쳐 닫는다',UPDATE_UNSTARTED:'시작 전 카드를 고친다',SAVE_EXECUTION_SETTINGS:'실행 설정을 저장한다',PATCH_CARD_CONTROL:'담당과 보관을 고친다',REGISTER_REPLACEMENT:'등록된 새 담당으로 바꾼다',RELEASE_RESERVATION:'지워지는 세션의 한도 예약을 푼다'};
 export const COMMAND_RULES:Partial<Record<CardDecisionCommand,string>>={
  CREATE:'queue 입력에 따라 todo 또는 queued로 만들고 전달한 담당을 기록한다. 새 카드는 활성 상태이며 queued이면 새 대기열 순서 키를 쓴다.',
  REQUEST_REVIEW:'항목이 있으면 ask가 필요하며, agent는 현재 담당이거나 담당 확보 후보여야 한다. reviewer에 따라 review 또는 supervisor_review로 옮기고 완료 정보, 대기열 순서와 예약을 지우며 ask를 보존한다.',
- START_WORK:'agent 세션의 오케스트레이션 목적이 아닌 유효한 현재 실행이 필요하며, 자동 실행의 영수증이 있으면 일치하는 fenced admission도 확인한다. 현재 담당이나 담당 확보 후보 또는 검증된 자동 실행만 running으로 옮기고 완료 정보, 대기열 순서와 예약을 지운다.',
+ START_WORK:'agent 세션의 오케스트레이션 목적이 아닌 유효한 현재 실행이 필요하다. 현재 담당이나 담당 확보 후보만 running으로 옮기고 완료 정보, 대기열 순서와 예약을 지운다.',
  BULK_SET_STATUS:'agent 세션만 todo, queued, on_hold, cancelled를 요청할 수 있고 사람 담당 카드는 거절하며, 담당 세션이 없으면 담당 확보 후보를 확인한다. 담당 세션이 있는 카드는 조회 실패, 카드의 running, 담당의 running 또는 initializing을 거절하고 나머지 유휴 담당은 on_hold와 cancelled만 허용한다. 완료, 취소, 보류로 옮기면 상황판을 지운다.',
  MERGE_SOURCE:'보관되지 않고 사람 담당이나 연결된 담당 세션이 없으며 todo, queued, on_hold인 카드만 합치고 미확인 실행 요청이 있으면 거절한다. 원본을 cancelled로 옮기고 완료 정보, 대기열 순서와 예약을 지우며 합친 대상 안내를 상황판에 남긴다.',
  UPDATE_UNSTARTED:'보관되지 않고 사람 담당이나 연결된 담당 세션이 없으며 todo, queued, on_hold인 카드만 고칠 수 있고 미확인 실행 요청이 있으면 거절한다. 요청한 필드를 저장하며 agent 입력이 있으면 에이전트 담당으로 바꾸고 카드 상태는 보존한다.',
@@ -22,10 +22,10 @@ export const COMMAND_RULES:Partial<Record<CardDecisionCommand,string>>={
  ANSWER_QUESTION:'사람만 열린 질문에 답한다. 마지막 열린 질문이고 질문 막힘일 때만 실행 중으로 옮긴다. 완료 뒤 늦은 답은 상태를 보존한다.',
  WITHDRAW_QUESTION:'질문 작성자 또는 현재 담당 세션이 철회한다. 마지막 질문 막힘일 때만 실행 중으로 옮긴다.',
  ADD_COMMENT:'직접 입구는 prepare 검사 뒤 다른 담당 검사를 먼저 한다. dispatch_work의 Tx 후속 입구는 이 검사를 하지 않는다. reply의 담당, 길이와 사용자 입력을 확인한다. question_id가 있으면 같은 카드의 철회되지 않은 질문 글타래에만 쓰고 카드 상태, 열린 질문, 담당과 예약을 바꾸지 않는다. non-reply이면 사람뿐 아니라 담당의 spoken도 말로 풀리는 기다림을 재개한다. claim과 항목과 상태 UPDATE는 나눈다.',
- DISPATCH:'queued와 미확인 실행 요청을 확인한다. 정책 설정과 admission 증거에 따라 허가를 확인하고, admission이면 queued 유지, 기존 실행이면 running으로 옮긴다.',
+ DISPATCH:'queued와 미확인 실행 요청을 확인하고 running으로 옮긴다.',
  BLOCK_FOR_LIMIT:'현재 실행 중 담당의 최신 한도 종료가 일치할 때 담당 예약을 기록한다. 짧은 한도는 시각을, 긴 한도는 담당만 기록한다.',
  RESUME_SHORT_LIMIT:'현재 담당과 기록된 예약이 일치하고 같은 시각이 도래했을 때만 재개한다.',
- RESUME_LONG_LIMIT:'시각 없는 예약의 현재 담당만 재개한다. 정책 설정과 admission 확인을 함께 적용한다.',
+ RESUME_LONG_LIMIT:'시각 없는 예약의 현재 담당만 재개한다.',
  RESUME_VERIFICATION:'기록한 검증 시각과 담당이 일치하면 예약을 지우고 재개한다. 도래 선별과 실제 깨우기는 호출부가 한다.',
  PATCH_CARD_CONTROL:'명시한 담당과 보관만 바꾼다. 담당 교체와 보관 또는 한도 탈출은 한도 예약을 함께 지운다. 명시적 status 쓰기가 없으면 검증 예약은 보존한다.',
  RELEASE_RESERVATION:'한도 재개 예약을 지우고 지금 한 줄에 담당 교체 안내를 남긴다. 상태, 막힘 종류, 담당, 보관과 검증 예약은 바꾸지 않는다.',
@@ -40,7 +40,7 @@ const complete=()=>write({completed_kind:bind('completion.kind'),completed_sessi
 const claim=(stage:WriteStage='state')=>[mark('writeAssignee',stage),write({assignee_session_id:bind('actor.session'),assignee_agent_id:literal(null)},stage)];
 function put(region:string,c:CardDecisionCommand,target:string|undefined,conditions:any[]=[],actions:DecisionAction[]=[],description=COMMAND_LABELS[c]) {
  const list=effects[region]![c]??=[];
- list.push({...(target?{target:`#${target}`} : {}),guard:permitted(c,...conditions),actions,description,meta:{command:c,label:description,callers:CARD_COMMAND_CALLERS[c],sources:CARD_DECISION_SOURCES[c],entrances:CARD_COMMAND_ENTRANCES[c],rule:COMMAND_RULES[c]??COMMAND_LABELS[c]}});
+ list.push({...(target?{target:`#${target}`} : {}),guard:permitted(c,...conditions),actions,description,meta:{command:c,label:description,callers:CARD_COMMAND_CALLERS[c],sources:CARD_COMMAND_SOURCES[c],entrances:CARD_COMMAND_ENTRANCES[c],rule:COMMAND_RULES[c]??COMMAND_LABELS[c]}});
 }
 function patchExtras(c:CardDecisionCommand,target:string,extra:DecisionAction[]=[]){
  const general=['SET_STATUS','BULK_SET_STATUS','REQUEST_REVIEW','HUMAN_INPUT'].includes(c);
@@ -71,7 +71,7 @@ status('HUMAN_INPUT','running',['humanResumable']);status('ADD_COMMENT','running
 for(const c of ['ANSWER_QUESTION','WITHDRAW_QUESTION'] as const)status(c,'running',['lastQuestion']);
 status('START_WORK','running');
 status('CONFIRM_EXECUTION','running',[fact('hasExecution'),not(fact('statusChanged'))]);
-for(const c of ['DISPATCH','RESUME_LONG_LIMIT'] as const){status(c,'queued',[fact('hasAdmission')]);status(c,'running',[not(fact('hasAdmission'))],[write({queue_position_key:literal(null)})]);}
+for(const c of ['DISPATCH','RESUME_LONG_LIMIT'] as const)status(c,'running',[],[write({queue_position_key:literal(null)})]);
 status('BLOCK_FOR_LIMIT','limit',[],[write({blocked_detail:bind('formatted.limitDetail'),queue_position_key:bind('card.queue_position_key')})]);
 status('RESUME_SHORT_LIMIT','running',[],[write({now:bind('formatted.limitResume')})]);
 status('RESUME_VERIFICATION','running',[],[write({now:bind('formatted.verificationResume')})]);
@@ -90,7 +90,6 @@ for(const c of ['ANSWER_QUESTION','WITHDRAW_QUESTION'] as const){
 for(const c of ['HUMAN_INPUT','ADD_COMMENT'] as const)put('question',c,'q_none',[c==='HUMAN_INPUT'?'humanResumable':'commentResumable'],[write({withdrawn_at:bind('clock'),withdrawn_by_session_id:literal(null),withdrawal_reason:literal(c==='HUMAN_INPUT'?'사용자 메시지로 작업이 재개되어 서버가 닫았습니다':'사용자가 커멘트로 답해 서버가 닫았습니다')},'questions','closeQuestions')]);
 for(const c of ['SET_STATUS','BULK_SET_STATUS','REQUEST_REVIEW','START_WORK'] as const)put('assignee',c,'a_session',['claiming'],claim(),`${COMMAND_LABELS[c]}: 연결된 카드 세션이 담당을 맡는다`);
 put('assignee','ADD_COMMENT','a_session',['claiming',fact('reply'),not(fact('hasQuestion'))],claim('claim'),`${COMMAND_LABELS.ADD_COMMENT}: reply일 때 연결된 카드 세션이 담당을 맡는다`);
-put('assignee','START_WORK','a_session',[fact('admitted')],claim());
 put('assignee','CONFIRM_EXECUTION','a_session',[],[mark('writeAssignee'),write({assignee_session_id:bind('command.sessionId'),assignee_agent_id:literal(null)})]);
 for(const kind of ['none','agent','human','session']){
  put('assignee','PATCH_CARD_CONTROL',`a_${kind}`,[fact('hasAssignment'),fact('assigneeInput',kind)],[mark('writeAssignee'),{type:'spreadControl',params:{stage:'state'}}]);
@@ -119,7 +118,7 @@ for(const c of ['SET_STATUS','BULK_SET_STATUS','REQUEST_REVIEW','START_WORK','AD
  put('reservation',c,undefined,[changed,inside('r_verify')],[mark('clearLimit',c==='ADD_COMMENT'?'claim':'state')]);
 }
 function augment(region:string,c:CardDecisionCommand,condition:any,actions:DecisionAction[]) {
- const list=effects[region]![c]??[{guard:permitted(c),actions:[],description:COMMAND_LABELS[c],meta:{command:c,label:COMMAND_LABELS[c],callers:CARD_COMMAND_CALLERS[c],sources:CARD_DECISION_SOURCES[c],entrances:CARD_COMMAND_ENTRANCES[c],rule:COMMAND_RULES[c]??COMMAND_LABELS[c]}}];
+ const list=effects[region]![c]??[{guard:permitted(c),actions:[],description:COMMAND_LABELS[c],meta:{command:c,label:COMMAND_LABELS[c],callers:CARD_COMMAND_CALLERS[c],sources:CARD_COMMAND_SOURCES[c],entrances:CARD_COMMAND_ENTRANCES[c],rule:COMMAND_RULES[c]??COMMAND_LABELS[c]}}];
  effects[region]![c]=list.flatMap(rule=>[
  {...rule,guard:and([rule.guard,condition]),actions:[...rule.actions,...actions]},
  {...rule,guard:and([rule.guard,not(condition)])},

@@ -128,7 +128,6 @@ function createHarness() {
   const serviceProvider = createCardControlPlaneServiceProvider({
     sqlResolver: { resolveSql: async () => sql } as never,
     broadcaster,
-    defaultExecutionNodeId: () => null,
     warn: () => {},
   });
   const app = Fastify();

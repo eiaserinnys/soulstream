@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "@seosoyoung/soul-ui";
 import { ArchiveStorageSection } from "../components/ArchiveStorageSection";
+import { ArchiveRunReviewSample } from "./ArchiveRunReviewSample";
 
 type Scene = "none" | "local_fs" | "s3" | "success" | "failure";
 export function ArchiveStorageReviewSample() {
@@ -17,10 +18,13 @@ export function ArchiveStorageReviewSample() {
       {(["none", "local_fs", "s3", "success", "failure"] as const).map(item => <Button key={item} type="button" variant="outline" onClick={() => setScene(item)}>{({ none: "사용하지 않음", local_fs: "로컬", s3: "S3", success: "시험 통과", failure: "시험 실패" })[item]}</Button>)}
     </div>
     <div className="config-dialog usage-stats-review-sample"><div className="config-detail" style={{ padding: 0 }}>
-      <div data-testid="file-storage-tab"><ArchiveStorageSection key={scene} request={request} initialResult={scene === "success" || scene === "failure" ? {
-        ok: scene === "success", sameDeviceAsDatabase: true,
-        steps: (["put", "head", "get", "delete"] as const).map((step, index) => ({ step, ok: scene === "success" || index < 2, error: scene === "failure" && index === 2 ? { code: "hash_mismatch" } : null })),
-      } : null} /></div>
+      <div className="space-y-4" data-testid="file-storage-tab">
+        <ArchiveStorageSection key={scene} request={request} initialResult={scene === "success" || scene === "failure" ? {
+          ok: scene === "success", sameDeviceAsDatabase: true,
+          steps: (["put", "head", "get", "delete"] as const).map((step, index) => ({ step, ok: scene === "success" || index < 2, error: scene === "failure" && index === 2 ? { code: "hash_mismatch" } : null })),
+        } : null} />
+        <ArchiveRunReviewSample frame={false} />
+      </div>
     </div></div>
   </div>;
 }

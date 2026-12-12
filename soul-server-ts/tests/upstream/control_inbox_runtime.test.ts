@@ -51,8 +51,8 @@ describe("ControlInboxRuntime", () => {
     } finally { runtime.close(); }
   });
   it.each([
-    ["prepare_card_orchestration_decision", false],
-    ["create_card_orchestration_decision", true],
+    ["list_sessions", false],
+    ["create_session", true],
   ] as const)("routes %s through its declared control policy", async (type, durable) => {
     const store = await makeStore();
     vi.useFakeTimers();
@@ -65,9 +65,9 @@ describe("ControlInboxRuntime", () => {
     try {
       runtime.initialize();
       await runtime.connect(async (frame) => { frames.push(frame); });
-      const command = { type, requestId: "decision-command", agentSessionId: "decision-session" };
+      const command = { type, requestId: "policy-command", agentSessionId: "policy-session" };
       await runtime.handleCommand(command);
-      await vi.advanceTimersByTimeAsync(1_000);
+      await vi.advanceTimersByTimeAsync(500);
       expect(work).toHaveLength(1);
       expect(work[0]).toMatchObject({ durable, commandFamily: "session", command });
       expect(frames.some((frame) => frame.type === "control_admission_ack")).toBe(durable);
@@ -77,7 +77,7 @@ describe("ControlInboxRuntime", () => {
         expect(work).toHaveLength(1);
       }
       expect(await runtime.handleDomainResult(work[0]!.workId, {
-        type: durable ? "session_created" : "card_orchestration_decision_prepared",
+        type: durable ? "session_created" : "list_sessions_result",
         status: "ready",
       })).toBe(true);
     } finally { runtime.close(); }

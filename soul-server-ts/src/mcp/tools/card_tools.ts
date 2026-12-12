@@ -15,7 +15,7 @@ export function registerCardTools(server: McpServer, runtime: McpRuntime): void 
         throw new Error("caller_session_id must match the authenticated request session header");
       const actor = agent(header ?? input.caller_session_id as string | undefined);
       const task = runtime.taskManager.getTask(actor.actorSessionId);
-      if (!task?.executionRegistration || task.orchestrationPurpose)
+      if (!task?.executionRegistration)
         throw new Error(START_CARD_WORK_EXECUTION_REQUIRED);
       return { execution: { ...task.executionRegistration } };
     },

@@ -50,7 +50,6 @@ async function createClient(runtime: McpRuntime): Promise<Client> {
 function activeTask(): Record<string, unknown> {
   return {
     executionRegistration: { registrationId: "registration-1", executionCommandId: "command-1" },
-    orchestrationPurpose: false,
   };
 }
 
@@ -110,7 +109,7 @@ describe("publish_chat_ui", () => {
 
     const missingRegistrationClient = await createClient(makeRuntime({
       publisher,
-      task: { orchestrationPurpose: false },
+      task: {},
     }));
     const missingRegistration = await callTool(missingRegistrationClient, args, "session-1");
     expect(missingRegistration.isError).toBe(true);

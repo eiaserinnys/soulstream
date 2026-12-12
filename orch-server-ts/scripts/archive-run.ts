@@ -8,7 +8,7 @@ import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 
 type Storage = Pick<ReturnType<typeof createArchiveStorageSettings>, "resolve" | "resolveActive">;
 
-export type ArchiveCliOptions = { dryRun?: boolean; maxSessions?: number; now?: Date };
+export type ArchiveCliOptions = { dryRun?: boolean; maxSessions?: number; sessionIds?: string[]; now?: Date };
 export type ArchiveCliOutcome = { exitCode: 0 | 1 | 2; result?: ArchiveRunResult; errorCode?: string };
 
 export function parseArchiveCliArgs(args: readonly string[]): { options: ArchiveCliOptions } | { error: string } {
@@ -23,6 +23,11 @@ export function parseArchiveCliArgs(args: readonly string[]): { options: Archive
         return { error: "--max-sessions requires a positive integer" };
       }
       options.maxSessions = parsed;
+    } else if (arg === "--session") {
+      const value = args[++index];
+      if (value === undefined) return { error: "--session requires a session ID" };
+      if (options.sessionIds === undefined) options.sessionIds = [];
+      options.sessionIds.push(value);
     } else return { error: `Unknown argument: ${String(arg)}` };
   }
   return { options };
@@ -37,6 +42,7 @@ export async function runArchiveCli(sql: SqlClient, options: ArchiveCliOptions =
     timezone: await readSystemTimezone(sql),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.maxSessions === undefined ? {} : { maxSessions: options.maxSessions }),
+    ...(options.sessionIds === undefined ? {} : { sessionIds: options.sessionIds }),
     ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }),
   });
   return { exitCode: result.status === "failed" ? 1 : 0, result };

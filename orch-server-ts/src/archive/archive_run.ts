@@ -9,7 +9,7 @@ import { selectTraceRows } from "./trace_rows.js";
 
 type Storage = Pick<ReturnType<typeof createArchiveStorageSettings>, "resolve" | "resolveActive">;
 export type ArchiveRunOptions = { trigger: "schedule" | "api" | "cli"; retentionDays: number; timezone: string;
-  now?: Date; maxSessions?: number; dryRun?: boolean };
+  now?: Date; maxSessions?: number; sessionIds?: string[]; dryRun?: boolean };
 export type ArchiveRunSummary = ArchiveCandidates & { candidates: number; archived: number; failed: number;
   deletedRows: number; compressedBytes: number; refrozen: number };
 export type ArchiveRunStatus = "running" | "succeeded" | "skipped" | "failed" | "interrupted";
@@ -30,7 +30,10 @@ export async function runArchiveOnce(sql: SqlClient, settings: Storage, options:
   const now = options.now ?? new Date();
   const summary = emptySummary();
   const select = async () => {
-    const candidates = await selectArchiveCandidates(sql, { ...options, now });
+    const candidates = await sql.begin<ArchiveCandidates>(async tx => {
+      await tx`SELECT set_config('statement_timeout', '600000ms', true)`;
+      return await selectArchiveCandidates(tx as unknown as SqlClient, { ...options, now });
+    });
     Object.assign(summary, candidates, { candidates: candidates.candidateSessionIds.length });
   };
   if (options.dryRun) { await select(); return { status: "succeeded", summary }; }

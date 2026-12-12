@@ -89,11 +89,11 @@ import {
   type ReportCardItemInput,
 } from "./card_item_rules.js";
 import { normalizeCardQuestionText, normalizeCardVisibleText } from "./card_visible_text.js";
-import { hasQuestionThreadUserInputAfterLastReplyTx, hasUserInputAfterLastReplyTx, readCardItemSourceTx } from "./control_plane/card_item_store.js";
+import { assertFollowupReported } from "./card_followup_gate.js";
+import { hasQuestionThreadUserInputAfterLastReplyTx, hasUserInputAfterLastReplyTx, readCardItemSourceTx, readLastUserInstructionTx } from "./control_plane/card_item_store.js";
 import { parseVerificationWakeAt, verificationWaitNow } from "./card_verification_wait.js";
 import { claimableCardSessions, assertSingleCardAssignee, translateAssigneeConflict, invalidCard } from "./card_assignee.js";
 
-export type PolicyAdmission = {runId:string;leaseToken:string;workerInput:Record<string,unknown>};
 export type CardMutationParams = CardActorParams & { cardId: string; expectedVersion?: number; idempotencyKey?: string | null; reason?: string | null };
 class CardNowUnchanged extends Error {
   constructor(readonly folderId:string) { super(); }
@@ -132,7 +132,7 @@ export class CardControlPlaneService {
     private readonly onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>,
     appendTimeline?: AppendReportTimeline,
     private readonly attachmentPreparation?: CardAttachmentSourceStoreDeps,
-    private readonly control?: { defaultExecutionNodeId: import('../settings/default_execution_node_settings.js').DefaultExecutionNodeLookup; systemTimezone?: () => string }) {
+    private readonly control?: { systemTimezone?: () => string }) {
     this.repo=new CardRepository(repoSql, corsAllowedOrigins);
     this.core=new CardMutationCore(db,this.repo,broadcaster);
     this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,appendTimeline) : undefined;
@@ -373,6 +373,9 @@ export class CardControlPlaneService {
       ...(condition ? { verification_condition: condition } : {}),
       ...(reportCommentId===null?{}:{report_comment_id:reportCommentId}),
     },async (sql,card,eventId,payload) => {
+      if (params.actorKind==='agent' && params.actorSessionId!==null && params.actorSessionId===card.assignee_session_id
+        && (params.status==='review' || params.status==='supervisor_review' || params.status==='done'))
+        assertFollowupReported(card.items ?? [],await readLastUserInstructionTx(sql,card.id),params.status==='done'?'done':'review');
       const candidates=params.actorKind==='agent'&&params.actorSessionId?await claimableCardSessions(sql,card.id,params.actorSessionId):[];
       const needsBoardSessions=params.status==='supervisor_review' || (card.status==='review' && params.status==='done')
         || (card.status==='supervisor_review' && (params.status==='review' || params.status==='done'));
@@ -410,6 +413,8 @@ export class CardControlPlaneService {
     return this.mutateCard(params,"set_card_status",{status:params.reviewer==="supervisor"?"supervisor_review":"review",blocked_kind:null,blocked_detail:null,ask:params.ask,outcome:params.outcome,
       ...(reportCommentId===null?{}:{report_comment_id:reportCommentId})},async(sql,card,eventId,payload)=>{
       const checkedAsk=checkCardReviewAsk(params.ask);
+      if (params.actorKind==='agent')
+        assertFollowupReported(card.items ?? [],await readLastUserInstructionTx(sql,card.id),'review');
       if (params.reviewer==="supervisor") {
         const sessions=await readCardBoardSessions(sql,card.id);
         if (![...sessions].some(id=>id!==card.assignee_session_id && id!==params.actorSessionId))
@@ -442,14 +447,15 @@ export class CardControlPlaneService {
   }
   async reportCardItem(params: CardMutationParams & {
     itemId: number; state: Exclude<CardItemState,"todo">; result?: string;
-    evidence?: CardItemEvidence[]; caveat?: string; reopenReason?: string; check?:CardCheck; verdict?:CardVerdict;
+    evidence?: CardItemEvidence[]; caveat?: string; reopenReason?: string; check?:CardCheck; verdict?:CardVerdict; noNewEvidenceReason?: string;
   }) {
     const at=new Date().toISOString();
     const input:ReportCardItemInput={state:params.state,...(params.result===undefined?{}:{result:params.result}),
       ...(params.evidence===undefined?{}:{evidence:params.evidence}),...(params.caveat===undefined?{}:{caveat:params.caveat}),
-      ...(params.reopenReason===undefined?{}:{reopenReason:params.reopenReason}),...(params.check===undefined?{}:{check:params.check}),...(params.verdict===undefined?{}:{verdict:params.verdict})};
+      ...(params.reopenReason===undefined?{}:{reopenReason:params.reopenReason}),...(params.check===undefined?{}:{check:params.check}),...(params.verdict===undefined?{}:{verdict:params.verdict}),
+      ...(params.noNewEvidenceReason===undefined?{}:{noNewEvidenceReason:params.noNewEvidenceReason})};
     return this.mutateCard(params,"report_card_item",{item_id:params.itemId,state:params.state,result:params.result,
-      evidence:params.evidence,caveat:params.caveat,reopen_reason:params.reopenReason,check:params.check,verdict:params.verdict},async(sql,card,eventId)=>{
+      evidence:params.evidence,caveat:params.caveat,reopen_reason:params.reopenReason,check:params.check,verdict:params.verdict,no_new_evidence_reason:params.noNewEvidenceReason},async(sql,card,eventId)=>{
       assertAssignedCardSession(card,params);
       const items=reportItemRule(card.items ?? [],params.itemId,input,at);
       await linkItemEvidenceTx(sql,card,params.itemId,params.actorSessionId!,input.evidence);
@@ -710,13 +716,13 @@ export class CardControlPlaneService {
       await this.patchDecisionWrites(sql,card,writes,params,eventId);
     });
   }
-  recordDispatch(params:{cardId:string;expectedVersion:number;sessionId:string;nodeId:string;admission?:PolicyAdmission}) {
+  recordDispatch(params:{cardId:string;expectedVersion:number;sessionId:string;nodeId:string}) {
     const actor={actorKind:"system" as const,actorSessionId:null,...params};
     return this.mutateCard(actor,"dispatch_card",{session_id:params.sessionId,node_id:params.nodeId},async(sql,card,eventId)=>{
       await this.serverDecision(sql,card,{...params,type:'DISPATCH'},actor,eventId);
     });
   }
-  resumeDispatchedCard(params:{cardId:string;expectedVersion:number;sessionId:string;nodeId?:string;admission?:PolicyAdmission}) {
+  resumeDispatchedCard(params:{cardId:string;expectedVersion:number;sessionId:string;nodeId?:string}) {
     const actor={actorKind:"system" as const,actorSessionId:null,...params};
     return this.mutateCard(actor,"resume_card",{session_id:params.sessionId},async(sql,card,eventId)=>{
       await this.serverDecision(sql,card,{...params,type:'RESUME_LONG_LIMIT'},actor,eventId);
@@ -948,13 +954,12 @@ export class CardControlPlaneService {
     await patchDecidedCardTx(sql,card,write,actor,eventId,outcome);
   }
   private async serverDecision(sql:RepositorySql,card:CardRow,command:ServerCardCommand,params:FolderActorParams,eventId:number|null,payload?:Record<string,unknown>) {
-    const reader=cardServerEvidenceReader(sql,card,command,params,this.control?.defaultExecutionNodeId,this.control?.systemTimezone);
+    const reader=cardServerEvidenceReader(sql,card,command,params,this.control?.systemTimezone);
     const actor={kind:params.actorKind,sessionId:params.actorSessionId,userId:params.actorUserId};
     for(let count=0;count<reader.maxDecisions;count++) {
       const decision=decideCardTransition(card,[],reader.evidence(),command,actor,Date.now());
       if(decision.kind==='needsEvidence'){await reader.read(decision.stage);continue;}
       const {writes}=await this.humanDecision(sql,card,command,params,eventId,[],reader.evidence(),reader.bindings,decision);
-      await reader.commit();
       if(reader.evidence().claim){
         Object.assign(card,{assignee_kind:'session',assignee_session_id:params.actorSessionId,assignee_agent_id:null});
         if(payload)payload.claimed_assignee=true;

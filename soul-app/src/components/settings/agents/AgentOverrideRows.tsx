@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import {
-  AGENT_BACKENDS, AGENT_CONTEXT_SCOPES, AGENT_DEDICATED_PURPOSES, CLAUDE_PERMISSION_MODES, type OverrideField,
+  AGENT_BACKENDS, AGENT_CONTEXT_SCOPES, CLAUDE_PERMISSION_MODES, type OverrideField,
 } from '../../../../../packages/wire-schema/src/agent_profile';
 import { nodeUnion, placedNodeIds, withOverride } from '../../../../../packages/wire-schema/src/agent_profile_overrides';
 import { useTokens } from '../../../theme';
@@ -17,7 +17,6 @@ import type { AgentScopes } from './useAgentScopes';
 const ENUM_OPTIONS: Partial<Record<OverrideField, readonly string[]>> = {
   backend: AGENT_BACKENDS,
   context_scope: AGENT_CONTEXT_SCOPES,
-  dedicated_purpose: AGENT_DEDICATED_PURPOSES,
   claude_permission_mode: CLAUDE_PERMISSION_MODES,
 };
 const BOOLEAN_FIELDS: readonly OverrideField[] = ['claude_auto_memory_enabled', 'requires_trusted_execution'];

@@ -4,7 +4,6 @@ import { View } from 'react-native';
 import type { CardDispatchSettings, CardDispatchValue } from '../../api/adminSettingsEndpoints';
 import { translate as appTranslate } from '../../i18n/appI18n';
 import { readAdminFailure } from './adminSettingsFailure';
-import { CardOrchestrationGroup, useCardOrchestrationSetting } from './CardOrchestrationGroup';
 import { SettingsLoadState, SettingsSaveResult } from './SettingsAdminStates';
 import { SettingsFormGroup, SettingsNumberRow, SettingsToggleRow } from './SettingsFormParts';
 import { SettingsSection } from './SettingsSection';
@@ -15,7 +14,7 @@ type Payload = { settings: CardDispatchSettings; nodeIds: string[] };
 
 const digits = (value: string) => value.replace(/[^0-9]/g, '');
 
-/** Dispatch limits and the central policy share one screen but keep their own versions and results. */
+/** Dispatch limits and prerequisites share one screen. */
 export function CardDispatchSettingsSection({ flattened, serverUrl, active }: { flattened: boolean; serverUrl: string; active: boolean }) {
   const { t: translate } = useTranslation();
   const dispatch = useAdminSetting<Payload, CardDispatchValue>({
@@ -35,14 +34,13 @@ export function CardDispatchSettingsSection({ flattened, serverUrl, active }: { 
     }),
     describeLoadError: cause => `${appTranslate('jobs:dispatch.loadError')}\n${readAdminFailure(cause).message}`,
   });
-  const orchestration = useCardOrchestrationSetting(serverUrl, active);
-  const saving = dispatch.saving || orchestration.saving;
+  const saving = dispatch.saving;
   useSettingsSaveScope('card-dispatch', {
-    dirty: dispatch.dirty || orchestration.dirty,
+    dirty: dispatch.dirty,
     busy: saving,
-    canSave: dispatch.canSave || orchestration.canSave,
-    save: async () => { await dispatch.save(); await orchestration.save(); },
-    discard: () => { dispatch.discard(); orchestration.discard(); },
+    canSave: dispatch.canSave,
+    save: dispatch.save,
+    discard: dispatch.discard,
   });
 
   const { payload, draft } = dispatch;
@@ -80,6 +78,5 @@ export function CardDispatchSettingsSection({ flattened, serverUrl, active }: { 
         onValueChange={startReleasedDependents => dispatch.change(current => ({ ...current, startReleasedDependents }))}/>
       <SettingsSaveResult setting={dispatch} testID="card-dispatch"/>
     </SettingsFormGroup> : null}
-    <CardOrchestrationGroup setting={orchestration} disabled={orchestration.loading || saving}/>
   </SettingsSection>;
 }

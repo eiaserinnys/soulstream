@@ -413,5 +413,18 @@
   "chronicleUnassigned": "Unassigned",
   "chronicleProgress": "Progress",
   "chronicleDependenciesMet": "{{count}} dependencies complete",
-  "chronicleStarted": "Started {{date}}"
+  "chronicleStarted": "Started {{date}}",
+  "chronicleStreamRecollapse": "Collapse again",
+  "chronicleStreamDecisions": "{{count}} decisions",
+  "chronicleStreamEvidence": "{{count}} evidence",
+  "chronicleStreamErrors": "{{count}} errors",
+  "chronicleStreamWorkerError": "Worker error",
+  "chronicleStreamPrevious": "{{count}} earlier records",
+  "chronicleStreamLoading": "Loading…",
+  "chronicleStreamLoadFailed": "Could not load earlier records",
+  "chronicleStreamRetry": "Retry",
+  "chronicleStreamLoad": "Load",
+  "chronicleStreamNewReports": "{{count}} new reports",
+  "chronicleStreamLatest": "Jump to latest",
+  "chronicleStreamCollapseAll": "Collapse all"
 }

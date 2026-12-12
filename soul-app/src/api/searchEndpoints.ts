@@ -2,45 +2,20 @@ import type { ApiRequestContext } from './clientCore';
 import { toSession } from './mappers';
 import type { Session } from './types';
 import type { SearchMatchSource } from '../../../packages/search-contract/src/search_core';
+import {
+  buildCogitoSearchQuery,
+  buildSessionListSearchQuery,
+  type SessionMessageSearchParams,
+  type SessionMetadataSearchParams,
+} from '../../../packages/search-contract/src/search_model';
+import type { SessionSearchResult } from '../../../packages/search-contract/src/session_search_result';
 import { asRecord } from '../../../packages/wire-schema/src/json_record';
-
-export interface SessionMetadataSearchParams {
-  query: string;
-  folderId?: string | null;
-  nodeId?: string | null;
-  statuses?: readonly string[];
-  backends?: readonly string[];
-  updatedAfter?: string | null;
-  limit?: number;
-  offset?: number;
-}
 
 export interface SessionMetadataSearchPage {
   sessions: Session[];
   total: number;
   hasMore: boolean;
   nextCursor: string | null;
-}
-
-export interface SessionMessageSearchParams {
-  query: string;
-  topK?: number;
-  eventCategories?: readonly string[] | null;
-  searchSessionId?: boolean;
-  includeTurnSummaries?: boolean;
-  includeHighlight?: boolean;
-  includeStory?: boolean;
-  includeSessionResults?: boolean;
-  sessionSearchMode?: 'lexical' | 'expanded';
-  sessionFilters?: SessionSearchFilters;
-}
-
-export interface SessionSearchFilters {
-  folderId?: string | null;
-  nodeId?: string | null;
-  statuses?: readonly string[];
-  backends?: readonly string[];
-  updatedAfter?: string | null;
 }
 
 export interface SessionMessageSearchResult {
@@ -74,22 +49,36 @@ export interface SessionMessageSearchStatus {
   dbCancelFailed: boolean;
 }
 
+export interface SessionSearchEvidence {
+  source: string;
+  eventId: number | null;
+  eventType: string | null;
+  excerpt: string;
+}
+
 export interface SessionSearchProjection {
   sessionId: string;
   title: string | null;
   excerpt: string;
   folderId: string | null;
+  folderName: string | null;
   nodeId: string | null;
   status: string | null;
   backend: string | null;
   updatedAt: string | null;
-  folderTitle: string | null;
   parentSessionId: string | null;
+  cardNumber: number | null;
+  cardTitle: string | null;
+  cardStatus: string | null;
+  agentName: string | null;
+  reviewRequired: boolean;
   bestMatch: {
     eventId: number | null;
     matchSource: string;
     excerpt: string;
+    eventType: string | null;
   };
+  evidence: SessionSearchEvidence[];
   sessionUrl: string;
 }
 
@@ -126,18 +115,7 @@ export function createSearchEndpoints({
       params: SessionMetadataSearchParams,
       signal?: AbortSignal,
     ): Promise<SessionMetadataSearchPage> => {
-      const query = new URLSearchParams({ search: params.query });
-      if (params.folderId) query.set('folder_id', params.folderId);
-      if (params.nodeId) query.set('node_id', params.nodeId);
-      if (params.statuses && params.statuses.length > 0) {
-        query.set('status', params.statuses.join(','));
-      }
-      if (params.backends && params.backends.length > 0) {
-        query.set('backend', params.backends.join(','));
-      }
-      if (params.updatedAfter) query.set('updated_after', params.updatedAfter);
-      if (params.limit !== undefined) query.set('limit', String(params.limit));
-      if (params.offset !== undefined) query.set('offset', String(params.offset));
+      const query = buildSessionListSearchQuery(params);
       const response = await authFetch(`${base}/api/sessions?${query.toString()}`, {
         signal,
       });
@@ -162,42 +140,7 @@ export function createSearchEndpoints({
       params: SessionMessageSearchParams,
       signal?: AbortSignal,
     ): Promise<SessionMessageSearchResponse> => {
-      const query = new URLSearchParams({
-        q: params.query,
-        top_k: String(params.topK ?? 20),
-        search_session_id: String(params.searchSessionId ?? true),
-        include_session_results: String(params.includeSessionResults ?? true),
-      });
-      if (params.sessionSearchMode) {
-        query.set('session_search_mode', params.sessionSearchMode);
-      }
-      if (params.sessionFilters) {
-        const filters = params.sessionFilters;
-        if (filters.folderId) query.set('session_folder_id', filters.folderId);
-        if (filters.nodeId) query.set('session_node_id', filters.nodeId);
-        if (filters.statuses && filters.statuses.length > 0) {
-          query.set('session_statuses', filters.statuses.join(','));
-        }
-        if (filters.backends && filters.backends.length > 0) {
-          query.set('session_backends', filters.backends.join(','));
-        }
-        if (filters.updatedAfter) query.set('session_updated_after', filters.updatedAfter);
-      }
-      if (
-        params.eventCategories !== null &&
-        params.eventCategories !== undefined
-      ) {
-        query.set('event_categories', params.eventCategories.join(','));
-      }
-      if (params.includeTurnSummaries) {
-        query.set('include_turn_summaries', 'true');
-      }
-      if (params.includeHighlight) {
-        query.set('include_highlight', 'true');
-      }
-      if (params.includeStory) {
-        query.set('include_story', 'true');
-      }
+      const query = buildCogitoSearchQuery(params);
       const response = await authFetch(`${base}/cogito/search?${query.toString()}`, {
         signal,
       });
@@ -252,27 +195,47 @@ function toMessageSearchResult(
 function toSessionSearchProjection(
   row: Record<string, unknown>,
 ): SessionSearchProjection[] {
-  const sessionId = stringValue(row.session_id ?? row.sessionId);
+  const result = row as unknown as SessionSearchResult;
+  const sessionId = stringValue(result.session_id);
   if (!sessionId) return [];
-  const bestMatch = asRecord(row.best_match ?? row.bestMatch) ?? {};
+  const bestMatch = result.best_match;
   return [{
     sessionId,
-    title: stringValue(row.title),
-    excerpt: stringValue(row.excerpt) ?? '',
-    folderId: stringValue(row.folder_id ?? row.folderId),
-    nodeId: stringValue(row.node_id ?? row.nodeId),
-    status: stringValue(row.status),
-    backend: stringValue(row.backend),
-    updatedAt: stringValue(row.updated_at ?? row.updatedAt),
-    folderTitle: stringValue(row.folder_title ?? row.folderTitle),
-    parentSessionId: stringValue(row.parent_session_id ?? row.parentSessionId),
+    title: stringValue(result.title),
+    excerpt: stringValue(result.excerpt) ?? '',
+    folderId: stringValue(result.folder_id),
+    folderName: stringValue(result.folder_name),
+    nodeId: stringValue(result.node_id),
+    status: stringValue(result.status),
+    backend: stringValue(result.backend),
+    updatedAt: stringValue(result.updated_at),
+    parentSessionId: stringValue(result.parent_session_id),
+    cardNumber: numberValue(result.card_number),
+    cardTitle: stringValue(result.card_title),
+    cardStatus: stringValue(result.card_status),
+    agentName: stringValue(result.agent_name),
+    reviewRequired: result.review_required === true,
     bestMatch: {
-      eventId: numberValue(bestMatch.event_id ?? bestMatch.eventId),
-      matchSource: stringValue(bestMatch.match_source ?? bestMatch.matchSource) ?? 'session',
-      excerpt: stringValue(bestMatch.excerpt) ?? stringValue(row.excerpt) ?? '',
+      eventId: numberValue(bestMatch?.event_id),
+      matchSource: stringValue(bestMatch?.match_source) ?? 'session',
+      excerpt: stringValue(bestMatch?.excerpt) ?? stringValue(result.excerpt) ?? '',
+      eventType: stringValue(bestMatch?.event_type),
     },
-    sessionUrl: stringValue(row.session_url ?? row.sessionUrl) ?? '',
+    evidence: toSessionSearchEvidence(result.evidence),
+    sessionUrl: stringValue(result.session_url) ?? '',
   }];
+}
+
+function toSessionSearchEvidence(
+  evidence: SessionSearchResult['evidence'] | undefined,
+): SessionSearchEvidence[] {
+  if (!Array.isArray(evidence)) return [];
+  return evidence.map((item) => ({
+    source: stringValue(item.source) ?? '',
+    eventId: numberValue(item.event_id),
+    eventType: stringValue(item.event_type),
+    excerpt: stringValue(item.excerpt) ?? '',
+  }));
 }
 
 function toSessionMessageSearchStatus(

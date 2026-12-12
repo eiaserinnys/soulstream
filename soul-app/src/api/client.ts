@@ -58,15 +58,12 @@ export type {
   ToolTraceResponse,
 } from './clientTypes';
 export type {
-  SessionMessageSearchParams,
   SessionMessageSearchResponse,
   SessionMessageSearchResult,
   SessionMessageSearchStatus,
   SessionSearchProjection,
-  SessionSearchFilters,
   SearchNavigationResult,
   SessionMetadataSearchPage,
-  SessionMetadataSearchParams,
 } from './searchEndpoints';
 export type { FeedPage } from './feedPage';
 export type {

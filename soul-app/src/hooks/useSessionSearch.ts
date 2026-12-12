@@ -7,7 +7,11 @@ import type {
   SessionSearchProjection,
 } from '../api/client';
 import type { Session } from '../api/types';
-import { useSearchStore, type SearchFilters } from '../store/searchStore';
+import { useSearchStore } from '../store/searchStore';
+import {
+  searchUpdatedAfter,
+  type SearchFilters,
+} from '../../../packages/search-contract/src/search_model';
 import { useSessionStore } from '../store/sessionStore';
 import {
   createUiUsageFlowId,
@@ -398,28 +402,14 @@ function preserveSessionAnchors(
 }
 
 function buildSessionSearchFilters(filters: SearchFilters) {
+  const updatedAfter = searchUpdatedAfter(filters.period, new Date());
   return {
     folderId: filters.folderId,
     nodeId: filters.nodeId,
     statuses: filters.statuses,
     backends: filters.backends,
-    ...(filters.period === 'all'
-      ? {}
-      : { updatedAfter: new Date(periodStart(filters.period)).toISOString() }),
+    ...(updatedAfter === null ? {} : { updatedAfter }),
   };
-}
-
-function periodStart(period: Exclude<SearchFilters['period'], 'all'>): number {
-  const now = new Date();
-  if (period === 'today') {
-    return new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    ).getTime();
-  }
-  const days = period === '7d' ? 7 : 30;
-  return now.getTime() - days * 24 * 60 * 60 * 1000;
 }
 
 function isAbortError(error: unknown): boolean {

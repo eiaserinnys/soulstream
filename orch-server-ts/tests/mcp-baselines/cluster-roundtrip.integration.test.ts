@@ -10,7 +10,6 @@ const external = asExternal({ callerSessionId: "forged" });
 type Case = [label: string, name: string, args: Record<string, unknown>, context?: McpRequestContext, fails?: boolean, offline?: boolean];
 const cases: Case[] = [["recurring external query", "list_recurring_jobs", {}, external, true],
 ["recurring external mutation", "create_recurring_job", create, external, true],
-["settings external", "get_card_orchestration_settings", {}, external, true],
 ["external node query", "list_nodes", {}, external],
 ["remote external", "create_remote_agent_session", { ...remote, caller_session_id: "forged" }, external]];
 describe("cluster MCP roundtrip", () => {

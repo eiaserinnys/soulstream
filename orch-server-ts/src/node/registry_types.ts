@@ -27,7 +27,7 @@ export type NodeRegistrationPayload = {
 };
 
 export type CreateSessionNodeCommandPayload =
-  RequestResponseNodeCommandPayload<"create_session" | "create_card_orchestration_decision"> & {
+  RequestResponseNodeCommandPayload<"create_session"> & {
     agentSessionId: string;
     prompt: string;
     profile?: string;

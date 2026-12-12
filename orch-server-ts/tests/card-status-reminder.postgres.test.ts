@@ -14,18 +14,22 @@ describe("durable card status reminders", () => {
   let now: number;
   const origin = Date.parse("2026-10-03T08:00:00Z");
   const messages = vi.fn<CardDispatcherOptions["sendMessage"]>();
-  const resolveTarget = vi.fn(() => ({ available: false }));
-  const warn = vi.fn(), kick = vi.fn(async () => {});
+  const resolveTarget = vi.fn<CardDispatcherOptions["resolveTarget"]>(() => ({ available: false, reason: "unavailable", nodeId: "node", agentId: "agent-q", modelPreset: null }));
+  const launch = vi.fn<CardDispatcherOptions["launch"]>();
+  const warn = vi.fn();
   const human = { actorKind: "user" as const, actorSessionId: null };
   const makeDispatcher = () => new CardDispatcher({ defaultNodeId:()=>"node-a", repository: repo, cards: async () => cards,
-    resolveTarget: resolveTarget as never, launch: vi.fn(), notify: vi.fn(), sendMessage: messages, warn,
+    resolveTarget, launch, notify: vi.fn(), sendMessage: messages, warn,
     deliveryExists: async (id: string, acceptedOnly?: boolean) => (await h.sql`SELECT delivery_id FROM session_deliveries WHERE delivery_id=${id}
       AND (${acceptedOnly !== true} OR state IN ('queued','delivered') OR aggregate_state='consumed')`).length > 0,
     abandonDelivery: async () => {},
-    now: () => now, systemTimezone: () => "Asia/Seoul", orchestration: { enabled: async () => true, kick, ownsSession: async () => false } } as CardDispatcherOptions);
+    now: () => now, systemTimezone: () => "Asia/Seoul" } as CardDispatcherOptions);
   beforeAll(async () => {
     h = await createPagePostgresHarness(); await prepareCardWorkSchema(h); await prepareCardReminderSchema(h);
+    await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('card_dispatch','{"nodeConcurrency":{"default":1}}','migration')`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('f','폴더')`;
+    await h.sql`INSERT INTO system_settings(setting_key,value,updated_by)
+      VALUES ('card_dispatch','{"nodeConcurrency":{"default":2}}','test') ON CONFLICT (setting_key) DO NOTHING`;
     sql = createFolderContentSqlAdapter(h.liveSql);
     repo = new CardDispatchRepository(async () => sql);
   }, 60000);
@@ -34,8 +38,8 @@ describe("durable card status reminders", () => {
     await h.sql`TRUNCATE sessions,folder_operations,session_delivery_relation_consumptions RESTART IDENTITY CASCADE`;
     await h.sql`DELETE FROM cards`;
     await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status) VALUES ('root','node','agent-q','running'),('child','node','agent-q','running'),('grand','node','agent-q','running')`;
-    now = origin; resolveTarget.mockReturnValue({ available: false }); warn.mockReset(); kick.mockClear(); messages.mockReset();
-    messages.mockImplementation(async (sessionId, _text, _admission, delivery) => {
+    now = origin; launch.mockReset(); resolveTarget.mockReset(); warn.mockReset(); messages.mockReset();
+    messages.mockImplementation(async (sessionId, _text, delivery) => {
       expect(delivery).toMatchObject({ actorKind: "system", actorSessionId: null });
       await h.sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash,state,aggregate_state,created_at)
         VALUES (${delivery!.deliveryId},${sessionId},${delivery!.deliveryId},'durable_next_turn','card_change',${"a".repeat(64)},'pending','pending',${new Date(now)})
@@ -80,7 +84,7 @@ describe("durable card status reminders", () => {
       VALUES ('notice','root',${`child_session:child:${eventId}`},'durable_next_turn','child_session_completion',${"a".repeat(64)},${aggregate === "pending" ? "pending" : aggregate === "consumed" ? "consumed" : "uncertain"},${aggregate},${new Date(now - age)})`;
   }
   async function unchanged(id: string, status: string) { expect((await cards.getCard(id))!.card.status).toBe(status); expect(warn).not.toHaveBeenCalled(); }
-  const ownerSilentCalls = () => messages.mock.calls.filter(([, , , delivery]) => delivery?.deliveryId?.includes(":owner_silent:"));
+  const ownerSilentCalls = () => messages.mock.calls.filter(([, , delivery]) => delivery?.deliveryId?.includes(":owner_silent:"));
   async function consume(deliveryId?: string) {
     if (deliveryId) await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed' WHERE delivery_id=${deliveryId}`;
     else await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed'`;
@@ -89,14 +93,14 @@ describe("durable card status reminders", () => {
   it("recovers an interrupted card once and blocks it after a second shutdown", async () => {
     const id = await seed("on_hold", undefined, "interrupted", "killed");
     await h.sql`UPDATE sessions SET termination_detail='node_disconnect_timeout' WHERE session_id='root'`;
-    resolveTarget.mockReturnValue({ available: true });
+    resolveTarget.mockReturnValue({ available: true, reason: null, nodeId: "node", agentId: "agent-q", modelPreset: null });
     await tick();
     expect(messages).not.toHaveBeenCalled();
 
     await h.sql`UPDATE cards SET status='running' WHERE id=${id}`;
     await tick();
     expect(messages).toHaveBeenCalledOnce();
-    expect(messages.mock.calls[0]?.[3]?.deliveryId).toBe(`card-interruption-recovery:${id}:root`);
+    expect(messages.mock.calls[0]?.[2]?.deliveryId).toBe(`card-interruption-recovery:${id}:root`);
     await tick();
     await unchanged(id, "running");
 
@@ -109,7 +113,7 @@ describe("durable card status reminders", () => {
     await unchanged(id, "running");
     await receipt("root", "interrupted", 0, "killed");
     await h.sql`UPDATE sessions SET termination_detail='shutdown' WHERE session_id='root'`;
-    resolveTarget.mockReturnValue({ available: false });
+    resolveTarget.mockReturnValue({ available: false, reason: "unavailable", nodeId: "node", agentId: "agent-q", modelPreset: null });
     await tick();
     expect(messages).toHaveBeenCalledOnce();
     expect((await cards.getCard(id))!.card.blocked_kind).toBe("no_report");
@@ -120,7 +124,6 @@ describe("durable card status reminders", () => {
     const facts = vi.spyOn(repo, "reminderFacts");
     await dispatcher.sessionEnded("root");
     expect(facts).not.toHaveBeenCalled();
-    expect(kick).toHaveBeenCalled();
     await unchanged(id, "running");
   });
   it("continues existing terminal processing when reminder facts fail", async () => {
@@ -130,7 +133,6 @@ describe("durable card status reminders", () => {
     await dispatcher.sessionEnded("root");
     expect(endedWork).toHaveBeenCalledWith("root");
     expect(terminal).toHaveBeenCalledWith("root");
-    expect(kick).toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("reminder facts unavailable"));
     expect((await cards.getCard(id))!.card.status).toBe("running");
   });
@@ -139,7 +141,7 @@ describe("durable card status reminders", () => {
     await dispatcher.sessionEnded("root"); await dispatcher.sessionEnded("root");
     expect(messages).toHaveBeenCalledTimes(1);
     expect(messages.mock.calls[0]![1]).toBe(`[카드 상태 확인] 카드 ${id}는 '검수 대기'인데, 담당 세션이 턴을 마친 뒤에도 맡긴 작업 세션이 돌고 있습니다.`);
-    expect(messages.mock.calls[0]![3]!.deliveryId).toBe(`card-reminder:${id}:not_running:${(origin - 3600000) * 1000}:root`);
+    expect(messages.mock.calls[0]![2]!.deliveryId).toBe(`card-reminder:${id}:not_running:${(origin - 3600000) * 1000}:root`);
     await cards.setCardStatus({ ...human, cardId: id, status: "blocked" });
     await dispatcher.sessionEnded("root"); expect(messages).toHaveBeenCalledTimes(2);
     await unchanged(id, "blocked");
@@ -160,7 +162,7 @@ describe("durable card status reminders", () => {
     expect(messages).toHaveBeenCalledTimes(1);
     expect(messages.mock.calls[0]![0]).toBe("root");
     expect(messages.mock.calls[0]![1]).toBe(`[카드 상태 확인] 카드 ${id}는 '검수 대기'인데, 사용자 커멘트(ID ${comment.id})가 전달된 뒤 카드 상태, 항목, 커멘트에 바뀐 것이 없습니다. 수정 지시였으면 항목을 하는 중으로 알리고 카드를 진행 중으로 옮긴 뒤 진행하고, 질문이었으면 답 커멘트를 남기세요.`);
-    expect(messages.mock.calls[0]![3]!.deliveryId).toBe(`card-reminder:${id}:comment_unhandled:${comment.id}:root`);
+    expect(messages.mock.calls[0]![2]!.deliveryId).toBe(`card-reminder:${id}:comment_unhandled:${comment.id}:root`);
     await unchanged(id, "review");
   });
   it("does not remind after the assigned session replies to the delivered comment", async () => {
@@ -224,7 +226,35 @@ describe("durable card status reminders", () => {
     const id = await seed("running", undefined, status); await dispatcher.sessionEnded("root");
     expect(messages).toHaveBeenCalledTimes(1);
     expect(messages.mock.calls[0]![1]).toBe(`[카드 상태 확인] 카드 ${id}는 진행 중인데 담당 세션과 맡긴 작업 세션이 모두 멈췄습니다.`);
-    expect(messages.mock.calls[0]![3]!.deliveryId).toContain(":stalled:"); await unchanged(id, "running");
+    expect(messages.mock.calls[0]![2]!.deliveryId).toContain(":stalled:"); await unchanged(id, "running");
+  });
+  it("blocks an unclaimed dispatch after its worker finishes the stalled reminder turn", async () => {
+    resolveTarget.mockReturnValue({ available: true, reason: null, nodeId: "dispatch-node", agentId: "agent-q", modelPreset: null });
+    launch.mockImplementation(async ({ sessionId, cardId, nodeId, agentId }) => {
+      await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,status)
+        VALUES (${sessionId},${cardId},${nodeId},${agentId},'running')`;
+    });
+    const id = (await cards.createCard({ ...human, folderId: "f", title: "미착수 실행", request: "요청",
+      queue: true, assignee: { kind: "agent", agentId: "agent-q" } })).operation.target_id;
+    await dispatcher.dispatch();
+    expect(warn).not.toHaveBeenCalled();
+    expect((await cards.getCard(id))!.card).toMatchObject({ status: "running", assignee_session_id: null });
+    expect(launch).toHaveBeenCalledOnce();
+    const { sessionId } = launch.mock.calls[0]![0];
+    now = Date.now() + 1000;
+    await receipt(sessionId, "completed", 0);
+    await dispatcher.sessionEnded(sessionId);
+    expect(messages).toHaveBeenCalledTimes(1);
+    expect(messages.mock.calls[0]![1]).toContain("start_card_work");
+    await unchanged(id, "running");
+
+    await consume();
+    now += 1000;
+    await receipt(sessionId, "completed", 0);
+    await dispatcher.sessionEnded(sessionId);
+    expect(messages).toHaveBeenCalledTimes(1);
+    expect((await cards.getCard(id))!.card).toMatchObject({ status: "blocked", blocked_kind: "no_report", assignee_session_id: null });
+    expect(warn).not.toHaveBeenCalled();
   });
   it("blocks an erroring directly assigned root even without sessions.card_id", async () => {
     const id = await seed("running", undefined, "error", "error_aborted");
@@ -317,7 +347,7 @@ describe("durable card status reminders", () => {
       const id = (await cards.createCard({ ...human, folderId: "f", title: sid, request: "", assignee: { kind: "session", sessionId: sid } })).operation.target_id;
       await h.sql`UPDATE cards SET status='running',status_changed_at=${new Date(now - 3600000)} WHERE id=${id}`; await receipt(sid); ids.push(id);
     }
-    await tick(); expect(messages).toHaveBeenCalledTimes(2); expect(kick).toHaveBeenCalled();
+    await tick(); expect(messages).toHaveBeenCalledTimes(2);
     await tick(); expect(messages).toHaveBeenCalledTimes(3); for (const id of ids) await unchanged(id, "running");
   });
   it.each([
@@ -349,7 +379,7 @@ describe("durable card status reminders", () => {
     expect(ownerSilentCalls()).toHaveLength(1);
     expect(ownerSilentCalls()[0]![0]).toBe("root");
     expect(ownerSilentCalls()[0]![1]).toBe(ownerSilentText((await cards.getCard(id))!.card.number!, id, "17:01"));
-    expect(ownerSilentCalls()[0]![3]!.deliveryId).toBe(`card-reminder:${id}:owner_silent:${turnEnd}:root`);
+    expect(ownerSilentCalls()[0]![2]!.deliveryId).toBe(`card-reminder:${id}:owner_silent:${turnEnd}:root`);
     now += 60000; await dispatcher.tick(); await dispatcher.drain();
     expect(ownerSilentCalls()).toHaveLength(1);
     await unchanged(id, "running");
@@ -369,7 +399,7 @@ describe("durable card status reminders", () => {
     await runtimeTaskEvent("root", 501, "claude_runtime_task_notification", { task_id: "task-1", status: "completed" });
     now += 60000; await dispatcher.tick(); await dispatcher.drain();
     expect(ownerSilentCalls()).toHaveLength(1);
-    expect(ownerSilentCalls()[0]![3]!.deliveryId).toBe(`card-reminder:${id}:owner_silent:${turnEnd}:root`);
+    expect(ownerSilentCalls()[0]![2]!.deliveryId).toBe(`card-reminder:${id}:owner_silent:${turnEnd}:root`);
     await unchanged(id, "running");
   });
   it("blocks the card without report and sends the board notice when the woken owner stays silent", async () => {
@@ -419,8 +449,8 @@ describe("durable card status reminders", () => {
     now += 31 * 60000; await dispatcher.tick(); await dispatcher.drain();
 
     expect(ownerSilentCalls()).toHaveLength(2);
-    expect(ownerSilentCalls()[1]![3]!.deliveryId).toBe(`card-reminder:${id}:owner_silent:${turnEnd}:root`);
-    expect(ownerSilentCalls()[1]![3]!.deliveryId).not.toBe(ownerSilentCalls()[0]![3]!.deliveryId);
+    expect(ownerSilentCalls()[1]![2]!.deliveryId).toBe(`card-reminder:${id}:owner_silent:${turnEnd}:root`);
+    expect(ownerSilentCalls()[1]![2]!.deliveryId).not.toBe(ownerSilentCalls()[0]![2]!.deliveryId);
     await unchanged(id, "running");
   });
   it.each(["active-child", "pending-delivery", "awaiting-verification", "limit-hit"])("keeps both owner silent steps out for %s", async kind => {

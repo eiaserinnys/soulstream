@@ -325,23 +325,23 @@ CENTRAL_METRICS_SCRIPT = r"""
   }
   const login = document.querySelector('[data-testid="claude-login-flow"]');
   // 「중앙 풀」 머리는 목록일 때 풀 머리 제목, 로딩·실패일 때 구역이 직접 그린다.
-  const centralTitleLeaf = central
+  const poolTitleLeaf = central
     ? Array.from(central.querySelectorAll('*')).find((element) => element.children.length === 0 && text(element) === '중앙 풀')
     : null;
-  const centralTitleRow = centralTitleLeaf ? centralTitleLeaf.parentElement : null;
-  const centralTopBar = centralTitleRow ? centralTitleRow.parentElement : null;
-  const centralSummary = centralTitleRow
-    ? Array.from(centralTitleRow.children).find((element) => element !== centralTitleLeaf) ?? null : null;
+  const poolTitleRow = poolTitleLeaf ? poolTitleLeaf.parentElement : null;
+  const poolTopBar = poolTitleRow ? poolTitleRow.parentElement : null;
+  const poolSummary = poolTitleRow
+    ? Array.from(poolTitleRow.children).find((element) => element !== poolTitleLeaf) ?? null : null;
   const centralAdd = central ? central.querySelector('[data-testid="claude-account-add"]') : null;
-  const centralDivider = centralTopBar ? centralTopBar.nextElementSibling : null;
+  const centralDivider = poolTopBar ? poolTopBar.nextElementSibling : null;
   const styleOf = (element) => element ? {
     minHeight: getComputedStyle(element).minHeight,
     paddingTop: getComputedStyle(element).paddingTop,
     alignItems: getComputedStyle(element).alignItems,
   } : null;
-  const centralLineCount = centralSummary ? (() => {
+  const centralLineCount = poolSummary ? (() => {
     const range = document.createRange();
-    range.selectNodeContents(centralSummary);
+    range.selectNodeContents(poolSummary);
     return new Set(Array.from(range.getClientRects()).filter((line) => line.width > 0)
       .map((line) => Math.round(line.top))).size;
   })() : null;
@@ -420,12 +420,12 @@ CENTRAL_METRICS_SCRIPT = r"""
   })();
   return {
     central: central ? { text: text(central), rect: rect(central) } : null,
-    centralTitle: centralTitleLeaf ? { text: text(centralTitleLeaf), rect: rect(centralTitleLeaf) } : null,
-    centralHead: centralTitleLeaf ? {
-      bar: rect(centralTopBar), row: rect(centralTitleRow), title: rect(centralTitleLeaf),
+    poolTitle: poolTitleLeaf ? { text: text(poolTitleLeaf), rect: rect(poolTitleLeaf) } : null,
+    centralHead: poolTitleLeaf ? {
+      bar: rect(poolTopBar), row: rect(poolTitleRow), title: rect(poolTitleLeaf),
       add: centralAdd ? rect(centralAdd) : null, divider: centralDivider ? rect(centralDivider) : null,
-      summary: centralSummary ? { text: text(centralSummary), rect: rect(centralSummary), lines: centralLineCount } : null,
-      barStyle: styleOf(centralTopBar), rowStyle: styleOf(centralTitleRow),
+      summary: poolSummary ? { text: text(poolSummary), rect: rect(poolSummary), lines: centralLineCount } : null,
+      barStyle: styleOf(poolTopBar), rowStyle: styleOf(poolTitleRow),
     } : null,
     loadingRect: loadingBox ? rect(loadingBox) : null,
     centralErrorRect: centralErrorCopy ? rect(centralErrorCopy) : null,
@@ -486,7 +486,7 @@ def central_title_alignment(states: list[dict], width: int, theme: str, failures
         if state.get("state") not in CENTRAL_TITLE_STATES:
             continue
         metrics = state.get("metrics") or {}
-        title = metrics.get("centralTitle")
+        title = metrics.get("poolTitle")
         if title:
             tops[state["state"]] = title["rect"]["top"]
     label = f"{width}-{theme}"
@@ -561,7 +561,7 @@ def capture_central_state(
     else:
         # 검수 표본은 SettingsWorkspaceContext를 주므로 SettingsSection이 구역 제목을 그리지 않는다.
         # 그래서 「중앙 풀」 머리는 풀 머리(목록)나 구역(로딩·실패)이 직접 그린다.
-        title = metrics["centralTitle"]
+        title = metrics["poolTitle"]
         if title is None or title["rect"]["width"] <= 0 or title["rect"]["height"] <= 0:
             failures.append({"check": "central title", "label": label})
         elif state_name == "central-loading":

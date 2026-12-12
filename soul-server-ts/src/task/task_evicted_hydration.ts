@@ -29,7 +29,6 @@ import {
   extractPersistentSession,
 } from "./task_metadata.js";
 import { resolveGenerationState } from "./persistent_generation_state.js";
-import { orchestrationPurposeFromMetadata } from "./task_orchestration_purpose.js";
 import { readStoredReasoningEffort } from "./session_effort_storage.js";
 
 function completedAtFromRow(row: SessionRow, status: TaskStatus): Date | undefined {
@@ -100,13 +99,6 @@ export function hydrateEvictedTaskFromSessionRow(
   const metadata = Array.isArray(row.metadata)
     ? (row.metadata as Array<Record<string, unknown>>)
     : [];
-  const orchestrationPurpose = orchestrationPurposeFromMetadata(metadata);
-  if (orchestrationPurpose === null
-    || (profile?.dedicated_purpose && orchestrationPurpose === undefined)
-    || (orchestrationPurpose !== undefined && row.session_type !== "llm")) {
-    logger.warn({ sessionId: row.session_id }, "loadEvictedTask: invalid card orchestration purpose");
-    return null;
-  }
   const agentsRunState = extractAgentsRunStateFromMetadata(metadata);
   const agentsSessionItems = extractAgentsSessionItemsFromMetadata(metadata);
   const claudePermissionMode = extractClaudePermissionModeFromMetadata(metadata);
@@ -165,7 +157,6 @@ export function hydrateEvictedTaskFromSessionRow(
     ...(generationState.activeGenerationRollover === undefined
       ? {}
       : { activeGenerationRollover: generationState.activeGenerationRollover }),
-    orchestrationPurpose,
     agentsRunState: agentsRunState?.serialized,
     agentsRunStateSchemaVersion: agentsRunState?.schemaVersion,
     agentsPendingApprovalId: agentsRunState?.pendingApprovalId,

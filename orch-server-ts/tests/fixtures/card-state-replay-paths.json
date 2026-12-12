@@ -423,15 +423,13 @@
     {
       "events": [
         "CREATE_QUEUED",
-        "RECORD_EXECUTION_LATE",
-        "ADMIT_DISPATCH"
+        "RECORD_EXECUTION_LATE"
       ]
     },
     {
       "events": [
         "CREATE_QUEUED",
-        "ASSIGN_AGENT",
-        "ADMIT_DISPATCH"
+        "ASSIGN_AGENT"
       ]
     },
     {
@@ -557,8 +555,7 @@
       "events": [
         "CREATE_TODO",
         "RECORD_EXECUTION",
-        "SERVER_LONG_LIMIT",
-        "ADMIT_LIMIT"
+        "SERVER_LONG_LIMIT"
       ]
     },
     {
@@ -572,9 +569,7 @@
     {
       "events": [
         "CREATE_QUEUED",
-        "ASSIGN_AGENT",
-        "ADMIT_DISPATCH",
-        "START_ADMITTED_WORK"
+        "ASSIGN_AGENT"
       ]
     },
     {
@@ -618,9 +613,7 @@
         "CREATE_TODO",
         "ASK_OTHER",
         "HUMAN_MOVE_queued",
-        "ASSIGN_AGENT",
-        "ADMIT_DISPATCH",
-        "START_ADMITTED_WORK"
+        "ASSIGN_AGENT"
       ]
     }
   ]

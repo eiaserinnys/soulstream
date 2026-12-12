@@ -7,7 +7,7 @@ import { ContextPreviewCommands } from "./context_preview_commands.js";
 import { createContextPreviewCommandFamily } from "./context_preview_command_family.js";
 import type { AtomFetchConfig } from "../context/atom_context.js";
 import { CentralMcpNotSyncedError } from "../mcp_central/state.js";
-import { type AuthorizeOrchestrationWorker, TaskRuntimeCommands } from "./task_runtime_commands.js";
+import { TaskRuntimeCommands } from "./task_runtime_commands.js";
 import type { Logger } from "pino";
 
 import type { AgentRegistry } from "../agent_registry.js";
@@ -69,7 +69,6 @@ import { createReflectionCommandFamily } from "./reflection_command_family.js";
 import { SessionListCommands } from "./session_list_commands.js";
 import { createSessionCommandFamily } from "./session_command_family.js";
 import { summarizePayloadForLog } from "./log_payload_summary.js";
-import type { PurposeDecisionRunner } from "../card-orchestration/purpose_runner.js";
 
 export type { SendFn } from "./command_family.js";
 
@@ -98,8 +97,6 @@ export interface CommandDispatcherOptions {
   modelCatalog?: Pick<ModelCatalog, "resolve" | "list"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
   agentProfileSource?: NewSessionAgentProfileSource;
   listRunningSessionIds?: () => Promise<string[]>;
-  decisionRunner?: Pick<PurposeDecisionRunner, "create" | "cancel" | "prepare">;
-  authorizeOrchestrationWorker?: AuthorizeOrchestrationWorker;
 }
 
 /**
@@ -146,8 +143,6 @@ export class CommandDispatcher {
       mcpPreviewContext,
       contextPreviewAtom,
       listRunningSessionIds,
-      decisionRunner,
-      authorizeOrchestrationWorker,
     } = options;
     this.send = send;
     this.logger = logger;
@@ -159,8 +154,6 @@ export class CommandDispatcher {
       modelCatalog,
       agentProfileSource,
       mcpConfigService: reflectionRuntime?.mcpConfigService,
-      decisionRunner,
-      authorizeOrchestrationWorker,
     });
     const attachmentCommands = new AttachmentCommands(
       attachmentStore,

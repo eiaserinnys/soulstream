@@ -25,7 +25,7 @@ describe("external MCP card writes", () => {
     const sql = createFolderContentSqlAdapter(h.liveSql);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined,
       change => dispatcher.acceptMutation(change),
-      undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: ()=>"node-a" });
+      undefined, undefined, undefined, undefined, undefined, undefined);
     dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a", deliveryExists: async () => false, abandonDelivery: async () => {}, repository: new CardDispatchRepository(async () => sql), cards: async () => cards,
       resolveTarget: () => ({ nodeId: "node", agentId: "agent-q", modelPreset: null, available: true, reason: null }),
       launch: async () => {}, sendMessage: messages, notify, warn: warnings });
@@ -334,7 +334,7 @@ describe("external MCP card writes", () => {
     expect((await h.sql`SELECT actor_kind,actor_session_id FROM folder_operations`)[0])
       .toMatchObject({ actor_kind: "llm", actor_session_id: null });
     expect(messages).toHaveBeenCalledOnce();
-    expect(messages).toHaveBeenCalledWith("owner", expect.stringContaining("닷 사용자 지시"), undefined,
+    expect(messages).toHaveBeenCalledWith("owner", expect.stringContaining("닷 사용자 지시"),
       expect.objectContaining({ actorKind: "llm", actorSessionId: null }));
     expect(warnings).not.toHaveBeenCalled();
   });
@@ -368,7 +368,7 @@ describe("external MCP card writes", () => {
     expect(messages.mock.calls).toEqual([
       ["owner", `사용자가 카드 「${(await cards.getCard("card"))!.card.title}」(card)를 막힘→실행 중으로 변경했습니다`
         + `\n[카드 질문 답변] 카드 「${(await cards.getCard("card"))!.card.title}」(card)\n질문: 닷 질문\n질문 ID: ${String(question.id)}`
-        + "\n고른 안: 진행\n덧붙임: 없음\n카드 상태: 실행 중", undefined, expect.any(Object)],
+        + "\n고른 안: 진행\n덧붙임: 없음\n카드 상태: 실행 중", expect.any(Object)],
     ]);
     expect((await cards.getCard("card"))!.card.status).toBe("running");
     expect(warnings).not.toHaveBeenCalled();

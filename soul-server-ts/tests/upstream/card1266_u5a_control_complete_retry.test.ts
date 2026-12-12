@@ -88,7 +88,7 @@ async function setup(failures: { count: number }) {
   const activeTimers = () => timers.filter((timer) => !timer.cancelled);
   runtime.initialize();
   await runtime.connect(async (frame) => { frames.push(frame); });
-  const command = { type: "create_card_orchestration_decision", requestId: "req-1", agentSessionId: "s-1" };
+  const command = { type: "create_session", requestId: "req-1", agentSessionId: "s-1" };
   await runtime.handleCommand(command);
   expect(work).toHaveLength(1);
   return {
@@ -187,7 +187,7 @@ describe("card #1266 U5a 사: durable control work completion failures are not s
     // 둘째 작업은 10초 뒤에 집혀 lease가 첫 작업보다 10초 늦게 끝난다.
     subject.clock.now += 10_000;
     await subject.runtime.handleCommand({
-      type: "create_card_orchestration_decision", requestId: "req-2", agentSessionId: "s-2",
+      type: "create_session", requestId: "req-2", agentSessionId: "s-2",
     });
     expect(subject.work).toHaveLength(2);
     const secondWorkId = subject.work[1]!.workId;

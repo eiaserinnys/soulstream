@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import postgres from "postgres";
-import { cutoverArchiveSession, exportSession, runArchiveOnce, selectTraceRows } from "../src/archive/index.js";
+import { createArchiveThawService, cutoverArchiveSession, exportSession, runArchiveOnce, selectTraceRows } from "../src/archive/index.js";
 import { readEventStreamRaw } from "../src/archive/event_stream_read.js";
 import { ArchiveStorageError } from "../src/archive/object_store.js";
 import { createArchiveStorageSettings } from "../src/archive/settings.js";
@@ -37,7 +37,7 @@ describe("archive run", () => {
     await seedSession(db.sql, id);
     await db.sql`UPDATE sessions SET status='completed', updated_at='2026-01-01' WHERE session_id=${id}`;
   }
-  async function run(overrides: Partial<typeof options> & { dryRun?: boolean } = {}) {
+  async function run(overrides: Partial<typeof options> & { dryRun?: boolean; sessionIds?: string[] } = {}) {
     return runArchiveOnce(runner, settings, { ...options, ...overrides });
   }
   function normalize(rows: Awaited<ReturnType<typeof readEventStreamRaw>>) {
@@ -65,8 +65,9 @@ describe("archive run", () => {
     expect(await archiveStates(db.sql, "Normal")).toEqual(["committed"]);
     expect((await runRow()).status).toBe("succeeded");
     expect(normalize(await readEventStreamRaw(db.sql, settings, "Normal"))).toEqual(normalize(before));
+    expect(await db.sql`SELECT id FROM events WHERE session_id='Normal' AND id IN (13,14)`).toHaveLength(0);
     const facts = await db.sql`SELECT event_id FROM session_statistics_facts WHERE session_id='Normal' ORDER BY event_id`;
-    expect(facts.map(row => Number(row.event_id))).toEqual([1,2,3,4,7,10,11]);
+    expect(facts.map(row => Number(row.event_id))).toEqual([1,2,3,4,5,6,7,8,9,10,11,12,13,14]);
   });
   it("excludes recent, active, persistent, open card, receipt, unfolded and unready facts sessions", async () => {
     const ids = ["Recent", "RecentEvent", "Active", "Persistent", "Card", "Resume", "Receipt", "Notice", "Unfolded", "Facts"];
@@ -84,8 +85,8 @@ describe("archive run", () => {
       VALUES ('fixture-delivery','fixture-relation','durable_next_turn','fixture','Notice','fixture-hash')`;
     await db.sql`INSERT INTO session_delivery_notification_outbox(delivery_id,target_session_id,payload,disposition,state)
       VALUES ('fixture-delivery','Notice','{}'::jsonb,'queued','pending')`;
-    await db.sql`INSERT INTO event_ingress_receipts(node_id,stream_id,source_seq,session_id,payload_hash,event_id)
-      VALUES ('fixture',gen_random_uuid(),1,'Receipt',${"a".repeat(64)},5)`;
+    await db.sql`INSERT INTO event_ingress_receipts(node_id,stream_id,source_seq,session_id,payload_hash,event_id,created_at)
+      VALUES ('fixture',gen_random_uuid(),1,'Receipt',${"a".repeat(64)},5,'2030-01-30T00:00:00Z')`;
     await db.sql`INSERT INTO events(session_id,id,event_type,created_at) VALUES ('Unfolded',13,'turn_summary','2026-01-01')`;
     await db.sql`UPDATE session_statistics_facts SET recorded_at='2026-01-02T00:00:00Z' WHERE session_id='Facts'`;
     const dry = await run({ dryRun: true });
@@ -93,6 +94,45 @@ describe("archive run", () => {
     expect(await db.sql`SELECT * FROM archive_runs`).toHaveLength(0);
     expect((await run()).status).toBe("succeeded");
     for (const id of ids) expect(await eventIds(db.sql, id)).toContain(5);
+  });
+  it("archives a session whose open receipts are older than the receipt retention window and keeps their events", async () => {
+    await seed("AgedReceipt");
+    await db.sql`INSERT INTO event_ingress_receipts(node_id,stream_id,source_seq,session_id,payload_hash,event_id,created_at)
+      VALUES ('fixture',gen_random_uuid(),1,'AgedReceipt',${"a".repeat(64)},5,'2030-01-10T00:00:00Z')`;
+    const result = await run();
+    expect(result.status).toBe("succeeded");
+    expect(result.summary.archived).toBe(1);
+    expect(await archiveStates(db.sql, "AgedReceipt")).toEqual(["committed"]);
+    expect(await eventIds(db.sql, "AgedReceipt")).toEqual([1, 2, 5, 7, 10, 11]);
+    const thaw = createArchiveThawService({ sql: db.sql, settings });
+    expect(await thaw.ensureThawed("AgedReceipt", { userKey: "fixture", waitMs: 10_000 }))
+      .toEqual({ state: "ready", thawed: true });
+    expect(await eventIds(db.sql, "AgedReceipt")).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+  it("skips a session with an open receipt inside the receipt retention window", async () => {
+    await seed("FreshReceipt");
+    await db.sql`INSERT INTO event_ingress_receipts(node_id,stream_id,source_seq,session_id,payload_hash,event_id,created_at)
+      VALUES ('fixture',gen_random_uuid(),1,'FreshReceipt',${"a".repeat(64)},5,'2030-01-29T00:00:00Z')`;
+    const result = await run({ retentionDays: 1 });
+    expect(result.status).toBe("succeeded");
+    expect(result.summary.archived).toBe(0);
+    expect(result.summary.skipped.pending_receipt).toBe(1);
+    expect(await archiveStates(db.sql, "FreshReceipt")).toEqual([]);
+    expect(await eventIds(db.sql, "FreshReceipt")).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+  it("archives only the session ids passed to the run", async () => {
+    await seed("PickA"); await seed("PickB"); await seed("Leave"); await seed("Fresh");
+    await db.sql`UPDATE sessions SET updated_at='2030-01-30' WHERE session_id='Fresh'`;
+    const result = await run({ sessionIds: ["PickA", "PickB", "Fresh", "missing"] });
+    expect(result.status).toBe("succeeded");
+    expect(result.summary.candidateSessionIds).toEqual(["PickA", "PickB"]);
+    expect(result.summary.archived).toBe(2);
+    expect(result.summary.skipped.retention).toBe(1);
+    expect(result.summary.skipped.not_found).toBe(1);
+    expect(await archiveStates(db.sql, "PickA")).toEqual(["committed"]);
+    expect(await archiveStates(db.sql, "PickB")).toEqual(["committed"]);
+    expect(await archiveStates(db.sql, "Leave")).toEqual([]);
+    expect(await eventIds(db.sql, "Leave")).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
   it("does not delete on unavailable or disabled storage", async () => {
     await seed("Probe");

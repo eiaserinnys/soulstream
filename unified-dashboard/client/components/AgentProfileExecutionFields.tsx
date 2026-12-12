@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { AgentBackendSchema, ContextScopeSchema, DedicatedPurposeSchema } from "@soulstream/agent-profile-contract";
+import { AgentBackendSchema, ContextScopeSchema } from "@soulstream/agent-profile-contract";
 import { useTranslation } from "react-i18next";
 import { Input } from "@seosoyoung/soul-ui";
 
@@ -44,7 +44,6 @@ export function AgentProfileExecutionFields({ value, scope, onChange }: {
           onChange={(event) => onChange({ max_turns: event.target.value === "" ? null : Number(event.target.value) })} />
       </AgentFormRow>
       {choice("context_scope", "contextScope", value.context_scope, ContextScopeSchema.options, (context_scope) => onChange({ context_scope }))}
-      {choice("dedicated_purpose", "dedicatedPurpose", value.dedicated_purpose, DedicatedPurposeSchema.options, (dedicated_purpose) => onChange({ dedicated_purpose }))}
       {boolChoice("claude_auto_memory_enabled", "autoMemory", value.claude_auto_memory_enabled, (claude_auto_memory_enabled) => onChange({ claude_auto_memory_enabled }))}
       {boolChoice("requires_trusted_execution", "trustedExecution", value.requires_trusted_execution, (requires_trusted_execution) => onChange({ requires_trusted_execution }))}
     </>

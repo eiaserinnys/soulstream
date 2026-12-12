@@ -1019,7 +1019,7 @@
     "name": "create_agent_session"
   },
   {
-    "description": "요청 원문을 담은 카드를 드래프트로 만든다. 시작 전 수정은 update_unstarted_card를 쓴다. queue=true면 대기열에 올려 순서가 오면 시스템이 실행한다. depends_on에 선행 카드(#12 또는 전체 UUID)를 주면 그 카드들이 완료된 뒤에야 대기열에서 시작한다. 드래프트에는 기록만 한다. assignee를 생략하면 만든 세션의 에이전트가 담당이 되고, 담당이 에이전트일 때 node_id와 model_preset을 생략하면 만든 세션의 값이 들어가며, brief에 인계 내용을 적는다.",
+    "description": "요청 원문을 담은 카드를 드래프트로 만든다. 시작 전 수정은 update_unstarted_card를 쓴다. queue=true면 대기열에 올린다. 대기 카드는 퍼시스턴트 세션이 노드 상황을 보고 run_card로 꺼낸다. depends_on에 선행 카드(#12 또는 전체 UUID)를 주면 그 카드들이 완료된 뒤에야 대기열에서 시작한다. 드래프트에는 기록만 한다. assignee를 생략하면 만든 세션의 에이전트가 담당이 되고, 담당이 에이전트일 때 node_id와 model_preset을 생략하면 만든 세션의 값이 들어가며, brief에 인계 내용을 적는다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -2176,23 +2176,6 @@
       "type": "object"
     },
     "name": "get_card"
-  },
-  {
-    "description": "중앙 카드 배정 정책과 최근 판단 상태를 조회한다. 판단 세션은 사용할 수 없다.",
-    "execution": {
-      "taskSupport": "forbidden"
-    },
-    "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "properties": {
-        "caller_session_id": {
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "name": "get_card_orchestration_settings"
   },
   {
     "description": "오케스트레이터 DB의 중앙 에이전트 프로필을 조회한다. 실행 설정과 노드별 작업 폴더는 중앙에 저장되며, 각 노드가 30초 안에 받아 가 새 세션부터 적용된다. agent_id를 빼면 모든 행의 요약을 돌려준다.",
@@ -3724,6 +3707,35 @@
     "name": "move_folder"
   },
   {
+    "description": "마크다운 문서를 다른 폴더로 이동한다. 문서 ID와 기존 링크는 유지된다.",
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "document_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "folder_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "document_ids",
+        "folder_id"
+      ],
+      "type": "object"
+    },
+    "name": "move_markdown_documents"
+  },
+  {
     "description": "세션들을 폴더로 이동. folder_id=null/미지정 → 폴더 해제.",
     "execution": {
       "taskSupport": "forbidden"
@@ -4185,7 +4197,7 @@
     "name": "reply_to_external_request"
   },
   {
-    "description": "담당 항목을 doing, done, dropped로 알립니다. 끝나거나 빼면 result에 결과나 까닭 한 줄(80자까지)을 쓰고 evidence에 캡처와 링크를 넷까지 답니다(설명 40자까지). 못 본 것은 caveat(60자까지)에 적습니다. 사용자가 확인한 항목을 고칠 때는 reopen_reason(80자까지)이 필요합니다. 커밋, 경로, URL 같은 식별자는 노트에 적습니다.",
+    "description": "담당 항목을 doing, done, dropped로 알립니다. 끝나거나 빼면 result에 결과나 까닭 한 줄(80자까지)을 쓰고 evidence에 캡처와 링크를 넷까지 답니다(설명 40자까지). 못 본 것은 caveat(60자까지)에 적습니다. 사용자가 확인한 항목을 고칠 때는 reopen_reason(80자까지)이 필요합니다. 눈으로 보는 항목(eye, taste)을 증거 없이 완료하거나 직전과 같은 증거로 다시 완료할 때는 no_new_evidence_reason(80자까지)에 까닭을 한 줄로 적습니다. 커밋, 경로, URL 같은 식별자는 노트에 적습니다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -4279,6 +4291,11 @@
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991,
           "type": "integer"
+        },
+        "no_new_evidence_reason": {
+          "description": "새 증거 없이 완료를 다시 보고하는 까닭 한 줄. 80자까지",
+          "maxLength": 80,
+          "type": "string"
         },
         "reopen_reason": {
           "type": "string"
@@ -4601,7 +4618,7 @@
     "name": "revoke_node_credential"
   },
   {
-    "description": "드래프트(todo), 대기(queued), 보류(on_hold) 카드를 지금 실행한다. 선행 카드가 끝나지 않았어도 실행한다. 시스템이 카드에 설정된 노드, 에이전트, 모델로 세션을 만들어 담당으로 잇고 진행 중으로 옮긴다. 담당 세션이 이미 있는 카드는 새로 만들지 않고 그 세션을 깨운다. 대기열 순서와 동시 실행 상한을 거치지 않는다. 생긴 세션은 부른 쪽의 자식이 아니며 완료 보고가 돌아오지 않으므로 경과는 카드에서 본다. 담당이 아니어도 실행할 수 있다.",
+    "description": "퍼시스턴트 세션이 노드 상황을 보고 대기 카드를 꺼낼 때 쓴다. 드래프트(todo), 대기(queued), 보류(on_hold) 카드를 지금 실행한다. 선행 카드가 끝나지 않았어도 실행한다. 시스템이 카드에 설정된 노드, 에이전트, 모델로 세션을 만들어 담당으로 잇고 진행 중으로 옮긴다. 담당 세션이 이미 있는 카드는 새로 만들지 않고 그 세션을 깨운다. 대기열 순서와 동시 실행 상한을 거치지 않는다. 생긴 세션은 부른 쪽의 자식이 아니며 완료 보고가 돌아오지 않으므로 경과는 카드에서 본다. 담당이 아니어도 실행할 수 있다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -5618,108 +5635,6 @@
     "name": "update_card_now"
   },
   {
-    "description": "중앙 카드 배정 정책을 CAS version으로 저장한다. 후보 배열 순서가 모델 우선순위이며 사용량은 원천 관측 5분 이내여야 한다. 저장 폴더 null은 첫 판단 직전 서버가 생성한다. 기존 설정 version을 먼저 조회한다.",
-    "execution": {
-      "taskSupport": "forbidden"
-    },
-    "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "properties": {
-        "caller_session_id": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "expectedVersion": {
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991,
-          "type": "integer"
-        },
-        "policy": {
-          "additionalProperties": false,
-          "properties": {
-            "candidates": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "agentId": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "minimumRemainingPercent": {
-                    "maximum": 100,
-                    "minimum": 0,
-                    "type": "number"
-                  },
-                  "modelPreset": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "nodeId": {
-                    "minLength": 1,
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "agentId",
-                  "nodeId",
-                  "modelPreset",
-                  "minimumRemainingPercent"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            },
-            "enabled": {
-              "type": "boolean"
-            },
-            "sessionFolderId": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "systemFolderParentId": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "usageMaxAgeMs": {
-              "const": 300000,
-              "type": "number"
-            }
-          },
-          "required": [
-            "enabled",
-            "candidates",
-            "usageMaxAgeMs",
-            "sessionFolderId",
-            "systemFolderParentId"
-          ],
-          "type": "object"
-        }
-      },
-      "required": [
-        "expectedVersion",
-        "policy"
-      ],
-      "type": "object"
-    },
-    "name": "update_card_orchestration_settings"
-  },
-  {
     "description": "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. 저장한 값은 각 노드가 30초 안에 받아 가 새 세션부터 적용되며 별도 적용 단계는 없다. node_bindings는 배열 전체를 교체한다. 항목의 overrides는 그 노드에서만 최상위 값을 덮어쓰며, 키가 있으면 통째로 바꾸고({}는 모두 해제) 키가 없으면 기존 값을 유지한다. expected_version이 null이면 새 행을 만든다(이때 name 필수). allowed_tools, disallowed_tools, always_load_tools, claude_permission_mode는 빼면 유지하고 null이면 비우며 빈 배열은 빈 목록으로 저장한다.",
     "execution": {
       "taskSupport": "forbidden"
@@ -5906,19 +5821,6 @@
             }
           ]
         },
-        "dedicated_purpose": {
-          "anyOf": [
-            {
-              "enum": [
-                "card_orchestration_decision"
-              ],
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "default_preset": {
           "anyOf": [
             {
@@ -6058,12 +5960,6 @@
                       "full",
                       "focused",
                       "minimal"
-                    ],
-                    "type": "string"
-                  },
-                  "dedicated_purpose": {
-                    "enum": [
-                      "card_orchestration_decision"
                     ],
                     "type": "string"
                   },

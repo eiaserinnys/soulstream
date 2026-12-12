@@ -25,7 +25,6 @@ function fixture(connected: boolean, elapsed: number) {
     abandonDelivery, notify: vi.fn(), warn: vi.fn(),
     now: () => wakeAt + clock.elapsed,
     isNodeConnected: () => connected,
-    orchestration: { enabled: async () => true, kick: async () => {}, ownsSession: async () => false },
   });
   return { dispatcher, sendMessage, setCardStatus, resumeVerificationCard, abandonDelivery, owner, delivery, clock, current };
 }

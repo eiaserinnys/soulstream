@@ -137,7 +137,7 @@
   "storage": {
     "archive": {
       "title": "Session history archive",
-      "description": "Where older session history is stored. Automatic archiving is not available yet.",
+      "description": "Where older session history is stored.",
       "backend": "Archive storage",
       "none": "Disabled",
       "local": "Local file system",
@@ -174,6 +174,72 @@
         "head": "Check size",
         "get": "Compare read",
         "delete": "Delete"
+      },
+      "run": {
+        "title": "Archive run settings",
+        "mode": "Run mode",
+        "modes": {
+          "off": "Off",
+          "internal": "Built-in schedule",
+          "external": "External call"
+        },
+        "runAt": "Run time",
+        "runAtHint": "Installation time zone",
+        "retentionDays": "Retention days",
+        "command": "Command",
+        "commandHint": "Run in the server folder",
+        "api": "Admin API",
+        "saving": "Saving…",
+        "saved": "Settings saved. The change applies immediately.",
+        "saveConflict": "Could not save. The settings were changed elsewhere first. To overwrite them with your input, save again.",
+        "saveInvalidRange": "Retention days must be between 1 and 3650.",
+        "saveUnavailable": "Could not save. Archive run settings are unavailable. Try again shortly.",
+        "saveFailed": "Could not save. Check the settings and try again.",
+        "status": {
+          "title": "Archive status",
+          "running": "Running",
+          "yes": "Yes",
+          "nextRun": "Next run",
+          "noSchedule": "Not scheduled",
+          "sessions": "Archived sessions",
+          "compressed": "Compressed size",
+          "thawed": "Restored sessions",
+          "count": "{{count}}",
+          "lastVerify": "Last integrity check",
+          "neverVerified": "No integrity check yet",
+          "noTime": "No time",
+          "verifyStale": "The last integrity check is more than 8 days old. Check the archive storage.",
+          "recent": "Recent runs",
+          "empty": "No archive runs yet",
+          "loadError": "Could not load the archive status.",
+          "summaryArchived": "Archived sessions: {{count}}",
+          "summaryFailed": "Failed sessions: {{count}}",
+          "summaryCompressed": "Compressed {{size}}",
+          "trigger": {
+            "schedule": "Schedule",
+            "api": "Admin API",
+            "cli": "Command line"
+          },
+          "state": {
+            "running": "Running",
+            "succeeded": "Succeeded",
+            "skipped": "Skipped",
+            "failed": "Failed",
+            "interrupted": "Interrupted"
+          },
+          "error": {
+            "storage_disabled": "Archive storage is disabled, so the run did not proceed.",
+            "storage_unavailable": "Could not reach the archive storage. Check the storage settings.",
+            "storage_failed": "The archive run failed with a storage error.",
+            "run_failed": "The archive run failed with an error.",
+            "unknown": "The archive run failed. Check the recent runs."
+          },
+          "verifyError": {
+            "archive_mismatch": "The integrity check found storage objects that differ from the archive record. Check the archive storage.",
+            "storage_unavailable": "The integrity check could not reach the archive storage. Check the storage settings.",
+            "unknown": "The integrity check failed."
+          }
+        }
       }
     },
     "bucketHint": "Private bucket name",

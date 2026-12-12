@@ -12,27 +12,26 @@ import {
   useUiEventTracker,
   useSessionMenu,
   applyCatalogSessionDisplayName,
-  resolveSearchChatFocus,
   cn,
-  type ChatFocusTarget,
   type SessionSummary,
 } from "@seosoyoung/soul-ui";
 import { Search } from "lucide-react";
 import {
   useSessionSearch,
-  type SearchSessionResult,
-  type SearchFilters,
   type SearchNavigationResult,
 } from "../hooks/useSessionSearch";
 import {
+  resolveSearchChatFocus,
   searchEventTypeLabel,
+  type ChatFocusTarget,
   type SearchEventCategory,
+  type SearchFilters,
   type SearchMatchSource,
   type SearchResultItem,
+  type SessionSearchResult,
 } from "@soulstream/search-contract";
 
 interface FilterState {
-  sessionId: boolean;
   userMessage: boolean;
   agentResponse: boolean;
   agentThinking: boolean;
@@ -42,7 +41,6 @@ interface FilterState {
 }
 
 const DEFAULT_FILTER_STATE: FilterState = {
-  sessionId: true,
   userMessage: true,
   agentResponse: true,
   agentThinking: false,
@@ -52,7 +50,6 @@ const DEFAULT_FILTER_STATE: FilterState = {
 };
 
 const EVENT_FILTER_LABELS: { key: keyof FilterState; labelKey: string }[] = [
-  { key: "sessionId", labelKey: "admin.search.sessionId" },
   { key: "userMessage", labelKey: "admin.search.userMessage" },
   { key: "agentResponse", labelKey: "admin.search.agentResponse" },
   { key: "agentThinking", labelKey: "admin.search.agentThinking" },
@@ -82,7 +79,11 @@ function toSearchFilters(state: FilterState): SearchFilters {
   if (state.agentResponse) eventCategories.push("responses");
   if (state.agentThinking) eventCategories.push("thinking");
   return {
-    searchSessionId: state.sessionId,
+    folderId: null,
+    nodeId: null,
+    statuses: [],
+    backends: [],
+    period: "all",
     eventCategories,
     includeTurnSummaries: state.includeTurnSummaries,
     includeHighlight: state.includeHighlight,
@@ -170,7 +171,7 @@ function SearchSessionResultRow({
   result,
   onClick,
 }: {
-  result: SearchSessionResult;
+  result: SessionSearchResult;
   onClick: () => void;
 }) {
   const { t } = useTranslation();
@@ -199,9 +200,9 @@ function SearchSessionResultRow({
       <p className="text-sm line-clamp-2 break-words text-muted-foreground">
         {result.excerpt}
       </p>
-      {result.task_title && (
+      {result.folder_name && (
         <p className="mt-1 text-xs text-muted-foreground truncate">
-          {t("admin.search.folderMatch", { name: result.task_title })}
+          {t("admin.search.folderMatch", { name: result.folder_name })}
         </p>
       )}
     </button>
@@ -360,7 +361,7 @@ export function SearchModal({
   useEffect(() => {
     const timer = setTimeout(() => {
       if (query.trim()) {
-        search(query, toSearchFilters(filtersRef.current));
+        search(query, toSearchFilters(filtersRef.current), 20, "typing", "all");
       } else {
         clear();
       }
@@ -371,7 +372,7 @@ export function SearchModal({
   // Effect 2: filters 변경 시 즉시 재검색 (query가 비어있지 않을 때)
   useEffect(() => {
     if (queryRef.current.trim()) {
-      search(queryRef.current, toSearchFilters(filters), 20, "filter");
+      search(queryRef.current, toSearchFilters(filters), 20, "filter", "all");
     }
     // queryRef로 최신 query를 읽으므로 query는 deps에서 제외
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -425,7 +426,7 @@ export function SearchModal({
     onOpenChange(false);
   };
 
-  const handleSessionResultClick = async (result: SearchSessionResult, rank: number) => {
+  const handleSessionResultClick = async (result: SessionSearchResult, rank: number) => {
     trackUiEvent("search_result_open", {
       flowId: currentSearchFlowId() ?? "unknown",
       target: { kind: "session", id: result.session_id },

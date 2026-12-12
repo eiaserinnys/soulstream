@@ -413,5 +413,18 @@
   "chronicleUnassigned": "未分配",
   "chronicleProgress": "进展",
   "chronicleDependenciesMet": "已完成 {{count}} 个前置任务",
-  "chronicleStarted": "{{date}} 开始"
+  "chronicleStarted": "{{date}} 开始",
+  "chronicleStreamRecollapse": "再次折叠",
+  "chronicleStreamDecisions": "决定 {{count}}",
+  "chronicleStreamEvidence": "证据 {{count}}",
+  "chronicleStreamErrors": "错误 {{count}}",
+  "chronicleStreamWorkerError": "执行者错误",
+  "chronicleStreamPrevious": "之前的记录 {{count}} 条",
+  "chronicleStreamLoading": "加载中…",
+  "chronicleStreamLoadFailed": "未能加载之前的记录",
+  "chronicleStreamRetry": "重试",
+  "chronicleStreamLoad": "加载",
+  "chronicleStreamNewReports": "新报告 {{count}}",
+  "chronicleStreamLatest": "回到最新",
+  "chronicleStreamCollapseAll": "全部折叠"
 }

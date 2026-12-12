@@ -401,28 +401,6 @@ it("rejects every recurring operation for an untrusted external caller", async (
   }
 });
 
-it("does not call policy provider for external or missing caller, and surfaces host admin refusal", async () => {
-  const f = fixture();
-  const resolveCaller = vi.fn(async () => ({ ownerEmail: "not-admin@example.com", purpose: null }));
-  f.options.cardOrchestration = { resolveCaller, isAdminEmail: async () => false } as never;
-  expect((await f.call("get_card_orchestration_settings", {}, { ...context, principal: "external", callerSessionId: "spoofed" })).isError).toBe(true);
-  expect((await f.call("get_card_orchestration_settings", {}, { ...context, callerSessionId: null })).isError).toBe(true);
-  expect(resolveCaller).not.toHaveBeenCalled();
-  expect((await f.call("get_card_orchestration_settings", {}, { ...context, callerSessionId: "native-caller" })).isError).toBe(true);
-  expect(resolveCaller).toHaveBeenCalledOnce();
-});
-
-it("binds policy operations to the request session header and rejects a spoofed explicit administrator session", async () => {
-  const f = fixture();
-  const resolveCaller = vi.fn(async () => ({ ownerEmail: "admin@example.com", purpose: null }));
-  const get = vi.fn(async () => ({ version: 1 }));
-  f.options.cardOrchestration = { resolveCaller, get, isAdminEmail: async () => true } as never;
-  expect((await f.call("get_card_orchestration_settings", { caller_session_id: "different-admin" }, { ...context, callerSessionId: "real-header" })).isError).toBe(true);
-  expect(resolveCaller).not.toHaveBeenCalled();
-  expect((await f.call("get_card_orchestration_settings", { caller_session_id: "real-header" }, { ...context, callerSessionId: "real-header" })).isError).not.toBe(true);
-  expect(resolveCaller).toHaveBeenCalledWith("real-header");
-});
-
 it("uses the verified normal caller-session actor for query, creation, and update", async () => {
   const f = fixture();
   const list = vi.fn(async () => []);

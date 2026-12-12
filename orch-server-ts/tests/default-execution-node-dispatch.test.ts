@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCardDispatchRuntime } from "../src/cards/card_dispatch_runtime.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
-import { CardOrchestrationRepository } from "../src/cards/card_orchestration_repository.js";
 import {
   DEFAULT_EXECUTION_NODE_UNSET_MESSAGE,
   DefaultExecutionNodeSettings,
@@ -32,7 +31,6 @@ async function settingsFor(installNodeId: string | null) {
 
 async function dispatchRuntime(settings: DefaultExecutionNodeSettings) {
   const repository = CardDispatchRepository.prototype;
-  vi.spyOn(CardOrchestrationRepository.prototype, "enabled").mockResolvedValue(false);
   vi.spyOn(repository, "settings").mockResolvedValue({ nodeConcurrency: { default: 2 } } as never);
   vi.spyOn(repository, "queued").mockResolvedValue([queuedCard] as never);
   vi.spyOn(repository, "occupancy").mockResolvedValue({});
@@ -62,36 +60,11 @@ async function dispatchRuntime(settings: DefaultExecutionNodeSettings) {
     broadcaster: { append: () => {} } as never,
     warn,
     onFolderHeaderUpdated: async () => {},
-    usageSnapshot: () => ({}) as never,
-    ensureSystemFolder: async () => {},
-    validateFolder: async () => true,
     resolveSessionOwner: async () => null,
     findUserByEmail: async () => null,
   });
   const dispatch = async () => { await runtime.dispatcher.dispatch(); await runtime.dispatcher.drain(); };
   return { dispatch, recordDispatch, warn };
-}
-
-function admissionService(defaultExecutionNodeId: () => string | null) {
-  const sql = Object.assign(async (strings: TemplateStringsArray) => {
-    const query = strings.join("");
-    if (query.includes("SELECT * FROM cards")) return [{ ...queuedCard }];
-    if (query.includes("setting_key='card_orchestration'")) return [{ enabled: true, version: 1 }];
-    return [];
-  }, { json: (value: unknown) => value, array: (value: unknown) => value });
-  const service = Object.create(CardControlPlaneService.prototype) as CardControlPlaneService;
-  Object.assign(service, {
-    repo: { getCard: async () => ({ ...queuedCard }) },
-    repoSql: sql,
-    core: { mutate: async (params: { apply: (sql: unknown, eventId: number) => Promise<void>; payload: unknown }) => {
-      await params.apply(sql, 1);
-      return { idempotent: false, operation: { payload_json: params.payload } };
-    } },
-    patch: async () => {},
-    patchDecided: async () => {},
-    control: { defaultExecutionNodeId },
-  });
-  return service;
 }
 
 describe("dispatch of a card that names no node", () => {
@@ -115,10 +88,5 @@ describe("dispatch of a card that names no node", () => {
 
     expect(f.recordDispatch).not.toHaveBeenCalled();
     expect(f.warn).toHaveBeenCalledWith(expect.stringContaining(DEFAULT_EXECUTION_NODE_UNSET_MESSAGE));
-    vi.restoreAllMocks();
-    await expect(admissionService(settings.current).recordDispatch({
-      cardId: "card-a", expectedVersion: 1, sessionId: "session-a", nodeId: "node-a",
-      admission: { runId: "run", leaseToken: "lease", workerInput: { agentId: "agent-a" } },
-    })).rejects.toThrow(DEFAULT_EXECUTION_NODE_UNSET_MESSAGE);
   });
 });

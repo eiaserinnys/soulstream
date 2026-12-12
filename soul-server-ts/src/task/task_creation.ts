@@ -32,12 +32,10 @@ import {
 } from "./task_creation_hook.js";
 import { initialSessionReview } from "./session_review.js";
 import { resolveStructuralCallerSessionId } from "./delegation_relationship.js";
-import { ORCHESTRATION_PURPOSE_TYPE, type AgentProfile } from "@soulstream/agent-profile-contract";
+import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import { toStoredReasoningEffort } from "./session_effort_storage.js";
 import { registerTaskSession } from "./task_creation_registration.js";
 import { fillCardAttachmentIds } from "./task_creation_card_attachments.js";
-
-import { assertOrchestrationCreation, type OrchestrationPurpose } from "./task_orchestration_purpose.js";
 
 export interface CreateTaskParams {
   agentSessionId: string;
@@ -47,8 +45,6 @@ export interface CreateTaskParams {
   agentProfileHasDbPortrait?: boolean;
   clientId?: string | null;
   sessionType?: SessionType;
-  /** Internal only: supplied after the dedicated host run/fence admission. */
-  orchestrationPurpose?: OrchestrationPurpose;
   llmProvider?: string | null;
   llmModel?: string | null;
   llmUsage?: Record<string, number> | null;
@@ -127,7 +123,6 @@ export class TaskCreation {
    * host register 실패 시 in-memory map에 task를 *남기지 않음* (실패 격리).
    */
   async createTask(params: CreateTaskParams): Promise<Task> {
-    assertOrchestrationCreation(params);
     if (
       this.deps.hasTask(params.agentSessionId)
       || this.creatingSessionIds.has(params.agentSessionId)
@@ -166,8 +161,6 @@ export class TaskCreation {
       permissionModeMetadata,
       modelPresetFallbacksMetadata,
       ...(params.modelPresetBackend ? [buildModelBackendMetadataEntry(params.modelPresetBackend)] : []),
-      ...(params.orchestrationPurpose
-        ? [{ type: ORCHESTRATION_PURPOSE_TYPE, ...params.orchestrationPurpose }] : []),
     ].filter(
       (entry): entry is Record<string, unknown> => entry !== undefined,
     );
@@ -181,7 +174,6 @@ export class TaskCreation {
       agentProfileHasDbPortrait: params.agentProfileHasDbPortrait,
       clientId: params.clientId ?? null,
       sessionType,
-      orchestrationPurpose: params.orchestrationPurpose,
       llmProvider: params.llmProvider ?? null,
       llmModel: params.llmModel ?? null,
       llmUsage: params.llmUsage ?? null,

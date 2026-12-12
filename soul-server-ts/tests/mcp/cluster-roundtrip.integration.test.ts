@@ -3,15 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { McpRequestContext } from "../../src/mcp/request_context.js";
 import { callThroughMcpClient, recurringJobCreate as create, remoteSessionArgs as remote } from "../helpers/mcp_roundtrip_cases.js";
 import { registerRecurringJobTools } from "../../src/mcp/tools/recurring_jobs.js";
-import { registerCardOrchestrationTools } from "../../src/mcp/tools/card_orchestration.js";
 import { registerMultiNodeTools } from "../../src/mcp/tools/multi_node.js";
-import { createClusterRoundtripFixture, policy } from "./cluster-roundtrip-fixture.js";
+import { createClusterRoundtripFixture } from "./cluster-roundtrip-fixture.js";
 import { maskCluster, serialize } from "./cluster-parity-comparator.js";
 
 const clusterToolNames = [
   "list_recurring_jobs", "get_recurring_job", "preview_recurring_schedule", "create_recurring_job",
   "update_recurring_job", "run_recurring_job", "archive_recurring_job", "list_recurring_job_runs",
-  "get_card_orchestration_settings", "update_card_orchestration_settings",
   "list_nodes", "list_node_agents", "list_node_model_presets", "reflect_cluster_brief",
   "get_central_agent_profile", "update_central_agent_profile", "delete_central_agent_profile",
   "create_remote_agent_session",
@@ -51,13 +49,6 @@ const cases: Case[] = [
   ["recurring bad version", "update_recurring_job", { job_id: "job-1", expected_version: 999 }, context, true],
   ["recurring archive bad version", "archive_recurring_job", { job_id: "job-1", expected_version: 999 }, context, true],
   ["recurring bad cron", "preview_recurring_schedule", { timezone: "Asia/Seoul", schedule_expressions: ["invalid"] }, context, true],
-  ["get settings", "get_card_orchestration_settings", {}],
-  ["update settings", "update_card_orchestration_settings", { policy, expectedVersion: 1 }],
-  ["settings mismatch", "get_card_orchestration_settings", { caller_session_id: "other" }, context, true],
-  ["settings non-admin", "get_card_orchestration_settings", {}, { callerSessionId: "limited" }],
-  ["settings decision", "get_card_orchestration_settings", {}, { callerSessionId: "decision" }, true],
-  ["settings no session", "update_card_orchestration_settings", { policy, expectedVersion: 1 }, {}, true],
-  ["settings version", "update_card_orchestration_settings", { policy, expectedVersion: 999 }, context, true],
   ["list nodes", "list_nodes", {}],
   ["list agents", "list_node_agents", { node_id: "node-a" }],
   ["list presets", "list_node_model_presets", { node_id: "node-a" }],
@@ -88,7 +79,6 @@ describe("cluster MCP roundtrip", () => {
   async function call(name: string, args: Record<string, unknown>, requestContext: McpRequestContext, runtime = fixture.runtime) {
     return callThroughMcpClient(server => {
       registerRecurringJobTools(server, runtime);
-      registerCardOrchestrationTools(server, runtime);
       registerMultiNodeTools(server, runtime);
     }, requestContext, name, args);
   }
@@ -189,8 +179,6 @@ describe("cluster MCP roundtrip", () => {
   it.each([
     ["list_nodes", {}, context], ["create_remote_agent_session", remote, {}],
     ["list_recurring_jobs", {}, context], ["list_recurring_jobs", {}, {}], ["list_recurring_jobs", {}, { callerSessionId: "no-email" }],
-    ["get_card_orchestration_settings", {}, context], ["get_card_orchestration_settings", {}, {}],
-    ["get_card_orchestration_settings", { caller_session_id: "other" }, context],
   ] as const)("preserves unavailable transport for %s %j %j", async (name, args, requestContext) => {
     const runtime = { ...fixture.runtime, orch: undefined };
     expect(serialize(name, await call(name, args, requestContext, runtime))).toMatchSnapshot("result");

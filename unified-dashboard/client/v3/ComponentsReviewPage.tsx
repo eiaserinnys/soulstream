@@ -31,12 +31,12 @@ import "./components-review.css";
 import { PostItCardSamples } from "./PostItCardSamples";
 import { CardDependencySamples } from "./CardDependencySamples";
 import { ReadOnlyCardListSample } from "./ReadOnlyCardListSample";
-import { CardOrchestrationSettingsSample } from "./CardOrchestrationSettingsSample";
 import { PersistentDefaultsSettingsReviewSample } from "./PersistentDefaultsSettingsReviewSample";
 import { ArchiveStorageReviewSample } from "./ArchiveStorageReviewSample";
 import { SummarySettingsReviewSample } from "./SummarySettingsReviewSample";
 import { CardBoardSamples } from "./CardBoardSamples";
 import { ChronicleNowSamples } from "./CardChronicleNowSamples";
+import { ChronicleStreamSamples } from "./chronicle/stream/chronicle-stream-samples";
 import { MobilePlannerTabsReviewSample } from "./MobilePlannerTabsReviewSample";
 import { useMobilePlannerMode } from "./MobilePlannerTabs";
 import { CardEvidenceSamples } from "./CardEvidenceSamples";
@@ -382,6 +382,9 @@ export function ComponentsReviewPage() {
               <CardTimeline card={reviewCard} detail={{ ...reviewDetail, comments }} portraitUrl="/system-portrait.png" userPortraitUrl={null}
                 onAnswer={() => open("질문 응답")} pending={false}/>
             </Sample>
+            <Sample name="CardTimeline / 크로니클 장" state="장 접힘·펼침 · 수행자 오류 · 이전 기록 이음매">
+              <ChronicleStreamSamples />
+            </Sample>
             <Sample name="AssistantMessage contentLayout" state="일반 · structured · PAS">
               <ChatUiMessageReviewSample />
             </Sample>
@@ -513,9 +516,8 @@ export function ComponentsReviewPage() {
             </Sample>
             <Sample name="PersistentSessionInstructions" state="빈 목록 · 항목 여럿 · 편집 중 · 상한 안내"><PersistentSessionInstructionsReviewSample/></Sample>
             <Sample name="PersistentSessionPortraitToggle" state="표시 · 숨김"><PersistentSessionPortraitToggleReviewSample/></Sample>
-            <Sample name="CardOrchestrationSettingsForm / Input / Button" state="실제 설정 폼 · 모델 순서 · 저장 · 로컬 샘플"><CardOrchestrationSettingsSample/></Sample>
             <Sample name="PersistentDefaultsSettingsForm" state="카탈로그 · 저장된 설정 · 충돌"><PersistentDefaultsSettingsReviewSample/></Sample>
-            <Sample name="ArchiveStorageSection" state="사용하지 않음 · 로컬 · S3 · 시험 통과 · 시험 실패"><ArchiveStorageReviewSample/></Sample>
+            <Sample name="ArchiveStorageSection / ArchiveRunSection" state="저장소: 사용하지 않음 · 로컬 · S3 · 시험 통과 · 시험 실패 · 실행: 꺼짐 · 내장 · 외부 · 실패 경고 · 검증 경고 · 검증 실패 · 빈 목록 · 불러오는 중 · 불러오기 오류 · 저장 충돌 · 저장 실패 · 잘못된 입력"><ArchiveStorageReviewSample/></Sample>
             <Sample name="SummarySettingsForm" state="기본 꺼짐 · 운영 순서 · 충돌 · 서버 거절"><SummarySettingsReviewSample/></Sample>
             </div>
           </section>

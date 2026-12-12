@@ -241,6 +241,44 @@ describe("product session search projection", () => {
     ].includes(item.source))).toBe(false);
   });
 
+  it("carries the matched event type on event anchors and null on metadata evidence", () => {
+    const results = projectSessionSearchResults([
+      {
+        ...candidate("event-session", 7, "original", 3, "needle in the transcript"),
+        event_type: "tool_use",
+      },
+      {
+        ...candidate("folder-session", 8, "original", 1, "needle in the transcript"),
+        event_type: "assistant_message",
+        folder_id: "task-search",
+        folder_evidence_kind: "card_completed",
+        folder_evidence_title: "needle work completed",
+      },
+      {
+        ...candidate("title-session", null, "original", 2, "needle title"),
+        match_source: "title",
+        event_type: "session_metadata",
+      },
+    ], "needle", 10);
+
+    const eventSession = results.find((result) => result.session_id === "event-session");
+    expect(eventSession?.best_match).toMatchObject({ event_id: 7, event_type: "tool_use" });
+    expect(eventSession?.evidence).toContainEqual(expect.objectContaining({
+      event_id: 7,
+      event_type: "tool_use",
+    }));
+
+    const folderSession = results.find((result) => result.session_id === "folder-session");
+    expect(folderSession?.evidence).toContainEqual(expect.objectContaining({
+      source: "card_completed",
+      event_type: null,
+    }));
+
+    const titleSession = results.find((result) => result.session_id === "title-session");
+    expect(titleSession?.best_match).toMatchObject({ event_id: null, event_type: null });
+    expect(titleSession?.evidence.every((item) => item.event_type === null)).toBe(true);
+  });
+
   it("exposes source task item evidence without treating it as verified completion", () => {
     const results = projectSessionSearchResults([
       candidate("aa-diagnostic-session", 3, "original", 1, "needle is discussed"),

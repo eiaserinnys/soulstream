@@ -47,6 +47,7 @@ describe("markdown surface mount inventory", () => {
       "unified-dashboard/client/v3/ChatUiPartsReviewSample.tsx",
       "unified-dashboard/client/v3/DocumentReaderDialog.tsx",
       "unified-dashboard/client/v3/FolderDescriptionPanel.tsx",
+      "unified-dashboard/client/v3/chronicle/stream/entry-previews.tsx",
     ]);
   });
 

@@ -413,5 +413,18 @@
   "chronicleUnassigned": "담당 없음",
   "chronicleProgress": "경과",
   "chronicleDependenciesMet": "선행 {{count}} 완료",
-  "chronicleStarted": "{{date}} 시작"
+  "chronicleStarted": "{{date}} 시작",
+  "chronicleStreamRecollapse": "다시 접기",
+  "chronicleStreamDecisions": "결정 {{count}}",
+  "chronicleStreamEvidence": "증거 {{count}}",
+  "chronicleStreamErrors": "오류 {{count}}",
+  "chronicleStreamWorkerError": "수행자 오류",
+  "chronicleStreamPrevious": "이전 기록 {{count}}건",
+  "chronicleStreamLoading": "불러오는 중…",
+  "chronicleStreamLoadFailed": "이전 기록을 받지 못했습니다",
+  "chronicleStreamRetry": "다시 시도",
+  "chronicleStreamLoad": "불러오기",
+  "chronicleStreamNewReports": "새 보고 {{count}}",
+  "chronicleStreamLatest": "최신으로",
+  "chronicleStreamCollapseAll": "모두 접기"
 }

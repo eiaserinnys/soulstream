@@ -331,8 +331,8 @@ export function createLiveCogitoSearchProvider(
                 return [{
                   ...projected,
                   excerpt,
-                  best_match: { event_id: null, match_source: "session_document", excerpt },
-                  evidence: [{ source: "session_document", event_id: null, excerpt }],
+                  best_match: { event_id: null, match_source: "session_document", excerpt, event_type: null },
+                  evidence: [{ source: "session_document", event_id: null, excerpt, event_type: null }],
                   relevance: null,
                 } as SessionSearchPoolResult];
               });

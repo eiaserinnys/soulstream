@@ -137,7 +137,7 @@
   "storage": {
     "archive": {
       "title": "セッション履歴の保管",
-      "description": "古いセッション履歴の保管先です。自動保管機能はまだありません。",
+      "description": "古いセッション履歴の保管先です。",
       "backend": "保管ストレージ",
       "none": "使用しない",
       "local": "ローカルファイルシステム",
@@ -174,6 +174,72 @@
         "head": "サイズ確認",
         "get": "読み取り照合",
         "delete": "削除"
+      },
+      "run": {
+        "title": "保管実行の設定",
+        "mode": "実行方法",
+        "modes": {
+          "off": "オフ",
+          "internal": "内蔵スケジュール",
+          "external": "外部呼び出し"
+        },
+        "runAt": "実行時刻",
+        "runAtHint": "インストールのタイムゾーン基準",
+        "retentionDays": "保持日数",
+        "command": "コマンド",
+        "commandHint": "サーバーフォルダーで実行",
+        "api": "管理 API",
+        "saving": "保存中…",
+        "saved": "設定を保存しました。すぐに適用されます。",
+        "saveConflict": "保存できませんでした。他の場所で先に保存されています。今の入力で上書きするには、もう一度保存してください。",
+        "saveInvalidRange": "保持日数は1日から3650日まで指定できます。",
+        "saveUnavailable": "保存できませんでした。保管実行の設定を利用できません。しばらくしてから再度お試しください。",
+        "saveFailed": "保存できませんでした。設定を確認して再度お試しください。",
+        "status": {
+          "title": "保管状況",
+          "running": "実行中",
+          "yes": "はい",
+          "nextRun": "次回実行",
+          "noSchedule": "予定なし",
+          "sessions": "保管したセッション",
+          "compressed": "圧縮容量",
+          "thawed": "再読み込みしたセッション",
+          "count": "{{count}} 件",
+          "lastVerify": "最後の整合性検証",
+          "neverVerified": "まだ検証していません",
+          "noTime": "時刻なし",
+          "verifyStale": "最後の整合性検証から8日以上経過しています。保管ストレージを確認してください。",
+          "recent": "最近の実行",
+          "empty": "保管実行の記録はまだありません",
+          "loadError": "保管状況を読み込めませんでした。",
+          "summaryArchived": "保管セッション {{count}}件",
+          "summaryFailed": "失敗セッション {{count}}件",
+          "summaryCompressed": "圧縮 {{size}}",
+          "trigger": {
+            "schedule": "スケジュール",
+            "api": "管理 API",
+            "cli": "コマンドライン"
+          },
+          "state": {
+            "running": "実行中",
+            "succeeded": "成功",
+            "skipped": "スキップ",
+            "failed": "失敗",
+            "interrupted": "中断"
+          },
+          "error": {
+            "storage_disabled": "保管ストレージがオフのため実行しませんでした。",
+            "storage_unavailable": "保管ストレージに接続できませんでした。ストレージ設定を確認してください。",
+            "storage_failed": "保管中にストレージエラーで失敗しました。",
+            "run_failed": "保管実行中にエラーで失敗しました。",
+            "unknown": "保管実行に失敗しました。最近の実行記録を確認してください。"
+          },
+          "verifyError": {
+            "archive_mismatch": "整合性検証でストレージのオブジェクトが保管記録と一致しませんでした。保管ストレージを確認してください。",
+            "storage_unavailable": "整合性検証中に保管ストレージへ接続できませんでした。ストレージ設定を確認してください。",
+            "unknown": "整合性検証に失敗しました。"
+          }
+        }
       }
     },
     "bucketHint": "非公開バケット名",

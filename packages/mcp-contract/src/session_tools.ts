@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { McpToolDefinition } from "./tool_definitions.js";
 const TOOL_TRUNCATE_DEFAULT = 500;
+export const ARCHIVE_THAW_WAIT_MS = 120_000;
+const ARCHIVE_THAW_TOOL_TIMEOUT_MS = ARCHIVE_THAW_WAIT_MS + 10_000;
 
 export interface SessionReadPeriod {
   readonly since: string;
@@ -110,7 +112,7 @@ export const sessionTools = {
         node_name: z.string().optional(),
       },
     } },
-  list_session_events: { name: "list_session_events", audience: "all", config: {
+  list_session_events: { name: "list_session_events", audience: "all", timeoutMs: ARCHIVE_THAW_TOOL_TIMEOUT_MS, config: {
       description:
         "세션 이벤트 목록을 페이지네이션한다. 기간을 제한할 때 since와 until을 함께 지정하며, 둘 다 생략하면 기간 제한 없이 조회한다. 진행 중 세션은 확인 시각을 until로 고정한다(예: since=2026-10-23T00:00:00Z, until=2026-10-23T03:00:00Z). tool_content로 tool_use/tool_result 길이 제어 (Python 정합).",
       inputSchema: {
@@ -138,7 +140,7 @@ export const sessionTools = {
           .describe("오프셋이 포함된 ISO 8601 시각. 끝은 제외하며 since와 함께 지정한다."),
       },
     } },
-  get_session_event: { name: "get_session_event", audience: "all", config: {
+  get_session_event: { name: "get_session_event", audience: "all", timeoutMs: ARCHIVE_THAW_TOOL_TIMEOUT_MS, config: {
       description: "특정 이벤트의 전문(truncation 없음)을 조회.",
       inputSchema: {
         session_id: z.string(),
@@ -260,7 +262,7 @@ export const sessionTools = {
           .describe("오프셋이 포함된 ISO 8601 시각. 끝은 제외하며 since와 함께 지정한다."),
       },
     } },
-  expand_session_turn: { name: "expand_session_turn", audience: "all", config: {
+  expand_session_turn: { name: "expand_session_turn", audience: "all", timeoutMs: ARCHIVE_THAW_TOOL_TIMEOUT_MS, config: {
       description:
         "턴 번호로 턴의 요약과 원문 이벤트를 조회한다. 기본 원문에는 사용자 입력과 응답만 포함한다.",
       inputSchema: {

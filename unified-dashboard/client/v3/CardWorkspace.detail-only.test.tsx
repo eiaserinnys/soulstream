@@ -25,7 +25,8 @@ it('renders the overlay and linked-session detail before a session opens',async(
 it('opens a timeline session in the persistent workspace by resolving its id',async()=>{
  const fetch=vi.spyOn(orchestratorSessionProvider,'fetchSessions').mockResolvedValue({sessions:[reviewSession]} as any);
  const select=await mount();
- await act(async()=>{host.querySelector<HTMLButtonElement>(`[data-session-line="${reviewSession.agentSessionId}"]`)!.click();await Promise.resolve();});
+ await act(()=>host.querySelector<HTMLButtonElement>("[data-chronicle-tree-toggle]")!.click());
+ await act(async()=>{host.querySelector<HTMLButtonElement>(`[data-chronicle-session="${reviewSession.agentSessionId}"]`)!.click();await Promise.resolve();});
  expect(fetch).toHaveBeenCalledWith({sessionIds:[reviewSession.agentSessionId]});
  expect(select).toHaveBeenCalledWith(reviewSession,undefined);
 });

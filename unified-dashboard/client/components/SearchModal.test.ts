@@ -8,20 +8,20 @@ import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useDashboardStore,
-  type ChatFocusTarget,
   type CatalogState,
   type SessionSummary,
 } from "@seosoyoung/soul-ui";
+import type { SearchNavigationResult } from "../hooks/useSessionSearch";
 import type {
-  SearchNavigationResult,
-  SearchSessionResult,
-} from "../hooks/useSessionSearch";
-import type { SearchResultItem } from "@soulstream/search-contract";
+  ChatFocusTarget,
+  SearchResultItem,
+  SessionSearchResult,
+} from "@soulstream/search-contract";
 
 const searchHarness = vi.hoisted(() => ({
   results: [] as SearchResultItem[],
   navigationResults: [] as SearchNavigationResult[],
-  sessionResults: [] as SearchSessionResult[],
+  sessionResults: [] as SessionSearchResult[],
   searchStatus: null as null | {
     search?: { status: "partial"; stage: "lexical" | "semantic" | "navigation"; reason: "timeout" | "cancelled" };
     query_expansion?: { status: "expanded" | "skipped" | "partial"; reason?: string; latency_ms: number };
@@ -53,6 +53,38 @@ vi.mock("../hooks/useSessionSearch", () => ({
 
 import { SearchModal } from "./SearchModal";
 import { createDomView } from "../tests/dom_test_helpers";
+
+function makeSessionSearchResult(
+  overrides: Partial<SessionSearchResult> & Pick<SessionSearchResult, "session_id">,
+): SessionSearchResult {
+  return {
+    card_id: null,
+    card_number: null,
+    card_title: null,
+    card_status: null,
+    folder_id: null,
+    node_id: null,
+    status: null,
+    created_at: null,
+    backend: null,
+    agent_name: null,
+    review_required: false,
+    title: overrides.session_id,
+    excerpt: "",
+    updated_at: null,
+    folder_name: null,
+    parent_session_id: null,
+    best_match: {
+      event_id: null,
+      match_source: "message",
+      excerpt: "",
+      event_type: null,
+    },
+    evidence: [],
+    session_url: `/?session=${overrides.session_id}`,
+    ...overrides,
+  };
+}
 
 function makeSession(
   agentSessionId: string,
@@ -260,18 +292,26 @@ describe("SearchModal", () => {
   it("shows one session row instead of duplicating its event row and opens its exact best event", async () => {
     const target = makeSession("target-session", "target-folder");
     const onOpenSession = vi.fn().mockResolvedValue(true);
-    searchHarness.sessionResults = [{
+    searchHarness.sessionResults = [makeSessionSearchResult({
       session_id: "target-session",
       title: "Target work",
       excerpt: "Related work excerpt",
       updated_at: "2026-09-23T00:00:00Z",
-      task_id: "task-a",
-      task_title: "Linked task",
-      parent_session_id: null,
-      best_match: { event_id: 42, match_source: "message", excerpt: "Related work excerpt" },
-      evidence: [{ source: "message", event_id: 42, excerpt: "Related work excerpt" }],
+      folder_name: "Linked task",
+      best_match: {
+        event_id: 42,
+        match_source: "message",
+        excerpt: "Related work excerpt",
+        event_type: "user_message",
+      },
+      evidence: [{
+        source: "message",
+        event_id: 42,
+        excerpt: "Related work excerpt",
+        event_type: "user_message",
+      }],
       session_url: "/?session=target-session&event=42",
-    }];
+    })];
     searchHarness.results = [{
       session_id: "target-session",
       event_id: 42,
@@ -310,18 +350,18 @@ describe("SearchModal", () => {
 
   it("keeps lexical session results clickable while expanded search is pending", () => {
     searchHarness.expansionPending = true;
-    searchHarness.sessionResults = [{
+    searchHarness.sessionResults = [makeSessionSearchResult({
       session_id: "lexical-session",
       title: "Lexical hit",
       excerpt: "First response",
-      updated_at: null,
-      task_id: null,
-      task_title: null,
-      parent_session_id: null,
-      best_match: { event_id: 12, match_source: "session_title", excerpt: "First response" },
-      evidence: [],
+      best_match: {
+        event_id: 12,
+        match_source: "session_title",
+        excerpt: "First response",
+        event_type: null,
+      },
       session_url: "/?session=lexical-session",
-    }];
+    })];
     const onOpenSession = vi.fn().mockResolvedValue(true);
     ({ container, root } = renderSearchModal({ onOpenSession }));
 
@@ -332,18 +372,18 @@ describe("SearchModal", () => {
 
   it("retains lexical rows and reports only the failed follow-up", () => {
     searchHarness.expansionFailed = true;
-    searchHarness.sessionResults = [{
+    searchHarness.sessionResults = [makeSessionSearchResult({
       session_id: "lexical-session",
       title: "Lexical hit",
       excerpt: "First response",
-      updated_at: null,
-      task_id: null,
-      task_title: null,
-      parent_session_id: null,
-      best_match: { event_id: null, match_source: "session_title", excerpt: "First response" },
-      evidence: [],
+      best_match: {
+        event_id: null,
+        match_source: "session_title",
+        excerpt: "First response",
+        event_type: null,
+      },
       session_url: "/?session=lexical-session",
-    }];
+    })];
     ({ container, root } = renderSearchModal());
 
     expect(document.body.textContent).toContain("추가 검색을 마치지 못했습니다");
@@ -368,18 +408,18 @@ describe("SearchModal", () => {
   it("keeps the search open when the host refuses to open a session result", async () => {
     const onOpenChange = vi.fn();
     const onOpenSession = vi.fn().mockResolvedValue(false);
-    searchHarness.sessionResults = [{
+    searchHarness.sessionResults = [makeSessionSearchResult({
       session_id: "missing-session",
       title: "Missing session",
       excerpt: "Cannot be opened",
-      updated_at: null,
-      task_id: null,
-      task_title: null,
-      parent_session_id: null,
-      best_match: { event_id: null, match_source: "session_title", excerpt: "Cannot be opened" },
-      evidence: [],
+      best_match: {
+        event_id: null,
+        match_source: "session_title",
+        excerpt: "Cannot be opened",
+        event_type: null,
+      },
       session_url: "/?session=missing-session",
-    }];
+    })];
 
     ({ container, root } = renderSearchModal({ onOpenChange, onOpenSession }));
     clickResult("Cannot be opened");
@@ -478,6 +518,9 @@ describe("SearchModal", () => {
           includeHighlight: false,
           includeStory: true,
         }),
+        20,
+        "typing",
+        "all",
       );
     });
 
@@ -632,5 +675,21 @@ describe("SearchModal", () => {
       undefined,
       "session",
     );
+  });
+
+  it("shows the folder name on a session result row", () => {
+    searchHarness.sessionResults = [makeSessionSearchResult({
+      session_id: "folder-session",
+      title: "폴더 결과",
+      excerpt: "폴더 일치 설명",
+      folder_name: "검색 폴더",
+    })];
+
+    ({ container, root } = renderSearchModal());
+
+    expect(
+      document.body.querySelectorAll('[data-testid="session-search-result"]'),
+    ).toHaveLength(1);
+    expect(document.body.textContent).toContain("검색 폴더");
   });
 });

@@ -1,5 +1,5 @@
 import type { ApiClient } from '../api/client';
-import type { CardDispatchSettings, CardOrchestrationPayload, PersistentDefaultsPayload, SummarySettingsPayload } from '../api/adminSettingsEndpoints';
+import type { CardDispatchSettings, PersistentDefaultsPayload, SummarySettingsPayload } from '../api/adminSettingsEndpoints';
 import { ApiHttpError } from '../api/clientCore';
 
 // Public in-memory fixtures for the admin session settings. `?state=` selects the case.
@@ -16,14 +16,6 @@ let summaries: SummarySettingsPayload = { version: 2, selectable_preset_ids: ['c
   session: { enabled: false, model_presets: [] },
 } };
 let dispatch: CardDispatchSettings = { version: 3, nodeConcurrency: { default: 2, 'public-node': 4, 'public-node-with-a-very-long-identifier-that-must-truncate-in-one-line': 100 }, reviewMeetsDependency: false, startReleasedDependents: true };
-let orchestration: CardOrchestrationPayload = { settings: { key: 'card_orchestration', version: 5, updatedAt: '2026-12-01T00:00:00Z', updatedBy: '공개 예시', policy: {
-  enabled: true, usageMaxAgeMs: 300000, sessionFolderId: null, systemFolderParentId: null,
-  candidates: [
-    { agentId: 'public-agent', nodeId: 'public-node', modelPreset: 'claude-sigma', minimumRemainingPercent: 15 },
-    { agentId: 'public-agent-with-a-very-long-profile-identifier-that-must-stay-inside-the-field', nodeId: 'public-node-1', modelPreset: 'codex-6.1-quebec', minimumRemainingPercent: 100 },
-  ],
-} }, status: { state: 'ready', reason: null } };
-
 const isEmpty = () => state() === 'admin-empty';
 let loadFailures = 0;
 async function guardLoad() {
@@ -64,13 +56,5 @@ export const adminSettingsReviewApi = {
     if (state() === 'admin-save-loading') await new Promise<never>(() => {});
     if (state() === 'admin-invalid') throw failure(422, 'CARD_DISPATCH_INVALID', '동시 실행 상한은 0 이상의 정수여야 합니다.');
     return { settings: dispatch = { ...value, version: expectedVersion + 1 } };
-  },
-  getCardOrchestrationSettings: async () => {
-    await guardLoad();
-    return isEmpty() ? { settings: { ...orchestration.settings, version: 0, policy: { enabled: false, candidates: [], usageMaxAgeMs: 300000 as const, sessionFolderId: null, systemFolderParentId: null } } } : orchestration;
-  },
-  updateCardOrchestrationSettings: async (input: Parameters<ApiClient['updateCardOrchestrationSettings']>[0]) => {
-    await guardSave();
-    return orchestration = { ...orchestration, settings: { ...orchestration.settings, policy: input.policy, version: input.expectedVersion + 1 } };
   },
 };

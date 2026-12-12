@@ -1,8 +1,5 @@
-import { ORCHESTRATION_DECISION_PURPOSE } from "./card_orchestration";
-
 export const AGENT_BACKENDS = ["claude", "codex", "antigravity", "opencode"] as const;
 export const AGENT_CONTEXT_SCOPES = ["full", "focused", "minimal"] as const;
-export const AGENT_DEDICATED_PURPOSES = [ORCHESTRATION_DECISION_PURPOSE] as const;
 
 export interface AgentProfileContext {
   node_id: string;
@@ -30,7 +27,6 @@ export interface AgentProfileExecution {
   backend: string | null;
   max_turns: number | null;
   context_scope: string | null;
-  dedicated_purpose: string | null;
   claude_auto_memory_enabled: boolean | null;
   requires_trusted_execution: boolean | null;
 }
@@ -40,7 +36,6 @@ export function executionFrom(profile: Partial<AgentProfileExecution>): AgentPro
     backend: profile.backend ?? null,
     max_turns: profile.max_turns ?? null,
     context_scope: profile.context_scope ?? null,
-    dedicated_purpose: profile.dedicated_purpose ?? null,
     claude_auto_memory_enabled: profile.claude_auto_memory_enabled ?? null,
     requires_trusted_execution: profile.requires_trusted_execution ?? null,
   };
@@ -79,7 +74,7 @@ export type AgentProfileNodeOverrides = Partial<AgentProfileExecution & AgentPro
 export type OverrideField = keyof AgentProfileNodeOverrides;
 
 export const EXECUTION_OVERRIDE_FIELDS = [
-  "default_preset", "backend", "max_turns", "context_scope", "dedicated_purpose",
+  "default_preset", "backend", "max_turns", "context_scope",
   "claude_auto_memory_enabled", "requires_trusted_execution",
 ] as const satisfies readonly OverrideField[];
 

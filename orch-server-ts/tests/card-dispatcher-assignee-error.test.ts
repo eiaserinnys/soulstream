@@ -60,7 +60,7 @@ function makeDispatcher(options: Options = {}) {
       rootTerminationReason: terminal.termination_reason, rootTerminationDetail: terminal.termination_detail, rootTerminationEventId: terminal.termination_event_id,
       activeDescendants: false, activeTree: false, pendingDeliveries: false, unhandledCommentId: null,
       unregisteredCompletions: false, rootEndedAfterStatus: true, pendingExecution: false,
-      lastRootTurnEndedAt: new Date(), latestRootDeliveryId: null,
+      unclaimed: false, lastRootTurnEndedAt: new Date(), latestRootDeliveryId: null, latestRootDeliveryConsumed: null,
     }]; }),
     settings: vi.fn(async () => ({ nodeConcurrency: { default: 1 } })),
     queued: vi.fn(async () => []),
@@ -174,7 +174,7 @@ describe("interrupted card recovery", () => {
     expect(sendMessage).toHaveBeenCalledOnce();
     expect(setCardStatus).not.toHaveBeenCalled();
     expect(sendMessage).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining("Continue the assigned card"),
-      undefined, expect.objectContaining({ deliveryId: "card-interruption-recovery:card-1:session-1" }));
+      expect.objectContaining({ deliveryId: "card-interruption-recovery:card-1:session-1" }));
   });
 
   it("blocks a failed recovery even after the recovered turn updates the card", async () => {

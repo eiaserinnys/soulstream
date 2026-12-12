@@ -1,6 +1,5 @@
-import { ACTIVE_SESSION_STATUSES, cardCapacitySessions } from "./card_capacity.js";
+import { ACTIVE_SESSION_STATUSES } from "./card_capacity.js";
 import { endedCardWork } from "./card_work_lifecycle.js";
-import type { CardOwnerSession } from "./card_session_target.js";
 import type { CardRow, RepositorySql, SqlClient } from "./control_plane/card_types.js";
 import { readCardDispatchSettings } from "./card_dispatch_settings.js";
 import { readCardReminderFacts } from "./card_status_reminder_repository.js";
@@ -9,6 +8,14 @@ import type { DependencyWaiter } from "./card_dependency_release.js";
 export type DispatchCard = CardRow & {
     folder_name: string;
     verificationReason?: string;
+};
+export type CardOwnerSession = {
+    session_id: string;
+    node_id: string | null;
+    agent_id: string | null;
+    model_preset: string | null;
+    status: string | null;
+    metadata: unknown;
 };
 export type CardSession = {
     session_id: string;
@@ -117,13 +124,6 @@ export class CardDispatchRepository {
     }
     async occupancy(): Promise<Record<string, number>> {
         const sql = await this.resolveSql();
-        // Disabled-policy legacy fixtures do not need the orchestration ledger.
-        const enabled=(await sql`SELECT (value->>'enabled')::boolean AS enabled FROM system_settings WHERE setting_key='card_orchestration'`)[0]?.enabled===true;
-        if (enabled) {
-          const rows=await cardCapacitySessions(sql), result:Record<string,number>={};
-          for (const row of rows) result[row.node_id]=(result[row.node_id]??0)+1;
-          return result;
-        }
         // Dispatch provenance uses the existing immutable operation ledger. Manually created sessions have no marker.
         // 활성 카드·세션에서 시작해 idx_folder_ops_target으로 원장을 찾고, 세션은 LATERAL로 한 줄씩 본다.
         // OFFSET 0은 플래너가 sessions 전체를 해시에 올리는 Hash Left Join으로 돌아가는 것을 막는다(그러면 순차 스캔이 남는다).
@@ -154,7 +154,6 @@ export class CardDispatchRepository {
     async hasPendingExecution(cardId: string) {
         return (await (await this.resolveSql())`SELECT id FROM card_execution_requests WHERE card_id=${cardId} AND state='pending' LIMIT 1`).length > 0;
     }
-    async capacitySessionIds() { return new Set((await cardCapacitySessions(await this.resolveSql())).map(r=>r.session_id)); }
     async hasExplicitWork(cardId:string) {
       return (await (await this.resolveSql())`SELECT id FROM folder_operations WHERE target_id=${cardId} AND operation_type='start_card_work' LIMIT 1`).length>0;
     }
