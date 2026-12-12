@@ -27,7 +27,7 @@ export function splitSearchHighlight(
   let start = 0;
   for (let index = 1; index <= text.length; index += 1) {
     if (index === text.length || matched[index] !== matched[start]) {
-      fragments.push({ text: text.slice(start, index), match: matched[start] });
+      fragments.push({ text: text.slice(start, index), match: matched[start] === true });
       start = index;
     }
   }
