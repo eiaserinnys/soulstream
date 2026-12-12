@@ -2,15 +2,43 @@ import { useCallback, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, FileText } from "lucide-react";
 import { MarkdownContent } from "../MarkdownContent";
+import { useChatStore } from "../../stores/chat-store-scope";
+import type { EventTreeNode } from "../../shared/tree-nodes";
+import { findToolNameByUseId } from "./ChatView.reverse-helpers";
+import { ShowFullContentButton } from "./ShowFullContentButton";
 import {
   fetchSessionEventRecord,
   sessionEventRecordBody,
   type SessionEventRecord,
+  type SessionEventRecordEvent,
 } from "./hooks";
+
+/** 원문 카드의 화자 줄은 대화 말풍선 머리와 같은 이름표를 쓴다. 정할 수 없으면 줄을 뺀다. */
+function recordSpeaker(
+  event: SessionEventRecordEvent,
+  agentName: string,
+  userName: string,
+  tree: EventTreeNode | null,
+): string | null {
+  if (event.type === "assistant_message") return agentName;
+  if (event.type === "user_message") {
+    const caller = event.caller_info;
+    const displayName = caller !== null && typeof caller === "object"
+      ? (caller as { display_name?: unknown }).display_name
+      : undefined;
+    return typeof displayName === "string" && displayName.length > 0 ? displayName : userName;
+  }
+  if (event.type === "tool_result") {
+    return typeof event.tool_use_id === "string" && event.tool_use_id.length > 0
+      ? findToolNameByUseId(tree, event.tool_use_id)
+      : null;
+  }
+  return null;
+}
 
 /**
  * 검색 도착이 기록 안에서 자리를 찾지 못했을 때 보여 주는 원문 카드.
- * 접힌 채로 머리만 두고, 펼치면 단건 조회로 종류와 본문을 읽는다.
+ * 접힌 채로 머리만 두고, 펼치면 단건 조회로 화자 이름표와 본문을 읽는다.
  */
 export function SearchOriginalRecord({
   sessionId,
@@ -28,6 +56,8 @@ export function SearchOriginalRecord({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loadingRef = useRef(false);
+  const agentName = useChatStore((s) => s.activeSessionSummary?.agentName);
+  const tree = useChatStore((s) => s.tree);
 
   const load = useCallback(async () => {
     if (loadingRef.current) return;
@@ -49,18 +79,26 @@ export function SearchOriginalRecord({
     setExpanded(next);
     if (next && record === null) void load();
   };
+  const speaker = record === null
+    ? null
+    : recordSpeaker(
+      record.event,
+      agentName ?? t("ui.chat.assistant"),
+      t("ui.chat.user"),
+      tree,
+    );
 
   return (
     <aside
       data-slot="chat-search-original"
-      className="mx-3 mb-2 shrink-0 rounded-floor border border-glass-border glass px-3 py-2 text-sm"
+      className="mx-3 mb-2 flex max-h-[40%] shrink-0 flex-col rounded-floor border border-glass-border glass px-3 py-2 text-sm"
     >
       <button
         type="button"
         aria-expanded={expanded}
         aria-controls={bodyId}
         onClick={toggle}
-        className="flex w-full min-w-0 items-center gap-1.5 text-left text-muted-foreground hover:text-foreground"
+        className="chat-original-toggle flex w-full min-w-0 items-center gap-1.5 rounded-floor text-left text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         {expanded
           ? <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
@@ -69,23 +107,36 @@ export function SearchOriginalRecord({
         <span className="min-w-0 truncate">{t("ui.chat.searchOriginalTitle", { pages })}</span>
       </button>
       {expanded && (
-        <div id={bodyId} className="mt-2 min-w-0 space-y-1">
-          {loading && <p className="text-xs text-muted-foreground">{t("ui.common.loading")}</p>}
-          {error !== null && <p className="text-xs chat-tone-danger-text">{error}</p>}
+        <div id={bodyId} className="mt-2 flex min-h-0 flex-1 flex-col gap-1">
+          {record === null && (loading || error !== null) && (
+            <ShowFullContentButton
+              loading={loading}
+              error={error}
+              onClick={load}
+              label={t("ui.chat.historyRetry")}
+            />
+          )}
           {record !== null && (
             <>
-              <p
-                data-slot="chat-search-original-kind"
-                className="font-mono text-xs text-muted-foreground"
+              {speaker !== null && (
+                <p
+                  data-slot="chat-search-original-kind"
+                  className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  {speaker}
+                </p>
+              )}
+              <div
+                data-slot="chat-search-original-body"
+                className="min-h-0 flex-1 overflow-y-auto px-2"
               >
-                {record.event.type ?? ""}
-              </p>
-              <div className="min-w-0 text-sm text-foreground">
-                <MarkdownContent
-                  content={sessionEventRecordBody(record.event)}
-                  compact
-                  enableBlockquoteCopy
-                />
+                <div className="min-w-0 text-sm text-foreground">
+                  <MarkdownContent
+                    content={sessionEventRecordBody(record.event)}
+                    compact
+                    enableBlockquoteCopy
+                  />
+                </div>
               </div>
             </>
           )}

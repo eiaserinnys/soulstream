@@ -309,7 +309,8 @@ describe("ChatView 검색대 도착", () => {
     expect(container.querySelector('[data-slot="chat-search-original"]')).not.toBeNull();
   });
 
-  it("원문 카드는 접힌 채로 뜨고 펼치면 단건 조회 본문을, 실패는 오류 문구를 보인다", async () => {
+  it("원문 카드는 화자 이름표와 단건 조회 본문을 보이고 새 포커스에서 사라진다", async () => {
+    useDashboardStore.getState().setActiveSessionSummary({ status: "running", agentName: "검수원 agent-a" } as any);
     virtuosoMock.reachedTop = true;
     const container = await mountChat([makeUserMessage(1000)]);
 
@@ -328,19 +329,97 @@ describe("ChatView 검색대 도착", () => {
       "/api/sessions/sess-long/events/42",
       expect.objectContaining({ credentials: "include" }),
     );
-    expect(card?.textContent).toContain("assistant_message");
+    expect(card?.textContent).toContain("검수원 agent-a");
+    expect(card?.textContent).not.toContain("assistant_message");
     expect(card?.textContent).toContain("원문 본문");
 
     await commit(() => useDashboardStore.getState().setFocusEventId(1000, "sess-long"));
     expect(container.querySelector('[data-slot="chat-search-original"]')).toBeNull();
+  });
 
-    flushSync(() => useDashboardStore.getState().setFocusEventId(43, "sess-long"));
+  it("원문 카드의 사용자 화자 줄은 사용자 이름표를 쓰고 이벤트 이름을 보이지 않는다", async () => {
+    virtuosoMock.reachedTop = true;
+    const container = await mountChat([makeUserMessage(1000)]);
+    fetchMock.mockResolvedValue(openRecord({
+      type: "user_message",
+      text: "사용자 원문",
+      caller_info: { display_name: "서하" },
+    }));
+
+    await commit(() => useDashboardStore.getState().setFocusEventId(44, "sess-long"));
+    const card = container.querySelector<HTMLElement>('[data-slot="chat-search-original"]');
+    flushSync(() => card?.querySelector<HTMLButtonElement>("button")?.click());
     await flushPassiveEffects();
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) });
-    const failedCard = container.querySelector<HTMLElement>('[data-slot="chat-search-original"]');
-    flushSync(() => failedCard?.querySelector<HTMLButtonElement>("button")?.click());
+
+    expect(card?.textContent).toContain("서하");
+    expect(card?.textContent).not.toContain("user_message");
+    expect(card?.textContent).toContain("사용자 원문");
+  });
+
+  it("원문 카드와 펼침은 휠·PageDown·Tab·이전 대화 뒤에도 남고 새 포커스·세션 전환·clearFocusHighlight에서 사라진다", async () => {
+    virtuosoMock.reachedTop = true;
+    const container = await mountChat([makeUserMessage(1000), makeAssistantMessage(1001)]);
+    const card = () => container.querySelector<HTMLElement>('[data-slot="chat-search-original"]');
+
+    await commit(() => useDashboardStore.getState().setFocusEventId(42, "sess-long"));
+    flushSync(() => card()?.querySelector<HTMLButtonElement>("button")?.click());
     await flushPassiveEffects();
-    expect(failedCard?.textContent).toContain("원문을 불러오지 못했어요");
+    expect(card()?.textContent).toContain("원문 본문");
+
+    const scroller = virtuosoScroller(container);
+    flushSync(() => scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 40 })));
+    await flushPassiveEffects();
+    expect(card()).not.toBeNull();
+
+    scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }));
+    scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    await flushPassiveEffects();
+    expect(card()?.querySelector<HTMLButtonElement>("button")?.getAttribute("aria-expanded")).toBe("true");
+
+    await commit(() => useDashboardStore.getState().processHistoryEvents([makeUserMessage(900)]));
+    expect(card()).not.toBeNull();
+    expect(card()?.querySelector<HTMLButtonElement>("button")?.getAttribute("aria-expanded")).toBe("true");
+
+    await commit(() => useDashboardStore.getState().setFocusEventId(1001, "sess-long"));
+    expect(card()).toBeNull();
+
+    await commit(() => useDashboardStore.getState().setFocusEventId(42, "sess-long"));
+    expect(card()).not.toBeNull();
+    await commit(() => useDashboardStore.getState().clearFocusHighlight());
+    expect(card()).toBeNull();
+
+    await commit(() => useDashboardStore.getState().setFocusEventId(42, "sess-long"));
+    expect(card()).not.toBeNull();
+    await commit(() => useDashboardStore.getState().setActiveSession("sess-other"));
+    expect(card()).toBeNull();
+  });
+
+  it("실패한 원문 카드의 다시 시도 단추가 단건 조회를 다시 불러온다", async () => {
+    virtuosoMock.reachedTop = true;
+    const container = await mountChat([makeUserMessage(1000)]);
+    fetchMock
+      .mockResolvedValueOnce(openRecord({ type: "assistant_message", text: "도구 결과 탐색" }))
+      .mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) });
+
+    await commit(() => useDashboardStore.getState().setFocusEventId(43, "sess-long"));
+    const card = container.querySelector<HTMLElement>('[data-slot="chat-search-original"]');
+    flushSync(() => card?.querySelector<HTMLButtonElement>("button")?.click());
+    await flushPassiveEffects();
+    expect(card?.textContent).toContain("원문을 불러오지 못했어요");
+    const retry = Array.from(card?.querySelectorAll("button") ?? []).find(
+      (button) => button.textContent?.trim() === "다시 시도",
+    );
+    expect(retry).toBeDefined();
+
+    flushSync(() => retry?.click());
+    await flushPassiveEffects();
+
+    const eventCalls = fetchMock.mock.calls.filter(
+      (call) => String(call[0]).endsWith("/events/43"),
+    );
+    expect(eventCalls).toHaveLength(3);
+    expect(card?.textContent).toContain("원문 본문");
+    expect(card?.textContent).not.toContain("원문을 불러오지 못했어요");
   });
 
   it("도구 결과 이벤트 도착이면 도구 묶음과 항목이 펼쳐지고 고리가 그 항목에 붙는다", async () => {

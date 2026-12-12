@@ -14,6 +14,7 @@ export type DraftSlice = Pick<DashboardState,
   | "focusEventSessionId"
   | "focusEventTarget"
   | "focusEventRequestId"
+  | "focusClearRequestId"
   | "highlightedEventId"
   | "highlightedEventSessionId"
   | "highlightedEventTarget"
@@ -34,6 +35,7 @@ export const createDraftSlice: StateCreator<
   focusEventSessionId: null,
   focusEventTarget: null,
   focusEventRequestId: 0,
+  focusClearRequestId: 0,
   highlightedEventId: null,
   highlightedEventSessionId: null,
   highlightedEventTarget: null,
@@ -84,7 +86,7 @@ export const createDraftSlice: StateCreator<
     };
   }),
 
-  clearFocusHighlight: () => set({
+  clearFocusHighlight: () => set((state) => ({
     focusEventId: null,
     focusEventTarget: null,
     focusEventSessionId: null,
@@ -92,5 +94,6 @@ export const createDraftSlice: StateCreator<
     highlightedEventTarget: null,
     highlightedEventSessionId: null,
     highlightedEventRequestId: null,
-  }),
+    focusClearRequestId: state.focusClearRequestId + 1,
+  })),
 });

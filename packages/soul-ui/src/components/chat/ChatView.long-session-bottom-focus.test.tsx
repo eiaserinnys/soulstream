@@ -1438,11 +1438,11 @@ describe("ChatView long-session initial bottom focus", () => {
     flushSync(() => fireVirtuoso("itemsRendered"));
     expect(target.classList.contains("chat-focus-ring")).toBe(true);
 
-    // 고리를 붙이면 요청이 정산되어 위치 재맞춤도 멈춘다. 고리는 그 자리에 남는다.
+    // 나중에 행 높이가 보정되어 대상이 다시 밀린 경우에도 위치를 되찾는다.
     target.getBoundingClientRect = () => domRect(450, 490);
     flushSync(() => fireVirtuoso("totalListHeightChanged"));
     frames.run();
-    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(2);
+    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(3);
     expect(target.classList.contains("chat-focus-ring")).toBe(true);
   });
 
@@ -1470,21 +1470,24 @@ describe("ChatView long-session initial bottom focus", () => {
     frames.run();
     expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(5);
 
-    // 고리를 붙이면 요청이 정산되어, 추정 높이 보정이 행을 밀어도 더 맞추지 않는다.
+    // 고리를 붙인 뒤 추정 높이 보정으로 목록이 자라 행이 밀리면 다음 프레임에 다시 맞춘다.
     target.getBoundingClientRect = () => domRect(450, 490);
     flushSync(() => fireVirtuoso("totalListHeightChanged"));
     frames.run();
-    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(5);
+    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(6);
+    expect(virtuosoMock.scrollToIndex).toHaveBeenLastCalledWith({
+      index: findDataIndexByKey("user-msg-42"), align: "center",
+    });
     expect(useDashboardStore.getState().focusEventId).toBeNull();
     expect(useDashboardStore.getState().highlightedEventId).toBe(42);
 
-    // 사용자가 직접 스크롤해도 고리는 남는다.
+    // 사용자가 직접 스크롤하면 맞추기를 멈추고 고리는 남는다.
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 40 }));
     await flushPassiveEffects();
     expect(useDashboardStore.getState().focusEventId).toBeNull();
     flushSync(() => fireVirtuoso("totalListHeightChanged"));
     frames.run();
-    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(5);
+    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(6);
     expect(target.classList.contains("chat-focus-ring")).toBe(true);
   });
 
@@ -1520,7 +1523,7 @@ describe("ChatView long-session initial bottom focus", () => {
     expect(live?.classList.contains("chat-focus-ring")).toBe(true);
   });
 
-  it("같은 이벤트 재선택은 새 고리로 갈아타고 타이머로 지우지 않는다", async () => {
+  it("같은 이벤트 재선택은 이전 highlight timer가 focus와 ring을 지우지 않는다", async () => {
     useDashboardStore.getState().processHistoryEvents([
       makeUserMessage(7),
       makeUserMessage(42),

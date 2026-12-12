@@ -243,22 +243,38 @@ export function toolResultToolUseId(event: unknown): string | null {
     : null;
 }
 
-/** 트리에서 tool_use_id가 같은 도구 노드의 durable 이벤트 id를 찾는다. */
-export function findToolEventIdByUseId(
+/** 트리에서 tool_use_id가 같은 도구 노드를 찾는다. */
+function findToolNodeByUseId(
   node: EventTreeNode | null,
   toolUseId: string,
-): number | null {
+): Extract<EventTreeNode, { type: "tool" | "tool_use" }> | null {
   if (node === null) return null;
   if (
     (node.type === "tool" || node.type === "tool_use")
     && node.toolUseId === toolUseId
   ) {
-    const match = node.id.match(/-(\d+)$/);
-    return match ? Number(match[1]) : null;
+    return node;
   }
   for (const child of node.children) {
-    const found = findToolEventIdByUseId(child, toolUseId);
+    const found = findToolNodeByUseId(child, toolUseId);
     if (found !== null) return found;
   }
   return null;
+}
+
+/** 트리에서 tool_use_id가 같은 도구 노드의 durable 이벤트 id를 찾는다. */
+export function findToolEventIdByUseId(
+  node: EventTreeNode | null,
+  toolUseId: string,
+): number | null {
+  const match = findToolNodeByUseId(node, toolUseId)?.id.match(/-(\d+)$/);
+  return match ? Number(match[1]) : null;
+}
+
+/** 트리에서 tool_use_id가 같은 도구의 이름을 찾는다. */
+export function findToolNameByUseId(
+  node: EventTreeNode | null,
+  toolUseId: string,
+): string | null {
+  return findToolNodeByUseId(node, toolUseId)?.toolName ?? null;
 }

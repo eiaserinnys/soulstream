@@ -181,6 +181,9 @@ export interface DashboardState {
   /** 같은 이벤트를 다시 선택한 요청과 이전 고리를 구분한다. 세션 데이터로 저장하지 않는다. */
   focusEventRequestId: number;
 
+  /** clearFocusHighlight가 불린 횟수. 검색 원문 카드를 지우는 신호로만 쓴다. */
+  focusClearRequestId: number;
+
   /** 도착을 마친 뒤에도 남는 고리 대상. 새 포커스·세션 전환·clearFocusHighlight에서만 지운다. */
   highlightedEventId: number | null;
   highlightedEventTarget: ChatFocusTarget | null;
