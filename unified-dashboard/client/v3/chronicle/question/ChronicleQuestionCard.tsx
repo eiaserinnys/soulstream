@@ -40,7 +40,7 @@ export function ChronicleQuestionCard({ question, view, portraitUrl, userPortrai
     data-question-active={active || undefined}>
     <div className="v3-card-question-card-head" data-question-head>
       {state === "withdrawn"
-        ? <span className="v3-card-question-withdrawn-chip">{t("cards.withdrawn")}</span>
+        ? <span className="v3-card-bubble-kind v3-card-question-withdrawn-chip">{t("cards.withdrawn")}</span>
         : <>
           <ProfileAvatar role="assistant" hasPortrait={Boolean(portraitUrl)} portraitUrl={portraitUrl} fallbackEmoji="🤖" />
           <span className="v3-card-question-card-kind">{label}</span>

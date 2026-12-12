@@ -352,6 +352,8 @@ def cards(page, ctx):
     note(ctx, questions=["q-open-1", "q-open-2", "q-answered", "q-withdrawn"], labels=labels,
          waiting=q1.locator(".v3-card-question-waiting-chip").inner_text(),
          answer_row=row.inner_text(), overflow=overflow, evidence_strip=0)
+    shot(page, ctx, "cards-initial")
+    pane(page).evaluate("el => { el.scrollTop = 0; }")
     return detail(page)
 
 
@@ -379,6 +381,7 @@ def dock_state(page, ctx):
     assert chip.locator("button").count() == 0
     overflow = assert_no_overflow(page, ctx)
     note(ctx, switches=["질문 1/2", "질문 2/2"], drafts=["첫째 초안", "둘째 초안"], chip=chip.inner_text(), overflow=overflow)
+    scroll_card_head_into_view(page, "q-answered")
     return dock(page)
 
 
@@ -433,6 +436,8 @@ def answer_failure(page, ctx):
              alert=alert.inner_text(), overflow=overflow)
     finally:
         fake.hold_answer = False
+    shot(page, ctx, "answer_failure-initial")
+    expect(page.locator('[data-slot="toast-title"]')).to_have_count(0, timeout=15000)
     return detail(page)
 
 
@@ -465,6 +470,8 @@ def jump(page, ctx):
     assert title_box["y"] >= head_bottom - 1, (title_box, head_box)
     note(ctx, chapter=chapter.get_attribute("data-open"), question_box=box, pane_box=view,
          head_box=head_box, title_box=title_box)
+    shot(page, ctx, "jump-initial")
+    pane(page).evaluate("el => { el.scrollTop = 0; }")
     return detail(page)
 
 
@@ -721,6 +728,9 @@ def op17_draft_errors(page, ctx):
     finally:
         fake.fail_comment = False
     note(ctx, free_answer=free, ask_back=ask, append=append)
+    shot(page, ctx, "op17_draft_errors-initial")
+    expect(page.locator('[data-slot="toast-title"]')).to_have_count(0, timeout=15000)
+    scroll_card_head_into_view(page, "q-answered")
     return detail(page)
 
 
@@ -771,6 +781,7 @@ def op18_resize(page, ctx):
     assert states[390]["detail_width"] < states[1440]["detail_width"], states
     shot(page, ctx, "op18-resize")
     note(ctx, before=before, after=states)
+    scroll_card_head_into_view(page, "q-answered")
     return detail(page)
 
 
@@ -814,6 +825,7 @@ def append_target(page, ctx):
     tops = chip.evaluate("el => [...el.children].map(c => c.getBoundingClientRect().top)")
     assert len(tops) == 3 and max(tops) - min(tops) <= 1, tops
     note(ctx, tops=tops, title=title)
+    scroll_card_head_into_view(page, "q-answered")
     return detail(page)
 
 
