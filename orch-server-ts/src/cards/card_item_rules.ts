@@ -8,6 +8,7 @@ export type CardItemEvidence = { type: "image" | "link"; label: string } & (
   | { url: string; attachment_id?: never }
 );
 export type CardItemSource = { commentId: string; kind: "comment" | "spoken"; at: string };
+export type CardItemRevision = Pick<CardItem, "rev" | "result" | "evidence" | "verdict" | "caveat" | "reportedAt">;
 export type CardItem = {
   id: number;
   title: string;
@@ -24,6 +25,7 @@ export type CardItem = {
   reportedAt: string | null;
   check?: CardCheck;
   verdict?: CardVerdict;
+  revisions?: CardItemRevision[];
 };
 export type CardNowTurn = "agent" | "user" | "outside";
 export type CardNow = {
@@ -220,7 +222,12 @@ export function reportCardItem(current: readonly CardItem[], itemId: number, inp
     reopened: reopenReason,
     ...(input.check === undefined ? {} : { check: input.check }),
     ...(input.state === "done" && input.verdict !== undefined ? { verdict: input.verdict } : {}),
-    ...(input.state === "done" ? { rev: existing.rev + 1, reportedAt: at, fixOpen: 0 } : {}),
+    ...(input.state === "done" ? { rev: existing.rev + 1, reportedAt: at, fixOpen: 0,
+      ...(existing.reportedAt ? { revisions: [...(existing.revisions ?? []), {
+        rev: existing.rev, result: existing.result, evidence: existing.evidence, caveat: existing.caveat,
+        reportedAt: existing.reportedAt, ...(existing.verdict === undefined ? {} : { verdict: existing.verdict }),
+      }].slice(-5) } : {}),
+    } : {}),
     ...(input.state === "dropped" ? { reportedAt: at } : {}),
   };
   if (input.state !== "done" || input.verdict === undefined) delete updated.verdict;

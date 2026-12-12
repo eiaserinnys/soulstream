@@ -233,7 +233,11 @@ function classifyQuery(query: string): { cardScoped: boolean; cardId: string | n
 // url variant는 검증을 거치지 않으므로 내부 첨부 URL처럼 보여도 ref를 만들지 않는다.
 function itemAttachmentIds(item: unknown): string[] {
   if (!isRecord(item)) return [];
-  const evidence = Array.isArray(item.evidence) ? item.evidence : [];
+  const evidence = [
+    ...(Array.isArray(item.evidence) ? item.evidence : []),
+    ...(Array.isArray(item.revisions) ? item.revisions.flatMap(revision =>
+      isRecord(revision) && Array.isArray(revision.evidence) ? revision.evidence : []) : []),
+  ];
   const ids: string[] = [];
   for (const entry of evidence) {
     if (!isRecord(entry)) continue;
