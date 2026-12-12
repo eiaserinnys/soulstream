@@ -511,7 +511,7 @@ export function ComponentsReviewPage() {
             <Sample name="PersistentSessionPortraitToggle" state="표시 · 숨김"><PersistentSessionPortraitToggleReviewSample/></Sample>
             <Sample name="CardOrchestrationSettingsForm / Input / Button" state="실제 설정 폼 · 모델 순서 · 저장 · 로컬 샘플"><CardOrchestrationSettingsSample/></Sample>
             <Sample name="PersistentDefaultsSettingsForm" state="카탈로그 · 저장된 설정 · 충돌"><PersistentDefaultsSettingsReviewSample/></Sample>
-            <Sample name="ArchiveStorageSection" state="사용하지 않음 · 로컬 · S3 · 시험 통과 · 시험 실패"><ArchiveStorageReviewSample/></Sample>
+            <Sample name="ArchiveStorageSection / ArchiveRunSection" state="저장소: 사용하지 않음 · 로컬 · S3 · 시험 통과 · 시험 실패 · 실행: 꺼짐 · 내장 · 외부 · 실패 경고 · 검증 경고 · 검증 실패 · 빈 목록 · 불러오는 중 · 불러오기 오류 · 저장 충돌 · 저장 실패 · 잘못된 입력"><ArchiveStorageReviewSample/></Sample>
             <Sample name="SummarySettingsForm" state="기본 꺼짐 · 운영 순서 · 충돌 · 서버 거절"><SummarySettingsReviewSample/></Sample>
             </div>
           </section>
