@@ -7,8 +7,8 @@ const run = (id: number, trigger: string, status: string, started: number, finis
   summary: Record<string, number>, errorCode: string | null = null): ArchiveRunView => ({
   id, trigger, status, startedAt: time(started), finishedAt: time(finished), summary, errorCode,
 });
-const succeeded = (id: number, trigger: string, archived: number, compressedBytes: number) =>
-  run(id, trigger, "succeeded", -id * day, -id * day + 60_000, { archived, failed: 0, compressedBytes });
+const succeeded = (id: number, trigger: string, archived: number, compressedBytes: number, daysAgo: number) =>
+  run(id, trigger, "succeeded", -daysAgo * day, -daysAgo * day + 60_000, { archived, failed: 0, compressedBytes });
 
 function settingsFor(scene: string): ArchiveRunSettings {
   if (scene === "off") return { mode: "off", retentionDays: 14, runAt: "03:00" };
@@ -28,11 +28,11 @@ function versionFor(scene: string): number {
 }
 function recentFor(scene: string): ArchiveRunView[] {
   if (scene === "off" || scene === "empty") return [];
-  if (scene === "failure") return [run(5, "api", "failed", -day, -day + 60_000, { archived: 0, failed: 1, compressedBytes: 0 }, "storage_unavailable"), succeeded(4, "schedule", 7, 3_000_000)];
-  if (scene === "external") return [succeeded(2, "api", 4, 1_500_000)];
-  if (scene === "verify-warning") return [succeeded(3, "schedule", 5, 2_000_000)];
-  if (scene === "internal") return [succeeded(3, "schedule", 12, 5_000_000), succeeded(2, "schedule", 9, 4_000_000)];
-  return [succeeded(6, "schedule", 3, 1_000_000)];
+  if (scene === "failure") return [run(5, "api", "failed", -day, -day + 60_000, { archived: 0, failed: 1, compressedBytes: 0 }, "storage_unavailable"), succeeded(4, "schedule", 7, 3_000_000, 2)];
+  if (scene === "external") return [succeeded(2, "api", 4, 1_500_000, 1)];
+  if (scene === "verify-warning") return [succeeded(3, "schedule", 5, 2_000_000, 1)];
+  if (scene === "internal") return [succeeded(4, "schedule", 12, 5_000_000, 1), succeeded(3, "schedule", 9, 4_000_000, 2)];
+  return [succeeded(6, "schedule", 3, 1_000_000, 1)];
 }
 function verifyFor(scene: string): ArchiveRunView | null {
   if (scene === "off" || scene === "empty") return null;
@@ -51,9 +51,9 @@ function totalsFor(scene: string): ArchiveRunStatusView["totals"] {
 function nextRunAt(settings: ArchiveRunSettings): string | null {
   if (settings.mode !== "internal") return null;
   const [hours, minutes] = settings.runAt.split(":").map(Number);
-  const next = new Date(now);
-  next.setUTCHours(hours, minutes, 0, 0);
-  if (next.getTime() <= now) next.setUTCDate(next.getUTCDate() + 1);
+  const next = new Date();
+  next.setHours(hours, minutes, 0, 0);
+  if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
   return next.toISOString();
 }
 

@@ -50,11 +50,23 @@ it("explains a conflict, reloads the version and keeps the draft", async () => {
   const container = await render(request as typeof fetch);
   choose(container, "internal"); fill(container, "실행 시각", "04:30"); fill(container, "보존일", "30");
   click(container, "저장"); await settle();
-  expect(container.textContent).toContain("최신 설정");
+  expect(container.textContent).toContain("저장하지 못했습니다");
+  expect(container.textContent).toContain("지금 입력으로 덮어쓰려면 다시 저장해 주세요");
   expect(input(container, "실행 시각").value).toBe("04:30");
   expect(input(container, "보존일").value).toBe("30");
   click(container, "저장"); await settle();
   expect(puts[1]!.expectedVersion).toBe(8);
+});
+
+it("shows the retention range beside the field when the server rejects the value", async () => {
+  const request = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => url === "/api/admin/settings/archive-run"
+    ? init?.method === "PUT" ? Response.json({ detail: { error: { code: "archive_run_invalid" } } }, { status: 400 }) : settingsResponse(off, init)!
+    : Response.json(idle));
+  const container = await render(request as typeof fetch);
+  fill(container, "보존일", "0");
+  click(container, "저장"); await settle();
+  expect(container.textContent).toContain("보존일은 1일부터 3650일까지");
+  expect(input(container, "보존일").value).toBe("0");
 });
 
 it("keeps the draft and shows the failure when saving fails", async () => {

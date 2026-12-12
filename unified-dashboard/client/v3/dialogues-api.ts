@@ -351,6 +351,7 @@ export function createDialoguesApi() {
           return Response.json({ detail: { error: { code: "archive_run_conflict" } } }, { status: 409 });
         }
         if (method === "PUT" && runScene === "save-failure") return Response.json({ detail: { error: { code: "archive_run_unavailable" } } }, { status: 503 });
+        if (method === "PUT" && runScene === "save-invalid") return Response.json({ detail: { error: { code: "archive_run_invalid" } } }, { status: 400 });
         if (method === "PUT") archiveRun.save(body.value);
         value = archiveRun.read();
       } else value = archiveRun.status();
