@@ -8,6 +8,9 @@ import { SessionRunList } from "./SessionRunList";
 
 export interface CardSessionSelection {source:'automatic'|'user'}
 
+// Chrome holds scroll events back for up to about half a second during key repeat, so rows must already exist when Tab reaches them.
+const KEYBOARD_TAB_PRERENDER_PX = 800;
+
 export function CardSessionHistory({ sessionIds, linkedSessions=[], onOpenSession, assigneeSessionId, initialSessionId }: {
   sessionIds: readonly string[];
   linkedSessions?:readonly CardLinkedSession[];
@@ -55,7 +58,7 @@ export function CardSessionHistory({ sessionIds, linkedSessions=[], onOpenSessio
     {targeted.error?<p role="alert" className="v3-detail-empty">{targeted.error}</p>:null}
     <div className="v3-card-session-virtual" data-testid="card-session-virtual" role="region" aria-label={t("cards.cardSessions")}
       style={rows.length ? {blockSize: listHeight || "var(--v3-control-height)"} : undefined}>
-     {rows.length > 0 ? <CardSessionVirtualList data={rows} style={{height:"100%"}} className="v3-session-panel-scroll" initialItemCount={1} minOverscanItemCount={2}
+     {rows.length > 0 ? <CardSessionVirtualList data={rows} style={{height:"100%"}} className="v3-session-panel-scroll" initialItemCount={1} minOverscanItemCount={2} increaseViewportBy={KEYBOARD_TAB_PRERENDER_PX}
       computeItemKey={(_,row)=>row.node.session.agentSessionId} endReached={loadMore} totalListHeightChanged={setListHeight}
       itemContent={(_,row)=>Array.from({length:row.depth}).reduce<import("react").ReactNode>(child=><div className="v3-run-children">{child}</div>,<SessionRunList size="small" tree={[row.node]} activeSessionId={activeSessionId} onOpenSession={openSession} onContextMenu={(session,event)=>openMenu(session.agentSessionId,event)}/>)}/>
       : targeted.loading ? <div className="v3-chronicle-session-skeleton" role="status" aria-label={t("cards.loading")}/> : null}

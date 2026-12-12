@@ -171,10 +171,45 @@ def sheet(page, ctx, key):
     return page.locator('[data-slot="dialog-popup"]')
 
 
-def sheet_scroll(page, ctx):
-    extra_sessions = [(f'chronicle-run-{i}', f'수행 세션 {i:02}', ago(4 + i)) for i in range(1, 19)]
+FOCUSED = '''() => {
+  const el = document.activeElement, row = el?.closest('[data-session-id]'), box = el?.getBoundingClientRect();
+  const view = row?.closest('.v3-session-panel-scroll')?.getBoundingClientRect();
+  return [row ? row.dataset.sessionId : (el?.getAttribute('aria-label') || el?.textContent || '').trim().slice(0, 20),
+          !row || (view.top - 1 <= box.top && box.bottom <= view.bottom + 1)];
+}'''
+
+
+def open_sheet_by_keyboard(page):
+    detail(page).locator('[data-chronicle-menu]').focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('[data-chronicle-sessions]')).to_be_focused()
+    page.keyboard.press('Enter')
+    expect(page.get_by_role('dialog')).to_be_visible()
+
+
+def fast_tab(page, order, gap):
+    open_sheet_by_keyboard(page)
+    page.wait_for_function('''() => { const view = document.querySelector('[data-slot="dialog-popup"] .v3-session-panel-scroll');
+      return view?.querySelector('.v3-run-open')?.getBoundingClientRect().bottom <= view.getBoundingClientRect().bottom; }''')
+    visited = 0
+    for key, expected in (('Tab', [*order, '닫기']), ('Shift+Tab', order[::-1])):
+        for want in expected:
+            page.keyboard.press(key)
+            page.wait_for_timeout(gap)
+            focused, inside = page.evaluate(FOCUSED)
+            assert focused == want and inside, f'{key} {gap}ms: {want} 대신 {focused}, 칸 안 {inside}, 앞서 {visited}번 통과'
+            visited += 1
+    page.keyboard.press('Escape')
+    expect(page.get_by_role('dialog')).to_have_count(0)
+    return {'gap': gap, 'focus_steps': visited}
+
+
+def sheet_scroll(page, ctx, count=18):
+    extra_sessions = [(f'chronicle-run-{i}', f'수행 세션 {i:02}', ago(4 + i)) for i in range(1, count + 1)]
     prepare(page, ctx, extra_sessions=extra_sessions)
-    open_menu(page, 'sessions')
+    session_order = [OWNER, CHILD, *(sid for sid, _, _ in extra_sessions)]
+    fast = [fast_tab(page, session_order, gap) for gap in (35, 35, 120)]
+    open_sheet_by_keyboard(page)
     popup = page.get_by_role('dialog')
     scroller = popup.locator('.v3-card-session-virtual .v3-session-panel-scroll')
     last = scroller.locator(f'[data-session-id="{extra_sessions[-1][0]}"] .v3-run-open')
@@ -184,28 +219,17 @@ def sheet_scroll(page, ctx):
     close = popup.get_by_role('button', name='닫기', exact=True)
     first_header = header.bounding_box()
     first_close = close.bounding_box()
-    session_order = [OWNER, CHILD, *(sid for sid, _, _ in extra_sessions)]
-
-    def tab_through(key, expected_order):
-        visited = []
-        for sid in expected_order:
-            page.keyboard.press(key)
-            focused = popup.locator(':focus')
-            actual = focused.evaluate('el => el.closest("[data-session-id]")?.dataset.sessionId')
-            assert actual == sid, f'{key}: {sid} 대신 {actual}에 초점, 지나온 행 {visited}'
-            page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-            row = focused.bounding_box()
-            viewport = scroller.bounding_box()
-            assert viewport['y'] - 1 <= row['y'] and row['y'] + row['height'] <= viewport['y'] + viewport['height'] + 1, (sid, row, viewport)
-            visited.append(actual)
-        return visited
-
-    scroller.focus()
-    forward = tab_through('Tab', session_order)
-    popup.screenshot(path=str(ctx['out'] / f"sessions-sheet-keyboard-{ctx['width']}-{ctx['theme']}.png"))
-    page.keyboard.press('Tab')
-    expect(close).to_be_focused()
-    backward = tab_through('Shift+Tab', reversed(session_order))
+    for _ in session_order:
+        page.keyboard.press('Tab')
+        page.wait_for_timeout(35)
+    expect(last).to_be_focused()
+    popup.screenshot(path=str(ctx['out'] / f"{ctx['name']}-keyboard-{ctx['width']}-{ctx['theme']}.png"))
+    if count > 18:
+        page.keyboard.press('Enter')
+        expect(popup).to_have_count(0)
+        expect(page.get_by_test_id('v3-card-session-chat')).to_contain_text(extra_sessions[-1][1])
+        note(ctx, fast_tab=fast, last_row_enter=extra_sessions[-1][1])
+        return page.locator('[data-testid="v3-card-workspace"]')
     scroller.evaluate('el => el.scrollTop = 0')
     x, y = first_view['x'] + first_view['width'] / 2, first_view['y'] + first_view['height'] / 2
     page.mouse.move(x, y)
@@ -237,8 +261,7 @@ def sheet_scroll(page, ctx):
 
     assert popup.bounding_box()['height'] <= 448
     assert header.bounding_box() == first_header and close.bounding_box() == first_close
-    note(ctx, session_list=position, last_session_visible=True, touch_checked=ctx['width'] == 390,
-         tab_order=forward, shift_tab_order=backward)
+    note(ctx, session_list=position, last_session_visible=True, touch_checked=ctx['width'] == 390, fast_tab=fast)
     return popup
 
 
@@ -459,7 +482,7 @@ def scenario(probe):
     for name, fn, widths, extra in [
         ('two-panels',basic,[1440,390],()), ('three-panels',chat,[1440],CHAT_EDGE),
         ('tree',expanded,[1440,390],()), ('sessions-sheet',lambda p,c:sheet(p,c,'sessions'),[1440,390],CHAT_EDGE),
-        ('sessions-sheet-scroll',sheet_scroll,[1440,390],CHAT_EDGE),
+        ('sessions-sheet-scroll',sheet_scroll,[1440,390],CHAT_EDGE), ('sessions-sheet-60',lambda p,c:sheet_scroll(p,c,58),[1440],CHAT_EDGE),
         ('notes-sheet',lambda p,c:sheet(p,c,'notes'),[1440],()), ('loading',loading,[1440,390],()),
         ('error',error,[1440,390],({'rule':'console-error','selector':'console','why':'의도한 상세 503 응답'},)),
         ('empty',empty,[1440],()), ('narrow',narrow,[390],DRAWER),
