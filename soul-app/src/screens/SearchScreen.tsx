@@ -80,8 +80,8 @@ export function SearchScreen({
     () => serverUrl ? createApiClient(serverUrl, { authScope }) : null,
     [authScope, serverUrl],
   );
-  const toolIndexRetentionDays = useSearchIndexRetention(serverUrl, authScope);
   const query = useSearchStore((state) => state.query);
+  const toolIndexRetentionDays = useSearchIndexRetention(query.trim() ? serverUrl : null, authScope);
   const scope = useSearchStore((state) => state.scope);
   const filters = useSearchStore((state) => state.filters);
   const recentQueries = useSearchStore((state) => state.recentQueries);
