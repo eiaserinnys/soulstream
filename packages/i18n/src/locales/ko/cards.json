@@ -393,5 +393,15 @@
   },
   "intermediateWorkCount": "중간 작업 {{count}}건",
   "earlierWorkCount": "이전 작업 {{count}}건",
-  "openNamedSession": "{{name}} 세션 열기"
+  "openNamedSession": "{{name}} 세션 열기",
+  "chronicleMyTurn": "내 차례",
+  "chronicleOthers": "외 {{count}}",
+  "chronicleTree": "계보",
+  "chronicleOpenSession": "세션 열기",
+  "chronicleAssignee": "담당",
+  "chronicleMember": "수행",
+  "chronicleUnassigned": "담당 없음",
+  "chronicleProgress": "경과",
+  "chronicleDependenciesMet": "선행 {{count}} 완료",
+  "chronicleStarted": "{{date}} 시작"
 }

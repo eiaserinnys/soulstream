@@ -35,6 +35,7 @@ import { PersistentDefaultsSettingsReviewSample } from "./PersistentDefaultsSett
 import { ArchiveStorageReviewSample } from "./ArchiveStorageReviewSample";
 import { SummarySettingsReviewSample } from "./SummarySettingsReviewSample";
 import { CardBoardSamples } from "./CardBoardSamples";
+import { ChronicleNowSamples } from "./CardChronicleNowSamples";
 import { MobilePlannerTabsReviewSample } from "./MobilePlannerTabsReviewSample";
 import { useMobilePlannerMode } from "./MobilePlannerTabs";
 import { CardEvidenceSamples } from "./CardEvidenceSamples";
@@ -227,6 +228,7 @@ export function ComponentsReviewPage() {
             <Sample name="MobilePlannerTabs" state="360px"><MobilePlannerTabsReviewSample/></Sample>
             <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·커멘트·세션·노트 탭 · 짧은·긴 대화 · 하단 입력창</p>
             <CardBoardSamples/>
+            <Sample name="ChronicleNow" state="실행 · 세션 없음 · 내 차례 · 긴 문구"><ChronicleNowSamples/></Sample>
             <Sample name="CardCheckItems / CardNotes" state="실제 항목 상태 · 확인함 묶음 · 노트 접기">
               <CardCheckItemsSamples/>
             </Sample>

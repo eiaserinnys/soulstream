@@ -17,6 +17,7 @@ import { oauthRouteAuthRequirements } from "../oauth/oauth_routes.js";
 import { mcpHostRouteAuthRequirements } from "../mcp/mcp_host_routes.js";
 import { scheduleHostRouteAuthRequirements } from "../schedule/schedule_host_route.js";
 import { archiveStorageRouteAuthRequirements } from "../admin/archive_storage_routes.js";
+import { archiveRunRouteAuthRequirements } from "../admin/archive_run_routes.js";
 import { r2SettingsRouteAuthRequirements } from "../admin/r2_settings_routes.js";
 import { adminUsersRouteAuthRequirements } from "../admin/admin_users_routes.js";
 import { coordinatorSettingsRouteAuthRequirements } from "../session/coordinator_settings_routes.js";
@@ -97,7 +98,7 @@ export const routeCoverageOwners = [
   {owner:"admin.summary-settings",authRequirements:summarySettingsRouteAuthRequirements},
   {owner:"coordinator.settings",authRequirements:coordinatorSettingsRouteAuthRequirements},
   {owner:"cards.settings",authRequirements:cardDispatchSettingsRouteAuthRequirements},
-  { owner: "admin.users", authRequirements: { ...adminUsersRouteAuthRequirements, ...r2SettingsRouteAuthRequirements, ...archiveStorageRouteAuthRequirements } },
+  { owner: "admin.users", authRequirements: { ...adminUsersRouteAuthRequirements, ...r2SettingsRouteAuthRequirements, ...archiveStorageRouteAuthRequirements, ...archiveRunRouteAuthRequirements } },
   { owner: "atom", authRequirements: atomRouteAuthRequirements },
   { owner: "attachments", authRequirements: { ...attachmentRouteAuthRequirements, ...agentAttachmentRouteAuthRequirements, ...workerAttachmentRouteAuthRequirements } },
   { owner: "auth", authRequirements: authRouteAuthRequirements },

@@ -3,7 +3,7 @@ import type {CardExecutionState} from "@seosoyoung/soul-ui/cards/card-execution-
 import {cardExecutionState,subscribeCardExecution} from "@seosoyoung/soul-ui/cards/card-execution";
 import {CardApiError} from "@seosoyoung/soul-ui/cards/card-api";
 import {CardExecutionSettingsDialog} from "./CardExecutionSettings";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useImperativeHandle, useSyncExternalStore, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useImperativeHandle, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { Check, MoreHorizontal } from "lucide-react";
 import { CARD_COLOR_KEYS, type CardColor } from "../../../packages/wire-schema/src/card_colors";
 import type { CardStatus } from "../../../packages/wire-schema/generated/typescript/index";
@@ -27,8 +27,8 @@ function keepFocusOnMovedCard(cardId:string){
 }
 
 /** The existing status popup hosts all transition entry points. */
-export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activator,trigger="chip",triggerSize="small"}: {
-  card:CardRow;control:CardStatusControl;onOpen():void;ref?:Ref<CardStatusHandle>;sampleExecution?:CardExecutionState;activator?:CardQueueStatusActivator;trigger?:"chip"|"more";triggerSize?:"small"|"default";
+export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activator,trigger="chip",triggerSize="small",menuItems,menuFooter,menuTriggerRef}: {
+  card:CardRow;control:CardStatusControl;onOpen():void;ref?:Ref<CardStatusHandle>;sampleExecution?:CardExecutionState;activator?:CardQueueStatusActivator;trigger?:"chip"|"more";triggerSize?:"small"|"default";menuItems?:{key:string;label:string;disabled?:boolean;onSelect():void}[];menuFooter?:ReactNode;menuTriggerRef?:Ref<HTMLButtonElement>;
 }) {
  const {t}=useTranslation();
   const observedExecution=useSyncExternalStore(subscribeCardExecution,()=>cardExecutionState(card.id),()=>undefined);
@@ -42,6 +42,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
   const pendingColorFocus=useRef(false);
   const pendingStatusFocus=useRef(false);
   const statusList=useRef<HTMLDivElement>(null);
+  const extraList=useRef<HTMLDivElement>(null);
   const previousView=useRef<"status"|"color">("status");
   const state=useCardStatusCoordinator(card,{...control,change:async(latest,status,reason)=>{
     if(status==='running' && latest.dependsOn?.some(dependency=>!dependency.met)) {
@@ -74,7 +75,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
     ?? statusList.current?.querySelector<HTMLButtonElement>('button:not(:disabled)'),[]);
   const initialStatusFocus=useCallback((interaction:"mouse"|"touch"|"pen"|"keyboard"|"")=>{
     if(interaction!=="keyboard")return;
-    const target=statusFocusTarget();
+    const target=extraList.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")??statusFocusTarget();
     pendingStatusFocus.current=!target;
     return target;
   },[statusFocusTarget]);
@@ -114,7 +115,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
     changeOpen(next);
   }}>
     <PopoverTrigger ref={activator?.setActivatorNodeRef} {...activator?.attributes} {...activator?.listeners}
-      render={trigger==="more"?<DashboardIconCap size={triggerSize} label={t("cards.statusMenu")}><MoreHorizontal className="h-4 w-4" aria-hidden="true"/></DashboardIconCap>:undefined}
+      render={trigger==="more"?<DashboardIconCap ref={menuTriggerRef} data-chronicle-menu={menuItems?"":undefined} size={triggerSize} label={t("cards.statusMenu")}><MoreHorizontal className="h-4 w-4" aria-hidden="true"/></DashboardIconCap>:undefined}
       payload={popupContent}
       {...(trigger==="chip"?{className:"v3-postit-status-trigger","aria-label":t("cards.changeStatus")}:{})}
       aria-disabled={control.pending||activator?.disabled||false}
@@ -128,7 +129,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
         {execution && execution.phase!=='pending'?<><p data-v3-selectable-content="true" role={execution.phase==='error'?'alert':'status'}>{execution.phase==="delayed"&&!sampleExecution?t("cards.executionDelayed"):execution.message}</p><Button size="sm" variant="ghost" disabled={busy} onClick={()=>void state.request('running')}>{execution.phase==='delayed'?t("cards.checkAgain"):t("cards.retry")}</Button></>:null}
         {loading ? <FrameLoading inline label={t("cards.loading")} /> : null}
         {error ? <><p data-v3-selectable-content="true" role={error.startsWith("실행 결과" /* i18n-ignore: 실행 결과 안내 접두사로 알림 역할을 판별합니다. */)?"status":"alert"}>{error}</p><Button size="sm" variant="ghost" disabled={busy} onClick={() => void refresh()}>{loaded ? t("cards.refreshAndRetry") : t("cards.reload")}</Button></> : null}
-        {view==="status"?<>
+        {view==="status"?<>{menuItems?<div ref={extraList}>{menuItems.map(item=><Button key={item.key} variant="menu" disabled={item.disabled} {...{[`data-chronicle-${item.key}`]:""}} onClick={()=>{state.close();item.onSelect();}}>{item.label}</Button>)}</div>:null}
           {statusOutsideChoices?<p data-v3-selectable-content="true">{t("cards.statusOutsideChoices", {status:t(`cards.status.${statusOutsideChoices}`)})}</p>:null}
           <div ref={statusList} aria-label={t("cards.statusList")}>{cardStatusChoices.map(status => <Button key={status} variant="menu"
             aria-pressed={status === (detail?.card.status ?? card.status)} disabled={unavailable}
@@ -136,6 +137,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
           {control.changeColor?<Button variant="menu" aria-pressed="false" disabled={unavailable} onClick={showColors}>
             {t("cards.cardColor", {color:t(`cards.color.${currentColor}`)})}
           </Button>:null}
+          {menuFooter}
         </>:<>
           <div aria-label={t("cards.colorList")}>{CARD_COLOR_KEYS.map(color=>{
             const selected=color===currentColor;

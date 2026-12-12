@@ -15,6 +15,14 @@ async function reduceTransparency(page: Page) {
     { name: "prefers-reduced-transparency", value: "reduce" },
   ] });
 }
+async function openHistory(page:Page,detail:Locator,sessionId?:string) {
+  await detail.locator('[data-chronicle-menu]').click();
+  await page.locator('[data-chronicle-sessions]').click();
+  const history=page.locator('[data-card-section="sessions"]');
+  const row=sessionId?history.locator(`[data-session-id="${sessionId}"] .v3-run-open`):history.locator('[data-session-id] .v3-run-open').first();
+  await row.click();
+  await expect(history).toHaveCount(0);
+}
 mkdirSync(output, { recursive: true });
 for (const width of [1440, 390]) test(`card opens a selected session conversation ${width}`, async ({ page }) => {
   await page.setViewportSize({width,height:1000});
@@ -40,15 +48,14 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
   const chat=workspace.getByTestId("v3-card-session-chat"), detail=workspace.getByTestId("card-detail");
   const open=async(id:string)=>home.locator(`[data-card-id="${id}"]`).getByRole("button",{name:/카드 .* 열기/}).click({timeout:15000});
   const close=async()=>{
-    if(width<760)await page.keyboard.press("Escape");
-    else await detail.getByRole("button",{name:"카드 닫기",exact:true}).click();
+    if(width<760 && await chat.isVisible())await chat.getByRole("button",{name:"채팅 닫기",exact:true}).click();
+    await detail.getByRole("button",{name:"카드 닫기",exact:true}).click();
     await expect(workspace).toHaveCount(0);
   };
   await open("assignee-a");
   await expect(detail).toBeVisible();
   await expect(chat).toHaveCount(0);
-  await detail.getByRole("tab",{name:/세션/}).click();
-  await detail.locator('[data-session-id="run-alpha-1"] button').click();
+  await openHistory(page,detail,"run-alpha-1");
   await expect(chat.locator(".v3-chat-session-title")).toHaveText("밀도 기준 정리");await expect(chat).toBeVisible();
   await expect(chat.getByText("담당 세션의 대화 본문입니다. run-alpha-1",{exact:true})).toBeVisible();
   if(width<760)await expect(workspace).toHaveAttribute("data-mobile-view","chat");
@@ -62,7 +69,7 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
     await expect.poll(async()=>(await detail.boundingBox())!.width).toBeCloseTo(original-40,0);
     await edge.dblclick();
     await expect.poll(async()=>(await detail.boundingBox())!.width).toBeCloseTo(original,0);
-    await detail.locator('[data-session-id="run-alpha-child"] button').click();
+    await openHistory(page,detail,"run-alpha-child");
     await expect(chat.locator(".v3-chat-session-title")).toHaveText("대비 확인");
     // The existing status menu refreshes card detail; it must not reset manual selection.
     await detail.getByRole("button",{name:"카드 상태 변경",exact:true}).click();
@@ -72,12 +79,10 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
     await page.screenshot({path:path.join(output,`after-assignee-manual-${width}.png`),animations:"disabled"});
   }
   await close();await open("assignee-a");
-  await detail.getByRole("tab",{name:/세션/}).click();
-  await detail.locator('[data-session-id="run-alpha-1"] button').click();
+  await openHistory(page,detail,"run-alpha-1");
   await expect(chat.locator(".v3-chat-session-title")).toHaveText("밀도 기준 정리");
   await close();await open("assignee-b");
-  await detail.getByRole("tab",{name:/세션/}).click();
-  await detail.locator('[data-session-id="run-beta-1"] button').click();
+  await openHistory(page,detail,"run-beta-1");
   await expect(chat.locator(".v3-chat-session-title")).toHaveText("모바일 탭 구현");
   await expect(chat.getByText("담당 세션의 대화 본문입니다. run-beta-1",{exact:true})).toBeVisible();
   await page.screenshot({path:path.join(output,`after-assignee-b-${width}.png`),animations:"disabled"});
@@ -137,8 +142,7 @@ test("card review sample opens the selected conversation",async({page})=>{
   expect(await page.evaluate(() => [matchMedia("(prefers-reduced-transparency: reduce)").matches, matchMedia("(prefers-reduced-motion: reduce)").matches])).toEqual([true, true]);
   await page.getByTestId("card-board-sample").locator('[data-card-id="board-size-comparison"] .v3-postit-open').first().click({timeout:45000});
   const workspace=page.getByTestId("v3-card-workspace");
-  await workspace.getByTestId("card-detail").getByRole("tab",{name:/세션/}).click();
-  await workspace.getByTestId("card-detail").locator('[data-session-id] button').first().click();
+  await openHistory(page,workspace.getByTestId("card-detail"));
   await expect(workspace.getByTestId("v3-card-session-chat").locator(".v3-chat-session-title")).toHaveText("세션 행 기본");
   await expect(workspace.getByTestId("card-detail")).toBeVisible();
   await workspace.screenshot({path:path.join(output,"after-assignee-review.png"),animations:"disabled"});
@@ -150,8 +154,7 @@ test("dialogue card detail stays open after session selection",async({page})=>{
   await installV3VisualQaRoutes(page,{unifiedFolderView:true});
   await page.goto("/dialogues?sample=card-detail");
   const workspace=page.getByTestId("v3-card-workspace");
-  await workspace.getByTestId("card-detail").getByRole("tab",{name:/세션/}).click();
-  await workspace.getByTestId("card-detail").locator('[data-session-id] button').first().click();
+  await openHistory(page,workspace.getByTestId("card-detail"));
   await expect(workspace.getByTestId("v3-card-session-chat").locator(".v3-chat-session-title")).toHaveText("세션 행 기본");
   await expect(workspace.getByTestId("card-detail")).toBeVisible();
   await expect(page.getByRole("button",{name:"다시 열기",exact:true})).toHaveCount(0);

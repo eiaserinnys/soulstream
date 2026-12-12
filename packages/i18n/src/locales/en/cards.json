@@ -393,5 +393,15 @@
   },
   "intermediateWorkCount": "{{count}} intermediate activities",
   "earlierWorkCount": "{{count}} earlier activities",
-  "openNamedSession": "Open {{name}} session"
+  "openNamedSession": "Open {{name}} session",
+  "chronicleMyTurn": "My turn",
+  "chronicleOthers": "{{count}} more",
+  "chronicleTree": "Session tree",
+  "chronicleOpenSession": "Open session",
+  "chronicleAssignee": "Assignee",
+  "chronicleMember": "Member",
+  "chronicleUnassigned": "Unassigned",
+  "chronicleProgress": "Progress",
+  "chronicleDependenciesMet": "{{count}} dependencies complete",
+  "chronicleStarted": "Started {{date}}"
 }

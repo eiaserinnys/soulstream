@@ -29,8 +29,29 @@ afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStor
 
 const render=async(onClose=vi.fn())=>{await act(()=>root.render(<CardDetailPane cardId="inherit" folders={[]} onClose={onClose} onOpenSession={()=>{}}/>));return onClose;};
 const unfold=async()=>{await act(()=>container.querySelector<HTMLButtonElement>("[data-card-instruct]")!.click());return container.querySelector("textarea")!;};
-const tab=async(name:string)=>{await act(()=>[...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(el=>el.textContent?.includes(name))!.click());};
+const sheet=async(name:"sessions"|"notes")=>{await act(()=>container.querySelector<HTMLButtonElement>('[data-chronicle-menu]')!.click());await act(()=>document.querySelector<HTMLButtonElement>(`[data-chronicle-${name}]`)!.click());};
 const item=(id:number,display:"todo"|"doing"|"reported"|"changed"|"fix"|"confirmed"|"dropped")=>({id,title:`확인 항목 ${id}`,state:display==="confirmed"?"done" as const:display==="dropped"?"dropped" as const:display==="doing"||display==="fix"?"doing" as const:display==="reported"||display==="changed"?"done" as const:"todo" as const,result:display==="dropped"?"제외한 까닭":`항목 ${id} 결과`,evidence:[],caveat:null,rev:1,confirmed:display==="confirmed"?{at:card.createdAt,rev:1}:null,fixOpen:display==="fix"?2:0,reopened:display==="changed"?"변경 뒤 다시 확인":null,from:null,createdAt:card.createdAt,reportedAt:card.createdAt,display});
+it("지금 사람 줄은 실행 중인 하위 세션을 우선 표시한다", async () => {
+  const owner: CardDetail["sessions"][number] = {
+    sessionId: "owner", cardId: card.id, displayName: "담당 세션", nodeId: "node",
+    agentId: "owner-agent", status: "running", createdAt: card.createdAt,
+    updatedAt: card.updatedAt, callerSessionId: null,
+  };
+  const child = { ...owner, sessionId: "child", agentId: "child-agent", displayName: "하위 수행자", callerSessionId: owner.sessionId };
+  useCardStore.setState({ details: { inherit: { ...detail, sessions: [owner], descendantSessions: [child] } } });
+  await render();
+  expect(container.querySelector("[data-chronicle-tree-toggle] .v3-chronicle-name")?.textContent).toBe("하위 수행자");
+});
+
+it("담당 없는 카드의 지금 사람 줄에는 역할을 붙이지 않는다", async () => {
+  const unassigned = { ...card, assigneeAgentId: null, assigneeSessionId: null };
+  useCardStore.setState({ byId: { inherit: unassigned }, details: { inherit: { ...detail, card: unassigned } } });
+  await render();
+  const now = container.querySelector('[data-testid="chronicle-now"]')!;
+  expect(now.querySelector(".v3-chronicle-name")?.textContent).toBe("담당 없음");
+  expect(now.querySelector(".v3-chronicle-role")).toBeNull();
+});
+
 it("places evidence in the dock only for work history and omits an empty strip",async()=>{
  const reported={...item(8,"reported"),evidence:[{type:"image" as const,url:"/capture.png",label:"검수 화면",posterUrl:null,durationMs:null}]};
  const current={...card,items:[reported]};
@@ -42,10 +63,12 @@ it("places evidence in the dock only for work history and omits an empty strip",
  expect(scroll.contains(strip)).toBe(false);
  expect(strip.parentElement).toBe(dock);
  expect(strip.nextElementSibling?.getAttribute("data-testid")).toBe("card-decide-bar");
- await tab("확인 항목");expect(container.querySelector('[data-testid="card-evidence-strip"]')).toBeNull();
- await tab("노트");expect(container.querySelector('[data-testid="card-evidence-strip"]')).toBeNull();
- await tab("세션");expect(container.querySelector('[data-testid="card-evidence-strip"]')).toBeNull();
- await tab("작업 이력");
+ expect(container.querySelector('[data-chronicle-items]')).not.toBeNull();
+ expect(container.querySelector('[data-chronicle-timeline]')).not.toBeNull();
+ await sheet("notes");expect(container.querySelector('[data-testid="card-evidence-strip"]')).toBe(strip);
+ await act(()=>document.activeElement!.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
+ await sheet("sessions");expect(container.querySelector('[data-testid="card-evidence-strip"]')).toBe(strip);
+ await act(()=>document.activeElement!.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
  const empty={...card,items:[]};
  await act(()=>useCardStore.setState({byId:{inherit:empty},details:{inherit:{...detail,card:empty}}}));
  expect(container.querySelector('[data-testid="card-evidence-strip"]')).toBeNull();
@@ -54,7 +77,7 @@ it("항목이 있는 카드도 작업 이력부터 연다", async()=>{
  const withItems={...card,items:[item(1,"doing")]};
  useCardStore.setState({byId:{inherit:withItems},details:{inherit:{...detail,card:withItems}}});
  await render();
- expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");
+ expect(container.querySelector('[data-chronicle-timeline]')).not.toBeNull();
 });
 it("이정표와 경과를 중간 작업으로 접고 펼친다", async()=>{
  const milestone=(id:string,at:string)=>({id,at,text:id,ask:null,turn:"agent" as const});
@@ -150,73 +173,54 @@ it("keeps the expanded entry in place when expanding from the end of the timelin
   expect(scroll.scrollTop).toBe(2000);
  }finally{vi.unstubAllGlobals();}
 });
-it("keeps the old card on comments and keeps session selection and composer mounted across four tabs",async()=>{
+it("keeps the composer draft while opening notes and sessions",async()=>{
  await render();
- expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");
  for(const label of ["지시","보고","커멘트","질문","답"])expect(container.querySelector(`[data-card-entry="${label}"]`)).not.toBeNull();
- const sessions=container.querySelector('[data-card-section="sessions"]')!;
- expect(container.querySelector('textarea')).toBeNull();
  const textarea=await unfold();
  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(textarea,"작성 중");
  await act(()=>textarea.dispatchEvent(new Event("input",{bubbles:true})));
  expect(useDashboardStore.getState().drafts["composer:card-comment:inherit"]).toBe("작성 중");
- await tab("세션");
- expect(container.querySelector('[data-card-section="sessions"]')).toBe(sessions);
- expect(sessions.hasAttribute("hidden")).toBe(false);
- await tab("노트");
- expect(container.querySelector('[data-card-section="sessions"]')).toBe(sessions);
- expect(sessions.hasAttribute("hidden")).toBe(true);
- expect(container.querySelector('[data-card-tab-panel="notes"]')?.textContent).toContain("인계 요약");
- await tab("작업 이력");
- expect(container.querySelector('textarea')).toBe(textarea);
- expect(textarea.closest('[hidden]')).toBeNull();
- expect(container.querySelector('[data-card-tab-panel="comments"] [data-card-entry="지시"]')).not.toBeNull();
- expect(container.querySelector('textarea')).toBe(textarea);expect(textarea.value).toBe("작성 중");
+ await sheet("notes");expect(document.querySelector('[data-testid="card-notes"]')?.textContent).toContain("인계 요약");
+ await act(()=>document.activeElement!.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
+ await sheet("sessions");expect(document.querySelector('[data-card-section="sessions"]')).not.toBeNull();
+ expect(document.querySelector('[data-testid="card-notes"]')).toBeNull();
+ await act(()=>document.activeElement!.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
+ expect(document.querySelector('[data-card-section="sessions"]')).toBeNull();
+ expect(container.querySelector('textarea')).toBe(textarea);expect(textarea.value).toBe("작성 중");expect(textarea.closest('[hidden]')).toBeNull();
+ expect(container.querySelector('[data-chronicle-timeline] [data-card-entry="지시"]')).not.toBeNull();
 });
-it("opens work history when items arrive and keeps the four tab order",async()=>{
+it("shows items and notes in the chronicle",async()=>{
  const withItems={...card,items:[item(1,"doing")],now:{text:"현재 상황",turn:"agent" as const,ask:null,updatedAt:card.updatedAt,sessionId:"owner"}};
  const withDetail={...detail,card:withItems,notes:Array.from({length:6},(_,index)=>({id:`note-${index}`,cardId:card.id,authorKind:"agent" as const,authorId:"agent-q",sessionId:null,kind:"note" as const,body:`노트 ${index+1}`,createdAt:`2026-10-01T0${index+1}:00:00Z`}))};
- useCardStore.setState({byId:{inherit:withItems},details:{inherit:withDetail}});
- await render();
- expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");
- expect([...container.querySelectorAll('[role="tab"]')].map(button=>button.textContent?.replace(/\d+/g,"").trim())).toEqual(["작업 이력","확인 항목","세션","노트"]);
+ useCardStore.setState({byId:{inherit:withItems},details:{inherit:withDetail}});await render();
+ expect(container.querySelector('[role="tablist"]')).toBeNull();
  expect(container.querySelector('[data-item-display="doing"]')).not.toBeNull();
- expect(container.querySelector('[data-testid="card-now-panel"]')).toBeNull();
- await tab("노트");
- expect(container.querySelector('[data-card-tab-panel="notes"]')?.textContent).toContain("앞선 노트 1건");
- await act(()=>container.querySelector<HTMLButtonElement>('.v3-card-note-more')!.click());
- expect(container.querySelectorAll('[data-card-note-id]')).toHaveLength(6);
+ expect(container.querySelector('[data-testid="chronicle-now"]')?.textContent).toContain("현재 상황");
+ await sheet("notes");expect(document.querySelector('[data-testid="card-notes"]')?.textContent).toContain("앞선 노트 1건");
+ await act(()=>document.querySelector<HTMLButtonElement>('.v3-card-note-more')!.click());
+ expect(document.querySelectorAll('[data-card-note-id]')).toHaveLength(6);
 });
-it("counts only reported and changed items in the tab and hides a zero count",async()=>{
+it("shows the item count as items change",async()=>{
  const withItems={...card,items:[item(1,"doing"),item(2,"reported"),item(3,"changed"),item(4,"fix")]};
- useCardStore.setState({byId:{inherit:withItems},details:{inherit:{...detail,card:withItems}}});
- await render();
- await tab("확인 항목");
- expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("확인 항목2");
+ useCardStore.setState({byId:{inherit:withItems},details:{inherit:{...detail,card:withItems}}});await render();
+ expect(container.querySelector('[data-chronicle-items] .v3-detail-section-head')?.textContent).toContain("4");
  const confirmed={...withItems,items:withItems.items.map(value=>item(value.id,"confirmed"))};
  await act(()=>useCardStore.setState({byId:{inherit:confirmed},details:{inherit:{...detail,card:confirmed}}}));
- expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("확인 항목");
+ expect(container.querySelector('[data-chronicle-items] .v3-detail-section-head')?.textContent).toContain("4");
 });
-it("sends from the current tab, targets an item comment, then clears its unread marker on Comments",async()=>{
+it("targets an item comment and shows its sent notice",async()=>{
  const withItems={...card,items:[item(4,"doing")],now:{text:"현재 상황",turn:"user" as const,ask:"결과를 확인해 주세요",updatedAt:card.updatedAt,sessionId:"owner"}};
- useCardStore.setState({byId:{inherit:withItems},details:{inherit:{...detail,card:withItems}},addComment:vi.fn().mockResolvedValue(undefined)});
- await render();
- await tab("확인 항목");
+ useCardStore.setState({byId:{inherit:withItems},details:{inherit:{...detail,card:withItems}},addComment:vi.fn().mockResolvedValue(undefined)});await render();
  expect(container.querySelector('textarea')).toBeNull();
  await act(()=>container.querySelector<HTMLButtonElement>('[data-item-id="4"] .v3-card-check-item-target')!.click());
  const textarea=container.querySelector('textarea')!;
- expect(container.querySelector('[data-testid="card-detail"]')?.textContent).toContain("대상: 4번 확인 항목 4");
- expect(document.activeElement).toBe(textarea);
+ expect(container.querySelector('[data-testid="card-detail"]')?.textContent).toContain("대상: 4번 확인 항목 4");expect(document.activeElement).toBe(textarea);
  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(textarea,"입력 폭을 고쳐 주세요");
  await act(()=>textarea.dispatchEvent(new Event("input",{bubbles:true})));
  await act(async()=>textarea.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",ctrlKey:true,bubbles:true})));
  expect(useCardStore.getState().addComment).toHaveBeenCalledWith("inherit","입력 폭을 고쳐 주세요",expect.any(String),4,undefined,expect.any(Function));
- expect(container.querySelector('textarea')).toBeNull();
- expect(document.activeElement).toBe(container.querySelector('[data-card-instruct]'));
- expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("확인 항목");
- expect(container.querySelector('[aria-label="새 커멘트"]')).not.toBeNull();
- expect(container.textContent).toContain("보냈습니다.");
- await tab("작업 이력");
+ expect(container.querySelector('textarea')).toBeNull();expect(document.activeElement).toBe(container.querySelector('[data-card-instruct]'));expect(container.textContent).toContain("보냈습니다.");
+ expect(container.querySelector('[data-chronicle-items]')).not.toBeNull();expect(container.querySelector('[data-chronicle-timeline]')).not.toBeNull();
  expect(container.querySelector('[aria-label="새 커멘트"]')).toBeNull();
 });
 it("unchecking targets and focuses the composer without sending",async()=>{
@@ -283,10 +287,10 @@ it("keeps the panel open and shows the store error when completion fails",async(
 });
 
 it("resets the selected tab when a different card opens",async()=>{
- await render();await tab("세션");
+ await render();await sheet("sessions");await act(()=>document.activeElement!.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
  const other={...card,id:"other"};await act(()=>useCardStore.setState({byId:{inherit:card,other},details:{inherit:detail,other:{...detail,card:other}}}));
  await act(()=>root.render(<CardDetailPane cardId="other" folders={[]} onClose={()=>{}} onOpenSession={()=>{}}/>));
- expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("작업 이력");
+ expect(container.querySelector('[data-chronicle-timeline]')).not.toBeNull();
  expect(container.querySelector('[data-card-entry="지시"]')).not.toBeNull();
 });
 it("shows structured request attachments and opens the existing image viewer",async()=>{
@@ -331,7 +335,7 @@ it("shows editable settings for agent preassignment and hides only settings afte
  await act(()=>useCardStore.setState({byId:{inherit:card},details:{inherit:detail}}));
  expect(container.querySelector('button[aria-label="카드 실행 설정 편집"]')).toBeNull();
  expect(container.querySelector('button[aria-label="완료"]')).not.toBeNull();
- expect(container.querySelector('[data-card-section="sessions"]')).not.toBeNull();expect(await unfold()).not.toBeNull();
+ await sheet("sessions");expect(document.querySelector('[data-card-section="sessions"]')).not.toBeNull();await act(()=>document.activeElement!.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})));expect(await unfold()).not.toBeNull();
 });
 
 it.each(['todo','queued','on_hold'] as const)('starts a %s detail through the existing status controller and stays open',async status=>{
@@ -383,4 +387,11 @@ it("does not focus the next card's composer after clearing the item target",asyn
  await act(()=>root.render(<CardDetailPane cardId="other" folders={[]} onClose={()=>{}} onOpenSession={()=>{}}/>));
  expect(container.querySelector('textarea')?.value).toBe("다음 카드의 초안");
  expect(document.activeElement).not.toBe(container.querySelector('textarea'));
+});
+it("keeps the composer open when Escape targets the body while a sheet is open",async()=>{
+ await render();
+ const textarea=await unfold();
+ await sheet("notes");
+ await act(()=>document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
+ expect(container.querySelector('textarea')).toBe(textarea);
 });

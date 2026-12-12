@@ -314,6 +314,15 @@
       ]
     },
     {
+      "id": "archive-runs-status",
+      "kind": "sql",
+      "store": "pg:archive_runs.status",
+      "values": "orch-server-ts/src/archive/archive_run.ts#ArchiveRunStatus",
+      "writers": [
+        "orch-server-ts/src/archive/**"
+      ]
+    },
+    {
       "id": "card-execution-requests-result-state",
       "kind": "value",
       "store": "pg:card_execution_requests.result_state",

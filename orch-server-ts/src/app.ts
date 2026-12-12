@@ -27,6 +27,7 @@ import type { McpHostOptions } from "./mcp/types.js";
 import type { DeliveryLookupHostOptions } from "./mcp/delivery_handlers.js";
 import { registerDeliveryRoutes, type DeliveryRouteOptions } from "./session/delivery_routes.js";
 import { registerArchiveStorageRoutes, type ArchiveStorageProvider } from "./admin/archive_storage_routes.js";
+import { registerArchiveRunRoutes, type ArchiveRunProvider } from "./admin/archive_run_routes.js";
 import { registerR2SettingsRoutes, type R2SettingsProvider } from "./admin/r2_settings_routes.js";
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerCoordinatorSettingsRoutes, type CoordinatorSettingsRouteOptions } from "./session/coordinator_settings_routes.js";
@@ -233,6 +234,7 @@ import {
 export type CreateAppOptions = {
   r2SettingsRoutes?: R2SettingsProvider;
   archiveStorageRoutes?: ArchiveStorageProvider;
+  archiveRunRoutes?: ArchiveRunProvider;
   config: OrchServerTsConfig;
   logDestination?: ProductionLogDestination;
   corsAllowedOrigins?: readonly string[];
@@ -486,6 +488,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   }
   if (options.r2SettingsRoutes) registerR2SettingsRoutes(app, options.r2SettingsRoutes);
   if (options.archiveStorageRoutes) registerArchiveStorageRoutes(app, options.archiveStorageRoutes);
+  if (options.archiveRunRoutes) registerArchiveRunRoutes(app, options.archiveRunRoutes);
   if (options.ownedAgentRoutes) registerOwnedAgentRoutes(app, options.ownedAgentRoutes);
   if (options.accessLinkRoutes) registerAccessLinkRoutes(app, options.accessLinkRoutes);
   if (options.outboundWebhookRoutes) registerOutboundWebhookRoutes(app, options.outboundWebhookRoutes);

@@ -299,7 +299,9 @@ for (const width of [1440, 390]) {
     // 자기 작업대(v3-card-workspace) 안에서 찾는다.
     const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
     await expect(detail).toBeVisible();
-    await detail.getByRole("tab", { name: "작업 이력" }).click();
+    await expect(detail.getByRole("tablist")).toHaveCount(0);
+    await expect(detail.locator(".v3-card-panel-scroll [data-chronicle-items]")).toBeAttached();
+    await expect(detail.locator(".v3-card-panel-scroll [data-chronicle-timeline]")).toBeAttached();
     const timeline = detail.locator(".v3-card-timeline");
     const openQuestion = timeline.locator('[data-card-entry="질문"]').filter({ hasText: "내용을 확인했나요?" });
     const withdrawnQuestion = timeline.locator('[data-card-entry="질문"]').filter({ hasText: "어느 안으로 할까요?" });
