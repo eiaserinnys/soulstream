@@ -33,6 +33,8 @@
     "selectSession": "세션을 선택하세요",
     "searchMissing": "검색 결과 이벤트를 대화에서 찾을 수 없습니다.",
     "searchMore": "최근 {{pages}}페이지에서 검색 결과를 찾지 못했습니다. 이전 대화를 더 불러오면 이동할 수 있습니다.",
+    "searchOriginalTitle": "최근 {{pages}}쪽에서 위치를 찾지 못했어요",
+    "searchOriginalFailed": "원문을 불러오지 못했어요",
     "loading": "대화를 불러오는 중",
     "emptyAfterError": "세션이 오류로 끝나 남은 대화가 없습니다.",
     "waiting": "대화를 기다리는 중",
