@@ -47,6 +47,10 @@ it("keeps unreachable delegated rows at their creation time and leaves reachable
   const orphan = host.querySelector('[data-session-line="unreachable"]');
   expect(orphan).not.toBeNull();
   expect(orphan!.closest('[data-chapter-kind="comment"]')?.textContent).toContain("이전 글");
+  const before = [...host.querySelectorAll('[data-card-entry]')].find(entry => entry.textContent?.includes("이전 글"))!;
+  const after = [...host.querySelectorAll('[data-card-entry]')].find(entry => entry.textContent?.includes("다음 글"))!;
+  expect(before.compareDocumentPosition(orphan!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(orphan!.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(host.querySelectorAll('[data-session-line="unreachable"]')).toHaveLength(1);
   expect(host.querySelectorAll('[data-session-line="reachable"]')).toHaveLength(0);
  } finally { await act(() => root.unmount()); host.remove(); }
