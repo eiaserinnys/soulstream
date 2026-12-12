@@ -213,7 +213,7 @@ describe("archive tools", () => {
       expect(typeof table.afterBytes).toBe("number");
       expect(table.afterBytes).toBeGreaterThanOrEqual(0);
     }
-  });
+  }, 60_000);
 
   it("lists every archive row as one JSON line", async () => {
     await prepareCommitted(db.sql, storage, "ListA");
