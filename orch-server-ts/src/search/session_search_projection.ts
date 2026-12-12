@@ -2,8 +2,8 @@ import {
   buildSearchPreview,
   buildSessionSearchUrl,
   compactSearchQuery,
+  type SessionSearchResult,
 } from "@soulstream/search-contract";
-import type { SessionSearchResult } from "@soulstream/search-contract";
 
 export type SessionSearchCandidateRow = Record<string, unknown>;
 
