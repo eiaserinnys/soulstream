@@ -23,7 +23,7 @@ import {
   ARCHIVE_THAW_TIMEOUT_MS,
   archiveRetryDelayMs,
   waitForArchiveRetry,
-} from '../../../../packages/soul-ui/src/components/chat/messageHistoryArchive';
+} from '../../../../packages/soul-ui/src/lib/message-history-archive';
 
 const HISTORY_EVENT_TYPES = ['generation_started', 'complete', 'context_usage', 'error', 'user_message', 'intervention_sent'];
 const HISTORY_PAGE_SIZE = 100;

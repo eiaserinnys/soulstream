@@ -17,7 +17,7 @@ import {
   ARCHIVE_THAW_TIMEOUT_MS,
   archiveRetryDelayMs,
   waitForArchiveRetry,
-} from '../../../../packages/soul-ui/src/components/chat/messageHistoryArchive';
+} from '../../../../packages/soul-ui/src/lib/message-history-archive';
 
 // 한 번에 가져올 메시지 페이지 크기. 화면 분량 대비 부족하면 사용자 스크롤 시
 // 보충 로딩이 시각적으로 노출되므로 1.5~2 화면 분량을 목표로 한다.

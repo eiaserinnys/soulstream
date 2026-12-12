@@ -25,7 +25,7 @@ import {
   waitForArchiveRetry,
   type HistoricalMessage,
   type HistoryPageResult,
-} from "./messageHistoryArchive";
+} from "../../lib/message-history-archive";
 
 export {
   ARCHIVE_THAW_TIMEOUT_MS,
@@ -35,7 +35,7 @@ export {
   buildHistoryPageUrl,
   waitForArchiveRetry,
   type HistoricalMessage,
-} from "./messageHistoryArchive";
+} from "../../lib/message-history-archive";
 
 /** 화면을 채운 뒤 reverse scroll을 바로 재개할 수 있게 남기는 여유. */
 export const VIEWPORT_FILL_MARGIN_PX = 200;
