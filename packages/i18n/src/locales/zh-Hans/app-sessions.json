@@ -4,7 +4,9 @@
     "needsReview": "待审核",
     "reviewButton": "待审核",
     "acknowledgeResult": "确认审核结果",
-    "acknowledgeHint": "将此会话的结果标记为已确认"
+    "acknowledgeHint": "将此会话的结果标记为已确认",
+    "historyArchived": "记录已归档",
+    "historyArchivedHint": "首次打开时可能需要稍等片刻"
   },
   "reviewAcknowledge": {
     "networkError": "网络错误",
@@ -36,6 +38,7 @@
   },
   "search": {
     "includeScope": "包含范围",
+    "retentionNotice": "仅搜索最近 {{days}} 天的思考",
     "include": "包含{{label}}",
     "clearFilter": "清除筛选：{{label}}",
     "backend": "后端",

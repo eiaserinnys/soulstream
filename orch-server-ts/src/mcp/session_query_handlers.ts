@@ -28,6 +28,7 @@ export const sessionQueryHandlers = {
       if (!session) {
         return errorResult(`세션을 찾을 수 없습니다: ${session_id}`);
       }
+      if (context.principal === "internal") await options.sessions?.archiveThaw?.ensureThawed(session_id, { userKey: "mcp-internal", waitMs: 120_000 });
       const ev = await runtime.db.readOneEvent(session_id, event_id);
       if (!ev) {
         return errorResult(
@@ -352,6 +353,7 @@ export const sessionQueryHandlers = {
         if (!session) {
           return errorResult(`세션을 찾을 수 없습니다: ${sessionId}`);
         }
+        if (context.principal === "internal") await options.sessions?.archiveThaw?.ensureThawed(sessionId, { userKey: "mcp-internal", waitMs: 120_000 });
         const summaries = await runtime.db.loadTurnSummaryRange(
           sessionId,
           fromTurnNumber,

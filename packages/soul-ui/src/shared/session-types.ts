@@ -75,6 +75,8 @@ export interface SessionSummary extends AgentProfile, UserProfile {
   reviewState?: ReviewState;
   /** Durable read projection of page/legacy binding work that still needs attention. */
   bindingWarnings?: SessionBindingWarning[];
+  /** 오래된 도구 기록이 보관 저장소로 옮겨진 세션. 없으면 false로 본다. */
+  historyArchived?: boolean;
   eventCount: number;
   lastEventType?: string;
   createdAt?: string;

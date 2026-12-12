@@ -47,6 +47,31 @@ describe("RichSessionRow status", () => {
   });
 });
 
+describe("RichSessionRow history archive", () => {
+  const archiveLabel = (overrides: Partial<SessionSummary>) => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(<RichSessionRow session={session(overrides)} onOpen={vi.fn()} />);
+    return container.querySelector(".v3-run-secondary-status")?.textContent ?? "";
+  };
+
+  it("historyArchived가 true면 기록 보관됨 칩을 보인다", () => {
+    expect(archiveLabel({ historyArchived: true })).toBe("기록 보관됨");
+  });
+
+  it("false이거나 없으면 칩을 보이지 않는다", () => {
+    expect(archiveLabel({ historyArchived: false })).toBe("");
+    expect(archiveLabel({})).toBe("");
+  });
+
+  it("작은 행(size small)이면 historyArchived가 true여도 칩을 보이지 않는다", () => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(
+      <RichSessionRow size="small" session={session({ historyArchived: true })} onOpen={vi.fn()} />,
+    );
+    expect(container.querySelector(".v3-run-secondary-status")).toBeNull();
+  });
+});
+
 describe("RichSessionRow preview", () => {
   const first = `${EXECUTE_INSTRUCTION_PROMPT}\n${PERSISTENT_INITIAL_INSTRUCTION}`;
   const stored = (preview: string) => ({ type: "assistant_message" as const, preview, timestamp: "2026-11-25T00:00:00Z" });

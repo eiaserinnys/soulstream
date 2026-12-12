@@ -111,6 +111,8 @@ export function toSession(raw: Record<string, unknown> | null | undefined): Sess
     reviewState: normalizeReviewState(
       pick<unknown>(raw, 'reviewState', 'review_state'),
     ),
+    historyArchived:
+      pick<unknown>(raw, 'historyArchived', 'history_archived') === true,
     createdAt: pick<string>(raw, 'createdAt', 'created_at') ?? '',
     updatedAt: pick<string>(raw, 'updatedAt', 'updated_at') ?? '',
     eventCount: pick<number>(raw, 'eventCount', 'event_count'),
@@ -203,6 +205,11 @@ export function applySessionUpdated(
   );
   if (typeof reviewRequired === 'boolean') {
     updates.reviewRequired = reviewRequired;
+  }
+
+  const historyArchived = pick<unknown>(raw, 'historyArchived', 'history_archived');
+  if (historyArchived !== undefined) {
+    updates.historyArchived = historyArchived === true;
   }
 
   const reviewState = pick<unknown>(raw, 'reviewState', 'review_state');

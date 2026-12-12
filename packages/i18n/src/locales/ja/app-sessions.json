@@ -4,7 +4,9 @@
     "needsReview": "要レビュー",
     "reviewButton": "要確認",
     "acknowledgeResult": "レビュー結果を確認",
-    "acknowledgeHint": "このセッションの結果を確認済みにします"
+    "acknowledgeHint": "このセッションの結果を確認済みにします",
+    "historyArchived": "履歴保管済み",
+    "historyArchivedHint": "初めて開くときに少し時間がかかる場合があります"
   },
   "reviewAcknowledge": {
     "networkError": "ネットワークエラー",
@@ -36,6 +38,7 @@
   },
   "search": {
     "includeScope": "対象範囲",
+    "retentionNotice": "思考は直近{{days}}日分のみ検索されます",
     "include": "{{label}}を含める",
     "clearFilter": "フィルターを解除：{{label}}",
     "backend": "バックエンド",

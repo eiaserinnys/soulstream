@@ -26,6 +26,7 @@ import { SearchContentScopeToggles } from '../components/search/SearchContentSco
 import { SearchResultMessageRow } from '../components/search/SearchResultMessageRow';
 import { SearchScopeSegment } from '../components/search/SearchScopeSegment';
 import { SessionSearchField } from '../components/search/SessionSearchField';
+import { useSearchIndexRetention } from '../components/search/useSearchIndexRetention';
 import { useSessionSearch } from '../hooks/useSessionSearch';
 import { getSessionDisplayName } from '../lib/session-display-name';
 import { SESSION_FEED_VIRTUALIZATION } from '../lib/session-feed-virtualization';
@@ -80,8 +81,12 @@ export function SearchScreen({
     [authScope, serverUrl],
   );
   const query = useSearchStore((state) => state.query);
-  const scope = useSearchStore((state) => state.scope);
   const filters = useSearchStore((state) => state.filters);
+  const toolIndexRetentionDays = useSearchIndexRetention(
+    filters.eventCategories.includes('thinking') ? serverUrl : null,
+    authScope,
+  );
+  const scope = useSearchStore((state) => state.scope);
   const recentQueries = useSearchStore((state) => state.recentQueries);
   const recentSessionIds = useSearchStore((state) => state.recentSessionIds);
   const focusRequestId = useSearchStore((state) => state.focusRequestId);
@@ -462,15 +467,18 @@ export function SearchScreen({
           <AppGlassPressable
             testID="search-session-projection-result"
             accessibilityLabel={translate('app-shell:searchScreen.sessionResultValue1', { value1: item.match.title ?? translate('app-sessions:search.untitled') })}
-            contentStyle={styles.navigationRow}
             onPress={() => openEntry(item)}
           >
-            <Text style={styles.navigationKind}>{translate('folders:common.session')}</Text>
-            <Text style={styles.navigationTitle}>{item.match.title ?? translate('app-sessions:search.untitled')}</Text>
+            <View style={styles.navigationRow}>
+              <Text style={styles.navigationKind}>{translate('folders:common.session')}</Text>
+              <Text style={styles.navigationTitle} numberOfLines={1}>{item.match.title ?? translate('app-sessions:search.untitled')}</Text>
+            </View>
             {item.match.excerpt ? (
-              <Text style={styles.sessionResultExcerpt} numberOfLines={2}>
-                {item.match.excerpt}
-              </Text>
+              <View style={[styles.sessionResultDetails, styles.projectionResultDetails]}>
+                <Text style={styles.sessionResultExcerpt} numberOfLines={2}>
+                  {item.match.excerpt}
+                </Text>
+              </View>
             ) : null}
           </AppGlassPressable>
         </View>
@@ -514,6 +522,7 @@ export function SearchScreen({
     styles.navigationKind,
     styles.navigationRow,
     styles.navigationTitle,
+    styles.projectionResultDetails,
     styles.selected,
     styles.sessionResultDetails,
     styles.sessionResultExcerpt,
@@ -604,6 +613,11 @@ export function SearchScreen({
               includeStory={filters.includeStory}
               onChange={useSearchStore.getState().setFilters}
             />
+            {toolIndexRetentionDays !== null ? (
+              <Text testID="search-retention-notice" style={styles.retentionNotice}>
+                {translate('app-sessions:search.retentionNotice', { days: toolIndexRetentionDays })}
+              </Text>
+            ) : null}
             <SearchFilterChips
               filters={filters}
               folders={folders}

@@ -174,5 +174,5 @@ export class CardOperationError extends Error {
 }
 export function serializeCardDetail(detail:CardDetail) {
   return { card:serializeCardRow(detail.card),reports:detail.reports.map(serializeCardRow),questions:detail.questions.map(serializeCardRow),
-    comments:detail.comments.map(serializeCardRow),sessions:detail.sessions.map(serializeCardRow),descendantSessions:detail.descendantSessions.map(serializeCardRow),notes:detail.notes.map(serializeCardRow),nowHistory:detail.nowHistory,statusHistory:detail.statusHistory };
+    comments:detail.comments.map(serializeCardRow),sessions:detail.sessions.map(serializeCardRow),descendantSessions:detail.descendantSessions.map(serializeCardRow),notes:detail.notes.map(serializeCardRow),nowHistory:detail.nowHistory,nowHistoryTotal:detail.nowHistoryTotal,nowHistoryCursor:detail.nowHistoryCursor,statusHistory:detail.statusHistory };
 }

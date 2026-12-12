@@ -9,6 +9,7 @@ import { isBoardFolderAllowed, normalizeBoardAccess, type BoardAccess } from "..
 import { sessionReadAdapter } from "./session_read_adapter.js";
 import { sessionQueryHandlers } from "./session_query_handlers.js";
 import type { McpToolHandler } from "./types.js";
+import type { ThawService } from "../archive/thaw_service.js";
 
 export interface SessionMcpDependencies {
   repositoryProvider: () => Promise<PersistenceHostRepositories>;
@@ -16,6 +17,7 @@ export interface SessionMcpDependencies {
   catalogProvider: Pick<SessionCatalogProvider, "deleteSession">;
   resolveAccess: () => BoardAccess | Promise<BoardAccess>;
   broadcastRename: (sessionId: string) => Promise<void>;
+  archiveThaw?: ThawService;
 }
 
 const sessionNameHandlers = {

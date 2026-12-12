@@ -127,6 +127,7 @@ import {
 } from "./runtime/composition.js";
 import { purgeArchiveDeletions } from "./archive/index.js";
 import { createArchiveStorageSettings } from "./archive/settings.js";
+import { createArchiveThawService, type ThawService } from "./archive/thaw_service.js";
 import { createR2StorageResolver } from "./runtime/r2_storage_resolver.js";
 import { readR2Settings, updateR2Settings } from "./system/r2_settings.js";
 import { OrchestratorMaintenanceService } from "./runtime/orchestrator_maintenance_service.js";
@@ -1147,6 +1148,7 @@ export async function createLiveProductionApplication(
     get catalogsNodeId() { return installationSettings.skillCatalogs().domainCatalogNodeId ?? ""; },
     typesafeApiKey: config.typesafe_api_key, httpClient: createLiveAtomHttpClient({ timeoutMs: 30_000 }) };
   const archiveStorageSettings = createArchiveStorageSettings(resolveSqlClient);
+  const archiveThaw = createArchiveThawService({ sql: productionSql, settings: archiveStorageSettings });
   const app = createApp({
     oauthRoutes: {
       issuer: config.soulstream_public_url,
@@ -1235,6 +1237,7 @@ export async function createLiveProductionApplication(
       workDispatchServiceProvider: cardDispatchRuntime.workDispatchServiceProvider,
       nodePairing: nodePairingService,
       conversationSql: productionSql,
+      archiveThaw,
       deadLetterStore,
       externalAccessReplySignal,
       defaultExecutionNodeId: defaultExecutionNode.current,
@@ -1898,6 +1901,7 @@ type ProductionRouteOptionDeps = {
   readonly workDispatchServiceProvider?: NonNullable<McpHostOptions["cards"]["workDispatchServiceProvider"]>;
   readonly nodePairing?: NodePairingService;
   readonly conversationSql?: SqlClient;
+  readonly archiveThaw?: ThawService;
   readonly deadLetterStore?: Pick<FileEventIngressDeadLetterStore, "list">;
   readonly externalAccessReplySignal?: ExternalReplySignal;
   readonly defaultExecutionNodeId?: DefaultExecutionNodeLookup;
@@ -1935,6 +1939,7 @@ export function buildProductionRouteOptions({
   workDispatchServiceProvider,
   nodePairing,
   conversationSql,
+  archiveThaw,
   deadLetterStore,
   externalAccessReplySignal,
   defaultExecutionNodeId = () => null,
@@ -2117,6 +2122,7 @@ export function buildProductionRouteOptions({
         },
         sessions: {
           repositoryProvider: persistenceRepositoryProvider,
+          archiveThaw,
           cogito: providers.cogitoRoutes,
           catalogProvider: providers.sessionCatalogRoutes.provider,
           resolveAccess: serviceTokenAccessWithoutEmail,
@@ -2284,7 +2290,10 @@ export function buildProductionRouteOptions({
       ...providers.runtime.sessionCommandRoutes,
       accessProvider: sessionRequestAccess,
     },
-    sessionHistoryRoutes: providers.runtime.sessionHistoryRoutes,
+    sessionHistoryRoutes: {
+      ...providers.runtime.sessionHistoryRoutes,
+      ...(archiveThaw === undefined ? {} : { archiveThaw: { service: archiveThaw, userKey: async request => (await providers.adminUsersRoutes.provider.currentEmail(request)) ?? "service" } }),
+    },
     ...(conversationSql === undefined ? {} : {
       deliveryRoutes: { lookup: new SessionDeliveryLookupRepository(conversationSql), accessProvider: sessionRequestAccess },
     }),

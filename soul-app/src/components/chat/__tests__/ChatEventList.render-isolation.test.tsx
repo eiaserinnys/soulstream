@@ -185,6 +185,9 @@ function Harness({
       reachedTop={false}
       hasFetchError={false}
       retryFromError={noop}
+      archiveThawing={false}
+      archiveUnavailable={false}
+      retryArchiveFromStart={noop}
       mvcpEnabled
       onContentSizeChange={follow.onContentSizeChange}
       presentation={presentation}

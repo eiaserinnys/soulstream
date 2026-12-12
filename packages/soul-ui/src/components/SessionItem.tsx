@@ -215,6 +215,16 @@ export const SessionItem = memo(function SessionItem({
               {session.eventCount}
             </Badge>
           )}
+          {session.historyArchived && (
+            <Badge
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              title={t("sessions.historyArchivedHint")}
+            >
+              {t("sessions.historyArchived")}
+            </Badge>
+          )}
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           <SessionPortrait url={session.agentPortraitUrl} name={session.agentName} />

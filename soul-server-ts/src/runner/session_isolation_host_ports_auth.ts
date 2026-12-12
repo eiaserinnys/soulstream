@@ -21,6 +21,7 @@ export const VERIFIED_CODEX_WRITER_VERSIONS: readonly string[] = [
   "0.167.0",
   "0.168.0",
   "0.169.0",
+  "0.177.3",
 ];
 
 export type CodexVersionCommand = (

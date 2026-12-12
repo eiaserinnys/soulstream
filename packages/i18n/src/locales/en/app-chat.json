@@ -79,7 +79,9 @@
     "nodeWaiting": "You can’t send messages or attachments while waiting for the node."
   },
   "history": {
-    "fetchFailed": "Couldn’t load messages"
+    "fetchFailed": "Couldn’t load messages",
+    "archiveThawing": "Loading archived history",
+    "archiveUnavailable": "Couldn’t load the archived tool history. The conversation is still shown."
   },
   "inputRequest": {
     "eyebrow": "CLAUDE’S QUESTION",

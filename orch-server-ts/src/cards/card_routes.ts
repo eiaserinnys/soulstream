@@ -29,7 +29,7 @@ export const cardRouteAuthRequirements:Record<string,boolean>=Object.fromEntries
   ...mutations.map(([method,path])=>[`${method} ${path}`,true]),
   ["POST /api/cards/:id/execute",true],["GET /api/cards/:id/execution",true],["POST /api/cards/:id/execution-settings",true],
   ["GET /api/cards",true],["GET /api/cards/:id",true],["GET /api/cards/:id/reports",true],
-  ["GET /api/cards/:id/messages",true],["POST /api/cards/:id/messages",true],["GET /api/cards/:id/progress",true],
+  ["GET /api/cards/:id/now-history",true],["GET /api/cards/:id/messages",true],["POST /api/cards/:id/messages",true],["GET /api/cards/:id/progress",true],
 ]);
 export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOptions) {
   const mutation=z.object({expectedVersion:z.number().int().positive(),idempotencyKey:z.string().min(1)}).strict();
@@ -80,6 +80,19 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
       catch (error) { const failure = cardRouteErrorResponse(error); return reply.code(failure.status).send(failure.body); }
     });
   }
+  app.get<{ Params: { id: string }; Querystring: { cursor?: string; limit?: string } }>("/api/cards/:id/now-history", async (request, reply) => {
+    try {
+      const service = await options.cardServiceProvider!();
+      const meta = await service.getCardAccessMeta(request.params.id);
+      if (!meta) throw new CardNotFoundError();
+      await allowed(options, () => options.accessProvider.resolveAccess(request), meta.folder_id);
+      const cursor = request.query.cursor;
+      const limit = request.query.limit === undefined ? 50 : Number(request.query.limit);
+      if (!cursor || !Number.isInteger(limit) || limit < 1 || limit > 100)
+        throw Object.assign(new Error("Invalid card history cursor or limit"), { statusCode: 400 });
+      return await service.getCardNowHistoryPage(request.params.id, cursor, limit);
+    } catch (error) { const failure = cardRouteErrorResponse(error); return reply.code(failure.status).send(failure.body); }
+  });
   app.get<{ Params: { id: string } }>("/api/cards/:id/progress", async (request, reply) => {
     try {
       const service = await options.cardServiceProvider!();

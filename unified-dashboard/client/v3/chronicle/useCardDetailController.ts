@@ -159,13 +159,14 @@ export function useCardDetailController(props:CardDetailPaneProps){
   followTimeline.current=true;
   if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
  };
+ const openQuestions=detail?.questions.filter(isOpenCardQuestion)??[],openQuestion=openQuestions[0];
+ const planAnswerAdvance=(questionId:string)=>openQuestions.some(question=>question.id!==questionId)?null:planAdvance();
  const answer=async(questionId:string,text:string)=>{
-  const generation=cardQuestionTargetGeneration(questionScope),advance=planAdvance();
+  const generation=cardQuestionTargetGeneration(questionScope),advance=planAnswerAdvance(questionId);
   decision.clear();setPending(true);
   try {await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(questionId)}/answer`,cardQuestionChoiceAnswer(text),"POST",t);if(text!=="했어"&&cardQuestionTargetGeneration(questionScope)===generation)setCardQuestionTarget(questionScope,{kind:"append",questionId,label:text});advance?.();} // i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값.
   catch {decision.report(t("cards.answerFailed"));} finally {setPending(false);}
  };
- const openQuestions=detail?.questions.filter(isOpenCardQuestion)??[],openQuestion=openQuestions[0];
  const submitRef=useRef<(comment:string)=>Promise<boolean>>(async()=>false);
  const submit=useCallback((comment:string)=>submitRef.current(comment),[]);
  submitRef.current=async(comment:string)=>{
@@ -179,7 +180,7 @@ export function useCardDetailController(props:CardDetailPaneProps){
    followSent();setTargetItemId(null);composer.fold(cardId);setSentNotice(true);setNoticeVersion(value=>value+1);return true;
   }
   setPending(true);
-  const advance=itemId===null&&!qTarget&&openQuestion?planAdvance():null;
+  const advance=itemId===null&&!qTarget&&openQuestion?planAnswerAdvance(openQuestion.id):null;
   try {
    if(itemId===null&&qTarget)await useCardStore.getState().addComment(cardId,comment.trim(),cardMutationKey(),undefined,qTarget.questionId,t);
    else if(itemId===null&&openQuestion)await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(openQuestion.id)}/answer`,cardQuestionTextAnswer(comment.trim()),"POST",t);

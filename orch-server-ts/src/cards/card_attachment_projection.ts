@@ -280,17 +280,20 @@ function projectItem(
   refs: ReadonlySet<string>,
   assets: ReadonlyMap<string, AttachmentAssetRow>,
 ): unknown {
-  if (!isRecord(item) || !Array.isArray(item.evidence)) return item;
-  return {
-    ...item,
-    evidence: item.evidence.map((entry) => {
+  if (!isRecord(item)) return item;
+  const project = (evidence: unknown[]) => evidence.map((entry) => {
       if (!isRecord(entry)
         || (entry.type !== "image" && entry.type !== "link")
         || typeof entry.label !== "string"
         || typeof entry.attachment_id !== "string"
         || !refs.has(entry.attachment_id)) return entry;
       return projectEvidence(entry.type, entry.label, entry.attachment_id, cardId, assets.get(entry.attachment_id));
-    }),
+    });
+  return {
+    ...item,
+    ...(Array.isArray(item.evidence) ? { evidence: project(item.evidence) } : {}),
+    ...(Array.isArray(item.revisions) ? { revisions: item.revisions.map(revision => isRecord(revision)
+      ? { ...revision, ...(Array.isArray(revision.evidence) ? { evidence: project(revision.evidence) } : {}) } : revision) } : {}),
   };
 }
 
@@ -381,7 +384,9 @@ function sourceBodies(row: Record<string, unknown>): { text: string; format?: st
 }
 
 function evidenceOf(item: unknown): unknown[] {
-  return isRecord(item) && Array.isArray(item.evidence) ? item.evidence : [];
+  if (!isRecord(item)) return [];
+  return [...(Array.isArray(item.evidence) ? item.evidence : []),
+    ...(Array.isArray(item.revisions) ? item.revisions.flatMap(evidenceOf) : [])];
 }
 
 function stringValue(value: unknown): string | undefined {

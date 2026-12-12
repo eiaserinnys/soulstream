@@ -79,11 +79,7 @@ export function createArchiveStorageSettings(resolveSql: () => Promise<SqlClient
     } catch { return null; }
   }
   async function checkProfile(profile: Profile, state: State): Promise<CheckResult> {
-    const steps: Step[] = (["put", "head", "get", "delete"] as const).map(step => ({ step, ok: false, durationMs: 0, error: null }));
-    let putSucceeded = false; let proceed = true;
-    const bytes = randomBytes(64 * 1024); const digest = sha256(bytes); const key = `connection-test/${randomUUID()}.bin`;
-    const storage = store(profile);
-    const actions = [async () => {
+    const result = await checkArchiveStore(store(profile), async () => {
       if (profile.kind === "local_fs") {
         await validateArchiveRoot(profile.rootPath);
         const known = state.backends.some(item => item.kind === "local_fs" && item.rootPath === profile.rootPath);
@@ -92,19 +88,8 @@ export function createArchiveStorageSettings(resolveSql: () => Promise<SqlClient
           catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; await createArchiveMarker(profile.rootPath); }
         }
       }
-      await storage.put(key, bytes, { byteSize: bytes.length, sha256: digest }); putSucceeded = true;
-    }, async () => { if ((await storage.head(key))?.byteSize !== bytes.length) throw new ArchiveStorageError("size_mismatch", "Stored object size mismatch"); },
-    async () => { const result = await storage.get(key); if (!result || sha256(result) !== digest) throw new ArchiveStorageError("hash_mismatch", "Stored object hash mismatch"); },
-    async () => { await storage.delete(key); }];
-    for (let i = 0; i < steps.length; i++) {
-      if (!proceed && !(i === 3 && putSucceeded)) continue;
-      const start = Date.now(); const step = steps[i]!;
-      try { await actions[i]!(); step.ok = true; }
-      catch (error) { proceed = false; const known = filesystemError(error);
-        step.error = { code: known.code, message: known.message }; }
-      step.durationMs = Date.now() - start;
-    }
-    return { ok: steps.every(step => step.ok), steps, sameDeviceAsDatabase: await sameDevice(profile) };
+    });
+    return { ...result, sameDeviceAsDatabase: await sameDevice(profile) };
   }
   return {
     async getSettings() { const current = await read(); return metadata(current.value, current.version); },
@@ -146,4 +131,22 @@ export function createArchiveStorageSettings(resolveSql: () => Promise<SqlClient
       return { backendId: profile.id, store: store(profile) };
     },
   };
+}
+
+export async function checkArchiveStore(storage: ArchiveObjectStore, prepare?: () => Promise<void>): Promise<Pick<CheckResult, "ok" | "steps">> {
+  const steps: Step[] = (["put", "head", "get", "delete"] as const).map(step => ({ step, ok: false, durationMs: 0, error: null }));
+  let putSucceeded = false; let proceed = true;
+  const bytes = randomBytes(64 * 1024); const digest = sha256(bytes); const key = `connection-test/${randomUUID()}.bin`;
+  const actions = [async () => { await prepare?.(); await storage.put(key, bytes, { byteSize: bytes.length, sha256: digest }); putSucceeded = true; },
+    async () => { if ((await storage.head(key))?.byteSize !== bytes.length) throw new ArchiveStorageError("size_mismatch", "Stored object size mismatch"); },
+    async () => { const result = await storage.get(key); if (!result || sha256(result) !== digest) throw new ArchiveStorageError("hash_mismatch", "Stored object hash mismatch"); },
+    async () => { await storage.delete(key); }];
+  for (let i = 0; i < steps.length; i++) {
+    if (!proceed && !(i === 3 && putSucceeded)) continue;
+    const start = Date.now(); const step = steps[i]!;
+    try { await actions[i]!(); step.ok = true; }
+    catch (error) { proceed = false; const known = filesystemError(error); step.error = { code: known.code, message: known.message }; }
+    step.durationMs = Date.now() - start;
+  }
+  return { ok: steps.every(step => step.ok), steps };
 }

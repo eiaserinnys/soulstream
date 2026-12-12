@@ -79,7 +79,9 @@
     "nodeWaiting": "노드 연결을 기다리는 동안 메시지와 첨부를 보낼 수 없습니다."
   },
   "history": {
-    "fetchFailed": "메시지를 불러오지 못했어요"
+    "fetchFailed": "메시지를 불러오지 못했어요",
+    "archiveThawing": "보관된 기록을 불러오는 중",
+    "archiveUnavailable": "보관된 도구 기록을 불러오지 못했습니다. 대화는 그대로 보입니다."
   },
   "inputRequest": {
     "eyebrow": "CLAUDE의 질문",
