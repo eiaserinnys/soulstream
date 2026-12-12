@@ -11,7 +11,7 @@ import { SessionDeleteDialog, SessionContinueErrorDialog } from "@seosoyoung/sou
 import { createPageApiClient } from "@seosoyoung/soul-ui/page";
 import { useLocalDialogueUpload } from "./use-local-dialogue-upload";
 import { ConfigModal } from "../components/ConfigModal";
-import { SearchModal } from "../components/SearchModal";
+import { V3SearchModal } from "./V3SearchModal";
 import {saveProjectFormContext} from "./project-form-actions";
 import { ProjectDialog } from "./ProjectDialog";
 import { FolderArchiveDialog } from "./FolderArchiveDialog";
@@ -21,6 +21,8 @@ import { FolderMoveDialog } from "./FolderMoveDialog";
 import { CardCreateDialog } from "./CardCreateDialog";
 import { SessionSuccessionModal } from "./SessionSuccessionModal";
 import { dialoguesFolders, dialoguesAssignment, createDialoguesApi } from "./dialogues-api";
+import { SAMPLE_RECENT_QUERIES, SAMPLE_RECENT_SESSION_IDS } from "./dialogues-api-search";
+import { useSearchSessionStore } from "../lib/search-session-store";
 import { reviewFolder, reviewSession } from "./components-review-fixtures";
 import type { DialogueId } from "./dialogues-inventory";
 import { DialoguesOverlaySamples } from "./DialoguesOverlaySamples";
@@ -41,6 +43,13 @@ export function DialoguesSamples({
   // 설정 탭의 폴더 선택기는 대시보드 저장소의 카탈로그를 읽는다. 검수 창에는 카탈로그 스트림이 없어 검수 폴더를 넣어 둔다.
   useEffect(() => {
     if (id === "settings" || id.startsWith("persistent-settings-window")) useDashboardStore.getState().setCatalog({ folders: dialoguesFolders, sessions: {} });
+    if (id === "search") {
+      useDashboardStore.getState().setCatalog({ folders: dialoguesFolders, sessions: {} });
+      useSearchSessionStore.setState({
+        recentQueries: [...SAMPLE_RECENT_QUERIES],
+        recentSessionIds: [...SAMPLE_RECENT_SESSION_IDS],
+      });
+    }
   }, [id]);
   const done = (name: string) => {
     api.record(name);
@@ -218,13 +227,12 @@ export function DialoguesSamples({
   if (id === "search")
     return (
       <SessionMenuOwnerProvider onOpen={() => done("검색 결과 메뉴")}>
-        <SearchModal
+        <V3SearchModal
           open
           request={api.request}
           sessions={[reviewSession]}
           onOpenChange={openChange}
           onOpenSession={() => done("검색 세션 열기")}
-          onOpenFolder={() => done("검색 폴더 열기")}
         />
       </SessionMenuOwnerProvider>
     );

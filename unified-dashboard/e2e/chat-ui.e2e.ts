@@ -188,9 +188,11 @@ test("live UI stays independent of streaming/final text, virtual rows, history a
   ] } }));
   for (const excerpt of ["다른 세션으로 이동", "원래 세션으로 돌아가기"]) {
     await page.keyboard.press("Control+K");
-    const search = page.getByRole("dialog", { name: "세션 기록 검색" });
-    await search.getByPlaceholder("검색어를 입력하세요...").fill("세션");
-    await search.getByText(excerpt, { exact: true }).click();
+    const search = page.getByRole("dialog", { name: "세션 검색" });
+    await search.getByPlaceholder("세션과 대화 검색").fill("세션");
+    await search.locator('[data-search-row-index="0"]').click();
+    await expect(search.getByText(excerpt, { exact: true }).first()).toBeVisible();
+    await search.getByRole("button", { name: "대화 열기" }).click();
     await expect(search).toHaveCount(0);
     await expect(root.getByText("232,000원/월", { exact: true })).toBeVisible();
   }

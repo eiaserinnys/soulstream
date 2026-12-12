@@ -398,7 +398,7 @@ function toSessionSearchResult(value: unknown): SessionSearchResult | null {
   const displayName = stringValue(row.display_name ?? row.displayName);
   const title = displayName && displayName.length > 0
     ? displayName
-    : stringValue(row.title) ?? sessionId;
+    : stringValue(row.title) ?? "";
   return {
     session_id: sessionId,
     card_id: stringValue(row.card_id ?? row.cardId),

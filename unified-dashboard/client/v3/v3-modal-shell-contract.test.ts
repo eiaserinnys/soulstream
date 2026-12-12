@@ -19,6 +19,7 @@ const expectedV3DialogConsumers = [
   "FolderParentMoveDialog.tsx",
   "FrameLoadingReviewSample.tsx",
   "V3ContextMenu.tsx",
+  "V3SearchModal.tsx",
 ] as const;
 
 const sharedV3DialogConsumers = [
@@ -28,7 +29,6 @@ const sharedV3DialogConsumers = [
   "../components/InboundWebhooksSection.tsx",
   "../components/OutboundWebhooksSection.tsx",
   "../components/OwnedAgentsTab.tsx",
-  "../components/SearchModal.tsx",
   "../components/UserManagementTab.tsx",
 ] as const;
 

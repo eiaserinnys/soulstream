@@ -7,6 +7,7 @@ import {
   currentSearchTarget,
   moveSearchMatch,
   moveSearchSession,
+  selectSearchResult,
 } from "./search_result_context";
 
 function row(
@@ -83,5 +84,36 @@ describe("search result context", () => {
     const wrapped = moveSearchMatch(onSecondRow, "next");
     expect(wrapped.rowIndex).toBe(1);
     expect(currentSearchTarget(wrapped)?.event_id).toBe(9);
+  });
+
+  it("moves the current position to a chosen row and match", () => {
+    const context = createSearchResultContext([row("a", [1, 2]), row("b", [3, 4])]);
+
+    const chosen = selectSearchResult(context, 1, 1);
+    expect(chosen.rowIndex).toBe(1);
+    expect(chosen.matchIndex).toBe(1);
+    expect(currentSearchTarget(chosen)).toEqual({
+      session_id: "b",
+      event_id: 4,
+      event_type: "user_message",
+    });
+
+    const sessionOnly = selectSearchResult(context, 0, 0);
+    expect(sessionOnly.rowIndex).toBe(0);
+    expect(currentSearchTarget(sessionOnly)?.event_id).toBe(1);
+  });
+
+  it("keeps the context unchanged when the row or match is out of range", () => {
+    const context = selectSearchResult(
+      createSearchResultContext([row("a", [1]), row("b", [2])]),
+      1,
+      0,
+    );
+
+    expect(selectSearchResult(context, 2, 0)).toBe(context);
+    expect(selectSearchResult(context, -1, 0)).toBe(context);
+    expect(selectSearchResult(context, 0, 1)).toBe(context);
+    expect(selectSearchResult(context, 0, -1)).toBe(context);
+    expect(selectSearchResult(context, 0, 0.5)).toBe(context);
   });
 });
