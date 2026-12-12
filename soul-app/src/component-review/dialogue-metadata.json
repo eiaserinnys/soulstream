@@ -67,6 +67,10 @@
     "attachment-preview": {
       "label": "첨부 미리보기",
       "source": "AttachmentViewerModal.tsx"
+    },
+    "search-arrival-record": {
+      "label": "검색 도착 원문",
+      "source": "chat/SearchArrivalRecordCard.tsx"
     }
   },
   "details": {
@@ -125,7 +129,8 @@
       "ids": [
         "board-expanded",
         "image-viewer",
-        "attachment-preview"
+        "attachment-preview",
+        "search-arrival-record"
       ]
     },
     {

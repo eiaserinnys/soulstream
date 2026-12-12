@@ -109,6 +109,22 @@ describe('ManuscriptActivitySegment', () => {
     expect(standaloneText.paddingHorizontal).toBeUndefined();
   });
 
+  it('포커스한 도구 행은 펼친 채 결과 글을 보이고 다른 도구 행은 접힌 채다', () => {
+    const screen = render(
+      <ManuscriptActivitySegment
+        item={activityItem()}
+        sessionId="session-1"
+        api={null}
+        focusedToolEventId={1}
+      />,
+    );
+
+    expect(screen.getByTestId('manuscript-activity-toggle').props.accessibilityState.expanded).toBe(true);
+    expect(screen.getAllByTestId('tool-event-row-slot')).toHaveLength(2);
+    expect(screen.getByText('failed output')).toBeTruthy();
+    expect(screen.queryByText('running input')).toBeNull();
+  });
+
   it('접힌 줄은 글자·아이콘만 두고 surface와 외곽선을 그리지 않는다', () => {
     const screen = render(
       <ManuscriptActivitySegment item={activityItem()} sessionId="session-1" api={null} />,

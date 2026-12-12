@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect, type ReactNode } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
@@ -27,6 +27,12 @@ interface Props {
     ) => Promise<ToolTraceResponse>;
   } | null;
   presentation?: 'default' | 'manuscript';
+  /** 검색 도착으로 이 도구 행이 포커스되면 펼친 채 시작한다. */
+  defaultExpanded?: boolean;
+  /** 검색 도착으로 포커스된 도구 카드에 호박색 고리를 두른다. */
+  highlighted?: boolean;
+  /** 포커스된 결과 글을 일치 단어 강조로 그릴 때 쓴다. */
+  renderResult?: (text: string) => ReactNode;
 }
 
 /**
@@ -41,13 +47,25 @@ interface Props {
  * - 헤더는 도구명 + input preview + 결과 상태 아이콘.
  * - 펼침 시 input과 result를 위아래로 보여준다.
  */
-export function ToolEvent({ start, result, sessionId, api, presentation = 'default' }: Props) {
+export function ToolEvent({
+  start,
+  result,
+  sessionId,
+  api,
+  presentation = 'default',
+  defaultExpanded = false,
+  highlighted = false,
+  renderResult,
+}: Props) {
   const t = useTokens();
   const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t, presentation), [t, presentation]);
   const toolRole = createSessionVisualRoles(t).chat.tool;
 
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  useEffect(() => {
+    if (defaultExpanded) setExpanded(true);
+  }, [defaultExpanded]);
   const [headerPressed, setHeaderPressed] = useState(false);
   const [trace, setTrace] = useState<ToolTraceResponse | null>(null);
   const [traceLoading, setTraceLoading] = useState(false);
@@ -198,7 +216,9 @@ export function ToolEvent({ start, result, sessionId, api, presentation = 'defau
               {translate(!result ? 'app-chat:tool.resultPending' : isError ? 'app-chat:tool.resultError' : 'app-chat:tool.result')}
             </Text>
             {resultText ? (
-              <Text style={styles.code}>{resultText}</Text>
+              renderResult
+                ? renderResult(resultText)
+                : <Text style={styles.code}>{resultText}</Text>
             ) : (
               <Text style={styles.empty}>
                 {translate(result ? 'jobs:common.none' : 'app-chat:tool.notArrived')}
@@ -230,6 +250,13 @@ export function ToolEvent({ start, result, sessionId, api, presentation = 'defau
             ) : null}
           </View>
         )}
+        {highlighted ? (
+          <View
+            testID="search-focus-ring"
+            pointerEvents="none"
+            style={styles.highlightRing}
+          />
+        ) : null}
       </View>
       <TouchableOpacity
         testID="tool-event-header-touch"
@@ -321,6 +348,16 @@ function makeStyles(t: DesignTokens, presentation: 'default' | 'manuscript') {
       backgroundColor: c.surfaceMuted,
     },
     manuscriptWrapper: { overflow: 'hidden' },
+    highlightRing: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      borderWidth: 2,
+      borderColor: c.warning,
+      borderRadius: t.radius.root,
+    },
     wrapperCollapsed: { height: toolVisualHeight },
     wrapperError: { backgroundColor: c.errorBg },
     wrapperPressed: { opacity: 0.7 },

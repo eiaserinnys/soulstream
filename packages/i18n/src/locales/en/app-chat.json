@@ -164,6 +164,18 @@
     "detailsFailedRetry": "Couldn’t load details. Retry",
     "progressLog": "Progress log"
   },
+  "searchArrival": {
+    "notFound": "Couldn’t find it in the last 3 pages",
+    "openRecord": "View source",
+    "findMore": "Search further",
+    "jumpToMatch": "Jump to match",
+    "recordTitle": "Source record",
+    "loading": "Loading source",
+    "loadFailed": "Couldn’t load the source.",
+    "close": "Close",
+    "retry": "Retry",
+    "copy": "Copy"
+  },
   "message": {
     "externalSource": "External integration: {{title}}",
     "selfInitial": "M",
