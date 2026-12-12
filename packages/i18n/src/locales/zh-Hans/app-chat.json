@@ -79,7 +79,9 @@
     "nodeWaiting": "等待节点连接期间，无法发送消息和附件。"
   },
   "history": {
-    "fetchFailed": "无法加载消息"
+    "fetchFailed": "无法加载消息",
+    "archiveThawing": "正在加载归档记录",
+    "archiveUnavailable": "无法加载归档的工具记录。对话仍照常显示。"
   },
   "inputRequest": {
     "eyebrow": "CLAUDE 的提问",

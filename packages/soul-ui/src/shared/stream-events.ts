@@ -51,6 +51,8 @@ export interface SessionUpdatedStreamEvent extends SessionFeedDelta {
   review_state?: ReviewState;
   reviewRequired?: boolean;
   reviewState?: ReviewState;
+  history_archived?: boolean;
+  historyArchived?: boolean;
   /**
    * F-10C fix(2026-05-08): SSE session_updated wire가 운반하는 user 프로필.
    * catalog API의 userName/userPortraitUrl과 정합 — buildSessionUpdates가

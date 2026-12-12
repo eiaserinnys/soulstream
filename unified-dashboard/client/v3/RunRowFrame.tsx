@@ -11,7 +11,7 @@ export type RunRowAction = ActionState & (
   | { kind: "star"; pressed: boolean }
   | { kind: "disclosure"; expanded: boolean }
 );
-type RowStatus = { label: string; tone?: string };
+type RowStatus = { label: string; tone?: string; hint?: string };
 export type RunRowFrameProps = {
   avatar: ReactNode; title: ReactNode; agentLine: ReactNode; affiliation?: ReactNode; preview?: string; cardSummary?:ReactNode;cardTurn?:ReactNode;
   status: RowStatus; timestamp?: { display: string; raw?: string }; secondaryStatus?: RowStatus;
@@ -36,7 +36,7 @@ export function RunRowFrame({avatar,title,agentLine,affiliation,preview,cardSumm
   </span>{showStatus||timestamp||secondaryStatus?<span className="v3-run-trailing">
     {showStatus?<StatusChip label={status.label} tone={status.tone}/>:null}
     {timestamp?<time dateTime={timestamp.raw}>{timestamp.display}</time>:null}
-    {secondaryStatus?<StatusChip label={secondaryStatus.label} tone={secondaryStatus.tone} className="v3-run-secondary-status"/>:null}
+    {secondaryStatus?<StatusChip label={secondaryStatus.label} tone={secondaryStatus.tone} hint={secondaryStatus.hint} className="v3-run-secondary-status"/>:null}
   </span>:null}{hasActions?<span className="v3-run-row-actions">{actions!.map(action=><DashboardIconCap key={action.kind} size="small"
       label={action.label} disabled={disabled||action.disabled||action.pending}
       aria-pressed={action.kind==="star"?action.pressed:undefined} aria-expanded={action.kind==="disclosure"?action.expanded:undefined}

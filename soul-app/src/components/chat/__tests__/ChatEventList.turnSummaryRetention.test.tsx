@@ -114,6 +114,9 @@ function Harness({
       reachedTop={false}
       hasFetchError={false}
       retryFromError={jest.fn()}
+      archiveThawing={false}
+      archiveUnavailable={false}
+      retryArchiveFromStart={jest.fn()}
       mvcpEnabled
       onContentSizeChange={follow.onContentSizeChange}
     />

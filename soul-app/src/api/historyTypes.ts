@@ -9,6 +9,11 @@ export interface HistoricalMessage {
 export interface MessagesResponse {
   messages: HistoricalMessage[];
   next_cursor: string | null;
+  /** 보관 기록을 되살리는 중이면 SESSION_ARCHIVE_THAWING(HTTP 202). */
+  code?: string;
+  retryAfterMs?: number;
+  /** 저장소에 닿지 못했을 때 200 응답에 붙는다. */
+  archive?: { state?: string };
 }
 
 export interface ToolTraceResponse {

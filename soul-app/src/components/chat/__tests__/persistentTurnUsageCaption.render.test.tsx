@@ -37,6 +37,9 @@ function chatList(events: SessionEvent[], mode: 'collapsed' | 'expanded' | 'hidd
       reachedTop
       hasFetchError={false}
       retryFromError={noop}
+      archiveThawing={false}
+      archiveUnavailable={false}
+      retryArchiveFromStart={noop}
       mvcpEnabled={false}
       onContentSizeChange={noop}
       presentation="manuscript"

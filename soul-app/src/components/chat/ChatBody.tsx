@@ -293,7 +293,10 @@ export function ChatBody({
     reachedTop,
     mvcpEnabled,
     hasFetchError,
+    archiveThawing,
+    archiveUnavailable,
     retryFromError,
+    retryArchiveFromStart,
     requestOlder,
     onScroll,
     historyLoadingRef,
@@ -564,7 +567,10 @@ export function ChatBody({
           historyLoading={historyLoading}
           reachedTop={reachedTop}
           hasFetchError={hasFetchError}
+          archiveThawing={archiveThawing}
+          archiveUnavailable={archiveUnavailable}
           retryFromError={retryFromError}
+          retryArchiveFromStart={retryArchiveFromStart}
           mvcpEnabled={mvcpEnabled}
           highlightedItemKey={highlightedItemKey}
           onContentSizeChange={onContentSizeChange}

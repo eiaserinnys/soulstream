@@ -64,6 +64,8 @@
   "folderDescriptionSaved": "フォルダーの説明を保存しました。",
   "folderInfoMissing": "セッションのフォルダー情報が見つかりません。",
   "folderSettings": "フォルダー設定",
+  "historyArchived": "履歴保管済み",
+  "historyArchivedHint": "初めて開くときに少し時間がかかる場合があります",
   "historyLoadFailed": "セッションの続きを読み込めませんでした。",
   "historyTruncated": "履歴が長いため、古い編集は省略されました。",
   "home": "ホーム",

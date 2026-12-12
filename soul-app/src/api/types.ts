@@ -79,6 +79,8 @@ export interface Session {
   reviewRequired?: boolean;
   /** 실행 상태와 독립된 검수 상태. old server 응답은 not_required로 정규화. */
   reviewState?: ReviewState;
+  /** 오래된 도구 기록이 보관 저장소로 옮겨진 세션. 없으면 false로 본다. */
+  historyArchived?: boolean;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
   eventCount?: number;

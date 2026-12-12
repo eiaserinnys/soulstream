@@ -236,7 +236,14 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
   const api: Pick<ApiClient, 'sessionEventsUrl' | 'getTimeline' | 'uploadAttachment' | 'getPage' | 'getPlannerFolder' | 'getFolderSnapshot' | 'getPlannerFolderSessions' | 'getPlannerFolderSubfolders' | 'getFolderBoardItems' | 'listCards' | 'listCompletedCards' | 'getCard' | 'getCardProgress' | 'createCard' | 'executeCard' | 'updateCard' | 'getCardExecution' | 'saveCardExecutionSettings' | 'getSessionsByIds' | 'setCardStatus' | 'getStarredFolders' | 'listNodes' | 'listNodeAgents' | 'listModelPresets'> = {
     sessionEventsUrl: reviewSessionEventsUrl,
     // Entry-shell chat receives its public messages through actual SSE parsing.
-    getTimeline: async () => read({ messages: [], next_cursor: null }),
+    getTimeline: async () => {
+      const sample = typeof window === 'undefined'
+        ? null
+        : new URLSearchParams(window.location?.search ?? '').get('timelineSample');
+      if (sample === 'thawing') return read({ messages: [], next_cursor: null, code: 'SESSION_ARCHIVE_THAWING', retryAfterMs: 4000 });
+      if (sample === 'unavailable') return read({ messages: [], next_cursor: null, archive: { state: 'unavailable' } });
+      return read({ messages: [], next_cursor: null });
+    },
     // Mock upload only: the sample asset is served by the review export.
     uploadAttachment: async (_sessionId, nodeId, file) => ({ path: file.uri, filename: file.name, node_id: nodeId }),
     getPage:async id=>read({page:{...starredFolders[0].page,id,title:entryShellFolders.find((folder) => folder.projectPageId === id)?.name ?? starredFolders[0].page.title},blocks:[],stateVector:''}),

@@ -1094,8 +1094,9 @@ describe("ChatView long-session initial bottom focus", () => {
     const virtuoso = container.querySelector('[data-testid="virtuoso"]');
     if (withRow) expect(virtuoso).not.toBeNull();
     else expect(virtuoso).toBeNull();
+    expect(container.textContent).toContain("이전 대화를 불러오지 못했습니다.");
     const button = Array.from(container.querySelectorAll("button")).find(
-      (candidate) => candidate.textContent?.includes("이전 대화를 불러오지 못했습니다. 다시 시도"),
+      (candidate) => candidate.textContent?.trim() === "다시 시도",
     );
     expect(button).toBeDefined();
 
@@ -1145,7 +1146,7 @@ describe("ChatView long-session initial bottom focus", () => {
     virtuosoMock.scrollToIndex.mockClear();
     virtuosoMock.requestOlder.mockClear();
     const button = Array.from(container.querySelectorAll("button")).find(
-      (candidate) => candidate.textContent?.includes("이전 대화를 불러오지 못했습니다. 다시 시도"),
+      (candidate) => candidate.textContent?.trim() === "다시 시도",
     );
 
     flushSync(() => {

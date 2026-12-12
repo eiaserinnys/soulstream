@@ -81,6 +81,7 @@ export function RichSessionRow({
     affiliation={affiliation?<span className="v3-run-affiliation" title={affiliation}>{affiliation}</span>:null}
     preview={visiblePreview}
     status={{label:t("sessions.sessionStatus", { status }),tone:presentationStatus}}
+    secondaryStatus={size!=="small"&&session.historyArchived?{label:t("sessions.historyArchived"),tone:"open",hint:t("sessions.historyArchivedHint")}:undefined}
     timestamp={failed?undefined:{display:formatRelativeSessionTime(session, t, language),raw:getSessionActivityTimestamp(session)??undefined}}
     actions={actions}
   />;

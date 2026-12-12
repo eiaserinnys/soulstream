@@ -26,6 +26,7 @@ import { SearchContentScopeToggles } from '../components/search/SearchContentSco
 import { SearchResultMessageRow } from '../components/search/SearchResultMessageRow';
 import { SearchScopeSegment } from '../components/search/SearchScopeSegment';
 import { SessionSearchField } from '../components/search/SessionSearchField';
+import { useSearchIndexRetention } from '../components/search/useSearchIndexRetention';
 import { useSessionSearch } from '../hooks/useSessionSearch';
 import { getSessionDisplayName } from '../lib/session-display-name';
 import { SESSION_FEED_VIRTUALIZATION } from '../lib/session-feed-virtualization';
@@ -80,8 +81,12 @@ export function SearchScreen({
     [authScope, serverUrl],
   );
   const query = useSearchStore((state) => state.query);
-  const scope = useSearchStore((state) => state.scope);
   const filters = useSearchStore((state) => state.filters);
+  const toolIndexRetentionDays = useSearchIndexRetention(
+    filters.eventCategories.includes('thinking') ? serverUrl : null,
+    authScope,
+  );
+  const scope = useSearchStore((state) => state.scope);
   const recentQueries = useSearchStore((state) => state.recentQueries);
   const recentSessionIds = useSearchStore((state) => state.recentSessionIds);
   const focusRequestId = useSearchStore((state) => state.focusRequestId);
@@ -604,6 +609,11 @@ export function SearchScreen({
               includeStory={filters.includeStory}
               onChange={useSearchStore.getState().setFilters}
             />
+            {toolIndexRetentionDays !== null ? (
+              <Text testID="search-retention-notice" style={styles.retentionNotice}>
+                {translate('app-sessions:search.retentionNotice', { days: toolIndexRetentionDays })}
+              </Text>
+            ) : null}
             <SearchFilterChips
               filters={filters}
               folders={folders}
