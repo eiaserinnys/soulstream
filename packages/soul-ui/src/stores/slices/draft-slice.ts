@@ -9,9 +9,19 @@ import type { StateCreator } from "zustand";
 import type { DashboardState, DashboardActions } from "../dashboard-store-types";
 
 export type DraftSlice = Pick<DashboardState,
-  "drafts" | "focusEventId" | "focusEventSessionId" | "focusEventTarget" | "focusEventRequestId"
+  | "drafts"
+  | "focusEventId"
+  | "focusEventSessionId"
+  | "focusEventTarget"
+  | "focusEventRequestId"
+  | "highlightedEventId"
+  | "highlightedEventSessionId"
+  | "highlightedEventTarget"
+  | "highlightedEventRequestId"
 > &
-  Pick<DashboardActions, "setDraft" | "clearDraft" | "setFocusEventId">;
+  Pick<DashboardActions,
+    "setDraft" | "clearDraft" | "setFocusEventId" | "settleFocusHighlight" | "clearFocusHighlight"
+  >;
 
 export const createDraftSlice: StateCreator<
   DashboardState & DashboardActions,
@@ -24,6 +34,10 @@ export const createDraftSlice: StateCreator<
   focusEventSessionId: null,
   focusEventTarget: null,
   focusEventRequestId: 0,
+  highlightedEventId: null,
+  highlightedEventSessionId: null,
+  highlightedEventTarget: null,
+  highlightedEventRequestId: null,
 
   setDraft: (key, text) => {
     // 빈 문자열은 저장하지 않고 삭제 — localStorage 무한 누적 방지
@@ -48,5 +62,35 @@ export const createDraftSlice: StateCreator<
       : sessionId ?? state.activeSessionKey,
     focusEventTarget: focusEventId === null ? null : target ?? "event",
     focusEventRequestId: state.focusEventRequestId + 1,
+    // 새 요청은 앞선 고리를 내린다. 요청만 끝내는 null 호출은 고리를 남긴다.
+    ...(focusEventId === null ? {} : {
+      highlightedEventId: null,
+      highlightedEventTarget: null,
+      highlightedEventSessionId: null,
+      highlightedEventRequestId: null,
+    }),
   })),
+
+  settleFocusHighlight: (eventId, target) => set((state) => {
+    if (state.focusEventId === null) return {};
+    return {
+      highlightedEventId: eventId ?? state.focusEventId,
+      highlightedEventTarget: target ?? state.focusEventTarget,
+      highlightedEventSessionId: state.focusEventSessionId,
+      highlightedEventRequestId: state.focusEventRequestId,
+      focusEventId: null,
+      focusEventTarget: null,
+      focusEventSessionId: null,
+    };
+  }),
+
+  clearFocusHighlight: () => set({
+    focusEventId: null,
+    focusEventTarget: null,
+    focusEventSessionId: null,
+    highlightedEventId: null,
+    highlightedEventTarget: null,
+    highlightedEventSessionId: null,
+    highlightedEventRequestId: null,
+  }),
 });

@@ -236,3 +236,38 @@ export function useLazyLoadToolTrace(
     loadTrace,
   };
 }
+
+// === Single event record (search original) ===
+
+export interface SessionEventRecordEvent {
+  type?: string;
+  text?: string;
+  thinking?: string;
+  result?: unknown;
+  tool_use_id?: string;
+  [key: string]: unknown;
+}
+
+export interface SessionEventRecord {
+  id: number;
+  event: SessionEventRecordEvent;
+}
+
+/** 검색 결과 이벤트 원문을 단건으로 읽는다. 404와 실패는 호출자가 문구로 바꾼다. */
+export async function fetchSessionEventRecord(
+  sessionId: string,
+  eventId: number,
+): Promise<SessionEventRecord> {
+  const response = await fetch(
+    `/api/sessions/${encodeURIComponent(sessionId)}/events/${eventId}`,
+    { credentials: "include" },
+  );
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()) as SessionEventRecord;
+}
+
+/** 원문 카드 본문: tool_result는 result, thinking은 thinking, 그 밖에는 text. */
+export function sessionEventRecordBody(event: SessionEventRecordEvent): string {
+  if (event.type === "tool_result") return toolResultToText(event.result);
+  return event.thinking ?? event.text ?? "";
+}

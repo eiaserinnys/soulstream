@@ -132,17 +132,27 @@ vi.mock("./VirtualizedItem", async () => {
           React.createElement(SystemMessage, { msg: firstMessage, presentation }),
         );
       }
+      const toolItems = item.type === "tool-group"
+        ? item.messages
+          .filter((message: any) => message.role === "tool")
+          .map((message: any) => React.createElement("div", {
+            key: message.treeNodeId,
+            "data-chat-tool-item": message.treeNodeId,
+            "data-tree-node-id": message.treeNodeId,
+          }))
+        : [];
       return React.createElement("div", {
         "data-testid": "chat-item",
         "data-tree-node-id": firstMessage?.treeNodeId,
-      });
+      }, ...toolItems);
     },
   };
 });
 
-vi.mock("./hooks", () => ({
-  useLlmContext: () => undefined,
-}));
+vi.mock("./hooks", async () => {
+  const actual = await vi.importActual<typeof import("./hooks")>("./hooks");
+  return { ...actual, useLlmContext: () => undefined };
+});
 
 vi.mock("./ChatRuntimeCompactStrips", () => ({
   ChatRuntimeCompactStrips: () =>
@@ -1428,11 +1438,12 @@ describe("ChatView long-session initial bottom focus", () => {
     flushSync(() => fireVirtuoso("itemsRendered"));
     expect(target.classList.contains("chat-focus-ring")).toBe(true);
 
-    // 나중에 행 높이가 보정되어 대상이 다시 밀린 경우에도 위치를 되찾는다.
+    // 고리를 붙이면 요청이 정산되어 위치 재맞춤도 멈춘다. 고리는 그 자리에 남는다.
     target.getBoundingClientRect = () => domRect(450, 490);
     flushSync(() => fireVirtuoso("totalListHeightChanged"));
     frames.run();
-    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(3);
+    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(2);
+    expect(target.classList.contains("chat-focus-ring")).toBe(true);
   });
 
   it("고리를 붙인 뒤 목록 높이가 바뀌면 대상 행을 다시 맞춘다", async () => {
@@ -1459,23 +1470,22 @@ describe("ChatView long-session initial bottom focus", () => {
     frames.run();
     expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(5);
 
-    // 고리를 붙인 뒤 추정 높이 보정으로 목록이 자라 행이 밀리면 다음 프레임에 다시 맞춘다.
+    // 고리를 붙이면 요청이 정산되어, 추정 높이 보정이 행을 밀어도 더 맞추지 않는다.
     target.getBoundingClientRect = () => domRect(450, 490);
     flushSync(() => fireVirtuoso("totalListHeightChanged"));
     frames.run();
-    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(6);
-    expect(virtuosoMock.scrollToIndex).toHaveBeenLastCalledWith({
-      index: findDataIndexByKey("user-msg-42"), align: "center",
-    });
-    expect(useDashboardStore.getState().focusEventId).toBe(42);
+    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(5);
+    expect(useDashboardStore.getState().focusEventId).toBeNull();
+    expect(useDashboardStore.getState().highlightedEventId).toBe(42);
 
-    // 사용자가 직접 스크롤하면 맞추기를 멈춘다.
+    // 사용자가 직접 스크롤해도 고리는 남는다.
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 40 }));
     await flushPassiveEffects();
     expect(useDashboardStore.getState().focusEventId).toBeNull();
     flushSync(() => fireVirtuoso("totalListHeightChanged"));
     frames.run();
-    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(6);
+    expect(virtuosoMock.scrollToIndex).toHaveBeenCalledTimes(5);
+    expect(target.classList.contains("chat-focus-ring")).toBe(true);
   });
 
   it("렌더 뒤 늦게 온 포커스 요청에도 고리가 붙는다", async () => {
@@ -1510,7 +1520,7 @@ describe("ChatView long-session initial bottom focus", () => {
     expect(live?.classList.contains("chat-focus-ring")).toBe(true);
   });
 
-  it("같은 이벤트 재선택은 이전 highlight timer가 focus와 ring을 지우지 않는다", async () => {
+  it("같은 이벤트 재선택은 새 고리로 갈아타고 타이머로 지우지 않는다", async () => {
     useDashboardStore.getState().processHistoryEvents([
       makeUserMessage(7),
       makeUserMessage(42),
@@ -1525,19 +1535,23 @@ describe("ChatView long-session initial bottom focus", () => {
       const renderItems = () => flushSync(() => fireVirtuoso("itemsRendered"));
       renderItems();
       expect(eventSeven.classList.contains("chat-focus-ring")).toBe(true);
+      expect(useDashboardStore.getState().highlightedEventId).toBe(7);
 
       await vi.advanceTimersByTimeAsync(500);
       flushSync(() => useDashboardStore.getState().setFocusEventId(42, "sess-long"));
       renderItems();
       expect(eventFortyTwo.classList.contains("chat-focus-ring")).toBe(true);
+      expect(eventSeven.classList.contains("chat-focus-ring")).toBe(false);
 
       await vi.advanceTimersByTimeAsync(500);
       flushSync(() => useDashboardStore.getState().setFocusEventId(7, "sess-long"));
       renderItems();
       expect(eventSeven.classList.contains("chat-focus-ring")).toBe(true);
+      expect(eventFortyTwo.classList.contains("chat-focus-ring")).toBe(false);
 
       await vi.advanceTimersByTimeAsync(1_000);
-      expect(useDashboardStore.getState().focusEventId).toBe(7);
+      expect(useDashboardStore.getState().focusEventId).toBeNull();
+      expect(useDashboardStore.getState().highlightedEventId).toBe(7);
       expect(eventSeven.classList.contains("chat-focus-ring")).toBe(true);
     } finally {
       vi.useRealTimers();
@@ -1576,8 +1590,8 @@ describe("ChatView long-session initial bottom focus", () => {
 
     await focusEvent(42);
 
-    expect(container.querySelector('[role="alert"]')?.textContent)
-      .toContain("검색 결과 이벤트를 대화에서 찾을 수 없습니다");
+    expect(container.querySelector('[data-slot="chat-search-original"]')?.textContent)
+      .toContain("최근 3쪽에서 위치를 찾지 못했어요");
     expect(virtuosoMock.requestOlder).not.toHaveBeenCalled();
   });
 
@@ -1596,8 +1610,8 @@ describe("ChatView long-session initial bottom focus", () => {
     await commitHistory([makeUserMessage(400)]);
 
     expect(virtuosoMock.requestOlder).toHaveBeenCalledTimes(MAX_SEARCH_FOCUS_HISTORY_PAGES);
-    expect(container.querySelector('[role="alert"]')?.textContent)
-      .toContain(`${MAX_SEARCH_FOCUS_HISTORY_PAGES}페이지`);
+    expect(container.querySelector('[data-slot="chat-search-original"]')?.textContent)
+      .toContain(`최근 ${MAX_SEARCH_FOCUS_HISTORY_PAGES}쪽`);
   });
 
   it("검색 focus 이동은 아직 소비되지 않은 history 탐색 의도를 취소한다", async () => {
@@ -1672,7 +1686,7 @@ describe("ChatView long-session initial bottom focus", () => {
     const targetRow = container.querySelector<HTMLElement>(
       '[data-chat-item-key="tg-tool-11"]',
     );
-    const targetMessage = targetRow?.querySelector<HTMLElement>("[data-tree-node-id]");
+    const targetMessage = targetRow?.querySelector<HTMLElement>('[data-chat-tool-item="tool-11"]');
     if (!targetMessage) throw new Error("도구 그룹 chat row가 없습니다.");
 
     flushSync(() => fireVirtuoso("itemsRendered"));

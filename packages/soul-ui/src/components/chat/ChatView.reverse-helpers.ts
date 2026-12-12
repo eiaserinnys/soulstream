@@ -14,12 +14,13 @@
 
 import type { ChatTimelineItem } from "./ChatView.thinking-indicator";
 import type { ChatFocusTarget } from "@soulstream/search-contract";
+import type { EventTreeNode } from "../../shared/tree-nodes";
 
 /** virtuoso 권장 패턴: 큰 시작 인덱스에서 prepend 때마다 차감 */
 export const START_INDEX = 10_000;
 
-/** A search jump automatically reads at most five older pages before yielding to scrolling. */
-export const MAX_SEARCH_FOCUS_HISTORY_PAGES = 5;
+/** A search jump reads at most three older pages, and only while its three-second window is open. */
+export const MAX_SEARCH_FOCUS_HISTORY_PAGES = 3;
 
 /**
  * virtuoso `firstItemIndex`로 전달할 값.
@@ -215,3 +216,49 @@ export const findFocusIndex = (
     );
   });
 };
+
+/**
+ * 도구 이벤트 도착이 가리킬 항목의 treeNodeId. 묶음 안에서 focusEventId와 맞는
+ * 메시지가 없으면 null이고, 그때는 묶음 컨테이너가 고리 자리다.
+ */
+export function focusToolItemNodeId(
+  item: ChatTimelineItem,
+  focusEventId: number | null,
+): string | null {
+  if (focusEventId === null) return null;
+  if (item.type !== "tool-group" && item.type !== "activity-group") return null;
+  const message = item.messages.find(
+    (m) => m.eventId === focusEventId || (m.treeNodeId?.endsWith(`-${focusEventId}`) ?? false),
+  );
+  return message?.treeNodeId ?? null;
+}
+
+/** 단건 조회 결과가 tool_result면 매칭에 쓸 tool_use_id를 돌려준다. */
+export function toolResultToolUseId(event: unknown): string | null {
+  if (event === null || typeof event !== "object") return null;
+  const record = event as Record<string, unknown>;
+  if (record.type !== "tool_result") return null;
+  return typeof record.tool_use_id === "string" && record.tool_use_id
+    ? record.tool_use_id
+    : null;
+}
+
+/** 트리에서 tool_use_id가 같은 도구 노드의 durable 이벤트 id를 찾는다. */
+export function findToolEventIdByUseId(
+  node: EventTreeNode | null,
+  toolUseId: string,
+): number | null {
+  if (node === null) return null;
+  if (
+    (node.type === "tool" || node.type === "tool_use")
+    && node.toolUseId === toolUseId
+  ) {
+    const match = node.id.match(/-(\d+)$/);
+    return match ? Number(match[1]) : null;
+  }
+  for (const child of node.children) {
+    const found = findToolEventIdByUseId(child, toolUseId);
+    if (found !== null) return found;
+  }
+  return null;
+}

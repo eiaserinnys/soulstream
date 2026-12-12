@@ -178,8 +178,14 @@ export interface DashboardState {
   /** focusEventId의 소유 세션. 다른 세션의 같은 이벤트 번호에 포커스하지 않도록 구분한다. */
   focusEventSessionId: string | null;
 
-  /** 같은 이벤트를 다시 선택한 요청과 이전 highlight timer를 구분한다. 세션 데이터로 저장하지 않는다. */
+  /** 같은 이벤트를 다시 선택한 요청과 이전 고리를 구분한다. 세션 데이터로 저장하지 않는다. */
   focusEventRequestId: number;
+
+  /** 도착을 마친 뒤에도 남는 고리 대상. 새 포커스·세션 전환·clearFocusHighlight에서만 지운다. */
+  highlightedEventId: number | null;
+  highlightedEventTarget: ChatFocusTarget | null;
+  highlightedEventSessionId: string | null;
+  highlightedEventRequestId: number | null;
 
   /** 세션 다중 선택 ID 집합 */
   selectedSessionIds: Set<string>;
@@ -356,6 +362,10 @@ export interface DashboardActions {
     sessionId?: string,
     target?: ChatFocusTarget,
   ) => void;
+  /** 도착한 포커스 요청을 지속 고리로 옮기고 요청을 끝낸다. */
+  settleFocusHighlight: (eventId?: number | null, target?: ChatFocusTarget) => void;
+  /** 진행 중 요청과 지속 고리를 함께 지운다. */
+  clearFocusHighlight: () => void;
   setHistoryCursor: (snapshot: HistoryCursorSnapshot | null) => void;
 
   // 폴더 워크스페이스
