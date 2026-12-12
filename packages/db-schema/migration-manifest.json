@@ -48,6 +48,10 @@
     {
       "id": "012_archive_runs.sql",
       "sha256": "7fb75e0500de60f1234e8afc9d544dda48795efa9b079a9d5fc4e0dec5ec6a10"
+    },
+    {
+      "id": "013_session_statistics_facts_session_fk.sql",
+      "sha256": "213b16e3c9e1253a137c5aa5c94e23927e9e86ebad44250876a03f0575ffa181"
     }
   ]
 }
