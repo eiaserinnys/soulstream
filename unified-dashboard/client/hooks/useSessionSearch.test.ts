@@ -4,10 +4,12 @@ import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_SEARCH_FILTERS,
+  type SearchFilters,
+} from "@soulstream/search-contract";
+import {
   buildSessionSearchRequestUrl,
   hasExactNormalizedSessionTitle,
   useSessionSearch,
-  type SearchFilters,
 } from "./useSessionSearch";
 import { createDomView, type DomView } from "../tests/dom_test_helpers";
 
@@ -253,6 +255,72 @@ describe("useSessionSearch staged requests", () => {
       await newRequest;
     });
     expect(resultIds()).toEqual(["new-expanded"]);
+  });
+});
+
+describe("useSessionSearch scope", () => {
+  it("searches session names and folders through one /api/sessions request without /cogito/search", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      sessions: [{
+        agent_session_id: "name-hit",
+        display_name: "이름 결과",
+        folder_name: "검색 폴더",
+        updated_at: "2026-09-23T00:00:00Z",
+      }],
+      total: 1,
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await mountProbe();
+
+    await act(async () => {
+      await current.search("검색", DEFAULT_SEARCH_FILTERS, 20, "typing", "sessions");
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]), "https://dashboard.test");
+    expect(url.pathname).toBe("/api/sessions");
+    expect(url.searchParams.get("search")).toBe("검색");
+    expect(fetchMock.mock.calls.map((call) => String(call[0])).join(" "))
+      .not.toContain("/cogito/search");
+    expect(current.rows).toHaveLength(1);
+    expect(current.rows[0]).toMatchObject({
+      session_id: "name-hit",
+      session: { folder_name: "검색 폴더" },
+      matches: [],
+    });
+  });
+
+  it("sends folder and period filters only as query keys and keeps every server session row", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      results: [],
+      navigation_results: [],
+      session_results: [
+        {
+          ...sessionResult("server-row", "서버 결과"),
+          folder_id: "other-folder",
+        },
+      ],
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await mountProbe();
+
+    await act(async () => {
+      await current.search("needle", {
+        ...DEFAULT_SEARCH_FILTERS,
+        folderId: "folder-a",
+        period: "7d",
+      });
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const call of fetchMock.mock.calls) {
+      const url = new URL(String(call[0]), "https://dashboard.test");
+      expect(url.pathname).toBe("/cogito/search");
+      expect(url.searchParams.get("session_folder_id")).toBe("folder-a");
+      expect(url.searchParams.get("session_updated_after")).not.toBeNull();
+      expect(url.searchParams.has("folder_id")).toBe(false);
+    }
+    expect(current.rows.map((row) => row.session_id)).toEqual(["server-row"]);
   });
 });
 
