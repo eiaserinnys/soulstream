@@ -192,6 +192,18 @@ describe("session isolation host ports — auth preparation", () => {
     await expect(ports.verifyAuthPreparation(codexPreparation(fixture))).resolves.toBeUndefined();
   });
 
+  it("codex-grant는 codex-cli 0.177.3 실행 파일을 허용한다", async () => {
+    const fixture = await createCodexFixture();
+    mkdirSync(join(fixture.root, "bin"));
+    writeFileSync(fixture.codexExecutable, "#!/bin/sh\nprintf 'codex-cli 0.177.3\\n'\n", { mode: 0o755 });
+    const ports = createIsolationHostPorts({
+      ...createDeps(fixture.root, { codexExecutable: fixture.codexExecutable }),
+      runCommand: undefined,
+    });
+
+    await expect(ports.verifyAuthPreparation(codexPreparation(fixture))).resolves.toBeUndefined();
+  });
+
   it("codex-grant는 auth.json mode 0644를 거절한다", async () => {
     const fixture = await createCodexFixture();
     const { ports } = createCodexPorts(fixture);
