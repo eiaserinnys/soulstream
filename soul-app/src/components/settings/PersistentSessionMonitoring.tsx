@@ -19,37 +19,15 @@ import {
 } from './SettingsFormParts';
 import { SettingsSection } from './SettingsSection';
 import { usePersistentSessionApiFactory } from './persistentSessionApi';
+import {
+  ARCHIVE_THAW_TIMEOUT_MS,
+  archiveRetryDelayMs,
+  waitForArchiveRetry,
+} from '../../../../packages/soul-ui/src/components/chat/messageHistoryArchive';
 
 const HISTORY_EVENT_TYPES = ['generation_started', 'complete', 'context_usage', 'error', 'user_message', 'intervention_sent'];
 const HISTORY_PAGE_SIZE = 100;
 type ReadState = 'loading' | 'ready' | 'error';
-
-const ARCHIVE_THAW_TIMEOUT_MS = 120_000;
-const ARCHIVE_RETRY_MIN_MS = 1_000;
-const ARCHIVE_RETRY_MAX_MS = 10_000;
-
-function archiveRetryDelayMs(value: unknown): number {
-  const ms = typeof value === 'number' && Number.isFinite(value) ? value : ARCHIVE_RETRY_MIN_MS;
-  return Math.min(ARCHIVE_RETRY_MAX_MS, Math.max(ARCHIVE_RETRY_MIN_MS, ms));
-}
-
-function waitForArchiveRetry(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new Error('aborted'));
-      return;
-    }
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new Error('aborted'));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
 
 async function getTimelineAwaitingThaw(
   api: ApiClient,

@@ -13,39 +13,15 @@ import {
   isAuthScopeCurrent,
   type AuthScopeSnapshot,
 } from '../../lib/auth-scope';
+import {
+  ARCHIVE_THAW_TIMEOUT_MS,
+  archiveRetryDelayMs,
+  waitForArchiveRetry,
+} from '../../../../packages/soul-ui/src/components/chat/messageHistoryArchive';
 
 // 한 번에 가져올 메시지 페이지 크기. 화면 분량 대비 부족하면 사용자 스크롤 시
 // 보충 로딩이 시각적으로 노출되므로 1.5~2 화면 분량을 목표로 한다.
 const HISTORY_PAGE_SIZE = 100;
-/** 처음 202를 받은 때부터 이만큼 지나도 202면 기존 이력 실패로 바꾼다. */
-const ARCHIVE_THAW_TIMEOUT_MS = 120_000;
-const ARCHIVE_RETRY_MIN_MS = 1_000;
-const ARCHIVE_RETRY_MAX_MS = 10_000;
-
-function archiveRetryDelayMs(value: unknown): number {
-  const ms = typeof value === 'number' && Number.isFinite(value)
-    ? value
-    : ARCHIVE_RETRY_MIN_MS;
-  return Math.min(ARCHIVE_RETRY_MAX_MS, Math.max(ARCHIVE_RETRY_MIN_MS, ms));
-}
-
-function waitForArchiveRetry(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new Error('aborted'));
-      return;
-    }
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new Error('aborted'));
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
 
 export interface UseChatHistoryPaginationDeps {
   /** API 클라이언트 (없으면 fetch 발사 안 함). */
