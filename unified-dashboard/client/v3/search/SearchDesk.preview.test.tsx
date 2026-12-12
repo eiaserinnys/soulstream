@@ -163,6 +163,10 @@ describe("search desk source viewer", () => {
       expect.anything(),
     );
     expect(preview()?.textContent).toContain("본문의 기준과 재시도를 다시 적는다");
+    const marks = Array.from(
+      preview()?.querySelectorAll("[data-search-source] mark") ?? [],
+    );
+    expect(marks.map((node) => node.textContent).join("")).toContain("재시도");
   });
 
   it("shows an error message in the preview when the event cannot be read", async () => {

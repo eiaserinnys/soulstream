@@ -78,6 +78,9 @@ def empty(page, ctx):
     expect(dialog.locator("[data-search-recent-session]")).to_have_count(3)
     expect(dialog.get_by_text("최근 검색", exact=True)).to_be_visible()
     expect(dialog.get_by_text("최근 세션", exact=True)).to_be_visible()
+    chip = dialog.locator("[data-search-current-folder]")
+    expect(chip).to_be_visible()
+    expect(chip).to_contain_text("검수 폴더")
     return dialog
 
 
@@ -88,8 +91,12 @@ def results(page, ctx):
     first = dialog.locator('[data-search-row-index="0"]')
     expect(first).to_contain_text("제목 없음")
     expect(first).to_contain_text("검토 필요")
+    expect(first.locator(".search-desk-source-icon")).to_have_count(1)
+    expect(first.locator("time")).to_be_visible()
     first.click()
     expect(dialog.locator("[data-search-preview-title]")).to_have_text("제목 없음")
+    expect(dialog.locator("[data-search-preview-card]")).to_have_text("검색대 적용")
+    expect(dialog.locator("[data-search-preview-match]").first).to_contain_text("응답")
     assert_no_id(dialog)
     return dialog
 
@@ -101,6 +108,9 @@ def matches_expanded(page, ctx):
     first.get_by_role("button", name="+2").click()
     expect(first.locator("[data-search-match]")).to_have_count(2)
     expect(first).to_contain_text("사고 일치")
+    expect(first).to_contain_text("사고 기록")
+    expect(first).to_contain_text("도구 기록")
+    expect(first).not_to_contain_text("thinking")
     return dialog
 
 
@@ -155,6 +165,7 @@ def source(page, ctx):
     dialog.locator('[data-search-row-index="0"]').click()
     dialog.get_by_role("button", name="원문 보기", exact=True).click()
     expect(dialog.locator("[data-search-source]")).to_contain_text("검색대 원문 보기 표본", timeout=30000)
+    expect(dialog.locator("[data-search-source] mark").first).to_be_visible()
     return dialog
 
 

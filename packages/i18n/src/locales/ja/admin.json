@@ -278,6 +278,7 @@
     "story": "あらすじ",
     "storyPanel": "ストーリーパネル",
     "session": "セッション",
+    "sessionName": "セッション名",
     "folder": "フォルダー",
     "expansionError": "追加検索を完了できませんでした。現在の結果を表示します。",
     "retrySearch": "検索を完了できませんでした。もう一度検索してください。",
@@ -304,6 +305,7 @@
     "folderMatch": "フォルダー・{{name}}",
     "recents": "最近の検索",
     "recentSessions": "最近のセッション",
+    "currentFolderChip": "現在のフォルダー · {{name}}",
     "recentQueryRemove": "最近の検索を削除: {{query}}",
     "preview": "検索結果のプレビュー",
     "openConversation": "会話を開く",
@@ -346,6 +348,7 @@
     "results": "{{count}}件の結果",
     "clearQuery": "検索語を消去",
     "reviewRequired": "レビューが必要",
+    "archived": "保管済み",
     "filterExcluded": "{{label}}を除外"
   },
   "connection": {

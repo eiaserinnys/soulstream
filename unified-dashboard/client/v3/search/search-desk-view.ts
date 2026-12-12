@@ -28,14 +28,54 @@ export function rowMeta(
   row: SessionSearchRow,
   known?: SessionSummary,
   folderName?: string,
+  includeFolder = true,
 ): string {
   return [
     row.session?.card_title,
     row.session?.agent_name ?? known?.agentName,
-    row.session?.folder_name ?? folderName,
+    includeFolder ? row.session?.folder_name ?? folderName : null,
   ]
     .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
     .join(" / ");
+}
+
+export function matchSourceLabelKey(match: {
+  readonly source: string;
+  readonly event_type: string | null;
+}): string | null {
+  switch (match.source) {
+    case "turn_summary":
+      return "admin.search.turnSummary";
+    case "highlight":
+      return "admin.search.highlight";
+    case "story":
+      return "admin.search.story";
+    case "session_title":
+    case "session":
+      return "admin.search.sessionName";
+    case "message":
+      switch (match.event_type) {
+        case "user_message":
+        case "intervention_sent":
+        case "user":
+          return "admin.search.filterCategoryMessages";
+        case "assistant_message":
+        case "assistant":
+        case "result":
+        case "complete":
+          return "admin.search.filterCategoryResponses";
+        case "thinking":
+          return "admin.search.filterCategoryThinking";
+        case "tool_start":
+        case "tool_result":
+        case "tool":
+          return "admin.search.filterCategoryTools";
+        default:
+          return null;
+      }
+    default:
+      return null;
+  }
 }
 
 export function rowExcerpt(row: SessionSearchRow, scope: SearchScope): string {

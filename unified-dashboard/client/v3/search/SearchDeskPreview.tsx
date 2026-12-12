@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowRight } from "lucide-react";
 import { Button, type SessionSummary } from "@seosoyoung/soul-ui";
 import type { SearchScope, SessionSearchRow } from "@soulstream/search-contract";
-import { MarkedText } from "./SearchDeskRows";
+import { MarkedText, MatchSourceLabel } from "./SearchDeskRows";
 import { rowTitle, visibleMatches } from "./search-desk-view";
 import "./search-desk.css";
 
@@ -51,11 +51,15 @@ export function SearchDeskPreview({
       <div>
         {meta ? <p className="search-desk-preview-meta">{meta}</p> : null}
         <h2 data-search-preview-title="">{title}</h2>
+        {row.session?.card_title ? (
+          <p className="search-desk-preview-card" data-search-preview-card="">{row.session.card_title}</p>
+        ) : null}
       </div>
       <div className="search-desk-preview-matches">
         {body.map((match, index) => (
           <p key={`${match.event_id ?? "session"}-${index}`} data-search-preview-match="">
-            <MarkedText text={match.excerpt} query={query} />
+            <MatchSourceLabel match={match} />
+            <span><MarkedText text={match.excerpt} query={query} /></span>
           </p>
         ))}
       </div>
@@ -64,7 +68,7 @@ export function SearchDeskPreview({
         {source.status === "error" ? <p role="alert">{t("admin.search.sourceError")}</p> : null}
         {source.status === "ready" ? (
           source.text.length > 0
-            ? <p className="search-desk-source-text">{source.text}</p>
+            ? <p className="search-desk-source-text"><MarkedText text={source.text} query={query} /></p>
             : <p>{t("admin.search.sourceEmpty")}</p>
         ) : null}
       </div>

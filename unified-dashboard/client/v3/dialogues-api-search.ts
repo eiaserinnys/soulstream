@@ -166,7 +166,7 @@ export async function searchDeskSampleRoute(
       event: {
         id: Number.isFinite(eventId) ? eventId : 0,
         event_type: "assistant",
-        content: "검색대 원문 보기 표본입니다. 단건 이벤트 조회로 가져온 본문을 미리보기 안에 보여 줍니다.",
+        content: "세션 검색대 원문 보기 표본입니다. 단건 이벤트 조회로 가져온 본문을 미리보기 안에 보여 줍니다.",
       },
     });
   }

@@ -45,6 +45,7 @@ export function DialoguesSamples({
     if (id === "settings" || id.startsWith("persistent-settings-window")) useDashboardStore.getState().setCatalog({ folders: dialoguesFolders, sessions: {} });
     if (id === "search") {
       useDashboardStore.getState().setCatalog({ folders: dialoguesFolders, sessions: {} });
+      useDashboardStore.setState({ selectedFolderId: dialoguesFolders[0]?.id ?? null });
       useSearchSessionStore.setState({
         recentQueries: [...SAMPLE_RECENT_QUERIES],
         recentSessionIds: [...SAMPLE_RECENT_SESSION_IDS],
@@ -230,7 +231,7 @@ export function DialoguesSamples({
         <V3SearchModal
           open
           request={api.request}
-          sessions={[reviewSession]}
+          sessions={[{ ...reviewSession, folderId: dialoguesFolders[0]?.id ?? null }]}
           onOpenChange={openChange}
           onOpenSession={() => done("검색 세션 열기")}
         />

@@ -601,4 +601,104 @@ describe("search desk window", () => {
 
     expect(rowElement(0).textContent).toContain("작업실");
   });
+
+  it("names the source of an expanded match instead of showing its raw event type", async () => {
+    loadStore({
+      query: "재시도",
+      rows: [row("session-a", {
+        title: "기준과 재시도 기록",
+        matches: [
+          { event_id: 1, event_type: "user_message", excerpt: "첫 번째 근거" },
+          { event_id: 2, event_type: "thinking", excerpt: "두 번째 근거" },
+        ],
+      })],
+    });
+    view = renderDesk({ sessions: [summary("session-a", "기준과 재시도 기록")] });
+
+    await click(rowElement(0).querySelector<HTMLButtonElement>('button[aria-label="+1"]')!);
+
+    const text = rowElement(0).textContent ?? "";
+    expect(text).toContain("사고 기록");
+    expect(text).not.toContain("thinking");
+  });
+
+  it("shows the agent and the catalog folder on a recent session row without its node id", async () => {
+    useDashboardStore.getState().setCatalog({
+      folders: [{
+        id: "folder-a",
+        name: "작업실",
+        parentFolderId: null,
+        sortOrder: 0,
+        status: "open",
+        version: 1,
+        archived: false,
+      }],
+      sessions: {},
+    });
+    loadStore({ query: "", recentSessionIds: ["session-b"] });
+    view = renderDesk({
+      sessions: [{
+        ...summary("session-b", "최근 세션"),
+        agentName: "라온빈",
+        nodeId: "node-secret-7f",
+        folderId: "folder-a",
+      }],
+    });
+
+    const recent = document.querySelector<HTMLElement>("[data-search-recent-session]");
+    expect(recent?.textContent).toContain("라온빈");
+    expect(recent?.textContent).toContain("작업실");
+    expect(recent?.textContent).not.toContain("node-secret-7f");
+  });
+
+  it("offers the selected dashboard folder as a chip that sets the folder filter", async () => {
+    useDashboardStore.getState().setCatalog({
+      folders: [{
+        id: "folder-a",
+        name: "작업실",
+        parentFolderId: null,
+        sortOrder: 0,
+        status: "open",
+        version: 1,
+        archived: false,
+      }],
+      sessions: {},
+    });
+    useDashboardStore.setState({ selectedFolderId: "folder-a" });
+    loadStore({ query: "" });
+    view = renderDesk();
+
+    const chip = document.querySelector<HTMLButtonElement>("[data-search-current-folder]");
+    expect(chip).not.toBeNull();
+    expect(chip?.textContent).toContain("작업실");
+
+    await click(chip!);
+
+    expect(useSearchSessionStore.getState().filters.folderId).toBe("folder-a");
+  });
+
+  it("does not open a conversation for an Enter keydown during IME composition", async () => {
+    loadStore({
+      query: "재시도",
+      rows: [row("session-a", {
+        title: "기준과 재시도 기록",
+        matches: [{ event_id: 1, event_type: "user_message", excerpt: "기준을 세운다" }],
+      })],
+    });
+    const onOpenSession = vi.fn(() => true);
+    view = renderDesk({ onOpenSession, sessions: [summary("session-a", "기준과 재시도 기록")] });
+
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(event, "keyCode", { value: 229 });
+    await act(async () => {
+      searchInput().dispatchEvent(event);
+    });
+    await settle();
+
+    expect(onOpenSession).not.toHaveBeenCalled();
+  });
 });

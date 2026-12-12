@@ -278,6 +278,7 @@
     "story": "Story",
     "storyPanel": "Story panel",
     "session": "Session",
+    "sessionName": "Session name",
     "folder": "Folder",
     "expansionError": "Expanded search failed. Existing results are still shown.",
     "retrySearch": "Search failed. Try again.",
@@ -304,6 +305,7 @@
     "folderMatch": "Folder · {{name}}",
     "recents": "Recent searches",
     "recentSessions": "Recent sessions",
+    "currentFolderChip": "Current folder · {{name}}",
     "recentQueryRemove": "Remove recent search: {{query}}",
     "preview": "Search result preview",
     "openConversation": "Open conversation",
@@ -346,6 +348,7 @@
     "results": "{{count}} results",
     "clearQuery": "Clear search",
     "reviewRequired": "Review needed",
+    "archived": "Archived",
     "filterExcluded": "{{label}} excluded"
   },
   "connection": {

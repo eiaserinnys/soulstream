@@ -24,7 +24,8 @@ import { useSearchSessionStore } from "../lib/search-session-store";
 import { EdgeResizer } from "./EdgeResizer";
 import { SearchDeskActiveFilters, SearchDeskFilterControl, cloneDefaultFilters } from "./search/SearchDeskFilters";
 import { SearchDeskPreview, type SourceState } from "./search/SearchDeskPreview";
-import { RecentSessionRow, SearchResultRow } from "./search/SearchDeskRows";
+import { SearchDeskRecents } from "./search/SearchDeskRecents";
+import { SearchResultRow } from "./search/SearchDeskRows";
 import { fetchSessionEventRecord, readSessionEventText } from "./search/search-event";
 import { visibleMatches } from "./search/search-desk-view";
 import { useCompactSearchDesk } from "./search/use-compact-search-desk";
@@ -65,6 +66,7 @@ export function V3SearchModal({
 }: V3SearchModalProps) {
   const { t } = useTranslation();
   const catalog = useDashboardStore((state) => state.catalog);
+  const selectedFolderId = useDashboardStore((state) => state.selectedFolderId);
   const scope = useSearchSessionStore((state) => state.scope);
   const filters = useSearchSessionStore((state) => state.filters);
   const query = useSearchSessionStore((state) => state.query);
@@ -293,6 +295,7 @@ export function V3SearchModal({
   }, [open, showRecents, recentSessionIds, context.rows, knownSessions, supplementSessions]);
   const folderNameOf = (session: SessionSummary | undefined): string | undefined =>
     catalog?.folders.find((folder) => folder.id === session?.folderId)?.name;
+  const currentFolder = catalog?.folders.find((folder) => folder.id === selectedFolderId);
   const showRetention = retentionDays !== null
     && (filters.eventCategories.includes("thinking") || filters.eventCategories.includes("tools"));
 
@@ -312,7 +315,7 @@ export function V3SearchModal({
                 aria-label={t("admin.search.placeholder")}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return;
+                  if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                   if (event.key === "Enter" && selectedRow !== undefined) {
                     event.preventDefault();
                     confirmRow(context.rowIndex, context.matchIndex);
@@ -380,43 +383,17 @@ export function V3SearchModal({
               onScroll={(event) => setDeskScrollTop(event.currentTarget.scrollTop)}
             >
               {showRecents ? (
-                <>
-                  {recentQueries.length > 0 ? (
-                    <section className="search-desk-recents">
-                      <h3>{t("admin.search.recents")}</h3>
-                      <div className="search-desk-recent-queries">
-                        {recentQueries.slice(0, 8).map((term) => (
-                          <span key={term} className="search-desk-recent-query" data-search-recent-query="">
-                            <button type="button" onClick={() => setQuery(term)}>{term}</button>
-                            <button
-                              type="button"
-                              aria-label={t("admin.search.recentQueryRemove", { query: term })}
-                              onClick={() => removeRecentQuery(term)}
-                            >
-                              <X aria-hidden="true" />
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    </section>
-                  ) : null}
-                  {recentSessions.length > 0 ? (
-                    <section className="search-desk-recents" data-search-recent-sessions="">
-                      <h3>{t("admin.search.recentSessions")}</h3>
-                      {recentSessions.map((session, index) => (
-                        <RecentSessionRow
-                          key={session.agentSessionId}
-                          session={session}
-                          index={index}
-                          onOpen={openRecentSession}
-                        />
-                      ))}
-                    </section>
-                  ) : null}
-                  {recentQueries.length === 0 && recentSessions.length === 0 ? (
-                    <p className="search-desk-notice">{t("admin.search.hint")}</p>
-                  ) : null}
-                </>
+                <SearchDeskRecents
+                  recentQueries={recentQueries}
+                  recentSessions={recentSessions}
+                  currentFolder={currentFolder}
+                  folderId={filters.folderId}
+                  folderNameOf={folderNameOf}
+                  onSelectQuery={setQuery}
+                  onRemoveQuery={removeRecentQuery}
+                  onOpenSession={openRecentSession}
+                  onSelectFolder={(folderId) => changeFilters({ folderId })}
+                />
               ) : error !== null ? (
                 <p className="search-desk-notice" role="alert">{t("admin.search.retrySearch")}</p>
               ) : loading && context.rows.length === 0 ? (
@@ -433,6 +410,7 @@ export function V3SearchModal({
                     scope={scope}
                     known={knownSessions.get(row.session_id)}
                     folderName={folderNameOf(knownSessions.get(row.session_id))}
+                    showFolder={filters.folderId === null}
                     active={index === context.rowIndex}
                     selectedMatchIndex={index === context.rowIndex ? context.matchIndex : 0}
                     expanded={expandedSessions.includes(row.session_id)}
