@@ -38,6 +38,7 @@ describe("markdown surface mount inventory", () => {
     expect(inventoryMounts("MarkdownContent")).toEqual([
       "packages/soul-ui/src/components/chat-ui/ChatUiMessage.tsx",
       "packages/soul-ui/src/components/chat/AssistantMessage.tsx",
+      "packages/soul-ui/src/components/chat/SearchOriginalRecord.tsx",
       "packages/soul-ui/src/components/chat/ThinkingMessage.tsx",
       "packages/soul-ui/src/components/chat/UserMessage.tsx",
       "unified-dashboard/client/v3/CardNotes.tsx",
@@ -59,6 +60,7 @@ describe("markdown surface mount inventory", () => {
     const boundedSurfaces = [
       "packages/soul-ui/src/components/chat-ui/ChatUiMessage.tsx",
       "packages/soul-ui/src/components/chat/AssistantMessage.tsx",
+      "packages/soul-ui/src/components/chat/SearchOriginalRecord.tsx",
       "packages/soul-ui/src/components/chat/ThinkingMessage.tsx",
       "packages/soul-ui/src/components/chat/UserMessage.tsx",
       "unified-dashboard/client/v3/ChatUiPartsReviewSample.tsx",
