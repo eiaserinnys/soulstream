@@ -14,17 +14,19 @@ describe("durable card status reminders", () => {
   let now: number;
   const origin = Date.parse("2026-10-03T08:00:00Z");
   const messages = vi.fn<CardDispatcherOptions["sendMessage"]>();
-  const resolveTarget = vi.fn(() => ({ available: false }));
+  const resolveTarget = vi.fn<CardDispatcherOptions["resolveTarget"]>(() => ({ available: false, reason: "unavailable", nodeId: "node", agentId: "agent-q", modelPreset: null }));
+  const launch = vi.fn<CardDispatcherOptions["launch"]>();
   const warn = vi.fn();
   const human = { actorKind: "user" as const, actorSessionId: null };
   const makeDispatcher = () => new CardDispatcher({ defaultNodeId:()=>"node-a", repository: repo, cards: async () => cards,
-    resolveTarget: resolveTarget as never, launch: vi.fn(), notify: vi.fn(), sendMessage: messages, warn,
+    resolveTarget, launch, notify: vi.fn(), sendMessage: messages, warn,
     deliveryExists: async (id: string, acceptedOnly?: boolean) => (await h.sql`SELECT delivery_id FROM session_deliveries WHERE delivery_id=${id}
       AND (${acceptedOnly !== true} OR state IN ('queued','delivered') OR aggregate_state='consumed')`).length > 0,
     abandonDelivery: async () => {},
     now: () => now, systemTimezone: () => "Asia/Seoul" } as CardDispatcherOptions);
   beforeAll(async () => {
     h = await createPagePostgresHarness(); await prepareCardWorkSchema(h); await prepareCardReminderSchema(h);
+    await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('card_dispatch','{"nodeConcurrency":{"default":1}}','migration')`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('f','폴더')`;
     await h.sql`INSERT INTO system_settings(setting_key,value,updated_by)
       VALUES ('card_dispatch','{"nodeConcurrency":{"default":2}}','test') ON CONFLICT (setting_key) DO NOTHING`;
@@ -36,7 +38,7 @@ describe("durable card status reminders", () => {
     await h.sql`TRUNCATE sessions,folder_operations,session_delivery_relation_consumptions RESTART IDENTITY CASCADE`;
     await h.sql`DELETE FROM cards`;
     await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status) VALUES ('root','node','agent-q','running'),('child','node','agent-q','running'),('grand','node','agent-q','running')`;
-    now = origin; resolveTarget.mockReturnValue({ available: false }); warn.mockReset(); messages.mockReset();
+    now = origin; launch.mockReset(); resolveTarget.mockReset(); warn.mockReset(); messages.mockReset();
     messages.mockImplementation(async (sessionId, _text, delivery) => {
       expect(delivery).toMatchObject({ actorKind: "system", actorSessionId: null });
       await h.sql`INSERT INTO session_deliveries(delivery_id,target_session_id,relation_key,intent,source,payload_hash,state,aggregate_state,created_at)
@@ -91,7 +93,7 @@ describe("durable card status reminders", () => {
   it("recovers an interrupted card once and blocks it after a second shutdown", async () => {
     const id = await seed("on_hold", undefined, "interrupted", "killed");
     await h.sql`UPDATE sessions SET termination_detail='node_disconnect_timeout' WHERE session_id='root'`;
-    resolveTarget.mockReturnValue({ available: true });
+    resolveTarget.mockReturnValue({ available: true, reason: null, nodeId: "node", agentId: "agent-q", modelPreset: null });
     await tick();
     expect(messages).not.toHaveBeenCalled();
 
@@ -111,7 +113,7 @@ describe("durable card status reminders", () => {
     await unchanged(id, "running");
     await receipt("root", "interrupted", 0, "killed");
     await h.sql`UPDATE sessions SET termination_detail='shutdown' WHERE session_id='root'`;
-    resolveTarget.mockReturnValue({ available: false });
+    resolveTarget.mockReturnValue({ available: false, reason: "unavailable", nodeId: "node", agentId: "agent-q", modelPreset: null });
     await tick();
     expect(messages).toHaveBeenCalledOnce();
     expect((await cards.getCard(id))!.card.blocked_kind).toBe("no_report");
@@ -225,6 +227,34 @@ describe("durable card status reminders", () => {
     expect(messages).toHaveBeenCalledTimes(1);
     expect(messages.mock.calls[0]![1]).toBe(`[카드 상태 확인] 카드 ${id}는 진행 중인데 담당 세션과 맡긴 작업 세션이 모두 멈췄습니다.`);
     expect(messages.mock.calls[0]![2]!.deliveryId).toContain(":stalled:"); await unchanged(id, "running");
+  });
+  it("blocks an unclaimed dispatch after its worker finishes the stalled reminder turn", async () => {
+    resolveTarget.mockReturnValue({ available: true, reason: null, nodeId: "dispatch-node", agentId: "agent-q", modelPreset: null });
+    launch.mockImplementation(async ({ sessionId, cardId, nodeId, agentId }) => {
+      await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,status)
+        VALUES (${sessionId},${cardId},${nodeId},${agentId},'running')`;
+    });
+    const id = (await cards.createCard({ ...human, folderId: "f", title: "미착수 실행", request: "요청",
+      queue: true, assignee: { kind: "agent", agentId: "agent-q" } })).operation.target_id;
+    await dispatcher.dispatch();
+    expect(warn).not.toHaveBeenCalled();
+    expect((await cards.getCard(id))!.card).toMatchObject({ status: "running", assignee_session_id: null });
+    expect(launch).toHaveBeenCalledOnce();
+    const { sessionId } = launch.mock.calls[0]![0];
+    now = Date.now() + 1000;
+    await receipt(sessionId, "completed", 0);
+    await dispatcher.sessionEnded(sessionId);
+    expect(messages).toHaveBeenCalledTimes(1);
+    expect(messages.mock.calls[0]![1]).toContain("start_card_work");
+    await unchanged(id, "running");
+
+    await consume();
+    now += 1000;
+    await receipt(sessionId, "completed", 0);
+    await dispatcher.sessionEnded(sessionId);
+    expect(messages).toHaveBeenCalledTimes(1);
+    expect((await cards.getCard(id))!.card).toMatchObject({ status: "blocked", blocked_kind: "no_report", assignee_session_id: null });
+    expect(warn).not.toHaveBeenCalled();
   });
   it("blocks an erroring directly assigned root even without sessions.card_id", async () => {
     const id = await seed("running", undefined, "error", "error_aborted");

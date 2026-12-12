@@ -22,6 +22,7 @@ import {
 } from "./dialogues-api-fixtures";
 
 import { assemblyPreviewDocuments, guidesSampleRoute } from "./guides-api";
+import { createArchiveRunFixture } from "./dialogues-api-archive-run";
 import { createPersistentSessionsFixture } from "./persistent-sessions-fixture";
 import type { RecurringJob, RecurringJobRun } from "../lib/recurring-jobs";
 import { reviewFolder } from "./components-review-fixtures";
@@ -78,6 +79,7 @@ export function createDialoguesApi() {
     version: 1,
   };
   let archiveStorage: { value: { activeBackendId: string | null; backends: Record<string, unknown>[] }; version: number } = { value: { activeBackendId: null, backends: [] }, version: 0 };
+  const archiveRun = createArchiveRunFixture(new URLSearchParams(window.location.search).get("archiveRunState") ?? "off");
   let policy = { key: "session_review", sourceAllowlist: ["agent"], version: 1, updatedAt: now, updatedBy: "sample" };
   let dispatch = { version: 1, nodeConcurrency: { default: 2, "sample-node": 1 } };
   let jobs: RecurringJob[] = [
@@ -321,6 +323,20 @@ export function createDialoguesApi() {
         }
         value = archiveStorage;
       }
+    } else if (path === "/api/admin/settings/archive-run" || path === "/api/admin/archive/status") {
+      const runScene = new URLSearchParams(window.location.search).get("archiveRunState") ?? "off";
+      if (method === "GET" && runScene === "loading") await new Promise(resolve => setTimeout(resolve, 5000));
+      if (method === "GET" && runScene === "load-error") return Response.json({ detail: { error: { code: "archive_run_unavailable" } } }, { status: 503 });
+      if (path === "/api/admin/settings/archive-run") {
+        if (method === "PUT" && runScene === "save-conflict") {
+          archiveRun.bumpVersion();
+          return Response.json({ detail: { error: { code: "archive_run_conflict" } } }, { status: 409 });
+        }
+        if (method === "PUT" && runScene === "save-failure") return Response.json({ detail: { error: { code: "archive_run_unavailable" } } }, { status: 503 });
+        if (method === "PUT" && runScene === "save-invalid") return Response.json({ detail: { error: { code: "archive_run_invalid" } } }, { status: 400 });
+        if (method === "PUT") archiveRun.save(body.value);
+        value = archiveRun.read();
+      } else value = archiveRun.status();
     } else if (path === "/api/admin/settings/session-review-policy") {
       if (method === "PUT") policy = { ...policy, sourceAllowlist: body.sourceAllowlist, version: policy.version + 1 };
       value = {

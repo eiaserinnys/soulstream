@@ -176,6 +176,10 @@ export class CardDispatcher {
             termination_detail: facts.rootTerminationDetail, termination_event_id: facts.rootTerminationEventId,
         })) return false;
         const reminder = buildCardStatusReminder(facts, rootEnded);
+        if (facts.unclaimed && !facts.pendingExecution && reminder?.deliveryId.startsWith(`card-reminder:${facts.cardId}:stalled:`)
+            && facts.latestRootDeliveryConsumed && facts.latestRootDeliveryId === reminder.deliveryId) {
+            return await this.blockSilentOwner(facts, "실행 세션이 카드 착수 확인 요청을 받은 뒤에도 담당을 맡지 않고 종료했습니다.");
+        }
         if (reminder && !(await this.options.deliveryExists(reminder.deliveryId))) {
             await this.options.sendMessage(reminder.sessionId, reminder.text, reminder);
             return true;

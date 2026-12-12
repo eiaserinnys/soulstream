@@ -24,6 +24,7 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
       )
       SELECT c.id AS "cardId",c.number AS "cardNumber",c.title AS "cardTitle",c.version AS "cardVersion",
         c.status AS "cardStatus",c.blocked_kind AS "blockedKind",
+        c.assignee_kind='agent' AND c.assignee_session_id IS NULL AS "unclaimed",
         (EXTRACT(EPOCH FROM c.status_changed_at)*1000000)::bigint::text AS "statusEpochUs",
         r.session_id AS "rootSessionId",r.status AS "rootStatus",r.termination_reason AS "rootTerminationReason",
         r.termination_detail AS "rootTerminationDetail", r.termination_event_id AS "rootTerminationEventId",
@@ -68,13 +69,18 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
         EXISTS(SELECT 1 FROM card_execution_requests request WHERE request.card_id=c.id AND request.state='pending') AS "pendingExecution",
         (SELECT receipt.created_at FROM event_ingress_receipts receipt WHERE receipt.session_id=r.session_id
           AND receipt.event_id=r.termination_event_id ORDER BY receipt.created_at DESC LIMIT 1) AS "lastRootTurnEndedAt",
-        (SELECT delivery.delivery_id FROM session_deliveries delivery
+        latest_delivery.delivery_id AS "latestRootDeliveryId",
+        latest_delivery.aggregate_state='consumed' AS "latestRootDeliveryConsumed"
+      FROM cards c JOIN sessions r ON r.session_id=${root}
+      LEFT JOIN LATERAL (
+          SELECT delivery.delivery_id,delivery.aggregate_state FROM session_deliveries delivery
           WHERE delivery.target_session_id=r.session_id
             AND delivery.created_at<=(SELECT receipt.created_at FROM event_ingress_receipts receipt
               WHERE receipt.session_id=r.session_id AND receipt.event_id=r.termination_event_id
               ORDER BY receipt.created_at DESC LIMIT 1)
-          ORDER BY delivery.created_at DESC,delivery.enqueue_sequence DESC LIMIT 1) AS "latestRootDeliveryId"
-      FROM cards c JOIN sessions r ON r.session_id=${root} WHERE c.id=${card.id} AND NOT c.archived`;
+          ORDER BY delivery.created_at DESC,delivery.enqueue_sequence DESC LIMIT 1
+      ) latest_delivery ON TRUE
+      WHERE c.id=${card.id} AND NOT c.archived`;
     if (rows[0]) result.push(rows[0]);
   }
   return result;
