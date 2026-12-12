@@ -14,9 +14,9 @@ vi.mock('./CardCheckItems', async original => {
   const actual = await original<typeof import('./CardCheckItems')>();
   return { CardCheckItems: (props: Parameters<typeof actual.CardCheckItems>[0]) => <Profiler id="list" onRender={() => counts.lists++}><actual.CardCheckItems {...props}/></Profiler> };
 });
-vi.mock('./CardCheckItemRow', async original => {
-  const actual = await original<typeof import('./CardCheckItemRow')>();
-  return { ...actual, CardCheckItemRow: (props: Parameters<typeof actual.CardCheckItemRow>[0]) => <Profiler id={`${props.item.id}`} onRender={() => { counts.rows[props.item.id] = (counts.rows[props.item.id] ?? 0) + 1; }}><actual.CardCheckItemRow {...props}/></Profiler> };
+vi.mock('./chronicle/items/ChronicleItemRow', async original => {
+  const actual = await original<typeof import('./chronicle/items/ChronicleItemRow')>();
+  return { ...actual, ChronicleItemRow: (props: Parameters<typeof actual.ChronicleItemRow>[0]) => <Profiler id={`${props.item.id}`} onRender={() => { counts.rows[props.item.id] = (counts.rows[props.item.id] ?? 0) + 1; }}><actual.ChronicleItemRow {...props}/></Profiler> };
 });
 const card = { ...reviewCard, id: 'a', number: 1, items: reviewCardItems.slice(0, 3) };
 const other = { ...card, id: 'b', number: 2 };

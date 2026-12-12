@@ -5,7 +5,7 @@ import { MarkdownImage } from "@seosoyoung/soul-ui/components/MarkdownImage";
 import { isPlainLeftClick } from "@seosoyoung/soul-ui/components/InternalLinkProvider";
 import type { CardCheckItem, CardItemEvidence } from "@seosoyoung/soul-ui/cards/card-types";
 import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
-import { CardImageViewer, type CardImageSelection } from "./CardImageViewer";
+import { type CardImageSelection } from "./CardImageViewer";
 import { cardAttachmentSelectionFromEvidence } from "./card-attachment-selection";
 import "./v3-card-check-items.css";
 
@@ -57,16 +57,19 @@ export function useCardEvidenceViewer() {
  const [image,setImage]=useState<CardImageSelection|null>(null);
  const [attachments,setAttachments]=useState<readonly ChatAttachmentItem[]>([]);
  const trigger=useRef<HTMLElement|null>(null);
+ const openSelections=useCallback((selection:CardImageSelection,list:readonly ChatAttachmentItem[])=>{
+  trigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  setImage(selection);
+  setAttachments(list);
+ },[]);
  const open=useCallback((item:CardCheckItem,src:string,alt:string,attachment?:ChatAttachmentItem)=>{
   const ordered=[...item.evidence.filter(entry=>entry.type==="image"),...item.evidence.filter(entry=>entry.type!=="image")];
   const selections=ordered.flatMap(entry=>{const value=cardAttachmentSelectionFromEvidence(entry);return value?[value]:[];});
-  trigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-  setImage({src,alt,...(attachment?{attachment}:{})});
-  setAttachments(attachment?selections:[]);
- },[]);
- const close=()=>{
+  openSelections({src,alt,...(attachment?{attachment}:{})},attachment?selections:[]);
+ },[openSelections]);
+ const close=useCallback((restoreFocus=true)=>{
   setImage(null);
-  requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
- };
- return {open,viewer:<CardImageViewer image={image} attachments={attachments} onClose={close}/>};
+  if(restoreFocus)requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
+ },[]);
+ return {open,openSelections,close,image,attachments};
 }

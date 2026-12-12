@@ -2,7 +2,7 @@
 import { act } from "react";
 import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { CardCheckItem, CardItemEvidence } from "@seosoyoung/soul-ui/cards/card-types";
+import type { CardCheckItem, CardItemEvidence, CardItemRevision } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardCheckItems } from "./CardCheckItems";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CardImageViewer } from "./CardImageViewer";
@@ -23,9 +23,13 @@ const idEvidence=(type:CardItemEvidence["type"],url:string,label:string,attachme
  descriptor:{attachment_id:attachmentId,name:"private-name.png",mime_type:type==="image"?"image/png":"application/pdf",byte_size:512,checksum_sha256:null,width:type==="image"?12:null,height:type==="image"?8:null,preview_kind:type==="image"?"image":"info",preview_mime_type:type==="image"?"image/png":null},
  read_context:{type:"card",id:"card-1"},previewUrl,originalUrl,...(availability?{availability}:{}),
 });
-it.each(["todo","doing","reported","changed","fix","confirmed","dropped"] as const)("shows missing capture only for a reported result (%s)",display=>{
- const html=renderToStaticMarkup(<CardCheckItemRow item={item(1,display)} checked={false} pending={false} expanded onConfirmChange={()=>{}} onToggleExpanded={()=>{}} onTargetItem={()=>{}} onOpenImage={()=>{}}/>);
- expect(html.includes("캡처 없음")).toBe(display==="reported"||display==="changed");
+it.each(["todo","doing","reported","changed","fix","confirmed","dropped"] as const)("shows the no-evidence note on rows without evidence (%s)",display=>{
+ const html=renderToStaticMarkup(<CardCheckItemRow item={item(1,display)} checked={false} pending={false} expanded onConfirmChange={()=>{}} onToggleExpanded={()=>{}} onTargetItem={()=>{}} onSelectRevision={()=>{}} onToggleCompare={()=>{}} onOpenEvidence={()=>{}}/>);
+ expect(html.includes("증거 없음")).toBe(true);
+});
+it("hides the no-evidence note once the item has evidence",()=>{
+ const html=renderToStaticMarkup(<CardCheckItemRow item={item(1,"reported",{evidence:[{type:"image",url:"/capture.png",label:"실제 화면"}]})} checked={false} pending={false} expanded onConfirmChange={()=>{}} onToggleExpanded={()=>{}} onTargetItem={()=>{}} onSelectRevision={()=>{}} onToggleCompare={()=>{}} onOpenEvidence={()=>{}}/>);
+ expect(html.includes("증거 없음")).toBe(false);
 });
 it("keeps the notes heading without repeating its tab count",()=>{
  const html=renderToStaticMarkup(<CardNotes brief="요약" notes={[{id:"n",cardId:"c",authorKind:"agent",authorId:"agent-q",sessionId:null,kind:"note",body:"노트",createdAt:"2026-10-05"}]}/>);
@@ -81,7 +85,7 @@ it("opens a server-reopened item outside the original confirmed group for this v
  await act(()=>renderItems(initial));
  await act(()=>renderItems([{...item(1,"changed"),result:"수정된 결과입니다"},...initial.slice(1)]));
  const reopened=container.querySelector('[data-item-id="1"]')!;
- expect(reopened.querySelector('.v3-card-check-item-body')).not.toBeNull();
+ expect(reopened.querySelector('.v3-chronicle-item-body')).not.toBeNull();
  expect(reopened.closest('[data-testid="confirmed-items-group"]')).toBeNull();
  await act(()=>renderItems(initial));
  expect(container.querySelector('[data-item-id="1"]')?.closest('[data-testid="confirmed-items-group"]')).toBeNull();
@@ -95,14 +99,15 @@ it("summarizes the server display values with per-item pending intent",()=>{
  expect(summary.toReviewCount).toBe(1);
 });
 
- it("keeps caveats with results above evidence and labels images without visible captions",async()=>{
+ it("keeps caveats with results above the evidence gallery and labels its pictures",async()=>{
   await act(()=>root.render(<CardCheckItems items={[item(8,"reported",{result:"확인 결과",caveat:"실기기 미확인",evidence:[{type:"image",url:"/capture.png",label:"실제 화면"}]})]} onConfirmChange={vi.fn()} onTargetItem={vi.fn()}/>));
   const row=container.querySelector('[data-item-id="8"]')!;
-  expect(row.querySelector('.v3-card-check-item-foot .v3-card-check-item-caveat')).toBeNull();
-  expect(row.querySelector('.v3-card-check-item-result')!.nextElementSibling?.textContent).toBe("실기기 미확인");
+  expect(row.querySelector('.v3-card-check-item-foot .v3-chronicle-item-caveat-full')).toBeNull();
+  expect(row.querySelector('.v3-chronicle-item-result')!.nextElementSibling?.textContent).toBe("실기기 미확인");
   expect(row.querySelector('figcaption')).toBeNull();
-  expect(row.querySelector('figure')?.getAttribute('title')).toBe('실제 화면');
-  expect(row.querySelector('img')?.getAttribute('alt')).toBe('실제 화면');
+  expect(row.querySelector('.v3-chronicle-evidence-tile')?.getAttribute('title')).toBe('실제 화면');
+  expect(row.querySelector('.v3-chronicle-evidence-tile img')?.getAttribute('alt')).toBe('실제 화면');
+  expect(row.querySelector('.v3-chronicle-evidence-caption')?.textContent).toBe('실제 화면');
   expect(row.querySelector('.v3-card-check-item-foot .v3-card-check-item-meta')).not.toBeNull();
  });
 
@@ -116,9 +121,9 @@ it("frames the handoff and each note separately from the section titles",()=>{
  expect(html).toContain('class="v3-card-note-row v3-card-note-frame"');
 });
 it("does not show missing capture or an empty image block for link-only reported evidence",()=>{
- const html=renderToStaticMarkup(<CardCheckItemRow item={item(1,"reported",{result:"결과",evidence:[{type:"link",url:"/components",label:"증거 링크"}]})} checked={false} pending={false} expanded onConfirmChange={()=>{}} onToggleExpanded={()=>{}} onTargetItem={()=>{}} onOpenImage={()=>{}}/>);
+ const html=renderToStaticMarkup(<CardCheckItemRow item={item(1,"reported",{result:"결과",evidence:[{type:"link",url:"/components",label:"증거 링크"}]})} checked={false} pending={false} expanded onConfirmChange={()=>{}} onToggleExpanded={()=>{}} onTargetItem={()=>{}} onSelectRevision={()=>{}} onToggleCompare={()=>{}} onOpenEvidence={()=>{}}/>);
  const node=document.createElement("div");node.innerHTML=html;
- expect(node.textContent).not.toContain("캡처 없음");expect(node.querySelector('[data-evidence-type="image"]')).toBeNull();expect(node.querySelector('[data-evidence-type="link"] a')).not.toBeNull();
+ expect(node.querySelector('[data-evidence-type="image"]')).toBeNull();expect(node.querySelector('[data-evidence-type="link"] a')).not.toBeNull();
 });
 it.each([["Ctrl",{ctrlKey:true}],["Command",{metaKey:true}]])("keeps the browser default for %s clicks on card-scoped evidence links",async(_name,modifier)=>{
  const preview="/api/attachments/asset-1/content?context_type=card&context_id=card-1";
@@ -140,6 +145,7 @@ it("opens a card-scoped preview in the existing dialog and restores the image tr
   idEvidence("link",original,"원본 파일","image-1",null,original),
  ]})]} onConfirmChange={vi.fn()} onTargetItem={vi.fn()}/>));
  const row=container.querySelector<HTMLElement>('[data-item-id="9"]')!;
+ const trigger=row.querySelector<HTMLButtonElement>('.v3-chronicle-evidence-tile')!;
  const thumbnail=row.querySelector<HTMLImageElement>('[data-evidence-type="image"] img')!;
  expect(thumbnail.getAttribute("src")).toBe(preview);
  expect(row.querySelector<HTMLAnchorElement>('[data-evidence-type="link"] a')?.getAttribute("href")).toBe(original);
@@ -147,13 +153,13 @@ it("opens a card-scoped preview in the existing dialog and restores the image tr
  expect(row.textContent).not.toContain("private-name.png");
  expect(row.textContent).not.toContain("512");
  vi.stubGlobal("requestAnimationFrame",(callback:FrameRequestCallback)=>{callback(0);return 0;});
- thumbnail.focus();
- await act(()=>thumbnail.click());
+ trigger.focus();
+ await act(()=>trigger.click());
  expect(document.body.querySelector<HTMLImageElement>('[role="dialog"] img')?.getAttribute("src")).toBe(preview);
  await act(()=>document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true})));
  expect(document.body.querySelector('[role="dialog"]')).toBeNull();
- expect(document.activeElement).toBe(thumbnail);
- expect(row.querySelector(".v3-card-check-item-title-button")?.getAttribute("aria-expanded")).toBe("true");
+ expect(document.activeElement).toBe(trigger);
+ expect(row.querySelector(".v3-chronicle-item-title")?.getAttribute("aria-expanded")).toBe("true");
 });
 it("shows unavailable evidence in the existing empty-image surface and keeps other proof",async()=>{
  const external="https://example.test/spec";
@@ -230,7 +236,7 @@ it("keeps the caption on a load error and clears the failed state for a new sour
  expect(document.body.querySelector('[role="dialog"] figcaption')?.textContent).toBe("첫 이미지");
 });
 it.each(["todo","doing","fix"] as const)("does not render an empty evidence slot between result and footer (%s)",display=>{
- const html=renderToStaticMarkup(<CardCheckItemRow item={item(1,display,{result:"결과",caveat:display==="fix"?"못 본 것":null})} checked={false} pending={false} expanded onConfirmChange={()=>{}} onToggleExpanded={()=>{}} onTargetItem={()=>{}} onOpenImage={()=>{}}/>);
+ const html=renderToStaticMarkup(<CardCheckItemRow item={item(1,display,{result:"결과",caveat:display==="fix"?"못 본 것":null})} checked={false} pending={false} expanded onConfirmChange={()=>{}} onToggleExpanded={()=>{}} onTargetItem={()=>{}} onSelectRevision={()=>{}} onToggleCompare={()=>{}} onOpenEvidence={()=>{}}/>);
  const node=document.createElement("div");node.innerHTML=html;expect(node.querySelector('[data-evidence-type="image"]')).toBeNull();
 });
 
@@ -264,7 +270,7 @@ it("opens one item's internal evidence in the shared viewer in evidence order",a
  }));
  await act(()=>root.render(<CardCheckItems items={[item(14,"reported",{evidence})]} onConfirmChange={vi.fn()} onTargetItem={vi.fn()}/>));
  const row=container.querySelector<HTMLElement>('[data-item-id="14"]')!;
- const trigger=row.querySelector<HTMLImageElement>('[data-evidence-type="image"] img')!;
+ const trigger=row.querySelector<HTMLButtonElement>('.v3-chronicle-evidence-tile')!;
  trigger.focus();
  await act(()=>trigger.click());
  let viewer=document.body.querySelector<HTMLElement>(".chat-image-viewer-popup")!;
@@ -325,4 +331,82 @@ it("shows the verdict chip only on machine items with a verdict", async () => {
  expect(row(3).querySelector('[data-slot="status-chip"]')).toBeNull();
  expect(row(3).querySelector(".v3-card-check-item-grade")).toBeNull();
  expect(row(1).querySelector(".v3-card-check-item-grade")).not.toBeNull();
+});
+
+const revision=(rev:number,result:string,evidence:CardItemEvidence[]=[]):CardItemRevision=>({rev,result,evidence,verdict:undefined,caveat:null,reportedAt:`2026-10-0${Math.min(rev,9)}T0${Math.min(rev,9)}:00:00Z`});
+const picture=(url:string,label:string):CardItemEvidence=>({type:"image",url,label});
+
+it("chronicle row shows the verdict chip, revision badge, first caveat line and the overflow count",async()=>{
+ const verdict:NonNullable<CardCheckItem["verdict"]>={schema:1,mode:"review",exit_code:0,commit:"a1b2c3d4e5",spec_sha256_match:true,ci:{state:"success",url:"https://example.test/ci"},marks:[],sealed_at:"2026-12-01T00:00:00Z"};
+ const images=Array.from({length:7},(_,index)=>picture(`/cap-${index+1}.png`,`그림 ${index+1}`));
+ const items=[
+  item(1,"reported",{check:"machine",verdict,machinePassed:true,rev:3,result:"3판 결과",evidence:images,revisions:[revision(1,"1판 결과"),revision(2,"2판 결과")],caveat:"실기기 미확인 · 아주 긴 주의 문장이 한 줄로 줄어듭니다"}),
+  item(2,"todo"),
+ ];
+ await act(()=>root.render(<CardCheckItems items={items} onConfirmChange={vi.fn()} onTargetItem={vi.fn()}/>));
+ const row1=container.querySelector<HTMLElement>('[data-item-id="1"]')!;
+ expect(row1.querySelector('[data-slot="status-chip"]')?.textContent).toBe("통과");
+ expect(row1.querySelector(".v3-chronicle-item-rev")?.textContent).toBe("3판");
+ expect(row1.querySelector(".v3-chronicle-item-caveat")?.textContent).toContain("실기기 미확인");
+ expect(row1.querySelector(".v3-chronicle-item-stack-more")?.textContent).toBe("+4");
+ const row2=container.querySelector<HTMLElement>('[data-item-id="2"]')!;
+ expect(row2.textContent).toContain("증거 없음");
+ expect(row2.querySelector(".v3-chronicle-item-stack")).toBeNull();
+});
+
+it("chronicle title click expands results and gallery, and the last two revisions compare",async()=>{
+ const items=[item(1,"reported",{rev:3,result:"3판에서 고친 결과",evidence:[picture("/third.png","셋째 판 그림")],revisions:[
+  revision(1,"1판에서 고친 결과",[picture("/first.png","첫 판 그림")]),
+  revision(2,"2판에서 고친 결과",[picture("/second.png","둘째 판 그림")]),
+ ]})];
+ await act(()=>root.render(<CardCheckItems items={items} onConfirmChange={vi.fn()} onTargetItem={vi.fn()}/>));
+ const row=container.querySelector<HTMLElement>('[data-item-id="1"]')!;
+ const title=row.querySelector<HTMLButtonElement>(".v3-chronicle-item-title")!;
+ await act(()=>title.click());
+ expect(row.textContent).not.toContain("3판에서 고친 결과");
+ await act(()=>title.click());
+ expect(row.querySelector(".v3-chronicle-item-result")?.textContent).toBe("3판에서 고친 결과");
+ expect(row.querySelector(".v3-chronicle-evidence-caption")?.textContent).toBe("셋째 판 그림");
+ const chooseTwo=[...row.querySelectorAll<HTMLButtonElement>(".v3-chronicle-item-revision")].find(button=>button.textContent==="2판")!;
+ await act(()=>chooseTwo.click());
+ expect(row.querySelector(".v3-chronicle-item-result")?.textContent).toBe("2판에서 고친 결과");
+ expect(row.querySelector(".v3-chronicle-evidence-caption")?.textContent).toBe("둘째 판 그림");
+ const compare=[...row.querySelectorAll<HTMLButtonElement>(".v3-chronicle-item-compare")].find(button=>button.textContent?.includes("2판 ⇄ 3판"))!;
+ await act(()=>compare.click());
+ expect(row.querySelector(".v3-chronicle-compare")?.textContent).toContain("2판에서 고친 결과");
+ expect(row.querySelector(".v3-chronicle-compare")?.textContent).toContain("3판에서 고친 결과");
+});
+
+it("chronicle gallery opens the clicked picture in the lightbox, steps with the arrow key and restores focus",async()=>{
+ vi.stubGlobal("requestAnimationFrame",(callback:FrameRequestCallback)=>{callback(0);return 0;});
+ const items=[item(1,"reported",{rev:3,result:"결과",evidence:[picture("/e1.png","첫째 그림"),picture("/e2.png","둘째 그림"),picture("/e3.png","셋째 그림")]})];
+ await act(()=>root.render(<CardCheckItems items={items} onConfirmChange={vi.fn()} onTargetItem={vi.fn()}/>));
+ const row=container.querySelector<HTMLElement>('[data-item-id="1"]')!;
+ const second=row.querySelectorAll<HTMLButtonElement>(".v3-chronicle-evidence-tile")[1]!;
+ second.focus();
+ await act(()=>second.click());
+ let viewer=document.body.querySelector<HTMLElement>(".chat-image-viewer-popup")!;
+ expect(viewer.querySelector(".chat-image-viewer-title")?.textContent).toBe("둘째 그림");
+ expect(viewer.querySelector(".chat-image-viewer-count")?.textContent).toBe("2/3");
+ await act(()=>viewer!.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true,cancelable:true})));
+ viewer=document.body.querySelector<HTMLElement>(".chat-image-viewer-popup")!;
+ expect(viewer.querySelector(".chat-image-viewer-count")?.textContent).toBe("3/3");
+ await act(()=>document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true})));
+ expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+ expect(document.activeElement).toBe(second);
+});
+
+it("chronicle keeps the expanded item and chosen revision when a new revision arrives",async()=>{
+ const draw=(items:CardCheckItem[])=>root.render(<CardCheckItems items={items} onConfirmChange={vi.fn()} onTargetItem={vi.fn()}/>);
+ const revisions=[revision(1,"1판 결과",[picture("/first.png","첫 판 그림")]),revision(2,"2판 결과",[picture("/second.png","둘째 판 그림")])];
+ await act(()=>draw([item(1,"reported",{rev:3,result:"3판 결과",evidence:[picture("/third.png","셋째 판 그림")],revisions})]));
+ const row=container.querySelector<HTMLElement>('[data-item-id="1"]')!;
+ const chooseTwo=[...row.querySelectorAll<HTMLButtonElement>(".v3-chronicle-item-revision")].find(button=>button.textContent==="2판")!;
+ await act(()=>chooseTwo.click());
+ await act(()=>draw([item(1,"reported",{rev:4,result:"4판 결과",evidence:[picture("/fourth.png","넷째 판 그림")],revisions:[...revisions,revision(3,"3판 결과",[picture("/third.png","셋째 판 그림")])]})]));
+ expect(row.querySelector(".v3-chronicle-item-body")).not.toBeNull();
+ expect(row.querySelector(".v3-chronicle-item-result")?.textContent).toBe("2판 결과");
+ expect([...row.querySelectorAll<HTMLButtonElement>(".v3-chronicle-item-revision")].map(button=>button.textContent)).toEqual(["1판","2판","3판","4판"]);
+ const pressed=[...row.querySelectorAll<HTMLButtonElement>(".v3-chronicle-item-revision")].filter(button=>button.getAttribute("aria-pressed")==="true");
+ expect(pressed.map(button=>button.textContent)).toEqual(["2판"]);
 });
