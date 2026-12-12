@@ -174,6 +174,65 @@
         "head": "サイズ確認",
         "get": "読み取り照合",
         "delete": "削除"
+      },
+      "run": {
+        "title": "保管実行の設定",
+        "mode": "実行方法",
+        "modes": {
+          "off": "オフ",
+          "internal": "内蔵スケジュール",
+          "external": "外部呼び出し"
+        },
+        "runAt": "実行時刻",
+        "runAtHint": "インストールのタイムゾーン基準",
+        "retentionDays": "保持日数",
+        "saving": "保存中…",
+        "saved": "設定を保存しました。すぐに適用されます。",
+        "conflict": "他の管理者が保存した最新の設定を読み込みました。入力した値はそのままです。確認してもう一度お試しください。",
+        "invalid": "入力値を確認してください。",
+        "unavailable": "保管実行の設定を利用できません。",
+        "failed": "要求に失敗しました。設定を確認して再試行してください。",
+        "externalGuidance": "外部から呼び出すときは、サーバーのフォルダーで次のコマンドを実行するか管理 API を呼び出します。",
+        "externalCommand": "コマンド",
+        "externalApi": "管理 API",
+        "status": {
+          "title": "保管状況",
+          "running": "実行中",
+          "yes": "はい",
+          "no": "いいえ",
+          "nextRun": "次回実行",
+          "noSchedule": "予定なし",
+          "sessions": "保管したセッション",
+          "compressed": "圧縮容量",
+          "thawed": "再読み込みしたセッション",
+          "count": "{{count}} 件",
+          "lastVerify": "最後の整合性検証",
+          "neverVerified": "まだ検証していません",
+          "noTime": "時刻なし",
+          "verifyStale": "最後の整合性検証から8日以上経過しています。保管ストレージを確認してください。",
+          "recent": "最近の実行",
+          "empty": "保管実行の記録はまだありません",
+          "summary": "保管 {{archived}} · 失敗 {{failed}} · 圧縮 {{size}}",
+          "trigger": {
+            "schedule": "スケジュール",
+            "api": "管理 API",
+            "cli": "コマンドライン"
+          },
+          "state": {
+            "running": "実行中",
+            "succeeded": "成功",
+            "skipped": "スキップ",
+            "failed": "失敗",
+            "interrupted": "中断"
+          },
+          "error": {
+            "storage_disabled": "保管ストレージがオフのため実行しませんでした。",
+            "storage_unavailable": "保管ストレージに接続できませんでした。ストレージ設定を確認してください。",
+            "storage_failed": "保管中にストレージエラーで失敗しました。",
+            "run_failed": "保管実行中にエラーで失敗しました。",
+            "unknown": "保管実行に失敗しました。最近の実行記録を確認してください。"
+          }
+        }
       }
     },
     "bucketHint": "非公開バケット名",

@@ -174,6 +174,65 @@
         "head": "Check size",
         "get": "Compare read",
         "delete": "Delete"
+      },
+      "run": {
+        "title": "Archive run settings",
+        "mode": "Run mode",
+        "modes": {
+          "off": "Off",
+          "internal": "Built-in schedule",
+          "external": "External call"
+        },
+        "runAt": "Run time",
+        "runAtHint": "Installation time zone",
+        "retentionDays": "Retention days",
+        "saving": "Saving…",
+        "saved": "Settings saved. The change applies immediately.",
+        "conflict": "Loaded the latest settings saved by another admin. Your draft was kept. Review and try again.",
+        "invalid": "Check the entered values.",
+        "unavailable": "Archive run settings are unavailable.",
+        "failed": "The request failed. Check the settings and try again.",
+        "externalGuidance": "To trigger runs externally, run the command below on the server or call the admin API.",
+        "externalCommand": "Command",
+        "externalApi": "Admin API",
+        "status": {
+          "title": "Archive status",
+          "running": "Running",
+          "yes": "Yes",
+          "no": "No",
+          "nextRun": "Next run",
+          "noSchedule": "Not scheduled",
+          "sessions": "Archived sessions",
+          "compressed": "Compressed size",
+          "thawed": "Restored sessions",
+          "count": "{{count}}",
+          "lastVerify": "Last integrity check",
+          "neverVerified": "No integrity check yet",
+          "noTime": "No time",
+          "verifyStale": "The last integrity check is more than 8 days old. Check the archive storage.",
+          "recent": "Recent runs",
+          "empty": "No archive runs yet",
+          "summary": "Archived {{archived}} · Failed {{failed}} · Compressed {{size}}",
+          "trigger": {
+            "schedule": "Schedule",
+            "api": "Admin API",
+            "cli": "Command line"
+          },
+          "state": {
+            "running": "Running",
+            "succeeded": "Succeeded",
+            "skipped": "Skipped",
+            "failed": "Failed",
+            "interrupted": "Interrupted"
+          },
+          "error": {
+            "storage_disabled": "Archive storage is disabled, so the run did not proceed.",
+            "storage_unavailable": "Could not reach the archive storage. Check the storage settings.",
+            "storage_failed": "The archive run failed with a storage error.",
+            "run_failed": "The archive run failed with an error.",
+            "unknown": "The archive run failed. Check the recent runs."
+          }
+        }
       }
     },
     "bucketHint": "Private bucket name",

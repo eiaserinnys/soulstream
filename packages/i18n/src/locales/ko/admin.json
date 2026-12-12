@@ -174,6 +174,65 @@
         "head": "크기 확인",
         "get": "읽기 대조",
         "delete": "지우기"
+      },
+      "run": {
+        "title": "보관 실행 설정",
+        "mode": "실행 방식",
+        "modes": {
+          "off": "꺼짐",
+          "internal": "내장 스케줄",
+          "external": "외부 호출"
+        },
+        "runAt": "실행 시각",
+        "runAtHint": "설치 시간대 기준",
+        "retentionDays": "보존일",
+        "saving": "저장 중…",
+        "saved": "설정을 저장했습니다. 바로 적용됩니다.",
+        "conflict": "다른 관리자가 저장한 최신 설정을 불러왔습니다. 입력한 값은 그대로 두었습니다. 다시 확인해 주세요.",
+        "invalid": "입력 값을 확인해 주세요.",
+        "unavailable": "보관 실행 설정을 사용할 수 없습니다.",
+        "failed": "요청에 실패했습니다. 설정을 확인하고 다시 시도해 주세요.",
+        "externalGuidance": "외부에서 호출할 때는 서버 폴더에서 아래 명령을 실행하거나 관리 API를 부릅니다.",
+        "externalCommand": "명령",
+        "externalApi": "관리 API",
+        "status": {
+          "title": "보관 현황",
+          "running": "실행 중",
+          "yes": "예",
+          "no": "아니오",
+          "nextRun": "다음 실행",
+          "noSchedule": "예약 없음",
+          "sessions": "보관한 세션",
+          "compressed": "압축 용량",
+          "thawed": "다시 불러온 세션",
+          "count": "{{count}}개",
+          "lastVerify": "마지막 정합성 검증",
+          "neverVerified": "아직 검증하지 않았습니다",
+          "noTime": "시각 없음",
+          "verifyStale": "마지막 정합성 검증이 8일보다 오래됐습니다. 보관 저장소를 확인해 주세요.",
+          "recent": "최근 실행",
+          "empty": "아직 보관 실행 기록이 없습니다",
+          "summary": "보관 {{archived}} · 실패 {{failed}} · 압축 {{size}}",
+          "trigger": {
+            "schedule": "스케줄",
+            "api": "관리 API",
+            "cli": "명령줄"
+          },
+          "state": {
+            "running": "실행 중",
+            "succeeded": "성공",
+            "skipped": "건너뜀",
+            "failed": "실패",
+            "interrupted": "중단됨"
+          },
+          "error": {
+            "storage_disabled": "보관 저장소가 꺼져 있어 실행하지 않았습니다.",
+            "storage_unavailable": "보관 저장소에 연결하지 못했습니다. 저장소 설정을 확인해 주세요.",
+            "storage_failed": "보관 저장 중 저장소 오류로 실패했습니다.",
+            "run_failed": "보관 실행 중 오류로 실패했습니다.",
+            "unknown": "보관 실행이 실패했습니다. 최근 실행 기록을 확인해 주세요."
+          }
+        }
       }
     },
     "bucketHint": "비공개 버킷 이름",
