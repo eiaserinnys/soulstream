@@ -197,8 +197,8 @@ export const cardTools = {
     inputSchema: { ...scope,title:id,from_comment_id:id,check:cardCheckSchema.optional() },
   }, audience: "internal" },
   report_card_item: { name: "report_card_item", config: {
-    description: "담당 항목을 doing, done, dropped로 알립니다. 끝나거나 빼면 result에 결과나 까닭 한 줄(80자까지)을 쓰고 evidence에 캡처와 링크를 넷까지 답니다(설명 40자까지). 못 본 것은 caveat(60자까지)에 적습니다. 사용자가 확인한 항목을 고칠 때는 reopen_reason(80자까지)이 필요합니다. 커밋, 경로, URL 같은 식별자는 노트에 적습니다.",
-    inputSchema: { ...scope,item_id:itemId,state:z.enum(["doing","done","dropped"]),result:shortCardText("result").optional(),evidence:z.array(itemEvidence).optional(),caveat:shortCardText("caveat").optional(),reopen_reason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional(),expected_version:knownCardVersion },
+    description: "담당 항목을 doing, done, dropped로 알립니다. 끝나거나 빼면 result에 결과나 까닭 한 줄(80자까지)을 쓰고 evidence에 캡처와 링크를 넷까지 답니다(설명 40자까지). 못 본 것은 caveat(60자까지)에 적습니다. 사용자가 확인한 항목을 고칠 때는 reopen_reason(80자까지)이 필요합니다. 눈으로 보는 항목(eye, taste)을 증거 없이 완료하거나 직전과 같은 증거로 다시 완료할 때는 no_new_evidence_reason(80자까지)에 까닭을 한 줄로 적습니다. 커밋, 경로, URL 같은 식별자는 노트에 적습니다.",
+    inputSchema: { ...scope,item_id:itemId,state:z.enum(["doing","done","dropped"]),result:shortCardText("result").optional(),evidence:z.array(itemEvidence).optional(),caveat:shortCardText("caveat").optional(),reopen_reason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional(),no_new_evidence_reason:z.string().max(80, "no_new_evidence_reason은 80자까지입니다").describe("새 증거 없이 완료를 다시 보고하는 까닭 한 줄. 80자까지").optional(),expected_version:knownCardVersion },
   }, audience: "internal" },
   update_card_now: { name: "update_card_now", config: {
     description: "담당 카드의 지금 한 줄과 누구 차례인지를 고쳐 씁니다. now와 ask는 각각 60자까지이며 식별자를 넣지 않습니다. turn=user면 ask에 사용자가 볼 것을 적으세요. 실행 중에는 턴을 끝내기 전에 현재와 맞춥니다. 검수를 요청했거나 완료, 취소, 보류한 카드는 다시 맞추지 않고 턴을 끝냅니다. 검수 대기 카드에는 ask만 바뀌고 지금 한 줄은 버려지며, 완료·취소·보류 카드에는 거부됩니다.",
