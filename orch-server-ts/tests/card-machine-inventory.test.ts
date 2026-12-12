@@ -4,10 +4,10 @@ import { cardDecisionMachine } from '../src/cards/state/card_decision_machine.js
 import { CARD_FACT_VALUES } from '../src/cards/state/card_decision_facts.js';
 import { CARD_STATE_COLUMNS } from '../src/cards/state/card_columns.js';
 import { stateColumnsAssignedByDirectSql, setsCardsDynamically } from './card-sql-write-scan.js';
-import { CARD_DECISION_SOURCES, CARD_RUNTIME_SQL_WRITERS, CARD_COMMAND_ENTRANCES, CARD_COMMAND_CALLERS, CARD_RUNTIME_DECISION_CALLS, CARD_RUNTIME_DECISION_IMPORTERS } from '../src/cards/state/card_decision_inventory.js';
+import { CARD_COMMAND_SOURCES, CARD_RUNTIME_SQL_WRITERS, CARD_COMMAND_ENTRANCES, CARD_COMMAND_CALLERS, CARD_RUNTIME_DECISION_CALLS, CARD_RUNTIME_DECISION_IMPORTERS } from '../src/cards/state/card_decision_inventory.js';
 it('pins every command to an existing operational function',async()=>{
- expect(Object.keys(CARD_DECISION_SOURCES).sort()).toEqual(Object.keys(CARD_FACT_VALUES).sort());
- for(const [file,name] of Object.values(CARD_DECISION_SOURCES))expect(await readFile(new URL(`../src/${file}`,import.meta.url),'utf8')).toMatch(new RegExp(`\\b${name}\\b`));
+ expect(Object.keys(CARD_COMMAND_SOURCES).sort()).toEqual(Object.keys(CARD_FACT_VALUES).sort());
+ for(const [file,name] of Object.values(CARD_COMMAND_SOURCES))expect(await readFile(new URL(`../src/${file}`,import.meta.url),'utf8')).toMatch(new RegExp(`\\b${name}\\b`));
  expect(CARD_RUNTIME_SQL_WRITERS).toHaveLength(4);
  expect(CARD_COMMAND_CALLERS.CREATE).toContain('cards/card_control_plane_service.ts#createCardTx');
  expect(CARD_COMMAND_CALLERS.ADD_COMMENT).toContain('cards/card_control_plane_service.ts#addCommentTx');
@@ -49,7 +49,7 @@ it('keeps world transition memoization valid for static symbolic actions',()=>{
  expect(node.entry).toEqual([]);expect(node.exit).toEqual([]);
  expect(node.always??[]).toEqual([]);
  for(const transitions of Object.values(node.on))for(const t of transitions){
- expect(t.meta?.sources).toEqual(CARD_DECISION_SOURCES[t.eventType as keyof typeof CARD_DECISION_SOURCES]);
+ expect(t.meta?.sources).toEqual(CARD_COMMAND_SOURCES[t.eventType as keyof typeof CARD_COMMAND_SOURCES]);
  for(const action of t.actions as any[])expect(typeof action.params).not.toBe('function');
  }
  Object.values(node.states).forEach(visit);

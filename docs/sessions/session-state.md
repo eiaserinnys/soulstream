@@ -874,13 +874,10 @@ state "한도 재개 예약" as sessionReservation {
 | src/cards/card_change_notification.ts | 2 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_control_plane_service.ts | 1 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_dispatch_repository.ts | 0 | 0 | 8 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
-| src/cards/card_dispatch_runtime.ts | 4 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
+| src/cards/card_dispatch_runtime.ts | 3 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_dispatcher.ts | 9 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_execution_service.ts | 4 | 2 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_interruption_recovery.ts | 1 | 0 | 0 | 자동 재개 직전에 카드가 여전히 진행 중인지 확인한다. |
-| src/cards/card_orchestration_coordinator.ts | 1 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
-| src/cards/card_orchestration_repository.ts | 1 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
-| src/cards/card_orchestration_workers.ts | 0 | 1 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_status_reminder_repository.ts | 0 | 0 | 4 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_status_reminder.ts | 1 | 1 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_work_dispatch_service.ts | 1 | 1 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
@@ -956,7 +953,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/usage/session_statistics_usage_candidates.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/usage_summary_service.ts | 5 | 0 | 0 | 공급자 오류·사용 상태. |
 
-파일 88개, 비교 95줄, 목록 28줄, SQL 66줄이다.
+파일 85개, 비교 92줄, 목록 27줄, SQL 66줄이다.
 
 ## 다시 만들기
 

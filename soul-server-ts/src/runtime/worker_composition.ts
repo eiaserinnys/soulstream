@@ -54,7 +54,6 @@ import { composeWorkerUpstreamAdapter, createBroadcasterSend } from "./worker_up
 import { buildMcpServerOptions } from "./mcp_server_options.js";
 import { composeWorktreeService, composeWorktreeSweeper, resolveWorktreeWorkspace } from "./worktree_runtime_composition.js";
 import { listActiveTaskWorkspaceDirs } from "./task_active_workspace_dirs.js";
-import { composePurposeDecisionRunner, composeWorkerAdmissionAuthorizer } from "../card-orchestration/runtime_composition.js";
 export type { WorkerComposition, WorkerCompositionParams } from "./worker_composition_types.js";
 export async function composeWorkerRuntime(params: WorkerCompositionParams): Promise<WorkerComposition> {
   const { env, logger, agentRegistry, mcpConfigService, codexCliPath, antigravityCliPath, agentProfileSource } = params;
@@ -392,17 +391,6 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
       runnerProcess,
       runnerRecoveryCoordinator,
       runnerRegistrationScanCache,
-      authorizeOrchestrationWorker: composeWorkerAdmissionAuthorizer(orchProxyConfig, env.SOULSTREAM_NODE_ID),
-      decisionRunner: composePurposeDecisionRunner({
-        nodeId: env.SOULSTREAM_NODE_ID, logger, taskManager, persistence, modelCatalog,
-        sessionMutations, orch: orchProxyConfig, agentRegistry, agentProfileSource,
-        atom: { enabled: Boolean(env.ATOM_ENABLED), serverUrl: env.ATOM_SERVER_URL ?? "", apiKey: env.ATOM_API_KEY ?? "" },
-        settings: { claudeAuthTokenPath: env.CLAUDE_AUTH_TOKEN_PATH,
-          claudeExecutable: env.CARD_DECISION_CLAUDE_EXECUTABLE_PATH,
-          dockerImage: env.CARD_DECISION_DOCKER_IMAGE,
-          codexBinaryPath: env.CARD_DECISION_CODEX_BINARY_PATH,
-          timeoutMs: env.CARD_DECISION_TIMEOUT_MS },
-      }),
     });
     agentProfileSource?.subscribe?.(() => {
       void upstreamAdapter?.reannounceAgentCatalog().catch((err: unknown) => {

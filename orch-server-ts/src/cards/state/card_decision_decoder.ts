@@ -1,13 +1,13 @@
 import { stateValueToColumns } from './card_state_value.js';
 import { createCardBindingResolver, decodeCardWriteIntent, type CardBindingValues, type CardWriteStep } from './card_write_intent.js';
 import type { CardDecision } from './card_decision.js';
-import { CARD_DECISION_SPREAD_KEYS } from './card_columns.js';
+import { CARD_COMMAND_SPREAD_KEYS } from './card_columns.js';
 declare const decoded:unique symbol;
 /** Only decodeCardDecision creates one; the brand keeps hand-built writes out of the decision patch. */
 export interface DecodedCardWrite {readonly [decoded]:true;stage:string;kind:CardWriteStep['kind'];fields:Record<string,unknown>}
 function spread(name:'control'|'assignment',value:unknown):Record<string,unknown>|undefined {
  if(value===undefined)return undefined;
- const allowed:readonly string[]=CARD_DECISION_SPREAD_KEYS[name];
+ const allowed:readonly string[]=CARD_COMMAND_SPREAD_KEYS[name];
  for(const key of Object.keys(value as Record<string,unknown>))if(!allowed.includes(key))throw new Error(`Card decision ${name} spread cannot carry ${key}`);
  return value as Record<string,unknown>;
 }

@@ -6,10 +6,6 @@ import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.j
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
 import { CardDispatcher } from "../src/cards/card_dispatcher.js";
-import { CardOrchestrationRepository } from "../src/cards/card_orchestration_repository.js";
-import { CardOrchestrationCoordinator } from "../src/cards/card_orchestration_coordinator.js";
-import { readCardOrchestrationSettings } from "../src/cards/card_orchestration_settings.js";
-import { resolveCardSessionTarget } from "../src/cards/card_session_target.js";
 import { selectNodeForSessionCreate } from "../src/session/session_create_node_selector.js";
 
 // Disposable DB, real card mutations, session relations and canonical ingress receipts.
@@ -40,7 +36,6 @@ describe("only the current assignee's quota termination blocks a card", () => {
     await h.sql`DELETE FROM folder_operations`;
     await h.sql`DELETE FROM cards`;
     await h.sql`DELETE FROM sessions`;
-    await h.sql`UPDATE system_settings SET value=jsonb_set(value,'{enabled}','false') WHERE setting_key='card_orchestration'`;
     await h.sql`UPDATE system_settings SET value='{"nodeConcurrency":{"default":2}}' WHERE setting_key='card_dispatch'`;
     available = false;
     sendMessage.mockClear(); launch.mockClear(); warn.mockClear();
@@ -127,34 +122,6 @@ describe("only the current assignee's quota termination blocks a card", () => {
     expect(select).toHaveBeenLastCalledWith(expect.objectContaining({node_id:"node",assignee_agent_id:"worker"}),"model");
     expect(sendMessage).toHaveBeenCalledWith("owner",expect.stringContaining("한도가 풀려"));
     expect(launch).not.toHaveBeenCalled();
-    expect(warn).not.toHaveBeenCalled();
-  });
-  it("coordinator recovery admits the limited owner rather than the newest child", async () => {
-    const id = await make(); await ended("owner", "limit_hit"); await child(id); await ended("child", "limit_hit");
-    await h.sql`UPDATE system_settings SET value=jsonb_set(value,'{enabled}','true') WHERE setting_key='card_orchestration'`;
-    const orchestration = new CardOrchestrationRepository(async () => createFolderContentSqlAdapter(h.liveSql));
-    const judge = { agentId: "judge", nodeId: "node", modelPreset: "judge-model", minimumRemainingPercent: 15 };
-    const card = (await cards.getCard(id))!.card;
-    const run = (await orchestration.claim({ inputHash: id, policyVersion: 1,
-      snapshot: [{ cardId: id, cardVersion: card.version, folderName: "한도", card }], target: judge }))!;
-    await orchestration.prepareLaunch(run);
-    await orchestration.decide(run, { decisions: [{ cardId: id, cardVersion: card.version, action: "run", reason: "재개" }] }, 1, "revision");
-    // Coordinator restart reclaims the durable decided run.
-    await h.sql`UPDATE card_orchestration_runs SET lease_expires_at=NOW()-INTERVAL '1 second' WHERE id=${run.id}`;
-    available = true;
-    const coordinator = new CardOrchestrationCoordinator({ repository: orchestration, dispatch: repo, cards: async () => cards,
-      settings: async () => readCardOrchestrationSettings(createFolderContentSqlAdapter(h.liveSql)), resolveTarget: target,
-      resolveSessionTarget: async card => {
-        const resolved = await resolveCardSessionTarget(card, id => repo.ownerSession(id), () => ({ available, reason: null }));
-        return { nodeId: resolved.nodeId ?? "", agentId: resolved.agentId ?? "", modelPreset: resolved.modelPreset ?? null,
-          sessionId: resolved.sessionId ?? undefined, available: resolved.available, reason: resolved.reason };
-      },
-      selectOrchestrator: async () => ({ candidate: judge, reason: null, instructionsRevision: "revision" }),
-      ensureFolder: async () => "limit-folder", launchDecision: async () => {}, launchWorker: launch, sendMessage, warn });
-    await coordinator.kick();
-    const rows = await h.sql`SELECT session_id,input FROM card_orchestration_dispatches WHERE card_id=${id}`;
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ session_id: "owner", input: { resume: true, priorTerminationEventId: (await repo.session("owner"))!.termination_event_id } });
     expect(warn).not.toHaveBeenCalled();
   });
 });

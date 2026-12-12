@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AGENT_BACKENDS, AGENT_CONTEXT_SCOPES, AGENT_DEDICATED_PURPOSES, type OverrideField } from '../../../../../packages/wire-schema/src/agent_profile';
+import { AGENT_BACKENDS, AGENT_CONTEXT_SCOPES, type OverrideField } from '../../../../../packages/wire-schema/src/agent_profile';
 import { SettingsField, SettingsFormGroup, SettingsInput } from '../SettingsFormParts';
 import { SettingsOptionRow, useSettingsPickerHeight } from '../SettingsOptionRow';
 import { SettingsSection } from '../SettingsSection';
@@ -41,7 +41,6 @@ export function AgentExecutionTab({ scopes }: { scopes: AgentScopes }) {
       {field('context_scope', 'contextScope', <SettingsSegmentedControl id="agent-context-scope" value={draft.context_scope ?? 'unset'}
         options={['unset', ...AGENT_CONTEXT_SCOPES].map(value => ({ value, label: value === 'unset' ? unset : value }))}
         onChange={value => editor.change({ context_scope: value === 'unset' ? null : value })}/>)}
-      {choice('dedicated_purpose', 'dedicatedPurpose', draft.dedicated_purpose, AGENT_DEDICATED_PURPOSES, dedicated_purpose => editor.change({ dedicated_purpose }))}
     </SettingsFormGroup>
     <SettingsFormGroup>
       {flag('claude_auto_memory_enabled', 'agent-auto-memory', 'autoMemory', draft.claude_auto_memory_enabled, claude_auto_memory_enabled => editor.change({ claude_auto_memory_enabled }))}

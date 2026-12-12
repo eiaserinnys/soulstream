@@ -35,7 +35,5 @@ export function createUpstreamCommandDispatcher(input: {
     mcpPreviewContext: deps.mcpPreviewContext,
     contextPreviewAtom: deps.contextPreviewAtom,
     listRunningSessionIds: input.listRunningSessionIds,
-    decisionRunner: deps.decisionRunner,
-    authorizeOrchestrationWorker: deps.authorizeOrchestrationWorker,
   });
 }

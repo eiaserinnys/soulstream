@@ -174,7 +174,7 @@ describe("interrupted card recovery", () => {
     expect(sendMessage).toHaveBeenCalledOnce();
     expect(setCardStatus).not.toHaveBeenCalled();
     expect(sendMessage).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining("Continue the assigned card"),
-      undefined, expect.objectContaining({ deliveryId: "card-interruption-recovery:card-1:session-1" }));
+      expect.objectContaining({ deliveryId: "card-interruption-recovery:card-1:session-1" }));
   });
 
   it("blocks a failed recovery even after the recovered turn updates the card", async () => {

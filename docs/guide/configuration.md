@@ -150,7 +150,6 @@ They also get the default agent set that goes with the default instructions. `in
 |---|---|---|---|
 | `seosoyoung` | general agent | always | Linux, Windows |
 | `seosoyoung-pas` | default persistent session agent | always | Linux, Windows |
-| `card-orchestrator` | card assignment decisions | `claude` is selected | Linux, Windows |
 | `card-lead` | lead of code cards | `claude` is selected and its instructions are loaded | Linux |
 | `researcher`, `builder`, `delivery` | delegation helpers | their instructions are loaded | Linux |
 

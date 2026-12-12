@@ -74,9 +74,9 @@ describe("card MCP contract", () => {
     expect(h.entries.get("start_card_work")!.config.inputSchema).not.toHaveProperty("execution");
     expect(h.entries.get("start_card_work")!.config.inputSchema).not.toHaveProperty("turnId");
   });
-  it("denies a purpose execution or missing runtime identity before HTTP", async () => {
+  it("denies a missing runtime identity before HTTP", async () => {
     const fetch=vi.fn();vi.stubGlobal("fetch",fetch);
-    for (const task of [undefined,{executionRegistration:{registrationId:"reg",executionCommandId:"cmd"},orchestrationPurpose:{type:"card_orchestration_decision"}}]) {
+    for (const task of [undefined,{}]) {
       expect((await harness(task).call("start_card_work",{card_id:"card-1",expected_version:3,idempotency_key:"denied"})).isError).toBe(true);
     }
     expect(fetch).not.toHaveBeenCalled();

@@ -4,7 +4,6 @@ import { expect, it, vi } from "vitest";
 import { CardDispatchTab } from "./CardDispatchTab";
 import type { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
-vi.mock("./CardOrchestrationSettingsForm",()=>({CardOrchestrationSettingsForm:()=>null}));
 
 it("선행 설정을 읽고 두 스위치와 동시 실행 상한을 함께 저장한다",async()=>{
  enableReactAct();
@@ -36,7 +35,7 @@ it("라벨 글자를 눌러도 스위치가 바뀌고 보조 문구는 같은 �
   expect(switchOf("검수 대기도 끝난 것으로 친다").getAttribute("aria-checked")).toBe("true");
   await act(()=>{labelText("풀린 카드를 바로 시작한다").click();});
   expect(switchOf("풀린 카드를 바로 시작한다").getAttribute("aria-checked")).toBe("true");
-  const help=labelText("선행 카드가 끝나면 실행 상한과 대기 순서와 상관없이 서버가 그 카드를 바로 시작한다. 중앙 카드 배정이 켜져 있으면 쓰이지 않는다.");
+  const help=labelText("선행 카드가 끝나면 실행 상한과 대기 순서와 상관없이 서버가 그 카드를 바로 시작한다.");
   expect(help.closest("label")).toBe(switchOf("풀린 카드를 바로 시작한다").closest("label"));
   expect(element.querySelector("label.text-sm")).not.toBeNull();
  } finally {await act(()=>root.unmount());element.remove();vi.unstubAllGlobals();}

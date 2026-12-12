@@ -40,7 +40,6 @@ export type CreateRecurringSessionInput = {
   readonly attachmentIds?: readonly string[];
   readonly attachmentPaths?: readonly string[];
   readonly attachmentBindings?: readonly AttachmentPathBinding[];
-  readonly orchestrationAdmission?:{runId:string;executionToken:string;cardId:string};
 };
 
 export class RecurringSessionCreateError extends Error {
@@ -109,7 +108,6 @@ export async function createRecurringSession(
       : {}),
     ...(input.cardId ? {cardId:input.cardId} : {}),
 
-    ...(input.orchestrationAdmission?{orchestrationAdmission:input.orchestrationAdmission}:{}),
     caller_info: { ...input.callerInfo },
   };
   if (input.modelPresetFallbacks?.length && options.modelPresetAvailability) {

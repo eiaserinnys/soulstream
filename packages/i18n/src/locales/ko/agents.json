@@ -45,7 +45,6 @@
       "model": "모델",
       "maxTurns": "최대 턴",
       "contextScope": "컨텍스트 범위",
-      "dedicatedPurpose": "전용 목적",
       "autoMemory": "자동 메모리",
       "trustedExecution": "신뢰 실행 필요",
       "on": "켬",

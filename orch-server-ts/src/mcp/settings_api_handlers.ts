@@ -1,4 +1,3 @@
-import { ORCHESTRATION_DECISION_PURPOSE } from "@soulstream/wire-schema/card-orchestration";
 import { errorResult, jsonResult, settingsApiTools } from "@soulstream/mcp-contract";
 import type { McpToolHandler } from "./types.js";
 
@@ -17,10 +16,6 @@ export const settingsApiHandlers = {
       || /^\/api\/agent-profiles(?:\/|$)/.test(pathname);
     if (!allowed || pathname !== normalized || pathname.includes("//") || decoded.includes("//")
       || decoded.includes("..") || decoded.includes("\\") || path.includes("#")) return errorResult("Settings API path is not allowed");
-    if (["/api/settings/card-orchestration", "/api/admin/settings/persistent-defaults", "/api/admin/settings/model-catalog"].includes(decoded)) {
-      const caller = await options.cardOrchestration.resolveCaller(context.callerSessionId.trim());
-      if (caller?.purpose === ORCHESTRATION_DECISION_PURPOSE) return errorResult("Decision sessions cannot access these settings");
-    }
     const response = await options.app.inject({ method: args.method as "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: path,
       headers: { authorization: `Bearer ${options.authBearerToken}`, "x-soulstream-agent-session-id": context.callerSessionId.trim(), ...(args.body === undefined ? {} : { "content-type": "application/json" }) },
       ...(args.body === undefined ? {} : { payload: JSON.stringify(args.body) }) });

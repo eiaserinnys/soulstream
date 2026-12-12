@@ -45,7 +45,6 @@
       "model": "モデル",
       "maxTurns": "最大ターン",
       "contextScope": "コンテキスト範囲",
-      "dedicatedPurpose": "専用目的",
       "autoMemory": "自動メモリ",
       "trustedExecution": "信頼された実行が必要",
       "on": "オン",

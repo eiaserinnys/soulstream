@@ -7,7 +7,6 @@ import { registerMcpHostRoutes } from "../src/mcp/mcp_host_routes.js";
 import { OwnedAgentService } from "../src/owned-agents/service.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
 
-const policy = { enabled: true, candidates: [], usageMaxAgeMs: 300000, sessionFolderId: null, systemFolderParentId: null };
 function setup() {
   const app = Fastify();
   const resolveSessionOwner = async (id: string) => id === "ownerless" ? null : { ownerEmail: "user@example.com", callerInfo: {} };
@@ -19,14 +18,12 @@ function setup() {
   const setAgentBindings = vi.fn(async (_id, body) => ({ current_revision: 3, result: [body] }));
   registerMcpCentralRoutes(app, { provider, service: { setAgentBindings } as never });
   const putDefaults = vi.fn(async input => input);
-  const putPolicy = vi.fn(async input => ({ ...input, version: 2 }));
   const repo = { registerExisting: vi.fn(async (ownerEmail, name) => ({ id: "key", agentId: "a", createdAt: "now", lastUsedAt: null, revokedAt: null,
     agent: { id: "a", ownerEmail, name, enabled: true, createdAt: "now", updatedAt: "now" } })) };
   const ownedAgents = new OwnedAgentService(repo as never, async email => ({ email, isAdmin: false }) as never, "existing-token");
-  const resolveCaller = async (id: string) => ({ ownerEmail: "user@example.com", purpose: id === "decision" ? "card_orchestration_decision" : null });
+  const resolveCaller = async (_id: string) => ({ ownerEmail: "user@example.com" });
   const opts = { authBearerToken: "token", nodeCredentials: null, environment: "test", resolveSessionOwner, ownedAgents,
-    persistentDefaults: { resolveCaller, isAdminEmail: () => false, service: { get: async () => ({}), put: putDefaults } },
-    cardOrchestration: { ...provider, resolveCaller, get: async () => ({}), put: putPolicy, validateFolder: async () => true } } as unknown as McpHostOptions;
+    persistentDefaults: { resolveCaller, isAdminEmail: () => false, service: { get: async () => ({}), put: putDefaults } } } as unknown as McpHostOptions;
   app.get("/api/admin/settings/model-catalog", async () => ({ allowed: true }));
   const getProfile = vi.fn(async () => ({ agent_id: "agent-a" }));
   const putProfile = vi.fn(async (body: unknown) => body);
@@ -35,7 +32,7 @@ function setup() {
   registerMcpHostRoutes(app, opts);
   const call = async (name: string, args: object, caller_session_id: string | null = "user") => (await app.inject({ method: "POST", url: `/api/mcp/host/${name}`,
     headers: { authorization: "Bearer token" }, payload: { args, context: { principal: "internal", caller_session_id, node_id: "node" } } })).json();
-  return { app, call, setAgentBindings, putDefaults, putPolicy, repo, getProfile, putProfile };
+  return { app, call, setAgentBindings, putDefaults, repo, getProfile, putProfile };
 }
 describe("agent settings access", () => {
   it("writes and reads settings for an ownerless session while denying a non-admin browser", async () => {
@@ -58,9 +55,7 @@ describe("agent settings access", () => {
         expect((await call("call_settings_api", { method: "GET", path })).isError).toBe(true);
       }
       expect((await call("call_settings_api", { method: "GET", path: "/api/settings/card-dispatch" }, null)).isError).toBe(true);
-      expect((await call("call_settings_api", { method: "GET", path: "/api/settings/card-orchestration" }, "decision")).isError).toBe(true);
       expect((await call("call_settings_api", { method: "GET", path: "/api/admin/settings/model-catalog" })).isError).not.toBe(true);
-      expect((await call("call_settings_api", { method: "GET", path: "/api/admin/settings/model-catalog" }, "decision")).isError).toBe(true);
     } finally { await app.close(); }
   });
   it("forwards central agent profile reads and writes to the app", async () => {
@@ -78,12 +73,10 @@ describe("agent settings access", () => {
     } finally { await app.close(); }
   });
   it("permits the existing internal tools for a non-admin owner", async () => {
-    const { app, call, putDefaults, putPolicy, repo } = setup();
+    const { app, call, putDefaults, repo } = setup();
     try {
       expect((await call("update_persistent_session_defaults", { value: { model_preset: "p", fallback_models: [] }, expectedVersion: 1 })).isError).not.toBe(true);
       expect(putDefaults).toHaveBeenCalledWith(expect.objectContaining({ updatedBy: "user@example.com" }));
-      expect((await call("update_card_orchestration_settings", { policy, expectedVersion: 1 })).isError).not.toBe(true);
-      expect(putPolicy).toHaveBeenCalledWith(expect.objectContaining({ updatedBy: "user@example.com" }));
       expect((await call("register_existing_mcp_agent", {})).isError).not.toBe(true);
       expect(repo.registerExisting).toHaveBeenCalledWith("user@example.com", expect.any(String), expect.any(String));
     } finally { await app.close(); }

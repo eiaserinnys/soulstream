@@ -221,8 +221,6 @@ const AgentAliasSchema = z.union([
 /**
  * 실행 가능한 에이전트 프로필 스키마.
  */
-export const ORCHESTRATION_PURPOSE_TYPE = "card_orchestration_decision" as const;
-export const DedicatedPurposeSchema = z.enum([ORCHESTRATION_PURPOSE_TYPE]);
 export const ContextScopeSchema = z.enum(["full", "focused", "minimal"]);
 
 export const AgentProfileSchema = z.object({
@@ -252,7 +250,6 @@ export const AgentProfileSchema = z.object({
    * 폴더 프롬프트는 그대로 남는다.
    */
   context_scope: ContextScopeSchema.optional(),
-  dedicated_purpose: DedicatedPurposeSchema.nullable().optional(),
   /** Claude 전용. false면 자동 기억(MEMORY.md)을 읽지도 쓰지도 않는다. 없으면 SDK 기본. */
   claude_auto_memory_enabled: z.boolean().optional(),
   /** true면 Linux에서 상자 밖(trusted_execution) 프리셋으로만 세션을 만든다. 하니엘과 볼트 토큰을 읽어야 하는 프로필(배달원)용. */
@@ -293,7 +290,6 @@ export const AgentProfileExecutionFields = {
   max_turns: AgentProfileSchema.shape.max_turns.unwrap().nullable().optional(),
   context_scope: AgentProfileSchema.shape.context_scope.unwrap().nullable().optional(),
   always_load_tools: AgentProfileSchema.shape.always_load_tools.unwrap().nullable().optional(),
-  dedicated_purpose: DedicatedPurposeSchema.nullable().optional(),
   claude_auto_memory_enabled: AgentProfileSchema.shape.claude_auto_memory_enabled.unwrap().nullable().optional(),
   requires_trusted_execution: AgentProfileSchema.shape.requires_trusted_execution.unwrap().nullable().optional(),
   env: AgentProfileSchema.shape.env.unwrap().nullable().optional(),
@@ -307,7 +303,6 @@ export const AgentProfileNodeOverridesSchema = z.object({
   backend: AgentProfileSchema.shape.backend.optional(),
   max_turns: AgentProfileSchema.shape.max_turns,
   context_scope: AgentProfileSchema.shape.context_scope,
-  dedicated_purpose: DedicatedPurposeSchema.optional(),
   claude_auto_memory_enabled: AgentProfileSchema.shape.claude_auto_memory_enabled,
   requires_trusted_execution: AgentProfileSchema.shape.requires_trusted_execution,
   claude_permission_mode: AgentProfileSchema.shape.claude_permission_mode,

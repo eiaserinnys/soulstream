@@ -17,7 +17,6 @@ import {
 } from "../attachments/card_attachment_source_import.js";
 import { AttachmentReadError, normalizeAttachmentLegacyPath } from "../attachments/attachment_read_service.js";
 import { createLiveAttachmentReadRepository } from "../runtime/live_attachment_read_repository.js";
-import { resolveCardSessionTarget } from "./card_session_target.js";
 import { resolveCardTarget } from "./card_target_resolution.js";
 import { cardChangeDeliveryRegistration, cardChangeIntervenePayload, sendCardChangeOnce } from "./card_change_delivery.js";
 import { registerSessionDelivery } from "../control_plane/repositories/session_delivery_relation_repository.js";
@@ -49,16 +48,7 @@ import {
   readCardDispatchSettings,
   updateCardDispatchSettings,
 } from "./card_dispatch_settings.js";
-import { CardOrchestrationRepository } from "./card_orchestration_repository.js";
-import { CardOrchestrationCoordinator } from "./card_orchestration_coordinator.js";
 import { CARD_LAUNCH_CALLER_FIELD } from "../system/session_review_policy.js";
-import {
-  readCardOrchestrationSettings,
-  updateCardOrchestrationSettings,
-} from "./card_orchestration_settings.js";
-import { strictOrchestrationUsage } from "./orchestration_usage.js";
-import type { UsageSummarySnapshot } from "../usage/usage_summary_service.js";
-import type { OrchestrationCandidate } from "@soulstream/wire-schema/card-orchestration";
 import { CardWorkDispatchService, type DispatchWorkActor } from "./card_work_dispatch_service.js";
 import { canonicalWorkErrorDeliveryId, recordConfirmedErrorTx } from "./card_work_error_delivery.js";
 import type { RepositorySql } from "./control_plane/card_types.js";
@@ -86,13 +76,6 @@ export async function createCardDispatchRuntime(options: {
   onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>;
   corsAllowedOrigins?: readonly string[];
   onFolderHeaderUpdated: () => Promise<void>;
-  usageSnapshot: () => UsageSummarySnapshot;
-  ensureSystemFolder: (input: {
-    reservedId: string;
-    parentFolderId: string | null;
-    idempotencyKey: string;
-  }) => Promise<void>;
-  validateFolder: (id: string, ownerEmail: string) => Promise<boolean>;
   resolveSessionOwner: SessionOwnerResolver;
   findUserByEmail: DashboardUserRepository["findUserByEmail"];
   attachmentImport?: {
@@ -245,10 +228,9 @@ export async function createCardDispatchRuntime(options: {
         },
       );
     },
-    sendMessage: async (sessionId, text, admission?:{runId:string;executionToken:string;cardId:string;deliveryId?:string}, changeDelivery?:import("./card_change_notification.js").CardChangeDelivery, attachments?:readonly CardAttachment[]) => {
+    sendMessage: async (sessionId, text, changeDelivery?:import("./card_change_notification.js").CardChangeDelivery, attachments?:readonly CardAttachment[]) => {
       const parsed = changeDelivery ? cardChangeIntervenePayload(sessionId, text, changeDelivery) : intervenePayload(sessionId, {
         text,
-        ...(admission?.deliveryId ? {delivery_id:admission.deliveryId,delivery_intent:"durable_next_turn",source:"card_orchestration",relation_key:admission.deliveryId,completion_id:admission.deliveryId} : {}),
         caller_info: { source: "system" },
       });
       if (!parsed.ok) throw new Error(parsed.message);
@@ -265,7 +247,7 @@ export async function createCardDispatchRuntime(options: {
         ...(admittedAttachments?.attachment_bindings.length ? { attachment_bindings: admittedAttachments.attachment_bindings } : {}),
       };
       const send = async (payload: typeof parsed.value) => {
-        const routed = await options.router.routeExistingSessionPendingCommand({...payload,...(admission?{orchestrationAdmission:admission}:{})});
+        const routed = await options.router.routeExistingSessionPendingCommand(payload);
         return options.bridge.sendPendingCommand(routed);
       };
       if (changeDelivery) {
@@ -294,160 +276,7 @@ export async function createCardDispatchRuntime(options: {
     },
     notify: (input) => options.notifier.notifyCard(input),
   };
-  const orchestrationRepository = new CardOrchestrationRepository(resolveSql);
-  const orchestrationSettings = async () =>
-    readCardOrchestrationSettings(await resolveSql());
-  const selectOrchestrator = async (
-    candidates: readonly OrchestrationCandidate[],
-  ) => {
-    const reasons: string[] = [];
-    for (const candidate of candidates) {
-      try {
-        options.router.selectNodeForCreate({
-          nodeId: candidate.nodeId,
-          profileId: candidate.agentId,
-          modelPresetId: candidate.modelPreset,
-        });
-        const preset = options.availability.resolveStaticForNode(
-          candidate.nodeId,
-          candidate.modelPreset,
-        );
-        const usage = strictOrchestrationUsage(
-          candidate.nodeId,
-          preset,
-          options.usageSnapshot(),
-          new Date(),
-          candidate.minimumRemainingPercent,
-        );
-        if (usage.available) {
-          const response = await options.bridge.sendPendingCommand(
-            options.router.createSession({
-              type: "prepare_card_orchestration_decision",
-              nodeId: candidate.nodeId,
-              profile: candidate.agentId,
-              model_preset: candidate.modelPreset,
-            }),
-          );
-          if (
-            response.status === "ready" &&
-            typeof response.instructionsRevision === "string"
-          )
-            return {
-              candidate,
-              reason: null,
-              instructionsRevision: response.instructionsRevision,
-            };
-          reasons.push(
-            `${candidate.modelPreset}: ${String(response.reason ?? response.message ?? "decision_preparation_unavailable")}`,
-          );
-          continue;
-        }
-        reasons.push(`${candidate.modelPreset}: ${usage.reason}`);
-      } catch (error) {
-        reasons.push(`${candidate.modelPreset}: ${String(error)}`);
-      }
-    }
-    return {
-      candidate: null,
-      reason: reasons.join("; ") || "no_orchestrator_candidates",
-    };
-  };
-  const coordinator = new CardOrchestrationCoordinator({
-    repository: orchestrationRepository,
-    cards: serviceProvider,
-    dispatch: legacyOptions.repository,
-    settings: orchestrationSettings,
-    resolveTarget: legacyOptions.resolveTarget,
-    resolveSessionTarget:async card=>{
-      const resolved=await resolveCardSessionTarget(card,id=>legacyOptions.repository.ownerSession(id),identity=>{
-        try {
-          options.router.selectNodeForCreate({nodeId:identity.nodeId,profileId:identity.agentId,modelPresetId:identity.modelPreset});
-          const preset=options.availability.resolveStaticForNode(identity.nodeId,identity.modelPreset);
-          return strictOrchestrationUsage(identity.nodeId,preset,options.usageSnapshot(),new Date(),15);
-        } catch(error) {return {available:false,reason:String(error)};}
-      });
-      return {nodeId:resolved.nodeId??"",agentId:resolved.agentId??"",modelPreset:resolved.modelPreset??null,available:resolved.available,reason:resolved.reason,
-        ...(resolved.sessionId?{sessionId:resolved.sessionId,capacityClaimed:(await legacyOptions.repository.capacitySessionIds()).has(resolved.sessionId)}:{})};
-    },
-    selectOrchestrator,
-    ensureFolder: async (settings) => {
-      const explicit = settings.policy.sessionFolderId;
-      if (explicit) {
-        if (!(await options.validateFolder(explicit, settings.updatedBy)))
-          throw new Error("Explicit folder missing, archived or inaccessible");
-        return explicit;
-      }
-      const reservation = await orchestrationRepository.reserveFolder(
-        settings.policy.systemFolderParentId,
-      );
-      if (reservation.resolved_folder_id) {
-        if (
-          !(await options.validateFolder(
-            reservation.resolved_folder_id,
-            settings.updatedBy,
-          ))
-        )
-          throw new Error(
-            "Resolved system folder missing, archived or inaccessible",
-          );
-        return reservation.resolved_folder_id;
-      }
-      const id = reservation.provision_id!;
-      const parentId = reservation.provision_request!.parentFolderId;
-      if (
-        parentId &&
-        !(await options.validateFolder(parentId, settings.updatedBy))
-      )
-        throw new Error(
-          "System folder parent missing, archived or inaccessible",
-        );
-      await options.ensureSystemFolder({
-        reservedId: id,
-        parentFolderId: parentId,
-        idempotencyKey: `card-orchestration-folder:${id}`,
-      });
-      await orchestrationRepository.publishFolder(id);
-      return id;
-    },
-    launchDecision: async ({
-      run,
-      folderId,
-      prompt,
-      outputSchema,
-      instructionsRevision,
-    }) => {
-      const response = await options.bridge.sendPendingCommand(
-        options.router.createSession({
-          type: "create_card_orchestration_decision",
-          agentSessionId: run.session_id,
-          runId: run.id,
-          leaseToken: run.execution_token,
-          nodeId: run.target.nodeId,
-          profile: run.target.agentId,
-          model_preset: run.target.modelPreset,
-          folderId,
-          prompt,
-          outputSchema,
-          instructionsRevision: instructionsRevision ?? "server-compile",
-        }),
-      );
-      if (response.status === "error" || response.type === "error")
-        throw new Error(String(response.message ?? response.code));
-      return response;
-    },
-    launchWorker: legacyOptions.launch,
-    sendMessage: legacyOptions.sendMessage,
-    warn: options.warn,
-  });
-  dispatcher = new CardDispatcher({
-    ...legacyOptions,
-    orchestration: {
-      enabled: () => orchestrationRepository.enabled(),
-      kick: () => coordinator.kick(),
-      ownsSession: (id) => orchestrationRepository.ownsSession(id),
-      decisionEnded: (id) => coordinator.decisionEnded(id),
-    },
-  });
+  dispatcher = new CardDispatcher({ ...legacyOptions });
   const sendWorkDelivery = async (row: SessionDeliveryRow): Promise<void> => {
     const parsed = sessionDeliveryInterventionPayload(row);
     if (!parsed.ok) throw new Error(parsed.message);
@@ -635,24 +464,6 @@ export async function createCardDispatchRuntime(options: {
     sendWorkDelivery,
     kickPendingWorkForNode,
     kickCanonicalWorkError,
-    authorizeWorker:(input:Parameters<CardOrchestrationRepository["authorizeWorker"]>[0])=>orchestrationRepository.authorizeWorker(input),
-    authorizeDecision: (
-      input: Parameters<CardOrchestrationRepository["authorize"]>[0],
-    ) => orchestrationRepository.authorize(input),
-    orchestrationSettingsRoutes: {
-      get: orchestrationSettings,
-      put: async (
-        input: Parameters<typeof updateCardOrchestrationSettings>[1],
-      ) => {
-        const result = await updateCardOrchestrationSettings(
-          await resolveSql(),
-          input,
-        );
-        void dispatcher.dispatch();
-        return result;
-      },
-      readStatus: () => orchestrationRepository.status(),
-    },
     settingsRoutes: {
       ...options.admin,
       get: async () => readCardDispatchSettings(await resolveSql()),

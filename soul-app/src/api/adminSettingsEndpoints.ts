@@ -1,4 +1,3 @@
-import type { OrchestrationPolicy, OrchestrationSettings } from '../../../packages/wire-schema/src/card_orchestration';
 import type { PersistentModelSelection } from '../../../packages/wire-schema/src/persistent_session_settings';
 import type { SummarySettingsValue } from '../../../packages/wire-schema/src/summary_settings';
 import type { ApiRequestContext } from './clientCore';
@@ -16,11 +15,6 @@ export interface CardDispatchValue {
 }
 export type CardDispatchSettings = Pick<CardDispatchValue, 'nodeConcurrency'> & Partial<CardDispatchValue> & { version: number };
 
-export interface CardOrchestrationPayload {
-  settings: OrchestrationSettings;
-  status?: { state?: string; reason?: string | null };
-}
-
 export function createAdminSettingsEndpoints({ base, authFetch, readJson }: ApiRequestContext) {
   const read = <T>(path: string, op: string): Promise<T> =>
     authFetch(`${base}${path}`).then((response) => readJson<T>(response, op));
@@ -30,7 +24,6 @@ export function createAdminSettingsEndpoints({ base, authFetch, readJson }: ApiR
   const defaults = '/api/admin/settings/persistent-defaults';
   const summaries = '/api/admin/settings/summaries';
   const dispatch = '/api/settings/card-dispatch';
-  const orchestration = '/api/settings/card-orchestration';
   return {
     getPersistentDefaults: () => read<PersistentDefaultsPayload>(defaults, 'getPersistentDefaults'),
     updatePersistentDefaults: (input: { value: PersistentDefaultsValue; expectedVersion: number }) =>
@@ -41,8 +34,5 @@ export function createAdminSettingsEndpoints({ base, authFetch, readJson }: ApiR
     getCardDispatchSettings: () => read<{ settings: CardDispatchSettings }>(dispatch, 'getCardDispatchSettings'),
     updateCardDispatchSettings: (input: CardDispatchValue & { expectedVersion: number }) =>
       write<{ settings: CardDispatchSettings }>(dispatch, 'updateCardDispatchSettings', input),
-    getCardOrchestrationSettings: () => read<CardOrchestrationPayload>(orchestration, 'getCardOrchestrationSettings'),
-    updateCardOrchestrationSettings: (input: { expectedVersion: number; policy: OrchestrationPolicy }) =>
-      write<CardOrchestrationPayload>(orchestration, 'updateCardOrchestrationSettings', input),
   };
 }

@@ -104,9 +104,8 @@ describe("dependencies of started cards", () => {
     expect(sendMessage).not.toHaveBeenCalled();
     await release(c);
     expect(sendMessage).toHaveBeenCalledOnce();
-    const [sessionId, text, admission, delivery] = sendMessage.mock.calls[0]!;
+    const [sessionId, text, delivery] = sendMessage.mock.calls[0]!;
     expect(sessionId).toBe("owner");
-    expect(admission).toBeUndefined();
     expect(text).toEqual(expect.stringMatching(/^\[선행 카드 완료\]/));
     expect(delivery).toMatchObject({ deliveryId: `card-dependencies-met:${a}:${[b, c].sort().join(",")}`, actorKind: "system", actorSessionId: null });
     expect(warn).not.toHaveBeenCalled();

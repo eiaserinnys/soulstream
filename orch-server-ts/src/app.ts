@@ -26,8 +26,6 @@ import { registerMcpHostRoutes } from "./mcp/mcp_host_routes.js";
 import type { McpHostOptions } from "./mcp/types.js";
 import type { DeliveryLookupHostOptions } from "./mcp/delivery_handlers.js";
 import { registerDeliveryRoutes, type DeliveryRouteOptions } from "./session/delivery_routes.js";
-import { registerCardOrchestrationRoutes, type CardOrchestrationRouteOptions } from "./cards/card_orchestration_routes.js";
-import { registerCardOrchestrationDecisionRoutes, type CardOrchestrationDecisionRouteOptions } from "./cards/card_orchestration_decision_routes.js";
 import { registerArchiveStorageRoutes, type ArchiveStorageProvider } from "./admin/archive_storage_routes.js";
 import { registerR2SettingsRoutes, type R2SettingsProvider } from "./admin/r2_settings_routes.js";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -258,8 +256,6 @@ export type CreateAppOptions = {
   summarySettingsRoutes?: SummarySettingsRoutes;
   coordinatorSettingsRoutes?: CoordinatorSettingsRouteOptions;
   cardDispatchSettingsRoutes?:CardDispatchSettingsRouteOptions;
-  cardOrchestrationRoutes?:CardOrchestrationRouteOptions;
-  cardOrchestrationDecisionRoutes?:CardOrchestrationDecisionRouteOptions;
   nodeClaudeAuthRoutes?: NodeClaudeAuthRouteOptions;
   nodeGitSetupRoutes?: NodeGitSetupRouteOptions;
   claudeCentralRoutes?: ClaudeCentralRouteOptions;
@@ -314,7 +310,7 @@ export type CreateAppOptions = {
   externalAccessPublicRoutes?: ExternalAccessPublicRouteOptions;
   resolveSessionOwner?: McpHostOptions["resolveSessionOwner"];
   externalEvents?: import("./external_events/service.js").ExternalEventsService;
-  mcpHostRoutes?: Omit<McpHostOptions, "recurringJobs" | "cardOrchestration" | "cluster"> & { cluster: Omit<McpHostOptions["cluster"], "logger"> } & Partial<Pick<McpHostOptions, "recurringJobs" | "cardOrchestration">>;
+  mcpHostRoutes?: Omit<McpHostOptions, "recurringJobs" | "cluster"> & { cluster: Omit<McpHostOptions["cluster"], "logger"> } & Partial<Pick<McpHostOptions, "recurringJobs">>;
   persistenceHostRoutes?: PersistenceHostRouteOptions;
   persistentContextRoutes?: PersistentContextHostRouteOptions;
   usageSummaryRoutes?: UsageSummaryRouteOptions;
@@ -424,7 +420,6 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     } } : {}),
     cluster: { ...options.mcpHostRoutes.cluster, logger: app.log },
     recurringJobs: options.recurringJobHostRoutes ?? options.mcpHostRoutes.recurringJobs!,
-    cardOrchestration: options.cardOrchestrationRoutes ?? options.mcpHostRoutes.cardOrchestration!,
     ...(options.pageYjsRoutes ? { pages: { service: options.pageYjsRoutes.createService(app.log), logger: app.log } } : {}),
     ...(options.skillGuidesRoutes ? { skillLintReport: options.skillGuidesRoutes.store } : {}),
     ...(options.mcpHostRoutes.skills ? { skills: { ...options.mcpHostRoutes.skills, logger: app.log } } : {}),
@@ -530,8 +525,6 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.summarySettingsRoutes) registerSummarySettingsRoutes(app, options.summarySettingsRoutes);
   if (options.coordinatorSettingsRoutes) registerCoordinatorSettingsRoutes(app, options.coordinatorSettingsRoutes);
   if (options.cardDispatchSettingsRoutes) registerCardDispatchSettingsRoutes(app,options.cardDispatchSettingsRoutes);
-  if (options.cardOrchestrationRoutes) registerCardOrchestrationRoutes(app,options.cardOrchestrationRoutes);
-  if (options.cardOrchestrationDecisionRoutes) registerCardOrchestrationDecisionRoutes(app,options.cardOrchestrationDecisionRoutes);
   if (options.folderRoutes !== undefined) {
     registerFolderRoutes(app, {
       ...options.folderRoutes,

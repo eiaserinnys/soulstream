@@ -127,9 +127,6 @@ describe("card work runtime and internal MCP integration", () => {
       broadcaster: { append: () => undefined } as never,
       warn,
       onFolderHeaderUpdated: async () => undefined,
-      usageSnapshot: () => ({}) as never,
-      ensureSystemFolder: async () => undefined,
-      validateFolder: async () => true,
       resolveSessionOwner: async () => null,
       findUserByEmail: async () => null,
     });

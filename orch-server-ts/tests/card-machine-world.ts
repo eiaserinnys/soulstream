@@ -6,7 +6,6 @@ import { prepareCardWorkSchema, appendCardEventTx, recordWorkReceipt } from "./c
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardExecutionService } from "../src/cards/card_execution_service.js";
-import { CardOrchestrationRepository } from "../src/cards/card_orchestration_repository.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
 import { CardDispatcher } from "../src/cards/card_dispatcher.js";
 import type { CardStatus } from "@soulstream/wire-schema";
@@ -101,9 +100,7 @@ export async function createCardMachineWorld() {
       case "START_ADMITTED_WORK":{
         const d=(await h.sql`SELECT * FROM card_orchestration_dispatches WHERE card_id=${cardId} AND state='admitted'`)[0]!;
         await h.sql`UPDATE system_settings SET value='{"enabled":true}' WHERE setting_key='card_orchestration'`;
-        await h.sql`UPDATE card_orchestration_dispatches SET state='launching' WHERE card_id=${cardId}`;
-        const orchestration=new CardOrchestrationRepository(async()=>sql);
-        expect(await orchestration.authorizeWorker({runId:d.run_id,sessionId:d.session_id,executionToken:d.launch_token,nodeId:d.node_id,cardId})).toBe(true);
+        await h.sql`UPDATE card_orchestration_dispatches SET state='launching',launch_accepted=TRUE,updated_at=NOW() WHERE card_id=${cardId}`;
         await h.sql`UPDATE sessions SET card_id=${cardId} WHERE session_id=${d.session_id}`;
         await recordWorkReceipt(h,d.session_id,"running",execution);
         await cards.startCardWork({actorKind:"agent",actorSessionId:d.session_id,cardId,execution});

@@ -236,43 +236,6 @@ exports[`cluster MCP roundtrip > preserves get recurring > result 1`] = `
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves get settings > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves get settings > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves get settings > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"settings\\": {\\n    \\"key\\": \\"card_orchestration\\",\\n    \\"policy\\": {\\n      \\"enabled\\": false,\\n      \\"candidates\\": [\\n        {\\n          \\"agentId\\": \\"agent-q\\",\\n          \\"nodeId\\": \\"node-a\\",\\n          \\"modelPreset\\": \\"sol\\",\\n          \\"minimumRemainingPercent\\": 15\\n        }\\n      ],\\n      \\"usageMaxAgeMs\\": 300000,\\n      \\"sessionFolderId\\": null,\\n      \\"systemFolderParentId\\": null\\n    },\\n    \\"version\\": 1,\\n    \\"updatedAt\\": \\"<time>\\",\\n    \\"updatedBy\\": \\"owner@example.com\\"\\n  }\\n}"
-    }
-  ],
-  "structuredContent": {
-    "settings": {
-      "key": "card_orchestration",
-      "policy": {
-        "enabled": false,
-        "candidates": [
-          {
-            "agentId": "agent-q",
-            "nodeId": "node-a",
-            "modelPreset": "sol",
-            "minimumRemainingPercent": 15
-          }
-        ],
-        "usageMaxAgeMs": 300000,
-        "sessionFolderId": null,
-        "systemFolderParentId": null
-      },
-      "version": 1,
-      "updatedAt": "<time>",
-      "updatedBy": "owner@example.com"
-    }
-  }
-}"
-`;
-
 exports[`cluster MCP roundtrip > preserves get_recurring_job absent resource > node commands 1`] = `"[]"`;
 
 exports[`cluster MCP roundtrip > preserves get_recurring_job absent resource > recurring actors 1`] = `"[]"`;
@@ -1448,119 +1411,6 @@ exports[`cluster MCP roundtrip > preserves run_recurring_job absent resource > r
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves settings decision > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves settings decision > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves settings decision > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "403: Decision sessions cannot access card orchestration settings"
-    }
-  ],
-  "structuredContent": {
-    "error": "403: Decision sessions cannot access card orchestration settings"
-  },
-  "isError": true
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves settings mismatch > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves settings mismatch > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves settings mismatch > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "caller_session_id must match the authenticated request session header"
-    }
-  ],
-  "structuredContent": {
-    "error": "caller_session_id must match the authenticated request session header"
-  },
-  "isError": true
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves settings no session > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves settings no session > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves settings no session > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "A trusted persisted caller session is required"
-    }
-  ],
-  "structuredContent": {
-    "error": "A trusted persisted caller session is required"
-  },
-  "isError": true
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves settings non-admin > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves settings non-admin > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves settings non-admin > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"settings\\": {\\n    \\"key\\": \\"card_orchestration\\",\\n    \\"policy\\": {\\n      \\"enabled\\": false,\\n      \\"candidates\\": [\\n        {\\n          \\"agentId\\": \\"agent-q\\",\\n          \\"nodeId\\": \\"node-a\\",\\n          \\"modelPreset\\": \\"sol\\",\\n          \\"minimumRemainingPercent\\": 15\\n        }\\n      ],\\n      \\"usageMaxAgeMs\\": 300000,\\n      \\"sessionFolderId\\": null,\\n      \\"systemFolderParentId\\": null\\n    },\\n    \\"version\\": 1,\\n    \\"updatedAt\\": \\"<time>\\",\\n    \\"updatedBy\\": \\"owner@example.com\\"\\n  }\\n}"
-    }
-  ],
-  "structuredContent": {
-    "settings": {
-      "key": "card_orchestration",
-      "policy": {
-        "enabled": false,
-        "candidates": [
-          {
-            "agentId": "agent-q",
-            "nodeId": "node-a",
-            "modelPreset": "sol",
-            "minimumRemainingPercent": 15
-          }
-        ],
-        "usageMaxAgeMs": 300000,
-        "sessionFolderId": null,
-        "systemFolderParentId": null
-      },
-      "version": 1,
-      "updatedAt": "<time>",
-      "updatedBy": "owner@example.com"
-    }
-  }
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves settings version > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves settings version > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves settings version > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "CARD_ORCHESTRATION_VERSION_CONFLICT: Settings version changed"
-    }
-  ],
-  "structuredContent": {
-    "error": "CARD_ORCHESTRATION_VERSION_CONFLICT: Settings version changed"
-  },
-  "isError": true
-}"
-`;
-
 exports[`cluster MCP roundtrip > preserves unavailable transport for create_remote_agent_session {"node_id":"node-a","agent_id":"agent-q","model_preset":"sol","prompt":"수행"} {} > result 1`] = `
 "{
   "content": [
@@ -1571,51 +1421,6 @@ exports[`cluster MCP roundtrip > preserves unavailable transport for create_remo
   ],
   "structuredContent": {
     "error": "multi-node not configured"
-  },
-  "isError": true
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves unavailable transport for get_card_orchestration_settings {"caller_session_id":"other"} {"callerSessionId":"caller"} > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "caller_session_id must match the authenticated request session header"
-    }
-  ],
-  "structuredContent": {
-    "error": "caller_session_id must match the authenticated request session header"
-  },
-  "isError": true
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves unavailable transport for get_card_orchestration_settings {} {"callerSessionId":"caller"} > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "Orchestrator is not configured"
-    }
-  ],
-  "structuredContent": {
-    "error": "Orchestrator is not configured"
-  },
-  "isError": true
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves unavailable transport for get_card_orchestration_settings {} {} > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "A trusted persisted caller session is required"
-    }
-  ],
-  "structuredContent": {
-    "error": "A trusted persisted caller session is required"
   },
   "isError": true
 }"
@@ -1726,43 +1531,6 @@ exports[`cluster MCP roundtrip > preserves update recurring > result 1`] = `
       "version": 2,
       "created_at": "<time>",
       "updated_at": "<time>"
-    }
-  }
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves update settings > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves update settings > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves update settings > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"settings\\": {\\n    \\"key\\": \\"card_orchestration\\",\\n    \\"policy\\": {\\n      \\"enabled\\": false,\\n      \\"candidates\\": [\\n        {\\n          \\"agentId\\": \\"agent-q\\",\\n          \\"nodeId\\": \\"node-a\\",\\n          \\"modelPreset\\": \\"sol\\",\\n          \\"minimumRemainingPercent\\": 15\\n        }\\n      ],\\n      \\"usageMaxAgeMs\\": 300000,\\n      \\"sessionFolderId\\": null,\\n      \\"systemFolderParentId\\": null\\n    },\\n    \\"version\\": 2,\\n    \\"updatedAt\\": \\"<time>\\",\\n    \\"updatedBy\\": \\"owner@example.com\\"\\n  }\\n}"
-    }
-  ],
-  "structuredContent": {
-    "settings": {
-      "key": "card_orchestration",
-      "policy": {
-        "enabled": false,
-        "candidates": [
-          {
-            "agentId": "agent-q",
-            "nodeId": "node-a",
-            "modelPreset": "sol",
-            "minimumRemainingPercent": 15
-          }
-        ],
-        "usageMaxAgeMs": 300000,
-        "sessionFolderId": null,
-        "systemFolderParentId": null
-      },
-      "version": 2,
-      "updatedAt": "<time>",
-      "updatedBy": "owner@example.com"
     }
   }
 }"

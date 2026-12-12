@@ -20,7 +20,7 @@ describe("card question answer kinds and delivery to the current assignee", () =
     getCard: (cardId: string, input: CardMcpGetInput, allowedFolderIds: readonly string[] | null) => Promise<Record<string, any>>;
   };
   const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director" };
-  const messages = vi.fn(async (_sessionId: string, _text: string, _admission?: unknown,
+  const messages = vi.fn(async (_sessionId: string, _text: string,
     _delivery?: { deliveryId: string }) => {});
   const warn = vi.fn();
   let sequence = 0;
@@ -266,7 +266,7 @@ describe("card question answer kinds and delivery to the current assignee", () =
       expect(messages.mock.calls[0]![0]).toBe("old-fallback");
       expect(messages.mock.calls[0]![1]).toBe(answerNotice(
         "담당 없음", fallbackCard, fallbackQuestion, ["고른 안: 진행", "덧붙임: 없음"], "실행 중", "어느 쪽?"));
-      expect(messages.mock.calls[0]![3]).toMatchObject({
+      expect(messages.mock.calls[0]![2]).toMatchObject({
         deliveryId: expect.stringMatching(new RegExp(`^card:${fallbackCard}:answer:[^:]+:old-fallback$`)),
       });
       expect(String((await sql<{ session_id: string }[]>`SELECT session_id FROM card_questions WHERE id=${fallbackQuestion}`)[0]!.session_id))

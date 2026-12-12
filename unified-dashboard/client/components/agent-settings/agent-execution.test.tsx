@@ -14,7 +14,7 @@ const executionProfile = {
   default_preset: "preset-a", aliases: [], has_portrait: false, portrait: null, version: 7,
   created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
   backend: "claude", model: "model-a", max_turns: 12, context_scope: "full",
-  dedicated_purpose: "card_orchestration_decision", claude_auto_memory_enabled: true,
+  claude_auto_memory_enabled: true,
   requires_trusted_execution: false,
   node_bindings: [{ node_id: "node-a", workspace_dir: "/workspace/a" }, { node_id: "node-b", workspace_dir: "/workspace/b" }],
   env: { KEY: "value" }, mcp_profile: "profile-a", agents_sdk: { entry_agent: "agent-a" },
@@ -47,7 +47,6 @@ describe("에이전트 실행 설정과 노드", () => {
     openTab("실행");
     expect(choiceText("백엔드")).toBe("claude");
     expect(choiceText("컨텍스트 범위")).toBe("full");
-    expect(choiceText("전용 목적")).toBe("card_orchestration_decision");
     expect(choiceText("자동 메모리")).toBe("켬");
     expect(choiceText("신뢰 실행 필요")).toBe("끔");
     expect(field("최대 턴").value).toBe("12");
@@ -55,7 +54,7 @@ describe("에이전트 실행 설정과 노드", () => {
     await chooseOption("컨텍스트 범위", "focused");
     await save();
     expect(writes[0]).toMatchObject({ backend: "codex", max_turns: 12, context_scope: "focused",
-      dedicated_purpose: "card_orchestration_decision", claude_auto_memory_enabled: true, requires_trusted_execution: false,
+      claude_auto_memory_enabled: true, requires_trusted_execution: false,
       node_bindings: [{ node_id: "node-a", workspace_dir: "/workspace/changed" }, { node_id: "node-b", workspace_dir: "/workspace/b" }], expected_version: 7 });
     for (const key of ["model", "env", "mcp_profile", "agents_sdk"]) expect(writes[0]).not.toHaveProperty(key);
   });

@@ -19,7 +19,7 @@ describe("card question threads keep the question open while user and assignee e
     getCard: (cardId: string, input: CardMcpGetInput, allowedFolderIds: readonly string[] | null) => Promise<Record<string, any>>;
   };
   const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director" };
-  const messages = vi.fn(async (_sessionId: string, _text: string, _admission?: unknown,
+  const messages = vi.fn(async (_sessionId: string, _text: string,
     _delivery?: { deliveryId: string }) => {});
   const pushes = vi.fn(async (_input: unknown) => {});
   const publish = vi.fn(async (_updates: unknown[]) => {});
@@ -146,7 +146,7 @@ describe("card question threads keep the question open while user and assignee e
       expect(messages).toHaveBeenCalledTimes(1);
       expect(messages.mock.calls[0]![0]).toBe("thread-worker");
       expect(messages.mock.calls[0]![1]).toBe(openNotice("반복 글타래", cardId, questionId, "선택지가 애매합니다"));
-      expect(messages.mock.calls[0]![3]).toMatchObject({
+      expect(messages.mock.calls[0]![2]).toMatchObject({
         deliveryId: expect.stringMatching(new RegExp(`^card:${cardId}:question-comment:[^:]+:thread-worker$`)),
       });
       expect(pushes).not.toHaveBeenCalled();

@@ -32,7 +32,7 @@ WIDE_FROM = 600
 ITEMS = {
     'persistent-defaults': ('tabs.persistent_defaults.label', 'persistent-defaults-add'),
     'summaries': ('tabs.summaries.label', 'summaries-add-turn'),
-    'card-dispatch': ('tabs.card_dispatch.label', 'card-orchestration-add'),
+    'card-dispatch': ('tabs.card_dispatch.label', 'settings-detail-card-dispatch'),
 }
 ACTIVE_JS = """() => { const el = document.activeElement; if (!el || el === document.body) return null;
   const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
@@ -154,7 +154,6 @@ def edit(page, item):
         button(page, ko('jobs:summary.moveUp', title=ko('jobs:summary.turn'), number=2)).click()
     else:
         page.get_by_label(ko('jobs:dispatch.nodeLimitLabel', node=ko('jobs:dispatch.defaultLimit'))).fill('5')
-        page.get_by_role('switch', name=ko('jobs:dispatch.enableAutomatic')).click()
 
 
 def view(item):
@@ -334,8 +333,7 @@ def tab_and_escape(page, ctx):
     names = [item['id'] for item in visited]
     first = names.index(ko('jobs:dispatch.nodeLimitLabel', node=ko('jobs:dispatch.defaultLimit')))
     toggle = names.index(ko('jobs:dispatch.reviewMeetsDependency'))
-    candidate = names.index(ko('jobs:dispatch.priorityAgent', priority=1))
-    assert first < toggle < candidate, f'Tab 순서가 읽는 순서와 다르다 {names}'
+    assert first < toggle, f'Tab 순서가 읽는 순서와 다르다 {names}'
     page.keyboard.press('Escape')
     expect(modal(page)).to_have_count(0)
 
@@ -375,19 +373,18 @@ def conflict_reload(page, ctx):
     open_item(page, ctx, 'card-dispatch', 'admin-conflict')
     edit(page, 'card-dispatch')
     footer_save(page).click()
-    expect(page.get_by_text(ko('jobs:common.conflict'), exact=True)).to_be_visible()
-    expect(page.get_by_test_id('card-dispatch-result')).to_contain_text(ko('jobs:common.saved'))
+    expect(page.get_by_test_id('card-dispatch-result')).to_contain_text(ko('jobs:common.conflict'))
     expect(footer_save(page)).to_be_disabled()
-    page.get_by_test_id('card-orchestration-reload').click()
+    page.get_by_test_id('card-dispatch-reload').click()
     expect(page.get_by_text(ko('jobs:common.conflict'), exact=True)).to_have_count(0)
-    expect(page.get_by_label(ko('jobs:dispatch.nodeLimitLabel', node=ko('jobs:dispatch.defaultLimit')))).to_have_value('5')
+    expect(page.get_by_label(ko('jobs:dispatch.nodeLimitLabel', node=ko('jobs:dispatch.defaultLimit')))).to_have_value('2')
     return modal(page)
 
 
 def resize(page, ctx):
     open_item(page, ctx, 'card-dispatch')
-    field = page.get_by_label(ko('jobs:dispatch.priorityAgent', priority=1))
-    field.fill('창 크기를 바꿔도 남는 에이전트')
+    field = page.get_by_label(ko('jobs:dispatch.nodeLimitLabel', node=ko('jobs:dispatch.defaultLimit')))
+    field.fill('12345')
     layouts = []
     for width in (1210, 390, 834, 360, 1210):
         page.set_viewport_size({'width': width, 'height': 1000})
@@ -425,7 +422,7 @@ def scenario(probe):
     saved = {
         'persistent-defaults': [ko('jobs:common.saved')],
         'summaries': [ko('jobs:common.saved')],
-        'card-dispatch': [ko('jobs:dispatch.policySaved')],
+        'card-dispatch': [ko('jobs:common.saved')],
     }
     for item in ITEMS:
         probe.state(f'saved-{item}', outcome(item, None, saved[item], True, revealed=False), widths=[390, 1210], themes=THEMES, allow=ALLOW)
