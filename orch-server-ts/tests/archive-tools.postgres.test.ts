@@ -75,10 +75,21 @@ describe("archive tools", () => {
   }
 
   async function waitForVerifyRow(): Promise<{ kind: string; status: string }> {
-    const deadline = Date.now() + 10_000;
+    const deadline = Date.now() + 20_000;
     while (Date.now() < deadline) {
       const [row] = await db.sql`SELECT kind, status FROM archive_runs WHERE kind='verify' ORDER BY id DESC LIMIT 1`;
-      if (row && row.status !== "running") return row as { kind: string; status: string };
+      if (row && row.status !== "running") {
+        const lock = await runner.reserve();
+        try {
+          const [probe] = await lock`SELECT pg_try_advisory_lock(hashtextextended('soulstream_archive_verify', 0)) AS locked`;
+          if (probe?.locked) {
+            await lock`SELECT pg_advisory_unlock(hashtextextended('soulstream_archive_verify', 0))`;
+            return row as { kind: string; status: string };
+          }
+        } finally {
+          lock.release();
+        }
+      }
       await new Promise(resolve => setTimeout(resolve, 10));
     }
     throw new Error("verify run did not finish");
@@ -143,7 +154,7 @@ describe("archive tools", () => {
     await appendFile(join(root, String(object!.object_key)), Buffer.from([0]));
     expect((await runVerifyCli(runner, [])).exitCode).toBe(1);
     expect((await runVerifyCli(runner, ["--sample", "many"])).exitCode).toBe(2);
-  });
+  }, 30_000);
 
   it("rehydrates committed archives into the database and queues object deletion", async () => {
     await prepareCommitted(db.sql, storage, "Hydrate");
