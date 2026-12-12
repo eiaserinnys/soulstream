@@ -362,12 +362,28 @@ function ChatViewContent({
     () => buildChatTimelineItems(grouped, visibleMessages, chatStatus, pendingChatSends, hiddenInputProjection.suppressStreaming),
     [grouped, visibleMessages, chatStatus, pendingChatSends, hiddenInputProjection.suppressStreaming],
   );
-  const [redirectedToolFocus, setRedirectedToolFocus] = useState<{
+  const [toolLookup, setToolLookup] = useState<{
     requestId: number;
-    eventId: number;
+    toolUseId: string | null;
   } | null>(null);
-  const requestedFocusId = redirectedToolFocus?.requestId === focusEventRequestId
-    ? redirectedToolFocus.eventId
+  const lookup = toolLookup?.requestId === focusEventRequestId ? toolLookup : null;
+  const needsLookup = requestedFocusEventId !== null
+    && focusEventTarget !== "session"
+    && findFocusIndex(timelineItems, requestedFocusEventId) < 0;
+  useEffect(() => {
+    if (!needsLookup || activeSessionKey === null || requestedFocusEventId === null) return;
+    let cancelled = false;
+    void fetchSessionEventRecord(activeSessionKey, requestedFocusEventId)
+      .then((record) => toolResultToolUseId(record.event))
+      .catch(() => null)
+      .then((toolUseId) => {
+        if (!cancelled) setToolLookup({ requestId: focusEventRequestId, toolUseId });
+      });
+    return () => { cancelled = true; };
+  }, [activeSessionKey, focusEventRequestId, needsLookup, requestedFocusEventId]);
+
+  const requestedFocusId = needsLookup && lookup?.toolUseId
+    ? findToolEventIdByUseId(tree, lookup.toolUseId) ?? requestedFocusEventId
     : requestedFocusEventId;
   const focusEventId = resolveFocusEventId(timelineItems, requestedFocusId, focusEventTarget);
   const highlightedFocusEventId = resolveFocusEventId(
@@ -389,44 +405,6 @@ function ChatViewContent({
     })()
     : null;
 
-  // tool_result 이벤트의 대화 노드 id는 tool_start id라 타임라인에서 바로 찾을 수 없다.
-  // 단건 조회의 tool_use_id로 트리 도구 노드를 찾아 그 도착 id로 옮긴다(요청당 한 번).
-  const toolResultProbeRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (
-      activeSessionKey === null
-      || requestedFocusEventId === null
-      || focusEventTarget === "session"
-      || findFocusIndex(timelineItems, requestedFocusEventId) >= 0
-      // 트리가 서기 전에는 도구 노드를 찾을 수 없다. 기록이 도착해 트리가 선 뒤에 한 번 조회한다.
-      || tree === null
-      || toolResultProbeRef.current === focusEventRequestId
-    ) return;
-    toolResultProbeRef.current = focusEventRequestId;
-    let cancelled = false;
-    void fetchSessionEventRecord(activeSessionKey, requestedFocusEventId)
-      .then((record) => {
-        if (cancelled) return;
-        const toolUseId = toolResultToolUseId(record.event);
-        if (toolUseId === null) return;
-        const eventId = findToolEventIdByUseId(chatStore.getState().tree, toolUseId);
-        if (eventId !== null) {
-          setRedirectedToolFocus({ requestId: focusEventRequestId, eventId });
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    activeSessionKey,
-    chatStore,
-    focusEventRequestId,
-    focusEventTarget,
-    requestedFocusEventId,
-    timelineItems,
-    tree,
-  ]);
   const { firstItemIndex, recordFirstVisibleKey } =
     useChatLogicalInsertionCoordinate(
       timelineItems,
@@ -452,7 +430,6 @@ function ChatViewContent({
   }>({ sessionId: activeSessionKey, keys: new Set() });
   const [focusHistoryCappedRequestId, setFocusHistoryCappedRequestId] = useState<number | null>(null);
   const [focusHistoryExpiredRequestId, setFocusHistoryExpiredRequestId] = useState<number | null>(null);
-  // 상한에 닿아 대상을 못 찾은 요청. 카드는 새 포커스·세션 전환·강조 지우기에서만 사라진다.
   const [searchMiss, setSearchMiss] = useState<{
     sessionId: string;
     requestId: number;
@@ -890,45 +867,29 @@ function ChatViewContent({
     requestedFocusEventId,
     timelineItems,
   ]);
-  // 상한에 닿아 대상을 못 찾으면 원문 카드를 띄운다. 카드 수명은 포커스 요청 진행 상태와 떼어
-  // 새 포커스·세션 전환·clearFocusHighlight에서만 끝낸다.
-  useEffect(() => {
-    if (activeSessionKey === null || requestedFocusEventId === null) return;
-    if (focusEventTarget === "session" || focusEventId === null) return;
-    if (history.loading || findFocusIndex(timelineItems, focusEventId) >= 0) return;
-    if (
-      !history.reachedTop
-      && focusHistoryCappedRequestId !== focusEventRequestId
-      && focusHistoryExpiredRequestId !== focusEventRequestId
-    ) return;
-    setSearchMiss({
-      sessionId: activeSessionKey,
-      requestId: focusEventRequestId,
-      eventId: requestedFocusEventId,
-      clearRequestId: focusClearRequestId,
-    });
+  const focusFound = focusEventId !== null && findFocusIndex(timelineItems, focusEventId) >= 0;
+  const searchExpired = focusHistoryExpiredRequestId === focusEventRequestId;
+  const historyExhausted = history.reachedTop || focusHistoryCappedRequestId === focusEventRequestId;
+  useLayoutEffect(() => {
+    if (activeSessionKey === null || highlightedEventRequestId !== null || focusFound) {
+      setSearchMiss(null);
+    } else if (requestedFocusEventId === null) {
+      setSearchMiss((miss) => miss?.sessionId === activeSessionKey && miss.clearRequestId === focusClearRequestId
+        ? miss : null);
+    } else if (focusEventId !== null && (searchExpired || (historyExhausted && lookup !== null))) {
+      setSearchMiss({
+        sessionId: activeSessionKey,
+        requestId: focusEventRequestId,
+        eventId: requestedFocusEventId,
+        clearRequestId: focusClearRequestId,
+      });
+    } else {
+      setSearchMiss(null);
+    }
   }, [
-    activeSessionKey,
-    focusClearRequestId,
-    focusEventRequestId,
-    focusEventTarget,
-    focusEventId,
-    focusHistoryCappedRequestId,
-    focusHistoryExpiredRequestId,
-    history.loading,
-    history.reachedTop,
-    requestedFocusEventId,
-    timelineItems,
+    activeSessionKey, focusClearRequestId, focusEventId, focusEventRequestId, focusFound,
+    highlightedEventRequestId, historyExhausted, lookup, requestedFocusEventId, searchExpired,
   ]);
-  useEffect(() => {
-    setSearchMiss((current) => {
-      if (current === null) return null;
-      if (activeSessionKey !== current.sessionId) return null;
-      if (focusClearRequestId !== current.clearRequestId) return null;
-      if (requestedFocusEventId !== null && focusEventRequestId !== current.requestId) return null;
-      return current;
-    });
-  }, [activeSessionKey, focusClearRequestId, focusEventRequestId, requestedFocusEventId]);
   const requestOlderManually = useCallback(() => {
     clearOlderHistoryIntent();
     initialBottomFocusPendingSessionRef.current = null;
@@ -1169,33 +1130,6 @@ function ChatViewContent({
     [VirtuosoHeader, presentation],
   );
 
-  // 지금 요청이 상한에 닿았으면 바로 그리고, 요청이 끝난 뒤에도 기억한 미스로 카드를 유지한다.
-  const currentSearchMiss = (
-    activeSessionKey !== null
-    && requestedFocusEventId !== null
-    && focusEventTarget !== "session"
-    && focusEventId !== null
-    && !history.loading
-    && findFocusIndex(timelineItems, focusEventId) < 0
-    && (
-      history.reachedTop
-      || focusHistoryCappedRequestId === focusEventRequestId
-      || focusHistoryExpiredRequestId === focusEventRequestId
-    )
-  ) ? {
-    sessionId: activeSessionKey,
-    requestId: focusEventRequestId,
-    eventId: requestedFocusEventId,
-    clearRequestId: focusClearRequestId,
-  } : null;
-  const retainedSearchMiss = (
-    searchMiss !== null
-    && searchMiss.sessionId === activeSessionKey
-    && searchMiss.clearRequestId === focusClearRequestId
-    && (requestedFocusEventId === null || focusEventRequestId === searchMiss.requestId)
-  ) ? searchMiss : null;
-  const shownSearchMiss = retainedSearchMiss ?? currentSearchMiss;
-
   if (!activeSessionKey) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
@@ -1224,11 +1158,11 @@ function ChatViewContent({
           <div className={presentation === "manuscript" && transcriptFallbackLayout === "status" ? "-mx-1 flex-1 min-h-0" : "flex-1 min-h-0"}>{renderHistoryHeader()}</div>
         )
       ) : <>
-      {shownSearchMiss !== null && shownSearchMiss.sessionId === activeSessionKey && (
+      {searchMiss !== null && searchMiss.sessionId === activeSessionKey && (
         <SearchOriginalRecord
-          key={`${shownSearchMiss.sessionId}:${shownSearchMiss.eventId}`}
-          sessionId={shownSearchMiss.sessionId}
-          eventId={shownSearchMiss.eventId}
+          key={searchMiss.requestId}
+          sessionId={searchMiss.sessionId}
+          eventId={searchMiss.eventId}
           pages={MAX_SEARCH_FOCUS_HISTORY_PAGES}
         />
       )}

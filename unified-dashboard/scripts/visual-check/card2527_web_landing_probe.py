@@ -12,7 +12,7 @@ import threading
 from collections import Counter
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 DIST = Path(__file__).resolve().parents[2] / "dist"
 NOW = "2026-12-13T01:30:00.000Z"
@@ -82,6 +82,29 @@ SINGLE_EVENTS = {
 }
 
 
+def long_pages():
+    pages = []
+    for page in range(6):
+        base = 3000 - page * 100
+        rows = []
+        for i in range(0, 100, 2):
+            if i == 50:
+                use = f"tool-p{page}"
+                rows.append(message(base + i, "tool_start", {
+                    "type": "tool_start", "tool_name": "Grep", "tool_input": {"pattern": f"쪽 {page}"},
+                    "tool_use_id": use, "timestamp": base + i}))
+                rows.append(message(base + i + 1, "tool_result", {
+                    "type": "tool_result", "tool_use_id": use,
+                    "result": {"content": f"grep 결과 쪽 {page}"}, "timestamp": base + i + 1}))
+            else:
+                rows.append(message(base + i, "user_message", {
+                    "type": "user_message", "text": f"질문 {base + i}", "timestamp": base + i}))
+                rows.append(message(base + i + 1, "assistant_message", {
+                    "type": "assistant_message", "content": f"응답 {base + i + 1}", "timestamp": base + i + 1}))
+        pages.append(rows)
+    return pages
+
+
 def luminance(color):
     def channel(value):
         value /= 255
@@ -133,6 +156,8 @@ class Server:
         self.failing = False
         self.held = []
         self.calls = {}
+        self.pages = []
+        self.read_pages = set()
 
     def event_calls(self, event_id):
         return self.calls.get(event_id, 0)
@@ -178,13 +203,24 @@ class Server:
             return route.fulfill(json={"session": SUMMARY, "eventCount": len(TIMELINE)})
         if path == f"/api/sessions/{SESSION}/events":
             return self.stream(route, sse("history_sync", {
-                "type": "history_sync", "last_event_id": 1008, "is_live": True, "status": "running"}))
+                "type": "history_sync", "last_event_id": 3099 if self.pages else 1008, "is_live": True, "status": "running"}))
         if path == f"/api/sessions/{SESSION}/timeline":
+            if self.pages:
+                index = int(parse_qs(urlparse(request.url).query).get("before", ["0"])[0])
+                self.read_pages.add(index)
+                cursor = str(index + 1) if index + 1 < len(self.pages) else None
+                return route.fulfill(json={"messages": list(reversed(self.pages[index])), "next_cursor": cursor})
             return route.fulfill(json={"messages": list(reversed(TIMELINE)), "next_cursor": None})
         match = re.fullmatch(rf"/api/sessions/{SESSION}/events/(\d+)", path)
         if match:
             event_id = int(match.group(1))
             self.calls[event_id] = self.event_calls(event_id) + 1
+            if self.pages:
+                if event_id == 3051:
+                    self.held.append(route)
+                    return None
+                row = next(row for rows in self.pages for row in rows if row["id"] == event_id)
+                return route.fulfill(json={"id": event_id, "event": row["payload"]})
             if event_id >= 9000:
                 if self.original_missing:
                     return route.fulfill(status=404, json={"error": {"code": "SESSION_EVENT_NOT_FOUND",
@@ -250,9 +286,33 @@ def scenario(probe):
     def header(page):
         return card(page).locator(TOGGLE).first
 
+    def require_no_card(page):
+        count = chat_root(page).locator(ORIGINAL).count()
+        require(count == 0, f"고리가 붙은 도착에 원문 카드 {count}개")
+
+    def paged_tool(page, ctx, event_id):
+        server = server_of(page)
+        server.pages = long_pages()
+        page.goto(f"{ctx['base_url'] or url}/?session={SESSION}&event={event_id}")
+        if event_id == 3051:
+            for _ in range(60):
+                if server.held and 1 in server.read_pages:
+                    break
+                page.wait_for_timeout(50)
+            require(server.held and 1 in server.read_pages, "단건 조회와 이전 쪽 읽기가 겹치지 않음")
+            page.wait_for_timeout(900)
+            for route in server.held:
+                route.fulfill(json={"id": event_id, "event": server.pages[0][51]["payload"]})
+        target = chat_root(page).locator(f'[data-tree-node-id="tool-{event_id - 1}"].chat-focus-ring')
+        target.wait_for(timeout=30000)
+        settle(page)
+        require("Grep" in target.text_content(), "고리가 검색한 도구 행에 없음")
+        require_no_card(page)
+
     def arrival_ring(page, ctx):
         open_landing(page, ctx, 1001)
         page.wait_for_timeout(3500)
+        require_no_card(page)
         require(ring(page).count() == 1, f"도착 3.5초 뒤 고리가 사라짐: {ring(page).count()}개")
         require(ANSWER in ring(page).first.text_content(), "고리가 도착 말풍선에 없음")
         scroller = page.locator(SCROLLER).filter(visible=True).first
@@ -268,6 +328,7 @@ def scenario(probe):
         items = chat_root(page).locator('[data-slot="tool-call-group-items"]').filter(visible=True)
         items.first.wait_for()
         target = items.locator('[data-chat-tool-item="tool-1005"]')
+        require_no_card(page)
         require(target.count() == 1, "도구 항목이 그룹 안에 없음")
         require(target.locator('[data-slot="tool-call-item-toggle"]').get_attribute("aria-expanded") == "true",
                 "도구 항목이 펼쳐지지 않음")
@@ -501,6 +562,7 @@ def scenario(probe):
         target = chat_root(page).locator('[data-chat-tool-item="tool-1005"]').first
         target.wait_for()
         page.wait_for_timeout(3500)
+        require_no_card(page)
         require(target.evaluate("el => el.classList.contains('chat-focus-ring')"), "고리가 도구 항목에 없음")
         metrics = target.evaluate("""el => {
           const s = getComputedStyle(el);
@@ -614,6 +676,10 @@ def scenario(probe):
     both = {"widths": [1440, 390], "themes": ["light", "dark"]}
     probe.state("arrival-ring", arrival_ring, allow=BASE_ALLOW, **both)
     probe.state("tool-focus", tool_focus, allow=BASE_ALLOW, **both)
+    probe.state("tool-page-two", functools.partial(paged_tool, event_id=2951),
+                widths=[1440], themes=["light"], allow=BASE_ALLOW)
+    probe.state("tool-slow", functools.partial(paged_tool, event_id=3051),
+                widths=[1440], themes=["light"], allow=BASE_ALLOW)
     probe.state("original-collapsed", original_collapsed, allow=BASE_ALLOW,
                 widths=[1440, 390], themes=["light"])
     probe.state("original-expanded", original_expanded, allow=BASE_ALLOW,
@@ -660,7 +726,7 @@ BASE_ALLOW = tuple(
     {"rule": "row-mismatch", "selector": ".v3-navigation .v3-project-drag-handle",
      "why": OLD + "폴더 탐색 행과 끌기 손잡이의 높이 차이"},
     {"rule": "small-target", "selector": f"{ORIGINAL} {TOGGLE}",
-     "why": OLD + "기존 원문 머리 단추는 한 줄 높이이며 이번 정렬에서 크기를 유지"},
+     "why": "이 단위에서 만든 원문 카드 머리 단추로 카드 폭 전체를 쓰는 한 줄 단추"},
     {"rule": "small-target", "selector": f"{ORIGINAL} button.text-accent-blue",
      "why": OLD + "공용 ShowFullContentButton의 로딩과 재시도 단추는 본문 한 줄 높이"},
     {"rule": "contrast", "selector": f"{ORIGINAL} button.text-accent-blue",

@@ -166,11 +166,11 @@ async function commit(update: () => void): Promise<void> {
   await flushPassiveEffects();
 }
 
-async function renderChatView(): Promise<TestMount> {
+async function renderChatView(presentation: "default" | "manuscript"): Promise<TestMount> {
   const view = mountTestRoot();
   view.render(createElement(
     ChatView as unknown as ComponentType<Record<string, unknown>>,
-    {},
+    { presentation },
   ));
   await flushPassiveEffects();
   return view;
@@ -203,9 +203,9 @@ describe("ChatView 검색대 도착", () => {
   let view: TestMount | undefined;
   let fetchMock: ReturnType<typeof vi.fn>;
 
-  async function mountChat(history: TimelineEntry[] = []): Promise<HTMLDivElement> {
+  async function mountChat(history: TimelineEntry[] = [], presentation: "default" | "manuscript" = "default"): Promise<HTMLDivElement> {
     if (history.length > 0) useDashboardStore.getState().processHistoryEvents(history);
-    view = await renderChatView();
+    view = await renderChatView(presentation);
     return view.container;
   }
 
@@ -423,6 +423,7 @@ describe("ChatView 검색대 도착", () => {
   });
 
   it("도구 결과 이벤트 도착이면 도구 묶음과 항목이 펼쳐지고 고리가 그 항목에 붙는다", async () => {
+    virtuosoMock.reachedTop = true;
     const container = await mountChat([
       makeUserMessage(1000),
       makeToolStart(1001, "tool-use-1"),
@@ -450,5 +451,50 @@ describe("ChatView 검색대 도착", () => {
       .toBe("true");
     expect(item?.textContent).toContain("trace-result");
     expect(item?.classList.contains("chat-focus-ring")).toBe(true);
+    expect(container.querySelector('[data-slot="chat-search-original"]')).toBeNull();
+  });
+
+  const toolPage = [
+    makeUserMessage(1000),
+    makeToolStart(1001, "read"),
+    makeToolResult(1002, "read", "내용"),
+  ];
+  const toolRecord = openRecord({ type: "tool_result", tool_use_id: "read", result: "내용" });
+
+  function expectToolLanding(container: HTMLElement) {
+    fireItemsRendered();
+    expect(container.querySelector('.chat-focus-ring:is([data-tree-node-id="tool-1001"], [data-chat-tool-item="tool-1001"])')).not.toBeNull();
+    expect(container.querySelector('[data-slot="chat-search-original"]')).toBeNull();
+  }
+
+  it("이전 쪽을 읽은 뒤 단건 조회가 끝나도 첫 쪽 도구 결과를 강조한다", async () => {
+    virtuosoMock.canLoadOlder = true;
+    const container = await mountChat(toolPage);
+    let resolve!: (record: typeof toolRecord) => void;
+    fetchMock.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    await commit(() => useDashboardStore.getState().setFocusEventId(1002, "sess-long"));
+    virtuosoMock.reachedTop = true;
+    await commit(() => useDashboardStore.getState().processHistoryEvents([makeUserMessage(900)]));
+    expect(container.querySelector('[data-slot="chat-search-original"]')).toBeNull();
+    await commit(() => resolve(toolRecord));
+    expectToolLanding(container);
+  });
+
+  it("단건 조회 뒤 읽은 둘째 쪽에서 도구 결과를 강조한다", async () => {
+    virtuosoMock.canLoadOlder = true;
+    const container = await mountChat([makeUserMessage(1100)]);
+    fetchMock.mockResolvedValue(toolRecord);
+    await commit(() => useDashboardStore.getState().setFocusEventId(1002, "sess-long"));
+    virtuosoMock.reachedTop = true;
+    await commit(() => useDashboardStore.getState().processHistoryEvents(toolPage));
+    expectToolLanding(container);
+  });
+
+  it("원고형 도구 결과 도착에 고리만 보인다", async () => {
+    virtuosoMock.reachedTop = true;
+    const container = await mountChat(toolPage, "manuscript");
+    fetchMock.mockResolvedValue(toolRecord);
+    await commit(() => useDashboardStore.getState().setFocusEventId(1002, "sess-long"));
+    expectToolLanding(container);
   });
 });
