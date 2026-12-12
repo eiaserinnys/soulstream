@@ -107,7 +107,7 @@ export function SearchOriginalRecord({
         <span className="min-w-0 truncate">{t("ui.chat.searchOriginalTitle", { pages })}</span>
       </button>
       {expanded && (
-        <div id={bodyId} className="mt-2 flex min-h-0 flex-1 flex-col gap-1">
+        <div id={bodyId} className="-mx-2 mt-2 flex min-h-0 flex-1 flex-col gap-1 px-2">
           {record === null && (loading || error !== null) && (
             <ShowFullContentButton
               loading={loading}
