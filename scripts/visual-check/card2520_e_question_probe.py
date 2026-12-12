@@ -569,6 +569,8 @@ def op14_focus(page, ctx):
     marks["withdrawn_original"] = assert_focus_kept(page, "철회 원문")["name"]
     note(ctx, focus=marks)
     shot(page, ctx, "op14-focus")
+    pane(page).evaluate("el => { el.scrollTop = 0; }")
+    expect(withdrawn.locator("[data-question-original]")).to_be_focused()
     return detail(page)
 
 
