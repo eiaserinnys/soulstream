@@ -31,7 +31,7 @@ describe("archive tools", () => {
   let app: ReturnType<typeof Fastify>;
 
   beforeAll(async () => {
-    db = await createFullSchemaPostgresHarness();
+    db = await createFullSchemaPostgresHarness({ serialKey: "archive-run" });
     runner = postgres({ ...db.sql.options, max: 3 } as unknown as postgres.Options<{}>);
     root = await mkdtemp(join(tmpdir(), "archive-tools-"));
     storage = createArchiveStorageSettings(async () => db.sql);
@@ -44,7 +44,7 @@ describe("archive tools", () => {
       isAdminEmail: async () => true,
       ...service,
     });
-  }, 60_000);
+  }, 300_000);
 
   afterAll(async () => {
     await app?.close();

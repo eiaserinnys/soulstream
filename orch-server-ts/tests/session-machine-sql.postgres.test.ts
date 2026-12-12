@@ -43,7 +43,8 @@ afterAll(async()=>{await h?.cleanup();});
 const rows=sessionDecisionTable();
 
 async function reset():Promise<void>{
- await h.sql.unsafe('TRUNCATE TABLE sessions, worktrees CASCADE');
+ await h.sql`DELETE FROM sessions`;
+ await h.sql`DELETE FROM worktrees`;
 }
 
 async function seed(sessionId:string,options:{

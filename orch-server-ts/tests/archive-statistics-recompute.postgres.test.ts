@@ -66,7 +66,7 @@ describe("archive statistics recompute", () => {
   };
 
   beforeAll(async () => {
-    db = await createFullSchemaPostgresHarness();
+    db = await createFullSchemaPostgresHarness({ serialKey: "archive-run" });
     runner = postgres({ ...db.sql.options, max: 3 } as unknown as postgres.Options<{}>);
     root = await mkdtemp(join(tmpdir(), "archive-statistics-"));
     settings = createArchiveStorageSettings(async () => db.sql);
@@ -89,7 +89,7 @@ describe("archive statistics recompute", () => {
     daily.withLock = async work => { await work(); return true; };
     calculatorRepository = { daily, read: repository.read.bind(repository),
       readMetadata: repository.readMetadata.bind(repository), readSlice: repository.readSlice.bind(repository) };
-  }, 120_000);
+  }, 300_000);
 
   afterAll(async () => {
     await runner?.end();
