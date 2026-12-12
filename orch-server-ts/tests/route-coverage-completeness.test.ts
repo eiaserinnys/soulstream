@@ -201,6 +201,7 @@ function createAllOptInRouteApp() {
     adminUsersRoutes: inert,
     r2SettingsRoutes: inert,
     archiveStorageRoutes: inert,
+    archiveRunRoutes: inert,
     mcpCentralRoutes: { service: inert as never, provider: inert as never },
     atomRoutes: inert,
     authRoutes: inert,
