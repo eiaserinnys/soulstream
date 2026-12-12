@@ -17,6 +17,16 @@ export function isArchiveScheduleDue(schedule: Schedule, now: Date, timeZone: st
   return !runs.some(run => run.status !== "interrupted" && zonedDate(new Date(run.startedAt), timeZone) === day);
 }
 
+export function isArchiveVerifyDue(schedule: Schedule, now: Date, timeZone: string, runs: readonly ArchiveScheduleRun[]): boolean {
+  if (schedule.mode === "off") return false;
+  const day = zonedDate(now, timeZone);
+  if (now.getTime() < archiveRunInstant(day, schedule.runAt, timeZone).getTime()) return false;
+  const last = runs.filter(run => run.status !== "interrupted")
+    .reduce<ArchiveScheduleRun | undefined>((latest, run) =>
+      latest === undefined || new Date(run.startedAt).getTime() > new Date(latest.startedAt).getTime() ? run : latest, undefined);
+  return last === undefined || now.getTime() - new Date(last.startedAt).getTime() >= 7 * 86_400_000;
+}
+
 export function nextArchiveRunAt(schedule: Schedule, now: Date, timeZone: string): string | null {
   if (schedule.mode !== "internal") return null;
   const day = zonedDate(now, timeZone);

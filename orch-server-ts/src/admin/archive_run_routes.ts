@@ -9,6 +9,7 @@ export type ArchiveRunProvider = AdminAccessProvider & {
   getSettings(): Promise<ArchiveRunSettingsView>;
   updateSettings(value: unknown, expectedVersion: number, actor: string): Promise<ArchiveRunSettingsView>;
   runNow(input: { dryRun?: unknown; maxSessions?: unknown }): Promise<{ status: "completed" | "started"; result?: ArchiveRunResult }>;
+  verifyNow(input: { sample?: unknown }): Promise<{ status: "started" }>;
   getStatus(): Promise<ArchiveRunStatusView>;
 };
 
@@ -16,6 +17,7 @@ export const archiveRunRouteAuthRequirements = {
   "GET /api/admin/settings/archive-run": true,
   "PUT /api/admin/settings/archive-run": true,
   "POST /api/admin/archive/runs": true,
+  "POST /api/admin/archive/verify": true,
   "GET /api/admin/archive/status": true,
 };
 
@@ -39,6 +41,12 @@ export function registerArchiveRunRoutes(app: FastifyInstance, provider: Archive
       if (outcome.status === "started") return reply.code(202).send(outcome);
       return reply.code(200).send(outcome.result ?? outcome);
     } catch (error) { return safeError(reply, error); }
+  });
+  app.post("/api/admin/archive/verify", async (request, reply) => {
+    if (await requireAdmin(request, reply, provider) === undefined) return reply;
+    const body = request.body as { sample?: unknown } | null;
+    try { return reply.code(202).send(await provider.verifyNow({ sample: body?.sample })); }
+    catch (error) { return safeError(reply, error); }
   });
   app.get("/api/admin/archive/status", async (request, reply) => {
     if (await requireAdmin(request, reply, provider) === undefined) return reply;
