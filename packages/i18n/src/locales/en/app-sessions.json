@@ -38,7 +38,7 @@
   },
   "search": {
     "includeScope": "Include",
-    "retentionNotice": "Only tool output from the last {{days}} days is searched",
+    "retentionNotice": "Thinking from the last {{days}} days is searched",
     "include": "Include {{label}}",
     "clearFilter": "Clear filter: {{label}}",
     "backend": "Backend",

@@ -224,7 +224,7 @@ export function useMessageHistoryBuffer(
       }
       setThawing(false);
       const data = result.page;
-      if (result.archiveUnavailable) setArchiveUnavailable(true);
+      setArchiveUnavailable(result.archiveUnavailable);
 
       const messages = Array.isArray(data.messages) ? data.messages : [];
       const nextCursor = data.next_cursor ?? null;
@@ -346,7 +346,6 @@ export function useMessageHistoryBuffer(
     reachedTopRef.current = false;
     setReachedTop(false);
     updateBlockedReason(null);
-    setArchiveUnavailable(false);
     chatStore.getState().setHistoryCursor({
       sessionId: generation.sessionId,
       historyResetVersion: generation.historyResetVersion,

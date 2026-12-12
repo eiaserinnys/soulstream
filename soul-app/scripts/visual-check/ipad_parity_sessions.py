@@ -14,7 +14,7 @@ ARCHIVE_THAWING = "section=entryShell&safeArea=fixture&timelineSample=thawing"
 ARCHIVE_UNAVAILABLE = "section=entryShell&safeArea=fixture&timelineSample=unavailable"
 THAW_TEXT = "보관된 기록을 불러오는 중"
 UNAVAILABLE_TEXT = "보관된 도구 기록을 불러오지 못했습니다. 대화는 그대로 보입니다."
-RETENTION_TEXT = "도구 출력은 최근 7일 것만 검색됩니다"
+RETENTION_TEXT = "생각은 최근 7일 것만 검색됩니다"
 
 
 def open_results(page: Page, frame: str, width: int) -> None:
@@ -35,20 +35,28 @@ def open_new_session(page: Page, frame: str, width: int) -> None:
 
 
 def open_archived_row(page: Page, frame: str, width: int) -> None:
+    """완료와 오류 두 보관 세션 행의 칩이 한 화면에 함께 남게 가운데로 맞춘다."""
     chip = page.get_by_test_id("session-card-archived-chip").filter(visible=True).first
     chip.evaluate("""element => {
+      const chips = [...document.querySelectorAll('[data-testid="session-card-archived-chip"]')];
       let node = element.parentElement;
       while (node && node !== document.body) {
         const style = getComputedStyle(node);
         if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 4) {
-          node.scrollTop += element.getBoundingClientRect().top - node.getBoundingClientRect().top - 160;
+          const frame = node.getBoundingClientRect();
+          const centers = chips.map((item) => {
+            const rect = item.getBoundingClientRect();
+            return rect.top + rect.height / 2;
+          });
+          const middle = centers.reduce((sum, value) => sum + value, 0) / centers.length;
+          node.scrollTop += middle - (frame.top + frame.height / 2);
           return;
         }
         node = node.parentElement;
       }
       element.scrollIntoView({ block: 'center' });
     }""")
-    page.wait_for_timeout(800)
+    page.wait_for_timeout(900)
 
 
 def open_search_retention(page: Page, frame: str, width: int) -> None:
@@ -56,6 +64,11 @@ def open_search_retention(page: Page, frame: str, width: int) -> None:
         status=200, content_type="application/json",
         body=json.dumps({"value": {"toolIndexRetentionDays": 7}, "version": 0, "source": "settings"})))
     open_results(page, frame, width)
+    page.get_by_label("검색 필터", exact=True).filter(visible=True).first.click()
+    surface = page.get_by_test_id("search-filter-surface").filter(visible=True).first
+    surface.get_by_label("생각", exact=True).click()
+    surface.get_by_label("검색 필터 적용", exact=True).click()
+    page.wait_for_timeout(1200)
 
 
 def open_archive_chat(page: Page, frame: str) -> None:

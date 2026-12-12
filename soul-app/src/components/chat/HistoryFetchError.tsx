@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { View, Text, TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTokens } from '../../theme';
+import { DisplayText } from '../chat-ui/DisplayText';
 import { makeHistoryFetchErrorStyles } from './HistoryFetchError.styles';
 
 interface Props {
@@ -25,7 +26,7 @@ export function HistoryFetchError({ onRetry, message }: Props) {
         color={t.colors.textSecondary}
         size={t.iconSize.prominent}
       />
-      <Text style={styles.message}>{message ?? translate('app-chat:history.fetchFailed')}</Text>
+      <DisplayText style={styles.message}>{message ?? translate('app-chat:history.fetchFailed')}</DisplayText>
       <TouchableOpacity onPress={onRetry} style={styles.retryBtn}>
         <Text style={styles.retryText}>{translate('sessions:retry')}</Text>
       </TouchableOpacity>

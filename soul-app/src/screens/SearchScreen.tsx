@@ -81,9 +81,12 @@ export function SearchScreen({
     [authScope, serverUrl],
   );
   const query = useSearchStore((state) => state.query);
-  const toolIndexRetentionDays = useSearchIndexRetention(query.trim() ? serverUrl : null, authScope);
-  const scope = useSearchStore((state) => state.scope);
   const filters = useSearchStore((state) => state.filters);
+  const toolIndexRetentionDays = useSearchIndexRetention(
+    filters.eventCategories.includes('thinking') ? serverUrl : null,
+    authScope,
+  );
+  const scope = useSearchStore((state) => state.scope);
   const recentQueries = useSearchStore((state) => state.recentQueries);
   const recentSessionIds = useSearchStore((state) => state.recentSessionIds);
   const focusRequestId = useSearchStore((state) => state.focusRequestId);

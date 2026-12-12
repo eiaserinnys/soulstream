@@ -553,8 +553,8 @@ export function SearchModal({
             ))}
           </div>
 
-          {toolIndexRetentionDays !== null && (
-            <p className="mb-3 text-xs text-muted-foreground">
+          {filters.agentThinking && toolIndexRetentionDays !== null && (
+            <p data-search-retention-notice="true" className="mb-3 text-xs text-muted-foreground">
               {t("admin.search.toolRetentionNotice", { days: toolIndexRetentionDays })}
             </p>
           )}

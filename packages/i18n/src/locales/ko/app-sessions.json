@@ -38,7 +38,7 @@
   },
   "search": {
     "includeScope": "포함 범위",
-    "retentionNotice": "도구 출력은 최근 {{days}}일 것만 검색됩니다",
+    "retentionNotice": "생각은 최근 {{days}}일 것만 검색됩니다",
     "include": "{{label}} 포함",
     "clearFilter": "{{label}} 필터 해제",
     "backend": "백엔드",

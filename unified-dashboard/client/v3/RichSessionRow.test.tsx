@@ -62,6 +62,14 @@ describe("RichSessionRow history archive", () => {
     expect(archiveLabel({ historyArchived: false })).toBe("");
     expect(archiveLabel({})).toBe("");
   });
+
+  it("작은 행(size small)이면 historyArchived가 true여도 칩을 보이지 않는다", () => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(
+      <RichSessionRow size="small" session={session({ historyArchived: true })} onOpen={vi.fn()} />,
+    );
+    expect(container.querySelector(".v3-run-secondary-status")).toBeNull();
+  });
 });
 
 describe("RichSessionRow preview", () => {

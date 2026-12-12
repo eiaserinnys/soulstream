@@ -1,9 +1,10 @@
 import { clock24Options } from '../../../../packages/i18n/src/app';
 import { getAppLanguage, getAppLocale, translate, translateShared } from '../../i18n/appI18n';
 import { useTranslation } from 'react-i18next';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import type { ApiClient } from '../../api/client';
 import type { HistoricalMessage } from '../../api/historyTypes';
 import type { PersistentSessionResource } from '../../api/persistentSessionEndpoints';
 import { providerQuotaName, type ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
@@ -22,6 +23,52 @@ import { usePersistentSessionApiFactory } from './persistentSessionApi';
 const HISTORY_EVENT_TYPES = ['generation_started', 'complete', 'context_usage', 'error', 'user_message', 'intervention_sent'];
 const HISTORY_PAGE_SIZE = 100;
 type ReadState = 'loading' | 'ready' | 'error';
+
+const ARCHIVE_THAW_TIMEOUT_MS = 120_000;
+const ARCHIVE_RETRY_MIN_MS = 1_000;
+const ARCHIVE_RETRY_MAX_MS = 10_000;
+
+function archiveRetryDelayMs(value: unknown): number {
+  const ms = typeof value === 'number' && Number.isFinite(value) ? value : ARCHIVE_RETRY_MIN_MS;
+  return Math.min(ARCHIVE_RETRY_MAX_MS, Math.max(ARCHIVE_RETRY_MIN_MS, ms));
+}
+
+function waitForArchiveRetry(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new Error('aborted'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('aborted'));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function getTimelineAwaitingThaw(
+  api: ApiClient,
+  sessionId: string,
+  params: { before?: string; limit?: number; eventTypes?: string[]; debugKinds?: string[] },
+  signal: AbortSignal,
+) {
+  let thawStartedAt: number | null = null;
+  for (;;) {
+    const result = await api.getTimeline(sessionId, params);
+    if (signal.aborted) throw new Error('aborted');
+    if (result.code !== 'SESSION_ARCHIVE_THAWING') return result;
+    thawStartedAt ??= Date.now();
+    if (Date.now() - thawStartedAt >= ARCHIVE_THAW_TIMEOUT_MS) {
+      throw new Error('archive thaw timed out');
+    }
+    await waitForArchiveRetry(archiveRetryDelayMs(result.retryAfterMs), signal);
+  }
+}
 
 export function normalizePersistentHistory(messages: HistoricalMessage[]): HistoricalMessage[] {
   const byId = new Map<number, HistoricalMessage>();
@@ -50,6 +97,7 @@ export function PersistentSessionMonitoring({ serverUrl, sessionId }: {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [reload, setReload] = useState(0);
+  const moreControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!serverUrl) {
@@ -60,34 +108,43 @@ export function PersistentSessionMonitoring({ serverUrl, sessionId }: {
       return;
     }
     let active = true;
+    const controller = new AbortController();
     const api = createApi(serverUrl);
     setGenerationState('loading');
     setHistoryState('loading');
     setLatestPersistentDecision(null);
     setDecisionError(false);
-    void api.getTimeline(sessionId, { eventTypes: ['generation_started'], limit: 1 })
+    setLoadingMore(false);
+    void getTimelineAwaitingThaw(api, sessionId, { eventTypes: ['generation_started'], limit: 1 }, controller.signal)
       .then((result) => {
         if (!active) return;
         setLatestGeneration(result.messages[0] ?? null);
         setGenerationState('ready');
       })
-      .catch(() => { if (active) setGenerationState('error'); });
-    void api.getTimeline(sessionId, {
+      .catch(() => { if (active && !controller.signal.aborted) setGenerationState('error'); });
+    void getTimelineAwaitingThaw(api, sessionId, {
       eventTypes: ['debug'], debugKinds: ['persistent_decision'], limit: 1,
-    }).then((result) => {
+    }, controller.signal).then((result) => {
       if (!active) return;
       setLatestPersistentDecision(normalizePersistentHistory(result.messages).find((event) =>
         event.event_type === 'debug' && event.payload.kind === 'persistent_decision') ?? null);
-    }).catch(() => { if (active) { setLatestPersistentDecision(null); setDecisionError(true); } });
-    void api.getTimeline(sessionId, { eventTypes: HISTORY_EVENT_TYPES, limit: HISTORY_PAGE_SIZE })
+    }).catch(() => {
+      if (active && !controller.signal.aborted) { setLatestPersistentDecision(null); setDecisionError(true); }
+    });
+    void getTimelineAwaitingThaw(api, sessionId, { eventTypes: HISTORY_EVENT_TYPES, limit: HISTORY_PAGE_SIZE }, controller.signal)
       .then((result) => {
         if (!active) return;
         setHistory(normalizePersistentHistory(result.messages));
         setNextCursor(result.next_cursor);
         setHistoryState('ready');
       })
-      .catch(() => { if (active) setHistoryState('error'); });
-    return () => { active = false; };
+      .catch(() => { if (active && !controller.signal.aborted) setHistoryState('error'); });
+    return () => {
+      active = false;
+      controller.abort();
+      moreControllerRef.current?.abort();
+      moreControllerRef.current = null;
+    };
   }, [serverUrl, sessionId, createApi, reload]);
 
   const usageByTerminalId = useMemo(() => {
@@ -118,18 +175,23 @@ export function PersistentSessionMonitoring({ serverUrl, sessionId }: {
   const loadMore = async () => {
     if (!nextCursor || loadingMore || historyState !== 'ready') return;
     setLoadingMore(true);
+    const controller = new AbortController();
+    moreControllerRef.current = controller;
     try {
-      const result = await createApi(serverUrl).getTimeline(sessionId, {
+      const result = await getTimelineAwaitingThaw(createApi(serverUrl), sessionId, {
         before: nextCursor,
         eventTypes: HISTORY_EVENT_TYPES,
         limit: HISTORY_PAGE_SIZE,
-      });
+      }, controller.signal);
       setHistory((current) => normalizePersistentHistory([...current, ...result.messages]));
       setNextCursor(result.next_cursor);
     } catch {
-      setHistoryState('error');
+      if (!controller.signal.aborted) setHistoryState('error');
     } finally {
-      setLoadingMore(false);
+      if (moreControllerRef.current === controller) {
+        moreControllerRef.current = null;
+        setLoadingMore(false);
+      }
     }
   };
 

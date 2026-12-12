@@ -39,7 +39,7 @@ vi.mock("../hooks/useSessionSearch", () => ({
 }));
 
 import { SearchModal } from "./SearchModal";
-import { createDomView, settle } from "../tests/dom_test_helpers";
+import { click, createDomView, settle } from "../tests/dom_test_helpers";
 
 function retentionResponse(payload: unknown): Response {
   return new Response(JSON.stringify(payload), {
@@ -84,7 +84,28 @@ describe("SearchModal search retention notice", () => {
     vi.restoreAllMocks();
   });
 
-  it("받은 기간이 7이면 7일 안내를 보인다", async () => {
+  it("받은 기간이 7이고 내부 사고를 켜면 7일 안내를 보인다", async () => {
+    const request = vi.fn(async () => retentionResponse({
+      value: { toolIndexRetentionDays: 7 },
+      version: 0,
+      source: "settings",
+    }));
+    const view = renderSearchModal(request);
+    container = view.container;
+    root = view.root;
+
+    await settle(2);
+    expect(document.body.textContent).not.toContain("최근 7일 것만 검색됩니다");
+
+    const thinking = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[3];
+    expect(thinking).toBeDefined();
+    await click(thinking);
+    await settle();
+
+    expect(document.body.textContent).toContain("에이전트 내부 사고는 최근 7일 것만 검색됩니다");
+  });
+
+  it("내부 사고가 꺼져 있으면 기간을 받아도 안내를 보이지 않는다", async () => {
     const request = vi.fn(async () => retentionResponse({
       value: { toolIndexRetentionDays: 7 },
       version: 0,
@@ -96,10 +117,11 @@ describe("SearchModal search retention notice", () => {
 
     await settle(2);
 
-    expect(document.body.textContent).toContain("도구 출력은 최근 7일 것만 검색됩니다");
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toContain("최근 7일 것만 검색됩니다");
   });
 
-  it("기간이 null이면 안내를 보이지 않는다", async () => {
+  it("기간이 null이면 내부 사고를 켜도 안내를 보이지 않는다", async () => {
     const request = vi.fn(async () => retentionResponse({
       value: null,
       version: 0,
@@ -110,7 +132,10 @@ describe("SearchModal search retention notice", () => {
     root = view.root;
 
     await settle(2);
+    const thinking = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[3];
+    await click(thinking);
+    await settle();
 
-    expect(document.body.textContent).not.toContain("도구 출력은 최근");
+    expect(document.body.textContent).not.toContain("최근 7일 것만 검색됩니다");
   });
 });

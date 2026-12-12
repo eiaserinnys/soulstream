@@ -38,7 +38,7 @@
   },
   "search": {
     "includeScope": "包含范围",
-    "retentionNotice": "仅搜索最近 {{days}} 天的工具输出",
+    "retentionNotice": "仅搜索最近 {{days}} 天的思考",
     "include": "包含{{label}}",
     "clearFilter": "清除筛选：{{label}}",
     "backend": "后端",

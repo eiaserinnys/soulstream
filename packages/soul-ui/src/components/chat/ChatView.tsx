@@ -960,7 +960,9 @@ function ChatViewContent({
       requestOlderManually,
     ],
   );
-  const VirtuosoHeader = useCallback(() => renderHistoryHeader(), [renderHistoryHeader]);
+  const renderHistoryHeaderRef = useRef(renderHistoryHeader);
+  renderHistoryHeaderRef.current = renderHistoryHeader;
+  const VirtuosoHeader = useMemo(() => () => renderHistoryHeaderRef.current(), []);
   const virtuosoComponents = useMemo(
     () => ({ Header: VirtuosoHeader, ...(presentation === "manuscript" ? { List: ChatManuscriptList, Footer: ChatManuscriptFooter } : {}) }),
     [VirtuosoHeader, presentation],
@@ -1007,7 +1009,7 @@ function ChatViewContent({
               : t("ui.chat.searchMore", { pages: MAX_SEARCH_FOCUS_HISTORY_PAGES })}
           </div>
         )}
-      {timelineItems.length === 0 && (history.loading ? (
+      {timelineItems.length === 0 && (history.loading && history.blockedReason === null && !history.archiveUnavailable ? (
         // 보이는 행이 0개인 첫 로딩은 머리 자리 한 줄이 아니라 대화 목록 영역을 채우는 부품으로 기다린다.
         <div data-slot="chat-transcript-fill" className="flex min-h-0 flex-1 flex-col">
           <FrameLoading label={t(history.thawing ? "ui.chat.archiveThawing" : "ui.chat.loading")} />
@@ -1015,7 +1017,7 @@ function ChatViewContent({
       ) : (
         <div className={transcriptFallbackLayout === "fill" ? "flex min-h-0 flex-1 flex-col" : "contents"}>
           <ChatHistoryStatus
-            loading={false}
+            loading={history.loading}
             blockedReason={history.blockedReason}
             thawing={history.thawing}
             archiveUnavailable={history.archiveUnavailable}
@@ -1041,6 +1043,7 @@ function ChatViewContent({
         atBottomThreshold={48}
         increaseViewportBy={{ top: 800, bottom: 400 }}
         components={virtuosoComponents}
+        context={renderHistoryHeader}
         // Follow 버튼 상태가 사용자 의도 정본이다. scalar "auto"는 Virtuoso 내부
         // at-bottom 판정이 false로 흔들리면 버튼이 켜져 있어도 따라가지 않으므로,
         // callback 형태로 명시적 follow 의도를 반환한다.

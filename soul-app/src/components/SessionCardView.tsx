@@ -226,8 +226,8 @@ export function SessionCardView({
               <StatusChip
                 testID="session-card-archived-chip"
                 label={translate('app-sessions:sessionCard.historyArchived')}
-                color={statusColor}
-                tint={statusColor}
+                color={t.colors.textSecondary}
+                tint={t.colors.textSecondary}
                 accessibilityHint={translate('app-sessions:sessionCard.historyArchivedHint')}
                 size="small"
                 flush

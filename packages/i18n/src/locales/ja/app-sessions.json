@@ -38,7 +38,7 @@
   },
   "search": {
     "includeScope": "対象範囲",
-    "retentionNotice": "ツール出力は直近{{days}}日分のみ検索されます",
+    "retentionNotice": "思考は直近{{days}}日分のみ検索されます",
     "include": "{{label}}を含める",
     "clearFilter": "フィルターを解除：{{label}}",
     "backend": "バックエンド",

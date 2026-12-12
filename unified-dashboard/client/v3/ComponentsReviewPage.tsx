@@ -268,6 +268,12 @@ export function ComponentsReviewPage() {
               <Sample name="RichSessionRow / RunRowFrame" state="기록 보관됨 · 긴 제목">
                 <div className="v3-run-list"><RichSessionRow session={{ ...reviewSession, agentSessionId: "components-archived", displayName: reviewTitle, historyArchived: true }} onOpen={() => open("기록 보관됨 세션")}/></div>
               </Sample>
+              <Sample name="RichSessionRow" state="기록 보관됨 · 작은 행(칩 없음 · 높이 같음)">
+                <div className="v3-run-list">
+                  <RichSessionRow size="small" session={{ ...reviewSession, agentSessionId: "components-archived-small", displayName: reviewTitle, historyArchived: true }} onOpen={() => open("작은 기록 보관됨 세션")}/>
+                  <RichSessionRow size="small" session={{ ...reviewSession, agentSessionId: "components-plain-small", displayName: reviewTitle }} onOpen={() => open("작은 일반 세션")}/>
+                </div>
+              </Sample>
               <Sample name="CardRowView / RunRowFrame" state="기본 · 여러 항목 · 긴 한국어 제목">
                 <div className="v3-run-list">{[reviewCard.title, reviewTitle].map((label, index) => <CardRowView key={label}
                   card={{ ...reviewCard, ...(index===0?{items:reviewCardItems,now:reviewNow}:{}), id: `components-card-${index}`, title: label }} assignee={reviewSession} detail={reviewDetail} onOpen={() => open("카드")}/>)}</div>

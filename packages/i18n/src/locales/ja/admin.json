@@ -220,7 +220,7 @@
     "cancelError": "検索リクエストの後処理に時間がかかる場合があります。しばらくしてから再検索してください。",
     "semanticUnavailable": "意味検索の設定を利用できないため、原文検索の結果のみ表示します。",
     "semanticLimited": "意味検索に制限があるため、原文検索の結果も表示します。",
-    "toolRetentionNotice": "ツール出力は直近{{days}}日分のみ検索されます",
+    "toolRetentionNotice": "エージェントの内部思考は直近{{days}}日分のみ検索されます",
     "title": "セッション履歴検索",
     "placeholder": "検索語を入力…",
     "scope": "検索対象",

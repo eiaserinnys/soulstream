@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
+import { Loader2 } from "lucide-react";
 import { FrameLoading } from "../FrameLoading";
+import { Button } from "../ui/button";
 import type { HistoryLoadBlockReason } from "./useMessageHistoryBuffer";
 
 interface ChatHistoryStatusProps {
@@ -8,6 +10,33 @@ interface ChatHistoryStatusProps {
   thawing?: boolean;
   archiveUnavailable?: boolean;
   onRetry: () => void;
+}
+
+const NOTICE_CLASS =
+  "text-center text-sm text-muted-foreground [word-break:var(--locale-word-break,keep-all)] [overflow-wrap:anywhere]";
+const STATUS_SEAT_CLASS = "flex flex-col items-center justify-center gap-1 px-3 pb-2 pt-4";
+
+function HistoryRetryButton({
+  loading,
+  label,
+  onRetry,
+}: {
+  loading: boolean;
+  label: string;
+  onRetry: () => void;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="border-foreground/60"
+      aria-disabled={loading || undefined}
+      onClick={loading ? undefined : onRetry}
+    >
+      {loading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+      {label}
+    </Button>
+  );
 }
 
 /**
@@ -24,33 +53,22 @@ export function ChatHistoryStatus({
   const { t } = useTranslation();
   if (blockedReason !== null) {
     return (
-      <div className="flex justify-center px-3 py-2">
-        <button
-          type="button"
-          disabled={loading}
-          onClick={onRetry}
-          className="rounded-full border border-glass-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:cursor-wait disabled:opacity-60"
-        >
-          {loading ? t("ui.chat.historyLoading") : t("ui.chat.historyRetry")}
-        </button>
+      <div className={STATUS_SEAT_CLASS}>
+        <p data-slot="chat-history-notice" className={NOTICE_CLASS}>
+          {t("ui.chat.historyFailed")}
+        </p>
+        <HistoryRetryButton loading={loading} label={t("ui.chat.historyRetry")} onRetry={onRetry} />
       </div>
     );
   }
 
   if (archiveUnavailable) {
     return (
-      <div className="flex flex-col items-center justify-center gap-1 px-12 py-2">
-        <p className="text-center text-sm text-muted-foreground">
+      <div className={STATUS_SEAT_CLASS}>
+        <p data-slot="chat-history-notice" className={NOTICE_CLASS}>
           {t("ui.chat.archiveUnavailable")}
         </p>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={onRetry}
-          className="rounded-full border border-glass-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:cursor-wait disabled:opacity-60"
-        >
-          {t("ui.common.retry")}
-        </button>
+        <HistoryRetryButton loading={loading} label={t("ui.common.retry")} onRetry={onRetry} />
       </div>
     );
   }
