@@ -1,6 +1,6 @@
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 
-const RECEIPT_RETENTION_DAYS = 14;
+export const RECEIPT_RETENTION_DAYS = 14;
 const HEARTBEAT_GRACE_DAYS = 1;
 const DEFAULT_DELETE_LIMIT = 10_000;
 
