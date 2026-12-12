@@ -10,6 +10,7 @@ import type {
 import type {
   InterveneResponse,
   MessageContextItem,
+  SessionEvent,
 } from './types';
 import type { MessagesResponse, ToolTraceResponse } from './historyTypes';
 import { useAuthStore } from '../store/authStore';
@@ -115,6 +116,23 @@ export function createSessionEndpoints({
         `${base}/api/sessions/${encodeURIComponent(sessionId)}/delivery-failures`,
         signal ? { signal } : undefined,
       ).then((r) => readJson(r, 'getDeliveryFailures')),
+
+    /** 검색 도착 카드가 펼칠 때 원문 한 건을 읽는다. 없거나 잘못된 id는 ApiHttpError로 알린다. */
+    getSessionEvent: (
+      sessionId: string,
+      eventId: number,
+      signal?: AbortSignal,
+    ): Promise<SessionEvent> =>
+      authFetch(
+        `${base}/api/sessions/${encodeURIComponent(sessionId)}/events/${encodeURIComponent(String(eventId))}`,
+        signal ? { signal } : undefined,
+      ).then(async (response) => {
+        const record = await readJson<{ id: number; event: SessionEvent }>(
+          response,
+          'getSessionEvent',
+        );
+        return record.event;
+      }),
 
     // 세션 과거 메시지 페이지네이션 조회.
     getMessages: (

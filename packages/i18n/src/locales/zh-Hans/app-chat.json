@@ -164,6 +164,18 @@
     "detailsFailedRetry": "详情加载失败。点按重试",
     "progressLog": "进度日志"
   },
+  "searchArrival": {
+    "notFound": "最近 3 页中未找到位置",
+    "openRecord": "查看原文",
+    "findMore": "继续查找",
+    "jumpToMatch": "跳到匹配位置",
+    "recordTitle": "单条记录",
+    "loading": "正在加载原文",
+    "loadFailed": "无法加载原文。",
+    "close": "关闭",
+    "retry": "重试",
+    "copy": "复制"
+  },
   "message": {
     "externalSource": "外部集成：{{title}}",
     "selfInitial": "我",

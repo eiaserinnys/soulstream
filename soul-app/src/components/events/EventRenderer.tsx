@@ -35,6 +35,10 @@ interface Props {
   onRestoreFailedDelivery?: (text: string) => void;
   presentation?: 'default' | 'manuscript';
   narration?: boolean;
+  /** 검색 도착으로 사용자 말풍선의 일치 단어를 강조할 검색어. */
+  highlightQuery?: string;
+  /** 검색 도착 지점의 말풍선에 호박색 고리를 두른다. */
+  highlighted?: boolean;
 }
 
 export function EventRenderer(props: Props) {
@@ -55,6 +59,8 @@ function EventMessage({
   onRestoreFailedDelivery,
   presentation = 'default',
   narration = false,
+  highlightQuery,
+  highlighted = false,
 }: Props) {
   const { t: translate } = useTranslation();
   const noticeInputLines = useNoticeInputLines();
@@ -119,6 +125,8 @@ function EventMessage({
           {...failureActions}
           selectionModel={selectionModel}
           onSelectionDone={onSelectionDone}
+          highlightQuery={highlightQuery}
+          highlighted={highlighted}
         />
       );
     // intervention은 mid-session 사용자 발화. 일반 user_message와 시각적으로 구분하기 위해
@@ -137,6 +145,8 @@ function EventMessage({
           {...failureActions}
           selectionModel={selectionModel}
           onSelectionDone={onSelectionDone}
+          highlightQuery={highlightQuery}
+          highlighted={highlighted}
         />
       );
     case 'assistant_message':
@@ -144,7 +154,7 @@ function EventMessage({
         return <OutputAttachmentMessage event={event} sessionId={sessionId} presentation={presentation} session={session} />;
       }
       return <ChatUiMessage event={event} sessionId={sessionId} presentation={presentation} narration={narration} session={session}
-        selectionModel={selectionModel} onSelectionDone={onSelectionDone} />;
+        selectionModel={selectionModel} onSelectionDone={onSelectionDone} highlighted={highlighted} />;
     case 'text_delta':
       return (
         <AssistantMessage
