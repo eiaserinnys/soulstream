@@ -299,7 +299,12 @@ def tab_escape(page, ctx):
     # The lightbox returns focus to the tile it was opened from; wait for that before moving focus.
     expect(tile).to_be_focused(timeout=5000)
     title = row(items, 5).locator(".v3-chronicle-item-title")
-    title.focus()
+    for _ in range(10):
+        title.focus()
+        if page.evaluate("""() => Boolean(document.activeElement?.classList.contains('v3-chronicle-item-title')
+          && document.activeElement.closest('[data-item-id="5"]'))"""):
+            break
+        page.wait_for_timeout(50)
     expect(title).to_be_focused()
     page.keyboard.press("Enter")
     expect(title).to_have_attribute("aria-expanded", "false")
