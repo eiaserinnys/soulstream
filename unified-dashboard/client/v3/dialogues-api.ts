@@ -22,6 +22,7 @@ import {
 } from "./dialogues-api-fixtures";
 
 import { assemblyPreviewDocuments, guidesSampleRoute } from "./guides-api";
+import { searchDeskSampleRoute } from "./dialogues-api-search";
 import { createArchiveRunFixture } from "./dialogues-api-archive-run";
 import { createPersistentSessionsFixture } from "./persistent-sessions-fixture";
 import type { RecurringJob, RecurringJobRun } from "../lib/recurring-jobs";
@@ -185,6 +186,12 @@ export function createDialoguesApi() {
     if (method !== "GET") record(`${method} ${path}`);
     const guides = await guidesSampleRoute(path, method, init, guidesState());
     if (guides) return guides;
+    const searchDesk = await searchDeskSampleRoute(
+      path,
+      method,
+      new URLSearchParams(window.location.search).get("searchDeskState") ?? "normal",
+    );
+    if (searchDesk) return searchDesk;
     if (path.startsWith('/api/webhooks')) {
       if (new URLSearchParams(window.location.search).has('webhooksVisual')) return fetch(input, init);
       return webhooks(input, init);

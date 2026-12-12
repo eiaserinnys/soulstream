@@ -62,6 +62,20 @@ export function moveSearchMatch(
   return { ...context, matchIndex };
 }
 
+export function selectSearchResult(
+  context: SearchResultContext,
+  rowIndex: number,
+  matchIndex: number,
+): SearchResultContext {
+  const row = context.rows[rowIndex];
+  if (row === undefined) return context;
+  const matchCount = Math.max(row.matches.length, 1);
+  if (!Number.isInteger(matchIndex) || matchIndex < 0 || matchIndex >= matchCount) {
+    return context;
+  }
+  return { ...context, rowIndex, matchIndex };
+}
+
 export function currentSearchTarget(
   context: SearchResultContext,
 ): SearchResultTarget | null {
