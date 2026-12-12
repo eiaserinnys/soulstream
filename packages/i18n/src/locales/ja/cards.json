@@ -424,5 +424,15 @@
   "chronicleStreamLoad": "読み込む",
   "chronicleStreamNewReports": "新しい報告 {{count}}",
   "chronicleStreamLatest": "最新へ",
-  "chronicleStreamCollapseAll": "すべて折りたたむ"
+  "chronicleStreamCollapseAll": "すべて折りたたむ",
+  "chronicleQuestionAnswerRequest": "回答依頼",
+  "chronicleQuestionWaitingAssignee": "担当者の回答待ち",
+  "chronicleQuestionWaitingReply": "補足の回答を待っています",
+  "chronicleQuestionAppend": "追記",
+  "chronicleQuestionAgentReply": "補足の回答",
+  "chronicleQuestionOriginal": "原文",
+  "chronicleQuestionJump": "質問の位置へ",
+  "chronicleQuestionSeq": "質問 {{index}}/{{count}}",
+  "chronicleQuestionOpenList": "開いている質問",
+  "chronicleQuestionItem": "項目 {{number, number}}"
 }

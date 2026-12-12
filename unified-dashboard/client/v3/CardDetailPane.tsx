@@ -7,11 +7,11 @@ import { CardExecutionSettings } from "./CardExecutionSettings";
 import { dialoguesAssignment } from "./dialogues-api";
 import { CardTimeline } from "./CardTimeline";
 import { CardCheckItems } from "./CardCheckItems";
-import { CardEvidenceStrip } from "./CardEvidenceStrip";
 import { CardDecideBar } from "./CardDecideBar";
 import { CardCommentInput } from "./CardCommentInput";
-import { CardQuestionNotice } from "./CardQuestionBlock";
 import { CardProgressError } from "./CardProgressError";
+import { QuestionDockHeader } from "./chronicle/question/QuestionDockHeader";
+import { QuestionInputTargetChip } from "./chronicle/question/QuestionInputTargetChip";
 import { cardDecideMode } from "@seosoyoung/soul-ui/cards/card-decide-mode";
 import { accessibleShortLabel } from "../lib/accessible-short-label";
 import { cardDependencyStatus } from "./CardActions";
@@ -35,9 +35,17 @@ export type CardDetailPaneProps={cardId:string;folders:readonly CatalogFolder[];
 export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneProps) {
  const model=useCardDetailController(props);
  if(!model.ready)return model.error?<div className="v3-detail-section v3-card-detail-error" role="alert">{model.error}<Button variant="outline" onClick={()=>void useCardStore.getState().loadCard(model.cardId,model.t).catch(()=>undefined)}>{model.t("cards.retry")}</Button></div>:<div className="v3-detail-pane v3-card-detail border border-glass-border glass-strong glass-chrome lg-rim"><FrameLoading label={model.t("cards.loadingCards")}/></div>;
- const {t,cardId,card,detail,olderHistory,error,execution,scroll,trackScroll,stopFollowing,dock,surface,webglActive,stopFollowingOnInteraction,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations}=model;
+ const {t,cardId,card,detail,olderHistory,error,execution,scroll,trackScroll,stopFollowing,dock,surface,webglActive,stopFollowingOnInteraction,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,openQuestionEntries,hasQuestionDraft,selectQuestion,appendQuestion,jumpToQuestion,jumpRequest,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations}=model;
  const dependencies=card.dependsOn??[];
  const dependencyRows=(met:boolean)=>dependencies.filter(dep=>dep.met===met).map(dep=><Button key={dep.id} variant="outline" className="v3-card-dependency-row" data-unmet={!dep.met||undefined} data-stopped={cardDependencyStopReason(dep)!==null||undefined} onClick={()=>props.onOpenCard?.(dep.id)}><span className="v3-card-dependency-number">{dep.number==null?"":`#${dep.number}`}</span><span className="v3-card-dependency-title">{dep.title}</span><StatusChip tone={cardDependencyStatus(dep,t).tone} label={cardDependencyStatus(dep,t).label}/><ChevronRight className="h-4 w-4" aria-hidden="true"/></Button>);
+ const targetPosition=validTarget?openQuestions.findIndex(question=>question.id===validTarget.questionId):-1;
+ const targetChip=!composer.open?undefined:targetItemId!==null
+  ?<QuestionInputTargetChip target={{kind:"item",number:targetItemId,title:targetItem?.title??t("cards.item")}} onClear={()=>{setTargetItemId(null);composer.unfold();requestFocus();}}/>
+  :validTarget?<QuestionInputTargetChip target={validTarget.kind==="append"
+   ?{kind:"append",title:detail?.questions.find(question=>question.id===validTarget.questionId)?.title?.trim()||validTarget.label}
+   :{kind:"ask",index:targetPosition>=0?targetPosition+1:null,count:openQuestions.length}} onClear={clearQuestionTarget}/>
+  :openQuestion?<QuestionInputTargetChip target={{kind:"free"}}/>:undefined;
+ const draftQuestionId=targetItemId!==null?undefined:validTarget?.questionId??openQuestion?.id??undefined;
  return <article ref={surface} className="v3-detail-pane v3-card-detail border border-glass-border glass-strong glass-chrome lg-rim" data-liquid-glass-webgl={webglActive?"true":undefined} data-testid="card-detail">
   <header className="v3-panel-header v3-panel-head v3-panel-head--card v3-chronicle-toolbar v3-detail-gutter">
    <div className="v3-chronicle-toolbar-leading">{props.leadingAction}<DashboardIconCap data-card-close label={t("cards.closeCard")} onClick={props.onClose}><ArrowLeft className="h-4 w-4"/></DashboardIconCap><span className="v3-chronicle-crumb">{folders.find(folder=>folder.id===card.folderId)?.name} {card.number==null?"":`#${card.number}`}</span></div>
@@ -72,20 +80,17 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
      </div>:<FrameLoading inline label={t("cards.loadingCards")}/>}
     </section>}
     <section className="v3-detail-section" data-chronicle-items><div className="v3-detail-section-head"><h2>{t("cards.checkItems")}</h2><span>{card.items?.length??0}</span></div><CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem}/></section>
-    <section className="v3-detail-section" data-chronicle-timeline><div className="v3-detail-section-head"><h2>{t("cards.chronicleProgress")}</h2></div>{detail?.progressLoading?<FrameLoading label={t("cards.loadingCards")}/>:<CardTimeline key={cardId} card={card} detail={detail} olderHistory={olderHistory} portraitUrl={portrait} userPortraitUrl={user?.picture??""} onOpenSessionById={props.onOpenSessionById} detailQuestions/>}</section>
+    <section className="v3-detail-section" data-chronicle-timeline><div className="v3-detail-section-head"><h2>{t("cards.chronicleProgress")}</h2></div>{detail?.progressLoading?<FrameLoading label={t("cards.loadingCards")}/>:<CardTimeline key={cardId} card={card} detail={detail} olderHistory={olderHistory} portraitUrl={portrait} userPortraitUrl={user?.picture??""} onOpenSessionById={props.onOpenSessionById} detailQuestions activeQuestionId={openQuestion?.id??null} onAppendQuestion={appendQuestion} jumpRequest={jumpRequest}/>}</section>
     <div className="v3-chronicle-floaters-slot" data-chronicle-floaters-slot/>
    </div>
   </div>
   <div className="v3-card-composer-slot" ref={dock}>
    {detail?.progressError?<CardProgressError onRetry={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}/>:null}
-   {targetItemId!==null?<div className="v3-card-target-notice" role="status"><span>{t("cards.itemTarget", {number:targetItemId,title:targetItem?.title??t("cards.item")})}</span><button type="button" aria-label={t("cards.clearCommentTarget")} onClick={()=>{setTargetItemId(null);composer.unfold();requestFocus();}}>{t("cards.clear")}</button></div>:null}
-   {targetItemId===null&&validTarget?<CardQuestionNotice label={validTarget.kind==="ask"?t("cards.askBack"):t("cards.appendTo", {answer:validTarget.label})} onClear={clearQuestionTarget}/>:null}
-   {composer.open&&targetItemId===null&&!validTarget&&openQuestions.length>1&&openQuestion?<CardQuestionNotice label={t("cards.answerTarget", {title:openQuestion.title?.trim()||openQuestion.text})}/>:null}
+   {openQuestionEntries.length?<QuestionDockHeader entries={openQuestionEntries} selectedId={openQuestion?.id??null} hasDraft={hasQuestionDraft} onSelect={selectQuestion} onJump={jumpToQuestion}/>:null}
    {sentNotice?<div className="v3-card-sent-notice" role="status">{t("cards.sent")} <button type="button" onClick={()=>{followSent();}}>{t("cards.viewInComments")}</button></div>:null}
-   {<CardEvidenceStrip key={`evidence:${cardId}`} items={card.items} pendingConfirmations={pendingConfirmations}/>}
    {!composer.open||decision.recent||decision.failure?<CardDecideBar mode={cardDecideMode(card,detail?.sessions)} question={decideQuestion} snooze={{until:card.snoozedUntil,menuOpen:composer.menuOpen,onMenuOpenChange:composer.setMenuOpen,onChange:until=>void snooze(until)}} composing={composer.open} busy={pending||decision.busy} recent={decision.recent} error={decision.failure}
     onComplete={()=>decide("done")} onHold={()=>decide("on_hold")} onUndo={()=>void decision.undo()} onInstruct={()=>{composer.unfold();requestFocus();}}/>:null}
-   {composer.open?<CardCommentInput uploadController={sampleDetail?sampleUpload:uploadUrl?upload:undefined} key={cardId} cardId={cardId} nodeId={nodeId} sessionId={card.assigneeSessionId} pending={pending} focusRequest={focusRequestForCard+questionTarget.focus} onSend={submit}
+   {composer.open?<CardCommentInput uploadController={sampleDetail?sampleUpload:uploadUrl?upload:undefined} key={cardId} cardId={cardId} nodeId={nodeId} sessionId={card.assigneeSessionId} pending={pending} focusRequest={focusRequestForCard+questionTarget.focus} onSend={submit} questionId={draftQuestionId} targetChip={targetChip}
     kind={targetItemId===null&&(validTarget||openQuestion)?"answer":"comment"} placeholder={targetItemId!==null?t("cards.comment"):validTarget?.kind==="ask"?t("cards.followUpPlaceholder"):validTarget?.kind==="append"?t("cards.appendPlaceholder"):openQuestion?t("cards.answerPlaceholder"):t("cards.comment")}
     inputLabel={targetItemId===null&&!validTarget&&openQuestion?accessibleShortLabel(t,t("cards.answerPlaceholder"),t("cards.answerFreely")):undefined}/>:null}
   </div>

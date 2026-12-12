@@ -23,10 +23,10 @@ export function ChapterSection({ chapter, open, past, sessions, onOpen, onCollap
   const resolvePortrait = useAgentPortraitUrlResolver();
   const head = useRef<HTMLButtonElement>(null);
   const recollapse = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(open);
+  const toggledByHead = useRef(false);
   useEffect(() => {
-    if (wasOpen.current === open) return;
-    wasOpen.current = open;
+    if (!toggledByHead.current) return;
+    toggledByHead.current = false;
     (open ? recollapse.current : head.current)?.focus({ preventScroll: true });
   }, [open]);
   const kind = t(`cards.${KIND_LABEL[chapter.kind]}`);
@@ -40,13 +40,13 @@ export function ChapterSection({ chapter, open, past, sessions, onOpen, onCollap
       <span className="v3-card-chapter-meta">
         <span className="v3-card-chapter-kind">{kind}</span>
         <time className="v3-card-chapter-time" dateTime={chapter.at}>{chapterStamp(chapter.at)}</time>
-        {past ? <button type="button" ref={recollapse} className="v3-card-chapter-recollapse" data-chapter-recollapse aria-expanded="true" onClick={onCollapse}>{t("cards.chronicleStreamRecollapse")}</button> : null}
+        {past ? <button type="button" ref={recollapse} className="v3-card-chapter-recollapse" data-chapter-recollapse aria-expanded="true" onClick={() => { toggledByHead.current = true; onCollapse(); }}>{t("cards.chronicleStreamRecollapse")}</button> : null}
       </span>
     </header>
     <div className="v3-card-chapter-body" data-chapter-body>{children}</div>
   </section>;
   return <section className="v3-card-chapter" data-chapter={chapter.key} data-chapter-kind={chapter.kind} data-open="false">
-    <button type="button" ref={head} className="v3-card-chapter-head" data-chapter-head aria-expanded="false" onClick={onOpen}>
+    <button type="button" ref={head} className="v3-card-chapter-head" data-chapter-head aria-expanded="false" onClick={() => { toggledByHead.current = true; onOpen(); }}>
       <span className="v3-card-chapter-text">{chapter.text}</span>
       <span className="v3-card-chapter-meta">
         <span className="v3-card-chapter-kind">{kind}</span>
