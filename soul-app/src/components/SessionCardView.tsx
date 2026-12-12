@@ -42,6 +42,7 @@ export interface SessionCardProps {
   timeTestID?: string;
   small?: boolean;
   embedded?: boolean;
+  surfaceRole?: 'canvas';
   /** 피드 폭 < 400pt. 시간을 identity 행으로 옮기고 빈 상태 열을 접는다. */
   narrow?: boolean;
   accessibilityLabelPrefix?: string;
@@ -68,6 +69,7 @@ export function SessionCardView({
   timeTestID = 'session-card-time',
   small = false,
   embedded = false,
+  surfaceRole,
   narrow = false,
   accessibilityLabelPrefix,
   folderName, serverUrl, jwt, review,
@@ -164,7 +166,7 @@ export function SessionCardView({
       ));
 
   return (
-    <AppGlassCard testID={surfaceTestID} style={styles.cardSurface} isInteractive>
+    <AppGlassCard role={surfaceRole} testID={surfaceTestID} style={styles.cardSurface} isInteractive>
       <AnimatedPressable
         testID={testID}
         accessibilityRole="button"

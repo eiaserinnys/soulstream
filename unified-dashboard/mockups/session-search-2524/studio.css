@@ -1,0 +1,5 @@
+.search-studio { gap: var(--v3-space-2); border-bottom: thin solid var(--glass-border); }
+.search-studio-title { font: var(--v3-type-section) var(--v3-font-family); margin-inline-end: auto; }
+.search-studio-demos, .search-studio nav { display: flex; flex-wrap: wrap; gap: var(--v3-space-2); align-items: center; }
+.search-studio nav a { color: var(--v3-accent); font: var(--v3-type-body) var(--v3-font-family); }
+.search-studio select { border: thin solid var(--glass-border); border-radius: var(--radius-mark); background: var(--background); padding: var(--v3-space-1) var(--v3-space-2); }

@@ -34,6 +34,9 @@ export function SearchResultMessageRow({
   preview,
   query,
   selected = false,
+  hideTitle = false,
+  renderSnippet,
+  surfaceRole,
   onPress,
 }: {
   sessionTitle: string;
@@ -42,6 +45,9 @@ export function SearchResultMessageRow({
   preview: string;
   query: string;
   selected?: boolean;
+  hideTitle?: boolean;
+  renderSnippet?: (text: string, query: string) => React.ReactNode;
+  surfaceRole?: 'canvas';
   onPress(): void;
 }) {
   const { t: translate } = useTranslation();
@@ -53,18 +59,18 @@ export function SearchResultMessageRow({
     <AppGlassPressable
       testID="search-message-result"
       accessibilityLabel={translate('app-sessions:search.resultLabel', { title: sessionTitle, label, preview })}
-      role={selected ? 'glassDense' : 'glassCard'}
+      role={surfaceRole ?? (selected ? 'glassDense' : 'glassCard')}
       style={selected ? styles.selected : undefined}
       contentStyle={styles.row}
       onPress={onPress}
     >
       <View style={styles.header}>
-        <Text style={styles.title} numberOfLines={1}>{sessionTitle}</Text>
+        {!hideTitle && <Text style={styles.title} numberOfLines={1}>{sessionTitle}</Text>}
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{label}</Text>
         </View>
       </View>
-      <HighlightedSnippet text={preview} query={query} styles={styles} />
+      {renderSnippet ? renderSnippet(preview, query) : <HighlightedSnippet text={preview} query={query} styles={styles} />}
     </AppGlassPressable>
   );
 }

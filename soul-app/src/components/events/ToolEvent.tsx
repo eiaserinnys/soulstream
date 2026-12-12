@@ -27,6 +27,8 @@ interface Props {
     ) => Promise<ToolTraceResponse>;
   } | null;
   presentation?: 'default' | 'manuscript';
+  defaultExpanded?: boolean;
+  renderResult?: (text: string) => React.ReactNode;
 }
 
 /**
@@ -41,13 +43,13 @@ interface Props {
  * - 헤더는 도구명 + input preview + 결과 상태 아이콘.
  * - 펼침 시 input과 result를 위아래로 보여준다.
  */
-export function ToolEvent({ start, result, sessionId, api, presentation = 'default' }: Props) {
+export function ToolEvent({ start, result, sessionId, api, presentation = 'default', defaultExpanded = false, renderResult }: Props) {
   const t = useTokens();
   const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t, presentation), [t, presentation]);
   const toolRole = createSessionVisualRoles(t).chat.tool;
 
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [headerPressed, setHeaderPressed] = useState(false);
   const [trace, setTrace] = useState<ToolTraceResponse | null>(null);
   const [traceLoading, setTraceLoading] = useState(false);
@@ -146,6 +148,7 @@ export function ToolEvent({ start, result, sessionId, api, presentation = 'defau
     if (!src) return '';
     return src.replace(/\s+/g, ' ').trim();
   }, [inputText, resultText]);
+  const headerPreview = renderResult && expanded ? '' : previewLine;
 
   return (
     <View testID="tool-event-row-slot" style={styles.rowSlot}>
@@ -166,16 +169,16 @@ export function ToolEvent({ start, result, sessionId, api, presentation = 'defau
             color={statusColor}
           />
           <Text
-            style={[styles.name, !previewLine && styles.nameOnly,
+            style={[styles.name, !headerPreview && styles.nameOnly,
               isError && presentation === 'manuscript' && styles.manuscriptError]}
             numberOfLines={1}
             ellipsizeMode="tail"
           >
             {displayToolName}
           </Text>
-          {presentation !== 'manuscript' && previewLine ? (
+          {presentation !== 'manuscript' && headerPreview ? (
             <Text style={styles.preview} numberOfLines={1} ellipsizeMode="tail">
-              {previewLine}
+              {headerPreview}
             </Text>
           ) : null}
           <Ionicons
@@ -198,7 +201,7 @@ export function ToolEvent({ start, result, sessionId, api, presentation = 'defau
               {translate(!result ? 'app-chat:tool.resultPending' : isError ? 'app-chat:tool.resultError' : 'app-chat:tool.result')}
             </Text>
             {resultText ? (
-              <Text style={styles.code}>{resultText}</Text>
+              <Text style={styles.code}>{renderResult ? renderResult(resultText) : resultText}</Text>
             ) : (
               <Text style={styles.empty}>
                 {translate(result ? 'jobs:common.none' : 'app-chat:tool.notArrived')}
@@ -235,8 +238,9 @@ export function ToolEvent({ start, result, sessionId, api, presentation = 'defau
         testID="tool-event-header-touch"
         style={styles.headerTouchOverlay}
         accessibilityRole="button"
-        accessibilityLabel={`${displayToolName}, ${statusLabel}${presentation !== 'manuscript' && previewLine ? `, ${previewLine}` : ''}`}
+        accessibilityLabel={`${displayToolName}, ${statusLabel}${presentation !== 'manuscript' && headerPreview ? `, ${headerPreview}` : ''}`}
         accessibilityState={{ expanded }}
+        aria-expanded={expanded}
         onPressIn={() => setHeaderPressed(true)}
         onPressOut={() => setHeaderPressed(false)}
         onPress={() => {

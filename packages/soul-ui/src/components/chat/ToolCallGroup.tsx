@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { memo, useId, useState } from "react";
+import { memo, useId, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Clock, Wrench, X } from "lucide-react";
 import type { ChatMessage } from "../../lib/flatten-tree";
 import { cn } from "../../lib/cn";
@@ -15,12 +15,14 @@ const ToolCallItem = memo(function ToolCallItem({
   msg,
   presentation = "default",
   sessionId,
+  renderResult,
 }: {
   msg: ChatMessage;
   presentation?: "default" | "manuscript";
   sessionId?: string;
+  renderResult?: (text: string) => ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(Boolean(renderResult));
   const legacyContent = useLazyLoadContent(msg);
   const traceContent = useLazyLoadToolTrace(msg);
   const isDone = msg.toolResult !== undefined || msg.toolDurationMs !== undefined;
@@ -67,7 +69,7 @@ const ToolCallItem = memo(function ToolCallItem({
             "text-xs bg-input rounded-floor px-2 py-1.5 whitespace-pre-wrap break-words overflow-auto max-h-40 font-mono",
             msg.isError ? "chat-tone-danger-text" : "text-muted-foreground",
           )}>
-            {displayResultContent}
+            {renderResult && displayResultContent !== undefined ? renderResult(displayResultContent) : displayResultContent}
           </pre>
           {!hasTrace && legacyContent.isTruncated && !msg.toolResultTruncation && (
             <ShowFullContentButton
@@ -157,12 +159,14 @@ export const ToolCallGroup = memo(function ToolCallGroup({
   sessionId,
   expanded: controlledExpanded,
   onExpandedChange,
+  renderResult,
 }: {
   messages: ChatMessage[];
   presentation?: "default" | "manuscript";
   sessionId?: string;
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
+  renderResult?: (text: string) => ReactNode;
 }) {
   const { t } = useTranslation();
   const activityBodyId = useId();
@@ -213,7 +217,7 @@ export const ToolCallGroup = memo(function ToolCallGroup({
           {expanded && (
             <div id={activityBodyId} data-slot="manuscript-activity-items" className="ml-5 mt-1 space-y-0.5">
               {messages.map((msg) => msg.role === "tool"
-                ? <ToolCallItem key={msg.id} msg={msg} presentation="manuscript" sessionId={sessionId} />
+                ? <ToolCallItem key={msg.id} msg={msg} presentation="manuscript" sessionId={sessionId} renderResult={renderResult} />
                 : <ThinkingMessage key={msg.id} msg={msg} presentation="manuscript" sessionId={sessionId} />)}
             </div>
           )}
@@ -238,13 +242,13 @@ export const ToolCallGroup = memo(function ToolCallGroup({
             : <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />}
           <Wrench className="size-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate font-medium">
-            {t("ui.chat.toolCalls")} {messages.length} · <span className={statusClassName}>{statusLabel}</span>
+            {t("ui.chat.toolCalls")} {messages.length}{renderResult ? " / " : " · "}<span className={statusClassName}>{statusLabel}</span>
           </span>
         </button>
         {expanded && (
           <div data-slot="tool-call-group-items" className="ml-4 mt-1 space-y-0.5">
             {messages.map((msg) => (
-              <ToolCallItem key={msg.id} msg={msg} sessionId={sessionId} />
+              <ToolCallItem key={msg.id} msg={msg} sessionId={sessionId} renderResult={renderResult} />
             ))}
           </div>
         )}

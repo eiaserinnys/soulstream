@@ -1,0 +1,29 @@
+#app-hitbar {
+  container-type: inline-size;
+}
+
+[data-testid="skeleton-row"] :is(button, [role="button"]) {
+  visibility: hidden;
+}
+
+[data-testid="app-device"] mark {
+  padding-inline: 0.1em;
+}
+
+[data-testid="app-device"] [data-testid="session-card-status-chip"] {
+  white-space: nowrap;
+}
+
+[data-testid="app-device"] [dir="auto"] {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+[data-testid="app-device"] [data-testid="session-card-status-chip"] [dir="auto"] {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+[data-testid="search-quiet-session"] [data-testid="session-card-status-chip"] {
+  display: none;
+}

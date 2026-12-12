@@ -14,9 +14,11 @@ const OPTIONS: Array<{ value: SearchScope; labelKey: string }> = [
 export function SearchScopeSegment({
   value,
   onChange,
+  inactiveSurfaceRole = 'glassSoft',
 }: {
   value: SearchScope;
   onChange(value: SearchScope): void;
+  inactiveSurfaceRole?: 'glassSoft' | 'canvas';
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -33,7 +35,7 @@ export function SearchScopeSegment({
         return (
           <AppGlassPressable
             key={option.value}
-            role={active ? 'glassDense' : 'glassSoft'}
+            role={active ? 'glassDense' : inactiveSurfaceRole}
             style={[styles.option, active && styles.active]}
             contentStyle={styles.optionContent}
             accessibilityRole="tab"
