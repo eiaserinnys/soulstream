@@ -45,6 +45,7 @@ import { CardRailSamples } from "./CardRailSamples";
 import { CardQuestionPartsSample } from './CardQuestionPartsReviewSample';
 import { ChronicleQuestionSamples } from "./chronicle/question/ChronicleQuestionSamples";
 import { CardCheckItemsSamples } from "./CardCheckItemsSamples";
+import { ChronicleItemsSamples } from "./chronicle/items/ChronicleItemsSamples";
 import { V3_SESSION_PANEL_DEFAULT_WIDTH_PX } from "./v3-layout-metrics";
 import { PersistentChatDisplayReviewSample } from "./PersistentChatDisplayReviewSample";
 import { PersistentManuscriptChatReviewSample } from "./PersistentManuscriptChatReviewSample";
@@ -233,6 +234,9 @@ export function ComponentsReviewPage() {
             <Sample name="ChronicleNow" state="실행 · 세션 없음 · 내 차례 · 긴 문구"><ChronicleNowSamples/></Sample>
             <Sample name="CardCheckItems / CardNotes" state="실제 항목 상태 · 확인함 묶음 · 노트 접기">
               <CardCheckItemsSamples/>
+            </Sample>
+            <Sample name="ChronicleItems" state="3판과 비교 · 판정 칩 · 긴 주의 · 증거 없음 · 그림 일곱 장의 +N · 링크 증거 · 확인함 접힘 · 진행 중">
+              <ChronicleItemsSamples/>
             </Sample>
             <Sample name="CardEvidenceStrip / CardSessionLine" state="작업 이력 · 증거 띠 · 확인됨 묶음 · 세션 줄"><CardEvidenceSamples/></Sample>
             <Sample name="CardDecideBar / CardCommentInput" state="검수 대기 · 실행 중 · 세션 재개 필요 · 그 밖 · 질문 · 부탁 · 미루기 메뉴 · 미뤄 둠 · 되돌리기 줄 · 펼친 입력창"><CardDecideSamples/></Sample>
