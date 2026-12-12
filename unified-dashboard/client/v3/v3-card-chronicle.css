@@ -17,6 +17,21 @@
 .v3-chronicle-head-meta { font: var(--v3-type-meta) var(--v3-font-family); color: var(--v3-text-secondary); }
 .v3-chronicle-head .v3-card-dependency-row { width: 100%; }
 .v3-chronicle-head .v3-card-dependency-row[data-unmet] { border-inline-start: var(--v3-space-1) solid var(--v3-favorite); }
+.v3-chronicle-prerequisites > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--v3-space-2);
+  min-block-size: var(--v3-space-6);
+  padding-inline: var(--v3-space-2);
+  border-radius: var(--radius-floor);
+  list-style: none;
+  color: var(--v3-text-secondary);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  cursor: pointer;
+}
+.v3-chronicle-prerequisites > summary::-webkit-details-marker { display: none; }
+.v3-chronicle-prerequisites > summary:focus-visible { outline: calc(var(--spacing) / 2) solid var(--ring); }
+.v3-chronicle-prerequisites[open] > summary > svg { rotate: .5turn; }
 
 .v3-chronicle-head :is(.v3-card-title-button, .v3-card-title-input, .v3-chronicle-title-edit > span) {
   padding: 0;
@@ -40,7 +55,8 @@
   margin: 0;
   resize: none;
   border-radius: var(--radius-floor);
-  outline: thin solid var(--ring);
+  box-shadow: none;
+  outline: calc(var(--spacing) / 2) solid var(--ring);
   outline-offset: var(--v3-space-1);
 }
 
@@ -83,6 +99,7 @@
 .v3-chronicle-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v3-chronicle-role { flex: none; white-space: nowrap; }
 .v3-chronicle-badges { flex-wrap: wrap; gap: var(--v3-space-1); }
+.v3-chronicle-badges [data-slot="badge"] { border-color: var(--v3-stroke-default); }
 .v3-chronicle-badges:empty { display: none; }
 .v3-chronicle-role, .v3-chronicle-more, .v3-chronicle-tree-row .v3-chronicle-open { color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); }
 .v3-chronicle-more, button.v3-chronicle-open { min-height: var(--v3-session-avatar-size); }
@@ -99,6 +116,8 @@ button.v3-chronicle-open:hover { text-decoration: underline; }
 }
 
 .v3-chronicle-dialog[data-session-sheet] { max-block-size: min(calc(var(--v3-control-height) * 8), calc(100dvh - var(--v3-space-8))); }
+.v3-chronicle-dialog[data-session-sheet] [data-slot="dialog-panel-scroll"] { display: flex; flex-direction: column; }
+.v3-chronicle-dialog[data-session-sheet] :is([data-slot="dialog-panel"], .v3-card-session-history) { min-block-size: 0; overflow: hidden; }
 .v3-chronicle-dialog-body { display: flex; flex-direction: column; }
 .v3-chronicle-dialog .v3-card-session-virtual { flex: 0 1 auto; }
 .v3-chronicle-session-skeleton { min-block-size: var(--v3-control-height); border-radius: var(--radius-floor); background: var(--input); }

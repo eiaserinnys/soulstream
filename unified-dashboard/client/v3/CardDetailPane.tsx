@@ -1,6 +1,6 @@
 import { memo, type ReactNode, type Ref } from "react";
 import { Button, DashboardIconCap, FrameLoading, StatusChip, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
-import { ArrowLeft, Check, Play, LoaderCircle, RotateCw, ChevronRight } from "lucide-react";
+import { ArrowLeft, Check, Play, LoaderCircle, RotateCw, ChevronDown, ChevronRight } from "lucide-react";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { CardStatusPicker } from "./CardStatusPicker";
 import { CardExecutionSettings } from "./CardExecutionSettings";
@@ -58,7 +58,10 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    <div className="v3-task-detail-content v3-chronicle-content">
     <header className="v3-chronicle-head"><div className="v3-chronicle-head-meta"><CardStatusPicker key={card.id} sampleExecution={props.sampleExecution} ref={statusPicker} card={card} onOpen={()=>{}} control={statusControl}/><span>{t("cards.chronicleStarted",{date:new Date(card.createdAt).toLocaleDateString()})}</span></div>
      <ChronicleTitle key={card.id} title={card.title} onRename={async title=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,title}}));else await useCardStore.getState().mutate(cardId,"",{title},"PATCH",t);}}/>
-     {dependencyRows(false)}{dependencies.some(dep=>dep.met)?<details><summary>{t("cards.chronicleDependenciesMet",{count:dependencies.filter(dep=>dep.met).length})}</summary>{dependencyRows(true)}</details>:null}
+     {dependencyRows(false)}{dependencies.some(dep=>dep.met)?<details className="v3-chronicle-prerequisites">
+      <summary>{t("cards.chronicleDependenciesMet",{count:dependencies.filter(dep=>dep.met).length})}<ChevronDown className="size-4" aria-hidden="true"/></summary>
+      {dependencyRows(true)}
+     </details>:null}
      {!card.assigneeSessionId?<CardExecutionSettings assignment={sampleDetail?dialoguesAssignment:undefined} card={card} folders={folders} onSave={statusControl.saveSettings}/>:null}
     </header>
     {detail?<ChronicleNow key={cardId} detail={detail} onOpenSession={props.onOpenSessionById}/>:<section className="v3-chronicle-now" data-testid="chronicle-now">

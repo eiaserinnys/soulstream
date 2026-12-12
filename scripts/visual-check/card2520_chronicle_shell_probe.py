@@ -25,7 +25,7 @@ def stop(process):
     PID_FILE.unlink(missing_ok=True)
 
 
-def prepare(page, ctx, mode="normal"):
+def prepare(page, ctx, mode="normal", extra_sessions=()):
     cards = desk_cards("짧은 카드 제목" if mode == "empty" else LONG_TITLE, LONG_NOW)
     if mode == "keyboard":
         cards[0]["dependsOn"] = [{"id": "prerequisite", "number": 74, "title": "선행 카드",
@@ -46,7 +46,13 @@ def prepare(page, ctx, mode="normal"):
                 root = value["sessions"][0]
                 root["status"] = "running"
                 child = {**root, "sessionId": CHILD, "callerSessionId": OWNER, "agentName": "하위 수행자"}
-                value["descendantSessions"] = [child]
+                if extra_sessions:
+                    child["createdAt"] = ago(3)
+                value["descendantSessions"] = [child, *[
+                    {**root, "sessionId": sid, "callerSessionId": OWNER, "agentName": name,
+                     "status": "completed", "createdAt": created}
+                    for sid, name, created in extra_sessions
+                ]]
             else:
                 value["sessions"] = []
                 value["card"] = {**value["card"], "assigneeSessionId": None, "assigneeAgentId": None, "assigneeAgent": None}
@@ -56,6 +62,9 @@ def prepare(page, ctx, mode="normal"):
     summaries = [{**SUMMARY, "agentSessionId": sid, "displayName": name, "agentName": name,
                   "callerSessionId": parent, "status": "running", "createdAt": ago(3), "updatedAt": ago(1)}
                  for sid, name, parent in ((OWNER, "담당자", None), (CHILD, "하위 수행자", OWNER))]
+    summaries.extend({**SUMMARY, "agentSessionId": sid, "displayName": name, "agentName": name,
+                      "callerSessionId": OWNER, "status": "completed", "createdAt": created, "updatedAt": ago(1)}
+                     for sid, name, created in extra_sessions)
     page.route("**/api/sessions?**", lambda route: route.fulfill(json={"sessions": summaries, "total": len(summaries)}))
     open_task_list(page)
     task_list(page).locator('[data-card-id="desk-2120"]').click()
@@ -156,8 +165,57 @@ def sheet(page, ctx, key):
           const list = region.querySelector('[data-testid="virtuoso-item-list"]');
           return list && Math.abs(list.getBoundingClientRect().height - region.clientHeight) <= 1;
         }''')
-        note(ctx, session_list_height=pane.locator('[data-testid="card-session-virtual"]').evaluate('el => el.clientHeight'))
+        height = pane.get_by_test_id('card-session-virtual').evaluate('el => el.clientHeight')
+        assert height == 134, height
+        note(ctx, session_list_height=height)
     return page.locator('[data-slot="dialog-popup"]')
+
+
+def sheet_scroll(page, ctx):
+    extra_sessions = [(f'chronicle-run-{i}', f'수행 세션 {i:02}', ago(4 + i)) for i in range(1, 19)]
+    prepare(page, ctx, extra_sessions=extra_sessions)
+    open_menu(page, 'sessions')
+    popup = page.get_by_role('dialog')
+    scroller = popup.locator('.v3-card-session-virtual .v3-session-panel-scroll')
+    last = scroller.locator(f'[data-session-id="{extra_sessions[-1][0]}"] .v3-run-open')
+    expect(scroller.locator('.v3-run-open').nth(1)).to_be_visible()
+    first_view = scroller.bounding_box()
+    header = popup.locator('[data-slot="dialog-header"]')
+    close = popup.get_by_role('button', name='닫기', exact=True)
+    first_header = header.bounding_box()
+    first_close = close.bounding_box()
+    x, y = first_view['x'] + first_view['width'] / 2, first_view['y'] + first_view['height'] / 2
+    page.mouse.move(x, y)
+    for _ in range(8):
+        page.mouse.wheel(0, 400)
+        page.wait_for_timeout(100)
+    position = scroller.evaluate('el => ({top: el.scrollTop, height: el.clientHeight, total: el.scrollHeight})')
+    assert position['top'] > 0, f'휠 뒤에도 목록이 움직이지 않음: {position}'
+    view = scroller.bounding_box()
+    def expect_last_inside():
+        expect(last).to_be_in_viewport()
+        last_box = last.bounding_box()
+        assert view['y'] <= last_box['y'] and last_box['y'] + last_box['height'] <= view['y'] + view['height'] + 1, (view, last_box)
+        assert scroller.evaluate('el => el.scrollHeight - el.clientHeight - el.scrollTop') <= 1
+
+    expect_last_inside()
+    if ctx['width'] == 390:
+        scroller.evaluate('el => el.scrollTop = 0')
+        cdp = page.context.new_cdp_session(page)
+        cdp.send('Emulation.setTouchEmulationEnabled', {'enabled': True})
+        for _ in range(8):
+            for step in range(9):
+                y = view['y'] + view['height'] * (0.85 - step * 0.09)
+                cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart' if step == 0 else 'touchMove',
+                                                     'touchPoints': [{'x': x, 'y': y}]})
+                page.wait_for_timeout(25)
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        expect_last_inside()
+
+    assert popup.bounding_box()['height'] <= 448
+    assert header.bounding_box() == first_header and close.bounding_box() == first_close
+    note(ctx, session_list=position, last_session_visible=True, touch_checked=ctx['width'] == 390)
+    return popup
 
 
 def focus_escape(page, ctx):
@@ -222,7 +280,7 @@ def narrow(page, ctx):
 
 
 def keyboard_title(page, ctx):
-    prepare(page, ctx, 'keyboard')
+    prepare(page, ctx)
     pane = detail(page)
     scroll = pane.locator('.v3-card-panel-scroll')
     scroll.evaluate('el => el.scrollTop = el.scrollHeight')
@@ -234,6 +292,8 @@ def keyboard_title(page, ctx):
     expect(title).to_be_focused()
     read_start = title.bounding_box()
     read_font = title.evaluate('el => getComputedStyle(el).font')
+    ring = 'el => { const s = getComputedStyle(el); return {outline: s.outline, offset: s.outlineOffset, shadow: s.boxShadow}; }'
+    read_ring = pane.locator('.v3-card-title-editor h1').evaluate(ring)
     page.keyboard.press('Enter')
     editor = pane.locator('.v3-card-title-input')
     expect(editor).to_be_focused()
@@ -245,6 +305,8 @@ def keyboard_title(page, ctx):
     assert position['top'] < position['end'] - 40, position
     assert abs(box['x'] - read_start['x']) <= 1
     assert editor.evaluate('el => getComputedStyle(el).font') == read_font
+    edit_ring = editor.evaluate(ring)
+    assert edit_ring == read_ring and edit_ring['shadow'] == 'none', (read_ring, edit_ring)
     page.screenshot(path=str(ctx['out'] / f"title-edit-{ctx['width']}-{ctx['theme']}.png"))
     page.keyboard.press('Escape')
     status = pane.locator('.v3-chronicle-head-meta button')
@@ -253,12 +315,30 @@ def keyboard_title(page, ctx):
     expect(page.locator('[data-card-status-picker]')).to_be_visible()
     page.keyboard.press('Escape')
     expect(status).to_be_focused()
+    note(ctx, keyboard_title=position, status_escape='상태 칩', edit_ring=edit_ring)
+
+
+def prerequisite_focus(page, ctx):
+    prepare(page, ctx, 'keyboard')
+    pane = detail(page)
+    pane.locator('.v3-card-title-button').focus()
+    page.keyboard.press('Tab')
     summary = pane.locator('.v3-chronicle-head summary')
-    summary.focus()
+    expect(summary).to_be_focused()
+    style = summary.evaluate('''el => {
+      const s = getComputedStyle(el);
+      return {marker: s.listStyleType, outline: s.outlineStyle, widthOfRing: s.outlineWidth,
+              width: el.clientWidth, panel: el.parentElement.clientWidth, height: el.clientHeight};
+    }''')
+    assert style['marker'] == 'none' and style['outline'] == 'solid' and style['widthOfRing'] == '2px', style
+    assert style['height'] >= 24 and style['width'] < style['panel'], style
+    chevron = summary.locator('svg')
+    closed = chevron.evaluate('el => getComputedStyle(el).rotate')
     page.keyboard.press('Enter')
     expect(pane.get_by_role('button', name='선행 카드', exact=False)).to_be_in_viewport()
-    assert scroll.evaluate('el => el.scrollHeight - el.clientHeight - el.scrollTop') > 40
-    note(ctx, keyboard_title=position, status_escape='상태 칩', prerequisite='펼친 행이 화면 안에 있음')
+    assert pane.locator('.v3-card-panel-scroll').evaluate('el => el.scrollHeight - el.clientHeight - el.scrollTop') > 40
+    assert chevron.evaluate('el => getComputedStyle(el).rotate') != closed
+    note(ctx, prerequisite=style)
 
 
 def unavailable_menu(page):
@@ -352,11 +432,13 @@ def scenario(probe):
     for name, fn, widths, extra in [
         ('two-panels',basic,[1440,390],()), ('three-panels',chat,[1440],CHAT_EDGE),
         ('tree',expanded,[1440,390],()), ('sessions-sheet',lambda p,c:sheet(p,c,'sessions'),[1440,390],CHAT_EDGE),
+        ('sessions-sheet-scroll',sheet_scroll,[1440,390],CHAT_EDGE),
         ('notes-sheet',lambda p,c:sheet(p,c,'notes'),[1440],()), ('loading',loading,[1440,390],()),
         ('error',error,[1440,390],({'rule':'console-error','selector':'console','why':'의도한 상세 503 응답'},)),
         ('empty',empty,[1440],()), ('narrow',narrow,[390],DRAWER),
         ('14-focus',focus_escape,[1440],CHAT_EDGE), ('15-tab-escape',focus_escape,[1440],CHAT_EDGE),
-        ('15-keyboard-title',keyboard_title,[1440],()), ('16-long-narrow',narrow,[390],DRAWER),
+        ('15-keyboard-title',keyboard_title,[1440,390],()), ('15-prerequisite-focus',prerequisite_focus,[1440,390],()),
+        ('16-long-narrow',narrow,[390],DRAWER),
         ('17-error',error,[1440],({'rule':'console-error','selector':'console','why':'의도한 상세 503 응답'},)),
         ('17-retry',retry,[1440],({'rule':'console-error','selector':'console','why':'의도한 상세 503 응답'},)),
         ('18-resize',resize,[1440],())]:
