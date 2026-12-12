@@ -3,12 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Folder } from '../../api/types';
+import type { HumanSearchEventCategory } from '../../store/searchStore';
 import {
   DEFAULT_SEARCH_FILTERS,
-  type HumanSearchEventCategory,
   type SearchFilters,
   type SearchPeriod,
-} from '../../store/searchStore';
+} from '../../../../packages/search-contract/src/search_model';
 import { useTokens, type DesignTokens } from '../../theme';
 import { AppModalSurface } from '../AppModalSurface';
 import { AppGlassPressable } from '../AppGlassCard';
