@@ -5,26 +5,29 @@ import { CardTimeline } from "./CardTimeline";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-it("opens a one-button session row and expands grouped work", async () => {
+it("opens a delegated session row with a single button and expands grouped work", async () => {
  enableReactAct();
  const card = { id: "c", title: "제목", request: "요청", createdAt: "2026-01-01T00:00:00Z", assigneeSessionId: "owner", items: [] } as unknown as CardRow;
- const session = { sessionId: "owner", agentId: "a", agentName: "담당자", nodeId: "node", modelLabel: "모델", status: "running", lastActivity: { kind: "text", text: "작업 중", at: card.createdAt }, createdAt: card.createdAt };
- const detail = { card, sessions: [session], reports: [], questions: [], comments: [{ id: "comment", body: "안녕하세요", authorKind: "user", kind: "comment", createdAt: "2026-01-01T00:03:00Z" }], nowHistory: [{ id: "m1", text: "중간 하나", at: "2026-01-01T00:01:00Z" }, { id: "m2", text: "중간 둘", at: "2026-01-01T00:02:00Z" }] } as unknown as CardDetail;
+ const owner = { sessionId: "owner", agentId: "a", agentName: "담당자", nodeId: "node", status: "running", createdAt: card.createdAt };
+ const worker = { sessionId: "worker", cardId: card.id, agentId: "w", agentName: "위임 수행자", nodeId: "node", modelLabel: "모델", callerSessionId: "owner", status: "completed", lastActivity: { kind: "text", text: "작업 중", at: "2026-01-01T00:04:00Z" }, createdAt: "2026-01-01T00:04:00Z", updatedAt: "2026-01-01T00:04:00Z" };
+ const detail = { card, sessions: [owner, worker], reports: [], questions: [], comments: [{ id: "comment", body: "안녕하세요", authorKind: "user", kind: "comment", createdAt: "2026-01-01T00:03:00Z" }], nowHistory: [{ id: "m1", text: "중간 하나", at: "2026-01-01T00:01:00Z" }, { id: "m2", text: "중간 둘", at: "2026-01-01T00:02:00Z" }] } as unknown as CardDetail;
  const { container: host, root } = createDomView(); const open = vi.fn();
  await act(() => root.render(<CardTimeline card={card} detail={detail} portraitUrl={null} onOpenSessionById={open}/>));
- const row = host.querySelector<HTMLButtonElement>('[data-session-line="owner"]')!;
+ const row = host.querySelector<HTMLButtonElement>('[data-session-line="worker"]')!;
  expect(row.tagName).toBe("BUTTON");
- for (const text of ["담당자", "node", "모델", "실행 중", "작업 중"]) expect(row.textContent).toContain(text);
- await act(() => row.click()); expect(open).toHaveBeenCalledWith("owner");
+ for (const text of ["위임 수행자", "node", "모델", "턴 종료", "작업 중"]) expect(row.textContent).toContain(text);
+ await act(() => row.click()); expect(open).toHaveBeenCalledWith("worker");
  expect(host.querySelector('[data-card-entry="커멘트"] .v3-card-bubble-kind strong')).toBeNull();
  expect(host.textContent).not.toMatch(/경과 \d+건/);
+ const requestHead = host.querySelector<HTMLButtonElement>('[data-chapter-kind="request"] [data-chapter-head]')!;
+ await act(() => requestHead.click());
  const toggle = [...host.querySelectorAll("button")].find(button => button.textContent?.includes("중간 작업 2건"))!;
  expect(toggle.getAttribute("aria-expanded")).toBe("false");
  await act(() => toggle.click()); expect(host.textContent).toContain("중간 하나");
  await act(() => root.unmount()); host.remove();
 });
 
-it("keeps an unreachable running session at its creation time and reachable ones in the active tree", async () => {
+it("keeps unreachable delegated rows at their creation time and leaves reachable running sessions out of the stream", async () => {
  enableReactAct();
  const card = { id: "c", title: "제목", request: "요청", createdAt: "2026-01-01T00:00:00Z", assigneeSessionId: "owner", items: [] } as unknown as CardRow;
  const sessions = [
@@ -39,15 +42,13 @@ it("keeps an unreachable running session at its creation time and reachable ones
  const { container: host, root } = createDomView();
  try {
   await act(() => root.render(<CardTimeline card={card} detail={detail} portraitUrl={null}/>));
+  expect(host.querySelector(".v3-card-active-tree")).toBeNull();
+  for (const head of [...host.querySelectorAll<HTMLButtonElement>("[data-chapter-head]")]) await act(() => head.click());
   const orphan = host.querySelector('[data-session-line="unreachable"]');
   expect(orphan).not.toBeNull();
-  const before = [...host.querySelectorAll('[data-card-entry]')].find(entry => entry.textContent?.includes("이전 글"))!;
-  const after = [...host.querySelectorAll('[data-card-entry]')].find(entry => entry.textContent?.includes("다음 글"))!;
-  expect(before.compareDocumentPosition(orphan!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(orphan!.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(host.querySelectorAll('[data-session-line="reachable"]')).toHaveLength(1);
-  expect(host.querySelector('.v3-card-active-tree [data-session-line="reachable"]')).not.toBeNull();
-  expect(host.querySelector('.v3-card-active-tree [data-session-line="unreachable"]')).toBeNull();
+  expect(orphan!.closest('[data-chapter-kind="comment"]')?.textContent).toContain("이전 글");
+  expect(host.querySelectorAll('[data-session-line="unreachable"]')).toHaveLength(1);
+  expect(host.querySelectorAll('[data-session-line="reachable"]')).toHaveLength(0);
  } finally { await act(() => root.unmount()); host.remove(); }
 });
 
@@ -99,6 +100,7 @@ it("shows the Markdown body when intermediate work is opened", async () => {
  const { container: host, root } = createDomView();
  try {
   await act(()=>root.render(<CardTimeline card={card} detail={detail} portraitUrl={null}/>));
+  await act(()=>host.querySelector<HTMLButtonElement>('[data-chapter-kind="request"] [data-chapter-head]')!.click());
   const toggle=[...host.querySelectorAll("button")].find(button=>button.textContent?.includes("중간 작업 2건"))!;
   await act(()=>toggle.click());
   expect(host.querySelector(".pas-rt-progress-body strong")?.textContent).toBe("묶음 안 경과");

@@ -403,5 +403,18 @@
   "chronicleUnassigned": "担当なし",
   "chronicleProgress": "経過",
   "chronicleDependenciesMet": "先行 {{count}} 件完了",
-  "chronicleStarted": "{{date}} 開始"
+  "chronicleStarted": "{{date}} 開始",
+  "chronicleStreamRecollapse": "再び折りたたむ",
+  "chronicleStreamDecisions": "決定 {{count}}",
+  "chronicleStreamEvidence": "証拠 {{count}}",
+  "chronicleStreamErrors": "エラー {{count}}",
+  "chronicleStreamWorkerError": "実行者のエラー",
+  "chronicleStreamPrevious": "以前の記録 {{count}}件",
+  "chronicleStreamLoading": "読み込み中…",
+  "chronicleStreamLoadFailed": "以前の記録を読み込めませんでした",
+  "chronicleStreamRetry": "再試行",
+  "chronicleStreamLoad": "読み込む",
+  "chronicleStreamNewReports": "新しい報告 {{count}}",
+  "chronicleStreamLatest": "最新へ",
+  "chronicleStreamCollapseAll": "すべて折りたたむ"
 }

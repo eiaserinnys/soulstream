@@ -37,6 +37,7 @@ import { ArchiveStorageReviewSample } from "./ArchiveStorageReviewSample";
 import { SummarySettingsReviewSample } from "./SummarySettingsReviewSample";
 import { CardBoardSamples } from "./CardBoardSamples";
 import { ChronicleNowSamples } from "./CardChronicleNowSamples";
+import { ChronicleStreamSamples } from "./chronicle/stream/chronicle-stream-samples";
 import { MobilePlannerTabsReviewSample } from "./MobilePlannerTabsReviewSample";
 import { useMobilePlannerMode } from "./MobilePlannerTabs";
 import { CardEvidenceSamples } from "./CardEvidenceSamples";
@@ -377,6 +378,9 @@ export function ComponentsReviewPage() {
             <Sample name="CardTimeline / UserMessage / AssistantMessage" state="보고 · 이미지 확대 · 첨부 열기">
               <CardTimeline card={reviewCard} detail={{ ...reviewDetail, comments }} portraitUrl="/system-portrait.png" userPortraitUrl={null}
                 onAnswer={() => open("질문 응답")} pending={false}/>
+            </Sample>
+            <Sample name="CardTimeline / 크로니클 장" state="장 접힘·펼침 · 수행자 오류 · 이전 기록 이음매">
+              <ChronicleStreamSamples />
             </Sample>
             <Sample name="AssistantMessage contentLayout" state="일반 · structured · PAS">
               <ChatUiMessageReviewSample />

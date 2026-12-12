@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""카드 상세 중앙부 크로니클 장 흐름의 화면 확인."""
+from __future__ import annotations
+
+import atexit
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from playwright.sync_api import expect
+from card2120_desk_fixtures import desk_cards, ago
+from card2120_desk_page import UNREAD, detail, note, open_task_list, prepare as prepare_desk, settled, task_list
+from card2120_desk_probe import CARD_DETAIL, CHAT_EDGE, COVERED, DRAFT_SETTINGS
+from settings_i18n import start_vite
+from settings_toolbar_fakes import SESSION_ID, SUMMARY
+
+CARD = "desk-2120"
+OWNER = "desk-session-2120"
+WORKER = "stream-worker"
+FINDER = "stream-finder"
+PID_FILE = Path(__file__).resolve().parents[2] / ".local/tmp/card2520-c-vite.pid"
+
+NOW = datetime.now(timezone.utc)
+def at(days, hour, minute=0):
+    return (NOW - timedelta(days=days)).replace(hour=hour, minute=minute, second=0, microsecond=0).isoformat()
+
+OLDER = [{"id": f"older-{index}", "text": f"앞선 기록 {index}", "turn": "agent", "ask": None,
+          "at": at(5, 2 + index)} for index in range(1, 9)]
+RECENT = [{"id": f"recent-{index}", "text": text, "turn": "agent", "ask": None, "at": when}
+          for index, (when, text) in enumerate([
+              (at(3, 6), "정렬 기준을 서버와 맞췄습니다"),
+              (at(3, 7), "첫 점검을 마쳤습니다"),
+              (at(2, 5), "오류 지점을 다시 확인합니다"),
+              (at(2, 6), "같은 자리에서 다시 맡겼습니다"),
+              (at(2, 7), "두 번째 점검을 기다립니다"),
+              (at(0, 2, 30), "오늘 지시를 읽었습니다"),
+              (at(0, 3, 30), "마지막 보고를 정리합니다"),
+          ], start=1)]
+TOTAL = len(OLDER) + len(RECENT)
+
+
+def session(session_id, name, status, created, caller):
+    return {"sessionId": session_id, "cardId": CARD, "displayName": name, "nodeId": "node-m",
+            "agentId": "agent-s", "agentName": name, "agentPortraitUrl": "/api/agent-portraits/agent-s",
+            "modelPreset": None, "modelLabel": "opus-4.6", "status": status,
+            "createdAt": created, "updatedAt": created, "callerSessionId": caller}
+
+
+def comment(comment_id, body, created, author):
+    return {"id": comment_id, "cardId": CARD, "authorKind": author, "authorId": author,
+            "sessionId": f"{author}-{comment_id}", "kind": "comment", "body": body, "createdAt": created}
+
+
+def report(report_id, created, body):
+    return {"id": report_id, "title": "결과 보고", "format": "markdown", "body": body, "createdAt": created, "sessionId": WORKER}
+
+
+def detail_for(mode):
+    card = {**desk_cards()[0], "status": "running", "assigneeSessionId": OWNER, "assigneeKind": "session",
+            "createdAt": at(6, 2), "updatedAt": at(0, 3),
+            "request": "첫 요청입니다. 물류 목록의 정렬 기준을 서버와 맞춰 주세요.\n둘째 줄은 접힌 장 머리에 나오면 안 됩니다."}
+    if mode == "request-only":
+        card.update({"createdAt": at(0, 1), "request": "새 카드의 원래 요청만 있습니다."})
+        return {"card": card, "reports": [], "questions": [], "comments": [], "nowHistory": [],
+                "sessions": [session(OWNER, "새마음", "running", card["createdAt"], None)]}
+    value = {
+        "card": card,
+        "sessions": [session(OWNER, "새마음", "running", at(6, 2), None),
+                     session(WORKER, "로젤린", "error", at(2, 3), OWNER),
+                     session(FINDER, "세라피엘", "completed", at(3, 7), OWNER)],
+        "reports": [
+            report("r1", at(3, 5), "첫째 날 결론입니다.\n\n![첫 화면](/image-viewer-screen.png)"),
+            report("r2", at(1, 2), "둘째 날 결론입니다.\n\n![둘째 화면](/icon-512.png)"),
+            report("r3", at(0, 3), "마지막 보고입니다."),
+        ],
+        "questions": [
+            {"id": "q1", "text": "정렬 기준을 어느 쪽으로 맞출까요?", "options": None, "answer": "서버 기준으로 맞춥니다",
+             "askedAt": at(3, 8), "answeredAt": at(3, 9)},
+            {"id": "q2", "text": "이전 기록을 더 받아 볼까요?", "options": None, "answer": None,
+             "askedAt": at(1, 4), "answeredAt": None},
+        ],
+        "comments": [
+            comment("c1", "물류 목록의 정렬 기준을 먼저 맞춰 주세요.\n둘째 줄은 접힌 머리에 나오면 안 됩니다.", at(3, 2), "user"),
+            comment("c2", "같은 날 이어진 두 번째 지시입니다.", at(3, 3), "user"),
+            comment("a1", "두 지시를 반영해 첫 보고를 올렸습니다.", at(3, 4), "agent"),
+            comment("c3", "오류가 난 수행자는 세션 열기로 확인하게 해 주세요.", at(2, 2), "user"),
+            comment("a2", "수행자 오류를 확인하고 같은 자리에서 다시 맡겼습니다.", at(2, 4), "agent"),
+            comment("c4", "이전 기록을 더 받아 볼 수 있어야 합니다.", at(1, 3), "user"),
+            comment("c5", "오늘 지시입니다. 중앙부 장만 바뀌고 좌우 패널은 그대로여야 합니다.", at(0, 2), "user"),
+        ],
+        "nowHistory": RECENT,
+        "nowHistoryTotal": TOTAL,
+        "nowHistoryCursor": "stream-cursor-1",
+    }
+    if mode == "progress-loading":
+        value["progressLoading"] = True
+    return value
+
+
+def prepare(page, ctx, mode="full"):
+    fake = prepare_desk(page, ctx, desk_cards(), UNREAD, ctx["width"])
+    fake.older_fail = False
+    fake.older_hold = False
+    fake.held_older = []
+    fake.held_detail = []
+    fake.held_progress = []
+    original = fake.card
+    def card(route, tail):
+        if tail == [CARD]:
+            if mode == "detail-loading":
+                return fake.held_detail.append(route)
+            return route.fulfill(json=detail_for(mode))
+        if tail == [CARD, "now-history"]:
+            if fake.older_hold:
+                return fake.held_older.append(route)
+            if fake.older_fail:
+                return route.fulfill(status=503, json={"message": "이전 기록을 불러오지 못했습니다"})
+            return route.fulfill(json={"items": OLDER, "nextCursor": None})
+        if tail == [CARD, "progress"] and mode == "progress-loading":
+            return fake.held_progress.append(route)
+        return original(route, tail)
+    fake.card = card
+    summaries = [{**SUMMARY, "agentSessionId": item["sessionId"], "displayName": item["displayName"],
+                  "agentName": item["agentName"], "callerSessionId": item["callerSessionId"], "status": item["status"],
+                  "createdAt": item["createdAt"], "updatedAt": item["updatedAt"]}
+                 for item in detail_for(mode)["sessions"]]
+    page.route("**/api/sessions?**", lambda route: route.fulfill(json={"sessions": summaries, "total": len(summaries)}))
+    page.goto(f"{ctx['base_url']}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
+    expect(page.get_by_role("button", name="작업 목록", exact=True)).to_be_enabled(timeout=120000)
+    open_task_list(page)
+    task_list(page).locator(f'[data-card-id="{CARD}"]').click()
+    if mode == "detail-loading":
+        expect(detail(page).locator('[data-slot="frame-loading"]')).to_be_visible()
+        return fake
+    settled(page)
+    if mode == "progress-loading":
+        expect(detail(page).locator("[data-chronicle-timeline]").locator('[data-slot="frame-loading"]')).to_be_visible()
+        return fake
+    expect(detail(page).locator('[data-chapter]').first).to_be_visible()
+    page.wait_for_timeout(300)
+    return fake
+
+
+def pane(page):
+    return detail(page).locator("[data-chronicle-scroll]")
+
+
+def chapter(page, text):
+    return detail(page).locator("[data-chapter]").filter(has_text=text).first
+
+
+def expand(page, text):
+    head = chapter(page, text).locator("[data-chapter-head]")
+    head.scroll_into_view_if_needed()
+    head.click()
+    expect(chapter(page, text)).to_have_attribute("data-open", "true")
+
+
+def scroll_state(page):
+    return pane(page).evaluate("el => ({top: el.scrollTop, height: el.clientHeight, total: el.scrollHeight})")
+
+
+def chapters(page, ctx):
+    prepare(page, ctx)
+    pane(page).evaluate("el => el.scrollTop = el.scrollHeight")
+    heads = detail(page).locator("[data-chapter]")
+    assert heads.count() == 6, heads.count()
+    assert heads.evaluate_all("els => els.map(el => el.dataset.open)") == ["false"] * 4 + ["true"] * 2
+    kinds = heads.evaluate_all("els => els.map(el => el.dataset.chapterKind)")
+    assert kinds == ["request", "comment", "answer", "comment", "comment", "comment"], kinds
+    edges = heads.evaluate_all("els => els.map(el => { const r = el.getBoundingClientRect(); const h = el.querySelector('[data-chapter-head], [data-chapter-open-head]').getBoundingClientRect(); return [Math.round(r.left * 10) / 10, Math.round(r.right * 10) / 10, Math.round(h.left * 10) / 10, Math.round(h.right * 10) / 10]; })")
+    for column in range(4):
+        values = [edge[column] for edge in edges]
+        assert max(values) - min(values) <= 1, edges
+    merged = chapter(page, "물류 목록의 정렬 기준을 먼저")
+    assert "외 1" in merged.locator("[data-chapter-head]").inner_text()
+    assert "증거 1" in merged.locator("[data-chapter-head]").inner_text()
+    error = chapter(page, "오류가 난 수행자")
+    error_head = error.locator("[data-chapter-head]").inner_text()
+    assert "오류 1" in error_head and "증거 1" in error_head, error_head
+    assert "결정 1" in chapter(page, "서버 기준으로 맞춥니다").locator("[data-chapter-head]").inner_text()
+    before = scroll_state(page)
+    expand(page, "오류가 난 수행자")
+    pane(page).evaluate("el => el.scrollTop = 0")
+    head = chapter(page, "오류가 난 수행자").locator("[data-chapter-open-head]")
+    sticky = head.evaluate("el => getComputedStyle(el).position")
+    assert sticky == "sticky", sticky
+    days = chapter(page, "오류가 난 수행자").locator("[data-chapter-day]")
+    expect(days).to_have_count(1)
+    assert "년" in days.first.inner_text(), days.first.inner_text()
+    toggle = chapter(page, "오류가 난 수행자").locator(".pas-rt-notes-toggle")
+    assert "작업 3건" in toggle.inner_text(), toggle.inner_text()
+    toggle.click()
+    expect(chapter(page, "오류가 난 수행자").locator(".pas-rt-milestone-text").first).to_be_visible()
+    zoom = detail(page).evaluate("el => ({scroll: el.scrollWidth, client: el.clientWidth})")
+    assert zoom["scroll"] <= zoom["client"] + 1, zoom
+    open_before_resize = heads.evaluate_all("els => els.map(el => el.dataset.open)")
+    size = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": size["height"]})
+    page.wait_for_timeout(150)
+    assert heads.evaluate_all("els => els.map(el => el.dataset.open)") == open_before_resize
+    page.set_viewport_size(size)
+    page.wait_for_timeout(150)
+    assert heads.evaluate_all("els => els.map(el => el.dataset.open)") == open_before_resize
+    chapter(page, "서버 기준으로 맞춥니다").evaluate("el => el.scrollIntoView({block: 'center'})")
+    page.wait_for_timeout(150)
+    note(ctx, chapters=heads.count(), open=heads.evaluate_all("els => els.map(el => el.dataset.open)"),
+         kinds=kinds, merged=merged.locator("[data-chapter-head]").inner_text(), error=error_head,
+         date=days.first.inner_text(), sticky=sticky, work=toggle.inner_text(), before=before,
+         edges=edges[0], edge_spread=[round(max(edge[column] for edge in edges) - min(edge[column] for edge in edges), 1) for column in range(4)],
+         resize="1440<->390 open state kept")
+
+
+def collapse(page, ctx):
+    prepare(page, ctx)
+    pane(page).evaluate("el => el.scrollTop = el.scrollHeight")
+    expand(page, "오류가 난 수행자")
+    page.wait_for_function("() => document.activeElement?.hasAttribute('data-chapter-recollapse')")
+    state = scroll_state(page)
+    chapter(page, "오류가 난 수행자").locator("[data-chapter-recollapse]").click()
+    expect(chapter(page, "오류가 난 수행자")).to_have_attribute("data-open", "false")
+    expect(chapter(page, "오류가 난 수행자").locator("[data-chapter-head]")).to_be_visible()
+    page.wait_for_function("() => document.activeElement?.hasAttribute('data-chapter-head')")
+    assert chapter(page, "오류가 난 수행자").locator("[data-chapter-body]").count() == 0
+    restored = scroll_state(page)["top"]
+    assert abs(restored - state["top"]) <= 2, (state, restored)
+    note(ctx, collapsed=state["top"], restored=restored, focus="re-collapse -> head")
+
+
+def error_row(page, ctx):
+    prepare(page, ctx)
+    expand(page, "오류가 난 수행자")
+    row = detail(page).locator(f'[data-error-session="{WORKER}"]')
+    expect(row).to_be_visible()
+    assert "수행자 오류" in row.inner_text() and "로젤린" in row.inner_text()
+    row.get_by_role("button", name="세션 열기").click()
+    chat = page.get_by_test_id("v3-card-session-chat")
+    expect(chat).to_be_visible()
+    expect(chat).to_contain_text("로젤린")
+    note(ctx, error_row=row.inner_text(), chat=chat.inner_text()[:120])
+
+
+def seam_view(page, ctx):
+    prepare(page, ctx)
+    seam_locator = detail(page).locator('[data-stream-seam="idle"]')
+    expect(seam_locator).to_be_visible()
+    assert "이전 기록 8건" in seam_locator.inner_text()
+    seam_locator.evaluate("el => el.scrollIntoView({block: 'center'})")
+    page.wait_for_timeout(150)
+    note(ctx, seam=seam_locator.inner_text())
+
+
+def seam(page, ctx):
+    fake = prepare(page, ctx)
+    seam_locator = detail(page).locator('[data-stream-seam="idle"]')
+    expect(seam_locator).to_be_visible()
+    assert "이전 기록 8건" in seam_locator.inner_text()
+    expand(page, "첫 요청입니다")
+    seam_locator.scroll_into_view_if_needed()
+    page.wait_for_timeout(150)
+    bubble = chapter(page, "첫 요청입니다").locator("[data-chapter-body] [data-card-entry]").first
+    before = bubble.bounding_box()
+    fake.older_hold = True
+    seam_locator.get_by_role("button", name="불러오기").click()
+    expect(detail(page).locator('[data-stream-seam="loading"]')).to_be_visible(timeout=5000)
+    assert fake.held_older
+    fake.older_hold = False
+    fake.held_older[0].fulfill(json={"items": OLDER, "nextCursor": None})
+    expect(detail(page).locator("[data-stream-seam]")).to_have_count(0, timeout=10000)
+    moved = bubble.bounding_box()
+    assert abs(before["y"] - moved["y"]) <= 40, (before, moved, scroll_state(page))
+    group = chapter(page, "첫 요청입니다").locator(".pas-rt-notes-toggle")
+    if group.count():
+        group.first.click()
+    for item in (OLDER[0], OLDER[-1]):
+        expect(detail(page).get_by_text(item["text"], exact=True)).to_have_count(1)
+    first = detail(page).get_by_text(OLDER[0]["text"], exact=True).bounding_box()
+    assert first["y"] >= moved["y"] + moved["height"], (first, moved)
+    note(ctx, seam="이전 기록 8건", anchor=[before["y"], moved["y"]], scroll=scroll_state(page),
+         older_first=OLDER[0]["text"], older_last=OLDER[-1]["text"])
+
+
+def seam_error(page, ctx):
+    fake = prepare(page, ctx)
+    fake.older_fail = True
+    detail(page).locator('[data-stream-seam="idle"]').get_by_role("button", name="불러오기").click()
+    failed = detail(page).locator('[data-stream-seam="error"]')
+    expect(failed).to_be_visible()
+    assert "이전 기록을 받지 못했습니다" in failed.inner_text()
+    expect(chapter(page, "오늘 지시")).to_have_attribute("data-open", "true")
+    assert "오늘 지시" in detail(page).inner_text()
+    fake.older_fail = False
+    failed.get_by_role("button", name="다시 시도").click()
+    expect(detail(page).locator("[data-stream-seam]")).to_have_count(0, timeout=10000)
+    note(ctx, retry="실패 뒤 다시 시도로 이음매가 사라짐")
+
+
+def floaters(page, ctx):
+    prepare(page, ctx)
+    expand(page, "오류가 난 수행자")
+    state = pane(page).evaluate("el => { el.scrollTop = Math.min(320, el.scrollHeight - el.clientHeight - 200); return el.scrollTop; }")
+    assert state > 240, state
+    latest = detail(page).locator("[data-stream-latest]")
+    collapse_all = detail(page).locator("[data-stream-collapse-all]")
+    expect(latest).to_be_visible()
+    expect(collapse_all).to_be_visible()
+    latest.evaluate("el => el.click()")
+    page.wait_for_timeout(200)
+    position = scroll_state(page)
+    assert position["total"] - position["height"] - position["top"] <= 1, position
+    pane(page).evaluate("el => { el.scrollTop = 300; }")
+    page.wait_for_timeout(150)
+    expect(detail(page).locator("[data-stream-collapse-all]")).to_be_visible()
+    detail(page).locator("[data-stream-collapse-all]").evaluate("el => el.click()")
+    expect(chapter(page, "오류가 난 수행자")).to_have_attribute("data-open", "false")
+    expect(detail(page).locator("[data-stream-collapse-all]")).to_have_count(0)
+    note(ctx, scroll_top=state, floaters=["최신으로", "모두 접기"], bottom=position)
+
+
+def request_only(page, ctx):
+    prepare(page, ctx, "request-only")
+    expect(detail(page).locator("[data-chapter]")).to_have_count(1)
+    expect(detail(page).locator("[data-chapter]")).to_have_attribute("data-open", "true")
+    expect(detail(page).locator("[data-stream-seam]")).to_have_count(0)
+    expect(detail(page).locator("[data-stream-floaters]")).to_have_count(0)
+    note(ctx, request_only=detail(page).locator("[data-chapter]").inner_text()[:120])
+
+
+def progress_loading(page, ctx):
+    prepare(page, ctx, "progress-loading")
+    timeline = detail(page).locator("[data-chronicle-timeline]")
+    expect(timeline.locator('[data-slot="frame-loading"]')).to_be_visible()
+    expect(timeline.locator("[data-chapter]")).to_have_count(0)
+
+
+def detail_loading(page, ctx):
+    fake = prepare(page, ctx, "detail-loading")
+    assert fake.held_detail
+    expect(detail(page).locator('[data-slot="frame-loading"]').first).to_be_visible()
+    fake.held_detail[0].fulfill(json=detail_for("full"))
+    expect(detail(page).locator('[data-chapter]').first).to_be_visible(timeout=10000)
+
+
+CLIPPED = ({"rule": "clipped-text", "selector": ".v3-card-chapter-text, .v3-card-chapter-text *",
+            "why": "의도한 말줄임: 접힌 장 머리는 디렉터 말 첫 줄만 남기고 줄임"},)
+BUBBLES = ({"rule": "contrast",
+            "selector": ".v3-card-chapter-body [data-card-entry], .v3-card-chapter-body [data-card-entry] *",
+            "why": "대상 밖 기존 결함: 장 안에 든 기존 채팅 말풍선과 보고 미리보기의 흐린 시각과 머리 글자"},
+           {"rule": "contrast", "selector": ".v3-card-check-item-title",
+            "why": "대상 밖 기존 결함: 확인 항목 제목의 기존 흐린 글자"},)
+INTENDED_503 = ({"rule": "console-error", "selector": "console",
+                 "why": "의도한 이전 기록 503 응답의 브라우저 기록"},)
+
+
+def scenario(probe):
+    process, base = start_vite()
+    PID_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PID_FILE.write_text(str(process.pid), encoding="utf-8")
+    atexit.register(stop, process)
+    probe.base_url = probe.base_url or base
+    probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce")
+    allowed = COVERED + CARD_DETAIL + DRAFT_SETTINGS + CLIPPED + BUBBLES
+    for name, fn, widths, extra in [
+        ("chapters", chapters, [1440, 390], ()),
+        ("collapse", collapse, [1440], ()),
+        ("error-session", error_row, [1440], CHAT_EDGE),
+        ("seam-view", seam_view, [1440, 390], ()),
+        ("seam", seam, [1440, 390], ()),
+        ("seam-error", seam_error, [1440], INTENDED_503),
+        ("floaters", floaters, [1440, 390], ()),
+        ("request-only", request_only, [1440], ()),
+        ("progress-loading", progress_loading, [1440], ()),
+        ("detail-loading", detail_loading, [1440], ()),
+    ]:
+        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=allowed + extra)
+
+
+def stop(process):
+    process.terminate()
+    process.wait(timeout=20)
+    PID_FILE.unlink(missing_ok=True)
