@@ -416,5 +416,16 @@
   "chronicleStreamLoad": "Load",
   "chronicleStreamNewReports": "{{count}} new reports",
   "chronicleStreamLatest": "Jump to latest",
-  "chronicleStreamCollapseAll": "Collapse all"
+  "chronicleStreamCollapseAll": "Collapse all",
+  "chronicleQuestionAnswerRequest": "Answer requested",
+  "chronicleQuestionWaitingAssignee": "Waiting for the assignee",
+  "chronicleQuestionWaitingReply": "Waiting for a follow-up answer",
+  "chronicleQuestionDirectorAskBack": "Director asked back",
+  "chronicleQuestionAppend": "Added note",
+  "chronicleQuestionAgentReply": "Follow-up answer",
+  "chronicleQuestionOriginal": "Original",
+  "chronicleQuestionJump": "Go to question",
+  "chronicleQuestionSeq": "Question {{index}}/{{count}}",
+  "chronicleQuestionOpenList": "Open questions",
+  "chronicleQuestionItem": "Item {{number, number}}"
 }

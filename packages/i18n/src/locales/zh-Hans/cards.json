@@ -416,5 +416,16 @@
   "chronicleStreamLoad": "加载",
   "chronicleStreamNewReports": "新报告 {{count}}",
   "chronicleStreamLatest": "回到最新",
-  "chronicleStreamCollapseAll": "全部折叠"
+  "chronicleStreamCollapseAll": "全部折叠",
+  "chronicleQuestionAnswerRequest": "请求回答",
+  "chronicleQuestionWaitingAssignee": "等待负责人回答",
+  "chronicleQuestionWaitingReply": "等待补充回答",
+  "chronicleQuestionDirectorAskBack": "主管反问",
+  "chronicleQuestionAppend": "补充",
+  "chronicleQuestionAgentReply": "补充回答",
+  "chronicleQuestionOriginal": "原文",
+  "chronicleQuestionJump": "定位到问题",
+  "chronicleQuestionSeq": "问题 {{index}}/{{count}}",
+  "chronicleQuestionOpenList": "未回答问题",
+  "chronicleQuestionItem": "条目 {{number, number}}"
 }

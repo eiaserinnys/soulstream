@@ -416,5 +416,16 @@
   "chronicleStreamLoad": "불러오기",
   "chronicleStreamNewReports": "새 보고 {{count}}",
   "chronicleStreamLatest": "최신으로",
-  "chronicleStreamCollapseAll": "모두 접기"
+  "chronicleStreamCollapseAll": "모두 접기",
+  "chronicleQuestionAnswerRequest": "답 요청",
+  "chronicleQuestionWaitingAssignee": "담당 답 기다림",
+  "chronicleQuestionWaitingReply": "보충 답을 기다립니다",
+  "chronicleQuestionDirectorAskBack": "디렉터 되묻기",
+  "chronicleQuestionAppend": "덧붙임",
+  "chronicleQuestionAgentReply": "보충 답",
+  "chronicleQuestionOriginal": "원문",
+  "chronicleQuestionJump": "질문 위치로",
+  "chronicleQuestionSeq": "질문 {{index}}/{{count}}",
+  "chronicleQuestionOpenList": "열린 질문",
+  "chronicleQuestionItem": "항목 {{number, number}}"
 }

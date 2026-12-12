@@ -8,7 +8,10 @@ import { usePersistentCardCompletion, type CardCompletionTarget } from "./usePer
 
 export type CardEscapeLayer = { dismiss(): boolean };
 
-const hasDraft = (cardId: string) => Boolean(useDashboardStore.getState().drafts[cardCommentDraftKey(cardId)]);
+const hasDraft = (cardId: string) => {
+  const base = cardCommentDraftKey(cardId);
+  return Object.keys(useDashboardStore.getState().drafts).some(key => key === base || key.startsWith(`${base}:question:`));
+};
 const TYPING = "input, textarea, select, [contenteditable]:not([contenteditable=false])";
 const INSTRUCT = "[data-card-instruct]";
 
