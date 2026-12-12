@@ -14,7 +14,7 @@ describe("card question withdrawal", () => {
   let cards: CardControlPlaneService;
   let dispatcher: CardDispatcher;
   let sequence = 0;
-  const messages = vi.fn(async (_sessionId: string, _text: string, _admission?: unknown, _changeDelivery?: unknown) => {});
+  const messages = vi.fn(async (_sessionId: string, _text: string, _changeDelivery?: unknown) => {});
   const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director@example.com" };
   const key = () => `question-withdrawal:${++sequence}`;
 
@@ -192,7 +192,7 @@ describe("card question withdrawal", () => {
     expect(messages).toHaveBeenCalledOnce();
     expect(messages.mock.calls[0]?.[0]).toBe("status-owner");
     expect(messages.mock.calls[0]?.[1]).toContain("막힘→실행 중");
-    expect(messages.mock.calls[0]?.[3]).toMatchObject({ actorKind: "user", sessionId: "status-owner" });
+    expect(messages.mock.calls[0]?.[2]).toMatchObject({ actorKind: "user", sessionId: "status-owner" });
   });
 
   it("rejects non-assignees, dashboard actors, invalid reasons, missing, answered, and withdrawn questions", async () => {

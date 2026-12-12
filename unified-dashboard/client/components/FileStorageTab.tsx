@@ -4,6 +4,7 @@ import { Button } from "@seosoyoung/soul-ui";
 import { readServerError } from "@seosoyoung/soul-ui/lib/server-http-error";
 import { SettingFieldWidget } from "./config/SettingFieldWidget";
 import { SettingsGroupBox } from "./config/SettingsListDetail";
+import { ArchiveRunSection } from "./ArchiveRunSection";
 import { ArchiveStorageSection } from "./ArchiveStorageSection";
 
 type Metadata = { endpoint: string; bucket: string; accessKeyId: string; secretAccessKeyConfigured: boolean; version: number };
@@ -36,6 +37,7 @@ export function FileStorageTab({ request = fetch }: { request?: typeof fetch } =
     <StorageSection request={request} purpose="board" title={t("admin.storage.board")} />
     <StorageSection request={request} purpose="attachment" title={t("admin.storage.attachments")} />
     <ArchiveStorageSection request={request} />
+    <ArchiveRunSection request={request} />
   </div>;
 }
 function StorageSection({ purpose, title, request }: { request: typeof fetch; purpose: "board" | "attachment"; title: string }) {

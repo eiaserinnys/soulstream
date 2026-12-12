@@ -49,7 +49,6 @@ export function createAgentProfilesSample(now: string, bundles: () => Record<str
     model: "model-a",
     max_turns: 24,
     context_scope: "focused",
-    dedicated_purpose: null,
     claude_auto_memory_enabled: true,
     requires_trusted_execution: false,
     node_bindings: [{ node_id: "sample-node", workspace_dir: "/workspace/a" }, { node_id: "node-b", workspace_dir: "/workspace/b" }],

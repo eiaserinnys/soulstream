@@ -39,7 +39,7 @@ export async function resumeInterruptedCards(options: Pick<CardDispatcherOptions
       }
       await options.sendMessage(sessionId,
         `An infrastructure interruption ended the previous turn. Continue the assigned card from the saved session and card history. Check any partially completed actions before retrying.\n\n${buildCardStatus(detail)}`,
-        undefined, { deliveryId, actorKind: "system", actorSessionId: null },
+        { deliveryId, actorKind: "system", actorSessionId: null },
         ...(card.attachments?.length ? [card.attachments] as const : []));
     } catch (error) {
       options.warn(`card ${candidate.id} interruption recovery failed: ${String(error)}`);

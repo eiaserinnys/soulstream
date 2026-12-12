@@ -22,13 +22,11 @@ import {
 import {
   TaskRuntimeCommands,
   buildInterveneAck,
-  type OrchestrationWorkerAdmission,
 } from "./task_runtime_commands.js";
 import { hasPromptInput } from "./session_command_family.js";
 
 interface InterveneCmd extends CommandLike, DeliveryMetadataWireFields {
   type: "intervene";
-  orchestrationAdmission?: OrchestrationWorkerAdmission;
   agentSessionId?: string;
   text: string;
   user?: string;
@@ -87,7 +85,6 @@ async function handleIntervene(
   try {
     result = await deps.taskRuntimeCommands.intervene({
       agentSessionId: sessionId,
-      orchestrationAdmission: cmd.orchestrationAdmission,
       text: cmd.text,
       user: cmd.user,
       callerInfo: cmd.caller_info,

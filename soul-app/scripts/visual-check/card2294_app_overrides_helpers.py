@@ -12,7 +12,7 @@ from card2294_app_instructions_helpers import WORDS_JS
 from card2294_app_tools_mcp_helpers import INPUT_START_JS, TEXT_START_JS, go_tab
 
 PLACED = ('public-node', 'public-node-1', 'public-node-2')
-EXECUTION = ('default_preset', 'backend', 'max_turns', 'context_scope', 'dedicated_purpose', 'claude_auto_memory_enabled', 'requires_trusted_execution')
+EXECUTION = ('default_preset', 'backend', 'max_turns', 'context_scope', 'claude_auto_memory_enabled', 'requires_trusted_execution')
 TOOLS = ('claude_permission_mode', 'allowed_tools', 'disallowed_tools', 'always_load_tools')
 DIFFERS = {'default_preset': 3, 'backend': 1, 'max_turns': 2, 'claude_auto_memory_enabled': 1, 'claude_permission_mode': 1, 'allowed_tools': 1}
 PILL_JS = """(field) => { const frame = document.querySelector(`[data-testid="agent-scope-field-${field}"]`);

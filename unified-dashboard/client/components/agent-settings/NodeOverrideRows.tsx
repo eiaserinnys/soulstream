@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { AgentBackendSchema, CLAUDE_PERMISSION_MODES, ContextScopeSchema, DedicatedPurposeSchema } from "@soulstream/agent-profile-contract";
+import { AgentBackendSchema, CLAUDE_PERMISSION_MODES, ContextScopeSchema } from "@soulstream/agent-profile-contract";
 import { useTranslation } from "react-i18next";
 import { Input } from "@seosoyoung/soul-ui";
 
@@ -18,7 +18,6 @@ import "./agent-node-overrides.css";
 const ENUM_OPTIONS: Partial<Record<OverrideField, readonly string[]>> = {
   backend: AgentBackendSchema.options,
   context_scope: ContextScopeSchema.options,
-  dedicated_purpose: DedicatedPurposeSchema.options,
   claude_permission_mode: CLAUDE_PERMISSION_MODES,
 };
 const BOOLEAN_FIELDS: readonly OverrideField[] = ["claude_auto_memory_enabled", "requires_trusted_execution"];

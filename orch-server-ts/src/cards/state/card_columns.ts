@@ -11,7 +11,7 @@ export const CARD_STATE_COLUMNS = [
 export const CARD_CONTENT_COLUMNS = ['brief', 'items', 'now', 'attachments', 'attachment_refs', 'queue_position_key'] as const;
 
 /** Keys a caller may hand to the decision through the control and assignment spreads. */
-export const CARD_DECISION_SPREAD_KEYS = {
+export const CARD_COMMAND_SPREAD_KEYS = {
   control: [
     'title', 'brief', 'request', 'color', 'snoozed_until', 'close_when', 'node_id', 'model_preset',
     'attachments', 'attachment_refs', 'items', 'archived',
@@ -21,7 +21,7 @@ export const CARD_DECISION_SPREAD_KEYS = {
 } as const;
 
 /** Every card column the decision machine may write. */
-export const CARD_DECISION_COLUMNS = [
+export const CARD_COMMAND_COLUMNS = [
   ...CARD_STATE_COLUMNS, ...CARD_CONTENT_COLUMNS,
   'folder_id', 'position_key',
   'title', 'request', 'color', 'snoozed_until', 'close_when', 'node_id', 'model_preset',

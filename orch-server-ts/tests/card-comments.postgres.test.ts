@@ -125,7 +125,7 @@ describe("card comments HTTP, storage, and delivery", () => {
     const input={...human,cardId,status:"running" as const,idempotencyKey:key()};
     await cards.setCardStatus(input);await dispatcher.drain();
     expect(messages).toHaveBeenCalledOnce();expect(messages.mock.calls[0]).toEqual([
-      'owner',expect.stringContaining('할 일→실행 중'),undefined,expect.objectContaining({deliveryId:expect.stringContaining(':state:')}),
+      'owner',expect.stringContaining('할 일→실행 중'),expect.objectContaining({deliveryId:expect.stringContaining(':state:')}),
     ]);
     await cards.setCardStatus(input);await dispatcher.drain();
     await cards.setCardStatus({...human,cardId,status:'running'});await dispatcher.drain();
@@ -149,7 +149,7 @@ describe("card comments HTTP, storage, and delivery", () => {
     expect(messages.mock.calls[0]).toEqual(['owner',
       `사용자가 카드 「커멘트 대상」(${cardId})를 막힘→실행 중으로 변경했습니다\n[카드 질문 답변] 카드 「커멘트 대상」(${cardId})`
       + `\n질문: 어떻게 진행합니까?\n질문 ID: ${String(question.id)}\n글 답: 원래 흐름으로 진행합니다\n카드 상태: 실행 중`,
-      undefined,expect.objectContaining({deliveryId:expect.stringContaining(':state:')})]);
+      expect.objectContaining({deliveryId:expect.stringContaining(':state:')})]);
   });
 
   it("resumes eligible question-blocked cards on a user comment and closes open questions", async () => {
@@ -247,7 +247,7 @@ describe("card comments HTTP, storage, and delivery", () => {
     messages.mockClear();
     await cards.answerQuestion({...human,cardId,questionId:String(question.id),answer:'첫 답'});await dispatcher.drain();
     expect((await cards.getCard(cardId))?.card).toMatchObject({status:'blocked',blocked_kind:'question'});
-    expect(messages).toHaveBeenCalledWith('new-owner',expect.any(String),undefined,
+    expect(messages).toHaveBeenCalledWith('new-owner',expect.any(String),
       expect.objectContaining({deliveryId:expect.stringMatching(new RegExp(`^card:${cardId}:answer:[^:]+:new-owner$`))}));
     expect(messages.mock.calls[0]![1]).toBe(`[카드 질문 답변] 카드 「커멘트 대상」(${cardId})`
       + `\n질문: 이전 담당 질문\n질문 ID: ${String(question.id)}\n글 답: 첫 답\n카드 상태: 막힘`);
@@ -326,7 +326,7 @@ describe("card comments HTTP, storage, and delivery", () => {
     await h.sql`UPDATE cards SET status='done',assignee_kind='session',assignee_session_id='owner' WHERE id=${cardId}`;
     const comment=await cards.addComment({...human,cardId,body:'보완해 주세요',idempotencyKey:key()});
     await dispatcher.drain();
-    expect(messages).toHaveBeenCalledWith('owner',expect.stringContaining('보완해 주세요'),undefined,expect.objectContaining({actorKind:'user'}));
+    expect(messages).toHaveBeenCalledWith('owner',expect.stringContaining('보완해 주세요'),expect.objectContaining({actorKind:'user'}));
     const detail=(await cards.getCard(cardId))!;
     expect(detail.card.status).toBe('done');
     expect(detail.comments.find(c=>c.id===comment.id)!.delivered_at).toBeInstanceOf(Date);
@@ -414,7 +414,7 @@ describe("card comments HTTP, storage, and delivery", () => {
     expect(retried.id).toBe(posted.id);
     await dispatcher.drain();
     expect(messages).toHaveBeenCalledTimes(expected);
-    if (expected) expect(messages).toHaveBeenCalledWith("target-session", expect.stringContaining(input.body),undefined,expect.objectContaining({deliveryId:expect.stringContaining(":comment:"),actorKind:input.actorKind,actorSessionId:input.actorSessionId}));
+    if (expected) expect(messages).toHaveBeenCalledWith("target-session", expect.stringContaining(input.body),expect.objectContaining({deliveryId:expect.stringContaining(":comment:"),actorKind:input.actorKind,actorSessionId:input.actorSessionId}));
     const detail = (await cards.getCard(cardId))!;
     expect(detail.comments).toEqual([expect.objectContaining({
       id: posted.id, author_kind: "user", session_id: input.actorSessionId, kind, body: input.body,
@@ -441,7 +441,7 @@ describe("card comments HTTP, storage, and delivery", () => {
       expect(retried.json().id).toBe(posted.json().id);
       await dispatcher.drain();
       expect(messages).toHaveBeenCalledTimes(1);
-      expect(messages).toHaveBeenCalledWith("assigned-session", expect.stringContaining("사용자가 카드 「커멘트 대상」"),undefined,expect.objectContaining({deliveryId:expect.stringContaining(":comment:")}));
+      expect(messages).toHaveBeenCalledWith("assigned-session", expect.stringContaining("사용자가 카드 「커멘트 대상」"),expect.objectContaining({deliveryId:expect.stringContaining(":comment:")}));
       const detail = await server.inject(`/api/cards/${cardId}`);
       expect(detail.json().comments).toEqual([expect.objectContaining({ body: "고정된 지시", authorKind: "user", kind: "comment" })]);
       const stored = await h.sql<{ delivered_at: Date | null }[]>`SELECT delivered_at FROM card_comments WHERE card_id=${cardId}`;
@@ -482,7 +482,7 @@ describe("card comments HTTP, storage, and delivery", () => {
       expect(posted.statusCode).toBe(201);
       await dispatcher.drain();
       expect(messages).toHaveBeenCalledTimes(1);
-      expect(messages).toHaveBeenCalledWith("latest-dispatch", expect.stringContaining("사용자가 카드 「최근 dispatch」"),undefined,expect.objectContaining({deliveryId:expect.stringContaining(":comment:")}));
+      expect(messages).toHaveBeenCalledWith("latest-dispatch", expect.stringContaining("사용자가 카드 「최근 dispatch」"),expect.objectContaining({deliveryId:expect.stringContaining(":comment:")}));
       const stored = await h.sql<{ delivered_at: Date | null }[]>`SELECT delivered_at FROM card_comments WHERE card_id=${cardId}`;
       expect(stored[0]!.delivered_at).toBeInstanceOf(Date);
     } finally { await server.close(); }

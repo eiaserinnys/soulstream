@@ -36,7 +36,6 @@ export type CardLaunch = {
     modelPreset: string | null;
     folderId: string;
     attachments?: CardAttachment[];
-    orchestrationAdmission?:{runId:string;executionToken:string;cardId:string};
 };
 export type CardNotification = {
     nodeId: string;
@@ -51,7 +50,7 @@ export type CardDispatcherOptions = {
     cards: () => Promise<CardControlPlaneService>;
     resolveTarget: (card: CardRow, modelPreset?: string | null) => CardTarget;
     launch: (input: CardLaunch) => Promise<unknown>;
-    sendMessage: (sessionId: string, text: string, admission?:{runId:string;executionToken:string;cardId:string}, changeDelivery?:CardChangeDelivery, attachments?:readonly CardAttachment[]) => Promise<void>;
+    sendMessage: (sessionId: string, text: string, changeDelivery?:CardChangeDelivery, attachments?:readonly CardAttachment[]) => Promise<void>;
     prepareAttachments?: (card: CardRow, targetNodeId: string) => Promise<void>;
     deliveryExists: (deliveryId: string, acceptedOnly?: boolean) => Promise<boolean>;
     abandonDelivery: (deliveryId: string, reason: string) => Promise<void>;
@@ -62,7 +61,6 @@ export type CardDispatcherOptions = {
     now?: () => number;
     isInventoryPending?: (nodeId: string) => boolean;
     isNodeConnected?: (nodeId: string) => boolean;
-    orchestration?: {enabled:()=>Promise<boolean>;kick:()=>Promise<void>;ownsSession:(id:string)=>Promise<boolean>;decisionEnded?:(id:string)=>Promise<void>};
 };
 const VERIFICATION_WAKE_GRACE_MS = 5 * 60_000;
 /** One selection seam; the director's global queue is the only scheduling policy. */
@@ -89,7 +87,7 @@ export class CardDispatcher {
     async pause(): Promise<void> { this.fence(); await this.drain(); }
     resume(): void { this.paused = false; }
     dispatch(): Promise<void> { return this.enqueue(() => this.dispatchOnce()); }
-    checkLimits(): Promise<void> { return this.enqueue(async () => { await this.resumeAutoLimits(); await this.wakeAwaitingVerifications(this.options.now?.() ?? Date.now()); if (await this.options.orchestration?.enabled()) { await this.options.orchestration!.kick(); return; } await this.resumeLimits(); await this.dispatchOnce(); }); }
+    checkLimits(): Promise<void> { return this.enqueue(async () => { await this.resumeAutoLimits(); await this.wakeAwaitingVerifications(this.options.now?.() ?? Date.now()); await this.resumeLimits(); await this.dispatchOnce(); }); }
     async tick(): Promise<void> {
         await this.enqueue(() => resumeInterruptedCards(this.options));
         const now = this.options.now?.() ?? Date.now();
@@ -114,7 +112,6 @@ export class CardDispatcher {
         return this.enqueue(async () => {
             await this.blockAssigneeErrors(sessionId);
             await this.checkReminders(sessionId);
-            if (await this.options.orchestration?.ownsSession(sessionId)) { await this.options.orchestration?.decisionEnded?.(sessionId); return; }
             for (const work of await this.options.repository.endedWork(sessionId)) {
               if (!isUsageLimitTermination(work.terminal_session)) continue;
               // 일반 세션 모델 대체 pending이면 다음 세대가 이어받으므로 막힘으로 다루지 않는다.
@@ -184,14 +181,14 @@ export class CardDispatcher {
             return await this.blockSilentOwner(facts, "실행 세션이 카드 착수 확인 요청을 받은 뒤에도 담당을 맡지 않고 종료했습니다.");
         }
         if (reminder && !(await this.options.deliveryExists(reminder.deliveryId))) {
-            await this.options.sendMessage(reminder.sessionId, reminder.text, undefined, reminder);
+            await this.options.sendMessage(reminder.sessionId, reminder.text, reminder);
             return true;
         }
         const ownerSilent = buildOwnerSilentAction(facts, now, this.options.systemTimezone?.() ?? "UTC");
         if (!ownerSilent) return false;
         if (ownerSilent.kind === "block") return await this.blockSilentOwner(facts, ownerSilent.blockedDetail);
         if (await this.options.deliveryExists(ownerSilent.reminder.deliveryId)) return false;
-        await this.options.sendMessage(ownerSilent.reminder.sessionId, ownerSilent.reminder.text, undefined, ownerSilent.reminder);
+        await this.options.sendMessage(ownerSilent.reminder.sessionId, ownerSilent.reminder.text, ownerSilent.reminder);
         return true;
     }
     private async blockSilentOwner(facts: CardReminderFacts, blockedDetail: string): Promise<boolean> {
@@ -244,7 +241,7 @@ export class CardDispatcher {
             && card.status === "awaiting_verification";
         if (released || registered)
             await this.wakeAwaitingVerifications(this.options.now?.() ?? Date.now());
-        if (released && settings.startReleasedDependents && !(await this.options.orchestration?.enabled())) {
+        if (released && settings.startReleasedDependents) {
             const ids = new Set((await this.options.repository.dependents(card.id)).map(item => item.id));
             for (const waiting of await this.options.repository.queued()) {
                 if (!ids.has(waiting.id) || waiting.assignee_kind === "human" || !waiting.assignee_agent_id) continue;
@@ -262,15 +259,15 @@ export class CardDispatcher {
             try {
                 if (notice.kind === "board" && await this.options.deliveryExists(notice.delivery.deliveryId, true)) continue;
                 const attachments = notice.kind === "board" || notice.kind === "dependencies-met" ? undefined : card.attachments;
-                if (attachments?.length) await this.options.sendMessage(notice.sessionId, notice.text, undefined, notice.delivery, attachments);
-                else await this.options.sendMessage(notice.sessionId, notice.text, undefined, notice.delivery);
+                if (attachments?.length) await this.options.sendMessage(notice.sessionId, notice.text, notice.delivery, attachments);
+                else await this.options.sendMessage(notice.sessionId, notice.text, notice.delivery);
                 if (notice.commentId) await cards.markCommentDelivered(card.id, notice.commentId);
             } catch (error) { this.options.warn(`card ${card.id} ${notice.kind} notice delivery failed: ${String(error)}`); }
         }
     }
     private async deliver(card:CardRow, sessionId:string, text:string, changeDelivery?:CardChangeDelivery):Promise<void> {
-        if(card.attachments?.length) return this.options.sendMessage(sessionId,text,undefined,changeDelivery,card.attachments);
-        if(changeDelivery) return this.options.sendMessage(sessionId,text,undefined,changeDelivery);
+        if(card.attachments?.length) return this.options.sendMessage(sessionId,text,changeDelivery,card.attachments);
+        if(changeDelivery) return this.options.sendMessage(sessionId,text,changeDelivery);
         return this.options.sendMessage(sessionId,text);
     }
     private async notify(card: CardRow, kind: "question" | "review", question?: string): Promise<void> {
@@ -427,7 +424,6 @@ export class CardDispatcher {
         }
     }
     private async dispatchOnce(): Promise<void> {
-        if (await this.options.orchestration?.enabled()) { await this.options.orchestration!.kick(); return; }
         const cards = await this.options.cards();
         const settings = await this.options.repository.settings();
         let queue = await this.options.repository.queued();

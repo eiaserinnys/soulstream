@@ -8,7 +8,6 @@ export const OVERRIDE_LABEL_KEYS: Record<OverrideField, string> = {
   backend: "agents.profile.execution.backend",
   max_turns: "agents.profile.execution.maxTurns",
   context_scope: "agents.profile.execution.contextScope",
-  dedicated_purpose: "agents.profile.execution.dedicatedPurpose",
   claude_auto_memory_enabled: "agents.profile.execution.autoMemory",
   requires_trusted_execution: "agents.profile.execution.trustedExecution",
   claude_permission_mode: "agents.profile.toolLimit.permissionMode",

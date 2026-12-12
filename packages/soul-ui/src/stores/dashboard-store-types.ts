@@ -17,7 +17,7 @@ import type { FlattenTreeText } from "../lib/flatten-tree";
 import type { WallpaperMode, WallpaperSettings } from "../lib/wallpaper-settings";
 import type { LiquidGlassSettings } from "../lib/glass-settings";
 import type { ChatFontSize } from "../lib/chat-typography";
-import type { ChatFocusTarget } from "../shared/search-focus";
+import type { ChatFocusTarget } from "@soulstream/search-contract";
 import type { PersistentTurnUsageMode } from "@soulstream/wire-schema/persistent-session-settings";
 import type { PersistentReportEntry, PersistentReportMachineClosed } from '@soulstream/wire-schema/persistent-report';
 import type { ReportSendContext } from '../shared/persistent-report';

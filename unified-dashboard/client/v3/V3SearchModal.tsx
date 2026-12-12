@@ -1,4 +1,5 @@
-import type { SessionSummary, ChatFocusTarget } from "@seosoyoung/soul-ui";
+import type { SessionSummary } from "@seosoyoung/soul-ui";
+import type { ChatFocusTarget } from "@soulstream/search-contract";
 import { SearchModal } from "../components/SearchModal";
 
 type V3SearchModalProps = {

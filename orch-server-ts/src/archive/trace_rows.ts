@@ -38,7 +38,7 @@ WITH RECURSIVE candidates AS (
       WHERE e.id BETWEEN (r.value->>'firstEventId')::int AND (r.value->>'lastEventId')::int)
     AND ${referenceProtection}
     AND NOT EXISTS (SELECT 1 FROM event_ingress_receipts p
-      WHERE p.session_id=e.session_id AND p.event_id=e.id AND p.effect_application IS NOT NULL)
+      WHERE p.session_id=e.session_id AND p.event_id=e.id)
     AND NOT EXISTS (SELECT 1 FROM session_pending_attentions p WHERE p.session_id=e.session_id AND p.source_event_id=e.id)
     AND NOT EXISTS (SELECT 1 FROM session_feed_notices p WHERE p.session_id=e.session_id AND p.source_event_id=e.id)
 ), ancestors AS (

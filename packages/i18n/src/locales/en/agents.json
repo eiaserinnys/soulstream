@@ -45,7 +45,6 @@
       "model": "Model",
       "maxTurns": "Max turns",
       "contextScope": "Context scope",
-      "dedicatedPurpose": "Dedicated purpose",
       "autoMemory": "Auto memory",
       "trustedExecution": "Trusted execution required",
       "on": "On",

@@ -22,7 +22,6 @@ const TARGETS = [
   "../FileStorageTab.tsx",
   "../UsageLogTab.tsx",
   "../SessionReviewPolicyTab.tsx",
-  "../CardOrchestrationSettingsForm.tsx",
   "../ContextBundleEditor.tsx",
   "../OwnedAgentsTab.tsx",
 ] as const;

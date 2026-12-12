@@ -36,13 +36,13 @@ export function CardDependencySamples() {
    }
    return fixture.cards(path,method,body);
   }) as typeof fixture.cards;
-  return {cards:cardsApi,orchestration:fixture.orchestration};
+  return {cards:cardsApi};
  },[]);
  return <div data-testid="card-dependency-samples" className="space-y-4">
   <PostItGrid>{cards.map(source=>{const card={...source,status:statuses[source.id]??source.status};return <PostItCardView key={card.id} card={card} activity={card.latestActivity??null} assignee={reviewSession} onOpen={()=>{}}
    statusControl={{pending:false,load:async()=>({...reviewDetail,card}),change:async(_card,status)=>{setStatuses(current=>({...current,[card.id]:status}));}}}/>;})}</PostItGrid>
   <CardDetailPane cardId={cards[0]!.id} folders={reviewFolders} sampleDetail={{...reviewDetail,card:{...cards[0]!,dependsOn:[dependency(11,"done",true),dependency(12,"running"),dependency(15,"cancelled")]}}} onClose={()=>{}} onOpenSession={()=>{}}/>
   <CardDetailPane cardId="sample-dependency-many" folders={reviewFolders} sampleDetail={{...reviewDetail,card:{...reviewCard,id:"sample-dependency-many",status:"queued",title:"선행 카드가 열 장인 작업",dependsOn:manyDependencies}}} onClose={()=>{}} onOpenSession={()=>{}}/>
-  <CardDispatchTab api={api.cards} orchestration={api.orchestration}/>
+  <CardDispatchTab api={api.cards}/>
  </div>;
 }

@@ -99,9 +99,6 @@ describe("card attachment source import", () => {
       broadcaster: { append: () => undefined } as any,
       warn: vi.fn(),
       onFolderHeaderUpdated: async () => undefined,
-      usageSnapshot: () => ({}) as any,
-      ensureSystemFolder: async () => undefined,
-      validateFolder: async () => true,
       resolveSessionOwner: async () => null,
       findUserByEmail: async (email) => ({ email, isAdmin: true, allowedFolderIds: [] }),
       attachmentImport: {

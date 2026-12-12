@@ -122,9 +122,6 @@
     "get_card": {
       "category": "allow"
     },
-    "get_card_orchestration_settings": {
-      "category": "allow"
-    },
     "get_central_agent_profile": {
       "category": "allow"
     },
@@ -430,9 +427,6 @@
     },
     "update_card_now": {
       "category": "allow"
-    },
-    "update_card_orchestration_settings": {
-      "category": "deny"
     },
     "update_central_agent_profile": {
       "category": "deny"

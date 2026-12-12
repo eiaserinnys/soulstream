@@ -25,6 +25,7 @@ export type CardItem = {
   reportedAt: string | null;
   check?: CardCheck;
   verdict?: CardVerdict;
+  noNewEvidenceReason?: string;
   revisions?: CardItemRevision[];
 };
 export type CardNowTurn = "agent" | "user" | "outside";
@@ -42,6 +43,8 @@ const RESULT_REQUIRED_MESSAGE = "결과 한 줄(result)이 필요합니다";
 const FIX_CONFIRMED_MESSAGE = "사용자가 확인한 항목입니다. 고치려면 reopen_reason에 까닭을 적으세요";
 const DROP_CONFIRMED_MESSAGE = "사용자가 확인한 항목은 뺄 수 없습니다";
 const ASK_REQUIRED_MESSAGE = "사용자가 볼 것을 ask에 한 줄로 적으세요";
+const EMPTY_EVIDENCE_MESSAGE = "눈으로 확인하는 항목(eye, taste)은 증거 없이 완료로 보고할 수 없습니다. 이번 결과를 보여 주는 캡처나 링크를 evidence에 붙여 다시 보고하세요. 붙일 화면이나 산출물이 없으면 no_new_evidence_reason에 까닭을 한 줄로 적으세요.";
+const SAME_EVIDENCE_MESSAGE = "이 항목의 증거가 직전 보고와 같습니다. 이번 수정 결과를 보여 주는 새 캡처나 링크를 evidence에 붙여 다시 보고하세요. 화면이나 산출물이 바뀌지 않아 새 증거가 필요 없으면 no_new_evidence_reason에 까닭을 한 줄로 적으세요.";
 
 const commitWord = /(?<![A-Za-z0-9_])(?=[0-9a-f]{7,40}(?![A-Za-z0-9_]))(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![A-Za-z0-9_])/i;
 const uuidWord = /(?<![A-Za-z0-9_])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![A-Za-z0-9_])/i;
@@ -49,7 +52,7 @@ const urlText = /(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|www\.)\S+/i;
 const slashFile = /(?:[A-Za-z]:)?[^\s<>"'`]+[\/\\][^\s<>"'`]*\.[A-Za-z0-9]{1,12}(?=$|[^A-Za-z0-9_])/;
 const codeFile = /(?<![A-Za-z0-9_])[A-Za-z0-9_가-힣.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts|py|pyi|sql|sh|bash|zsh|ps1|c|cc|cpp|h|hpp|cs|go|rs|java|kt|kts|swift|dart|rb|php|vue|svelte|html|css|scss|sass|less)(?![A-Za-z0-9_])/i;
 
-function invalidCardRequest(message: string): never {
+export function invalidCardRequest(message: string): never {
   throw Object.assign(new Error(message), { statusCode: 422, code: "INVALID_CARD_REQUEST" });
 }
 
@@ -69,6 +72,23 @@ function checkOptionalShortText(field: string, input: string, max: number): stri
 function requireResult(text: string | undefined): string {
   if (text === undefined || text.trim().length === 0) invalidCardRequest(RESULT_REQUIRED_MESSAGE);
   return assertShortCardText("result", text, CARD_SHORT_TEXT_MAX.result);
+}
+
+function checkNoNewEvidenceReason(input: string): string {
+  const text = normalizeCardVisibleText(input).trim();
+  if (text.length === 0) invalidCardRequest("no_new_evidence_reason은 비워 둘 수 없습니다");
+  const length = codePointLength(text);
+  if (length > 80) invalidCardRequest(`no_new_evidence_reason은 80자까지입니다. 지금 ${length}자입니다`);
+  return text;
+}
+
+function evidenceKeys(evidence: readonly CardItemEvidence[]): Set<string> {
+  return new Set(evidence.map((proof) => `${proof.type}:${proof.attachment_id ?? proof.url}`));
+}
+
+function sameEvidenceSet(left: readonly CardItemEvidence[], right: readonly CardItemEvidence[]): boolean {
+  const leftKeys = evidenceKeys(left), rightKeys = evidenceKeys(right);
+  return leftKeys.size === rightKeys.size && [...leftKeys].every((key) => rightKeys.has(key));
 }
 
 function itemIndex(items: readonly CardItem[], itemId: number): number {
@@ -184,6 +204,7 @@ export type ReportCardItemInput = {
   reopenReason?: string;
   check?: CardCheck;
   verdict?: CardVerdict;
+  noNewEvidenceReason?: string;
 };
 
 export function reportCardItem(current: readonly CardItem[], itemId: number, input: ReportCardItemInput, at: string): CardItem[] {
@@ -209,6 +230,16 @@ export function reportCardItem(current: readonly CardItem[], itemId: number, inp
     }));
   }
 
+  const noNewEvidenceReason = input.noNewEvidenceReason === undefined
+    ? undefined
+    : checkNoNewEvidenceReason(input.noNewEvidenceReason);
+  const check = input.check ?? existing.check;
+  if (input.state === "done" && (check === "eye" || check === "taste")) {
+    if (evidence.length === 0 && noNewEvidenceReason === undefined) invalidCardRequest(EMPTY_EVIDENCE_MESSAGE);
+    if (existing.rev > 0 && sameEvidenceSet(evidence, existing.evidence) && noNewEvidenceReason === undefined)
+      invalidCardRequest(SAME_EVIDENCE_MESSAGE);
+  }
+
   const reopenReason = existing.confirmed !== null
     ? assertShortCardText("reopen_reason", input.reopenReason!, 80)
     : existing.reopened;
@@ -223,6 +254,7 @@ export function reportCardItem(current: readonly CardItem[], itemId: number, inp
     ...(input.check === undefined ? {} : { check: input.check }),
     ...(input.state === "done" && input.verdict !== undefined ? { verdict: input.verdict } : {}),
     ...(input.state === "done" ? { rev: existing.rev + 1, reportedAt: at, fixOpen: 0,
+      ...(noNewEvidenceReason === undefined ? {} : { noNewEvidenceReason }),
       ...(existing.reportedAt ? { revisions: [...(existing.revisions ?? []), {
         rev: existing.rev, result: existing.result, evidence: existing.evidence, caveat: existing.caveat,
         reportedAt: existing.reportedAt, ...(existing.verdict === undefined ? {} : { verdict: existing.verdict }),
@@ -230,6 +262,7 @@ export function reportCardItem(current: readonly CardItem[], itemId: number, inp
     } : {}),
     ...(input.state === "dropped" ? { reportedAt: at } : {}),
   };
+  if (input.state === "done" && noNewEvidenceReason === undefined) delete updated.noNewEvidenceReason;
   if (input.state !== "done" || input.verdict === undefined) delete updated.verdict;
   return replaceItem(current, index, updated);
 }

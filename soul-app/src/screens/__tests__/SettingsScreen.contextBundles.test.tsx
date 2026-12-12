@@ -36,7 +36,7 @@ const profile = {
   agent_id: 'sample-writer', name: '견본 작성자',
   context_bundles: [], atom_contexts: [], effective_atom_contexts: [], default_preset: null, aliases: [],
   allowed_tools: null, disallowed_tools: null, always_load_tools: [], claude_permission_mode: 'plan',
-  backend: null, max_turns: null, context_scope: null, dedicated_purpose: null,
+  backend: null, max_turns: null, context_scope: null,
   claude_auto_memory_enabled: null, requires_trusted_execution: null,
   node_bindings: [{ node_id: 'alpha-node', workspace_dir: '/sample/alpha' }],
   has_portrait: false, portrait: null, version: 7, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',

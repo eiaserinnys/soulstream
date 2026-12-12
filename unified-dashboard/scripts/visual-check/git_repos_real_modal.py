@@ -42,9 +42,6 @@ SNAPSHOT = {
 CLONE_URL = "git@github.com:example/atom-next.git"
 USERS = {"users": [{"email": "qa@example.test", "displayName": "QA", "isAdmin": True, "allowedFolderIds": [], "createdAt": "2026-10-01T00:00:00Z", "createdBy": None}], "folders": []}
 DISPATCH = {"settings": {"version": 1, "nodeConcurrency": {"default": 2}, "reviewMeetsDependency": False, "startReleasedDependents": False}}
-ORCHESTRATION = {"settings": {"key": "card_orchestration", "version": 1, "updatedAt": "2026-10-01T00:00:00Z", "updatedBy": "admin", "policy": {
-    "enabled": False, "candidates": [{"agentId": "agent-k-orchestrator", "nodeId": "node-m", "modelPreset": "sample-sol", "minimumRemainingPercent": 15}],
-    "usageMaxAgeMs": 300000, "sessionFolderId": None, "systemFolderParentId": None}}, "status": {"state": "blocked", "reason": "usage_stale"}}
 PREFERENCES = {"openOnStart": False, "lastSessionId": None, "showWeeklyUsage": False, "weeklyUsageNodeSelection": None}
 
 
@@ -76,8 +73,6 @@ class RealFake(Fake):
             return None if self.fail("users", route, 500, {}) else route.fulfill(json=USERS)
         if path == "/api/settings/card-dispatch" and method == "GET":
             return None if self.fail("dispatch", route, 500, {}) else route.fulfill(json=DISPATCH)
-        if path == "/api/settings/card-orchestration":
-            return route.fulfill(json=ORCHESTRATION)
         if path.startswith("/api/nodes/") and "/git" in path:
             return self.git(route, path.split("/git", 1)[1], method)
         return super().handle(route)

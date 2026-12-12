@@ -159,14 +159,12 @@ def trigger_values(page, ctx):
 
     open_agent(page, ctx)
     backend = words('agents', 'profile.execution.backend')
-    purpose = words('agents', 'profile.execution.dedicatedPurpose')
     overview = trigger_row(page, f"{words('agents', 'profile.aliasId')} 1",
                            {name: page.get_by_test_id(f'agent-model-{name}') for name in ('alias-0', 'alias-1')})
     tab(page, 'execution').click()
     execution = trigger_row(page, words('agents', 'profile.execution.maxTurns'), {
         'model': page.get_by_test_id('agent-model-default'),
         'backend': detail(page).get_by_label(f'{backend}: claude'),
-        'purpose': detail(page).get_by_label(f"{purpose}: {words('agents', 'profile.execution.followNode')}"),
     })
     save(ctx, {'overview': overview, 'execution': execution, 'usage_stats': stats})
     return modal(page)

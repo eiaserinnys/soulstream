@@ -1,4 +1,3 @@
-import { ORCHESTRATION_DECISION_PURPOSE } from "@soulstream/wire-schema/card-orchestration";
 import { errorResult, jsonResult, persistentDefaultsTools } from "@soulstream/mcp-contract";
 import type { McpCallContext, McpHostOptions, McpToolHandler } from "./types.js";
 
@@ -8,7 +7,6 @@ const invoke = (operation: "get" | "update"): McpToolHandler => async (options: 
   if (!callerId || !options.persistentDefaults) return errorResult("A trusted persisted caller session is required");
   const caller = await options.persistentDefaults.resolveCaller(callerId);
   const email = caller?.ownerEmail?.trim().toLowerCase() || `session:${callerId}`;
-  if (caller?.purpose === ORCHESTRATION_DECISION_PURPOSE) return errorResult("Decision sessions cannot access persistent defaults");
   const result = operation === "get" ? await options.persistentDefaults.service.get()
     : await options.persistentDefaults.service.put({ value: args.value, expectedVersion: args.expectedVersion as number, updatedBy: email });
   return jsonResult(result);

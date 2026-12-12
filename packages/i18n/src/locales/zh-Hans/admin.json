@@ -137,7 +137,7 @@
   "storage": {
     "archive": {
       "title": "会话记录归档",
-      "description": "用于存放较早的会话记录。自动归档功能尚未提供。",
+      "description": "用于存放较早的会话记录。",
       "backend": "归档存储",
       "none": "不使用",
       "local": "本地文件系统",
@@ -174,6 +174,72 @@
         "head": "检查大小",
         "get": "读取比对",
         "delete": "删除"
+      },
+      "run": {
+        "title": "归档运行设置",
+        "mode": "运行方式",
+        "modes": {
+          "off": "关闭",
+          "internal": "内置计划",
+          "external": "外部调用"
+        },
+        "runAt": "运行时间",
+        "runAtHint": "以安装时区为准",
+        "retentionDays": "保留天数",
+        "command": "命令",
+        "commandHint": "在服务器文件夹中运行",
+        "api": "管理 API",
+        "saving": "保存中…",
+        "saved": "设置已保存，立即生效。",
+        "saveConflict": "无法保存。其他位置已先行保存。如要用当前输入覆盖，请再次保存。",
+        "saveInvalidRange": "保留天数必须在 1 到 3650 天之间。",
+        "saveUnavailable": "无法保存。归档运行设置不可用。请稍后重试。",
+        "saveFailed": "无法保存。请检查设置后重试。",
+        "status": {
+          "title": "归档状况",
+          "running": "运行中",
+          "yes": "是",
+          "nextRun": "下次运行",
+          "noSchedule": "无计划",
+          "sessions": "已归档会话",
+          "compressed": "压缩容量",
+          "thawed": "已恢复会话",
+          "count": "{{count}} 个",
+          "lastVerify": "最后一次一致性检查",
+          "neverVerified": "尚未进行一致性检查",
+          "noTime": "无时间",
+          "verifyStale": "最后一次一致性检查已超过 8 天。请检查归档存储。",
+          "recent": "最近运行",
+          "empty": "尚无归档运行记录",
+          "loadError": "无法加载归档状况。",
+          "summaryArchived": "归档会话 {{count}} 个",
+          "summaryFailed": "失败会话 {{count}} 个",
+          "summaryCompressed": "压缩 {{size}}",
+          "trigger": {
+            "schedule": "计划",
+            "api": "管理 API",
+            "cli": "命令行"
+          },
+          "state": {
+            "running": "运行中",
+            "succeeded": "成功",
+            "skipped": "已跳过",
+            "failed": "失败",
+            "interrupted": "已中断"
+          },
+          "error": {
+            "storage_disabled": "归档存储已关闭，因此未执行。",
+            "storage_unavailable": "无法连接归档存储。请检查存储设置。",
+            "storage_failed": "归档过程中因存储错误失败。",
+            "run_failed": "归档运行时因错误失败。",
+            "unknown": "归档运行失败。请检查最近运行记录。"
+          },
+          "verifyError": {
+            "archive_mismatch": "一致性检查发现存储对象与归档记录不一致。请检查归档存储。",
+            "storage_unavailable": "一致性检查期间无法连接归档存储。请检查存储设置。",
+            "unknown": "一致性检查失败。"
+          }
+        }
       }
     },
     "bucketHint": "私有存储桶名称",

@@ -169,7 +169,7 @@ export class SessionCommandRouter {
   async waitForNode(nodeId?: string): Promise<void> { await this.registry.waitForNode(nodeId); }
 
   createSession<
-    TPayload extends CreateSessionNodeCommandPayload | RequestResponseNodeCommandPayload<"prepare_card_orchestration_decision">,
+    TPayload extends CreateSessionNodeCommandPayload,
     TResponse extends NodeCommandResponse = NodeCommandResponse,
   >(
     payload: TPayload,

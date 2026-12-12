@@ -11,9 +11,6 @@ import { registerMcpHostRoutes } from "../../../orch-server-ts/src/mcp/mcp_host_
 import { registerRecurringJobHostRoutes } from "../../../orch-server-ts/src/recurring-jobs/recurring_job_host_routes.js";
 import { RecurringJobService } from "../../../orch-server-ts/src/recurring-jobs/service.js";
 import type { RecurringJob, RecurringJobRun, RecurringJobRepository } from "../../../orch-server-ts/src/recurring-jobs/types.js";
-import { registerCardOrchestrationRoutes } from "../../../orch-server-ts/src/cards/card_orchestration_routes.js";
-import { CardOrchestrationSettingsError } from "../../../orch-server-ts/src/cards/card_orchestration_settings.js";
-import type { OrchestrationSettings } from "@soulstream/wire-schema/card-orchestration";
 import type { BoardItemRouteProvider } from "../../../orch-server-ts/src/board/board_item_routes.js";
 import { createSessionCreateLifecycle } from "../../../orch-server-ts/src/session/session_create_lifecycle.js";
 import { createSessionResourceAccessProvider } from "../../../orch-server-ts/src/session/session_resource_access.js";
@@ -21,8 +18,6 @@ import { createLiveDashboardAccessProvider } from "../../../orch-server-ts/src/r
 import { createLiveAuthenticatedUserResolvers } from "../../../orch-server-ts/src/runtime/live_authenticated_user_resolver.js";
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 
-export const policy = { enabled: false, candidates: [{ agentId: "agent-q", nodeId: "node-a", modelPreset: "sol", minimumRemainingPercent: 15 }],
-  usageMaxAgeMs: 300000 as const, sessionFolderId: null, systemFolderParentId: null };
 const now = "2026-10-02T00:00:00.000Z";
 const callerEmail = (id: string) => id === "limited" ? "limited@example.com" : id === "no-email" || id === "missing-session" ? undefined : "owner@example.com";
 
@@ -125,20 +120,12 @@ export async function createClusterRoundtripFixture() {
       access, boardItems }) };
   const recurring = recurringFixture();
   const recurringJobs = { authBearerToken: "service-token", nodeCredentials: null, service: recurring.service };
-  let settings: OrchestrationSettings;
-  const cardOrchestration = { authBearerToken: "service-token", nodeCredentials: null, currentEmail: async () => "owner@example.com", resolveEmail: async () => "owner@example.com", isAdminEmail: async (email: string) => email === "owner@example.com",
-    resolveCaller: async (id: string) => ({ ownerEmail: callerEmail(id) ?? "", purpose: id === "decision" ? "card_orchestration_decision" : null }),
-    validateFolder: async () => true, get: async () => settings,
-    put: async (input: { policy: unknown; expectedVersion: number; updatedBy: string }) => {
-      if (input.expectedVersion !== settings.version) throw new CardOrchestrationSettingsError(409, "CARD_ORCHESTRATION_VERSION_CONFLICT", "Settings version changed");
-      return settings = { ...settings, policy: input.policy as typeof policy, version: settings.version + 1, updatedBy: input.updatedBy };
-    } };
   const app = Fastify();
   registerNodeSnapshotRoutes(app, nodes); registerNodeAgentProfileRoutes(app, nodeAgentProfiles);
   registerCogitoRoutes(app, cogito); registerSessionCommandRoutes(app, sessions);
-  registerRecurringJobHostRoutes(app, recurringJobs); registerCardOrchestrationRoutes(app, cardOrchestration);
+  registerRecurringJobHostRoutes(app, recurringJobs);
   app.get<{ Params: { sessionId: string } }>("/api/persistence/sessions/:sessionId", async request => ({ session: await readSession(request.params.sessionId) }));
-  const executionOptions = { board: undefined as never, authBearerToken: "service-token", nodeCredentials: null, recurringJobs, cardOrchestration,
+  const executionOptions = { board: undefined as never, authBearerToken: "service-token", nodeCredentials: null, recurringJobs,
     resolveSessionOwner: async (id: string) => {
       const email = callerEmail(id);
       return email ? { ownerEmail: email, callerInfo: { source: "browser", email } } : null;
@@ -160,7 +147,7 @@ export async function createClusterRoundtripFixture() {
     agentProfileSource: { hasPortrait: () => true },
     db: { getSession: readSession } } as unknown as McpRuntime;
   const seed = (missingTransport = false) => {
-    recurring.seed(); settings = { key: "card_orchestration", policy, version: 1, updatedAt: now, updatedBy: "owner@example.com" };
+    recurring.seed();
     sent.length = 0; if (missingTransport) transports.detach({ nodeId: "node-a", connectionId }); else attach();
   };
   return { executionOptions, app, runtime, seed, sent, recurring, registry, readSession };

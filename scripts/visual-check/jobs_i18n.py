@@ -50,13 +50,6 @@ class JobsFake(LocaleFake):
             if self.dispatch_state == "error":
                 return route.fulfill(status=503, json={})
             return route.fulfill(json={"settings": {"version": 1, "nodeConcurrency": {"default": 4, "node-m": 6}}})
-        if path == "/api/settings/card-orchestration":
-            policy = {
-                "enabled": True, "candidates": [{"agentId": "agent-q", "nodeId": "node-m",
-                                                "modelPreset": PRESET, "minimumRemainingPercent": 15}],
-                "usageMaxAgeMs": 300000, "sessionFolderId": None, "systemFolderParentId": None,
-            }
-            return route.fulfill(json={"settings": {"version": 3, "policy": policy}})
         if path == "/api/recurring-jobs":
             return route.fulfill(json={"jobs": [JOB]})
         if path == "/api/recurring-jobs/briefing/runs":
@@ -250,7 +243,6 @@ def captures(page, out, locale, width, settings, jobs):
         detail = page.locator(DETAIL)
         if name == "card_dispatch":
             expect(detail.get_by_role("spinbutton").first).to_have_value("4")
-            expect(detail.get_by_text(jobs["dispatch"]["centralTitle"], exact=True)).to_be_visible()
             results.append(record(page, out, f"{prefix}-{width}", jobs["dispatch"]["nodeLimit"]))
         elif name == "recurring_jobs":
             row = page.locator("[data-settings-list-row]").filter(has_text=JOB_NAME)

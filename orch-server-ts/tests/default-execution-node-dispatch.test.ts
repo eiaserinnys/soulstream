@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCardDispatchRuntime } from "../src/cards/card_dispatch_runtime.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
-import { CardOrchestrationRepository } from "../src/cards/card_orchestration_repository.js";
 import {
   DEFAULT_EXECUTION_NODE_UNSET_MESSAGE,
   DefaultExecutionNodeSettings,
@@ -32,7 +31,6 @@ async function settingsFor(installNodeId: string | null) {
 
 async function dispatchRuntime(settings: DefaultExecutionNodeSettings) {
   const repository = CardDispatchRepository.prototype;
-  vi.spyOn(CardOrchestrationRepository.prototype, "enabled").mockResolvedValue(false);
   vi.spyOn(repository, "settings").mockResolvedValue({ nodeConcurrency: { default: 2 } } as never);
   vi.spyOn(repository, "queued").mockResolvedValue([queuedCard] as never);
   vi.spyOn(repository, "occupancy").mockResolvedValue({});
@@ -62,9 +60,6 @@ async function dispatchRuntime(settings: DefaultExecutionNodeSettings) {
     broadcaster: { append: () => {} } as never,
     warn,
     onFolderHeaderUpdated: async () => {},
-    usageSnapshot: () => ({}) as never,
-    ensureSystemFolder: async () => {},
-    validateFolder: async () => true,
     resolveSessionOwner: async () => null,
     findUserByEmail: async () => null,
   });

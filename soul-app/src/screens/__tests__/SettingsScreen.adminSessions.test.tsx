@@ -13,11 +13,6 @@ const preset = (id: string, label: string, supported_efforts: string[] = ['low',
   reason: null, reason_label: null, resets_at: null, usage_warning: false,
 });
 const presets = [preset('model-one', '모델 하나'), preset('model-two', '모델 둘'), preset('model-three', '모델 셋')];
-const policy = {
-  enabled: false, candidates: [], usageMaxAgeMs: 300000, sessionFolderId: null, systemFolderParentId: null,
-};
-const orchestration = (version: number) => ({ settings: { key: 'card_orchestration', policy, version, updatedAt: '2026-12-01T00:00:00Z', updatedBy: 'admin' } });
-
 let isAdmin = true;
 let replies: Record<string, Reply>;
 let sent: Sent[];
@@ -29,7 +24,6 @@ beforeEach(() => {
     'GET /api/admin/settings/persistent-defaults': { body: { value: { model_preset: 'model-one', reasoning_effort: null, fallback_models: [] }, version: 7, source: 'settings' } },
     'GET /api/admin/settings/summaries': { body: { value: { turn: { enabled: false, model_presets: [] }, session: { enabled: false, model_presets: [] } }, version: 3, source: 'settings', updated_at: null, updated_by: null, selectable_preset_ids: ['model-one', 'model-two'] } },
     'GET /api/settings/card-dispatch': { body: { settings: { version: 2, nodeConcurrency: { default: 2 } } } },
-    'GET /api/settings/card-orchestration': { body: orchestration(5) },
     'GET /api/persistent-sessions': { body: { sessions: [], total: 0, create_defaults: { node_id: 'node-a' } } },
     'GET /api/nodes/node-a/model-presets': { body: { model_presets: presets } },
     'GET /api/nodes': { body: { nodes: [{ nodeId: 'node-a' }] } },
@@ -152,31 +146,3 @@ test('카드 실행에서 디스패치만 바꾸면 card-dispatch PUT 하나만 
   } }]);
 });
 
-test('자동 배정만 충돌하면 디스패치 저장은 남고 다시 불러오기 전에는 자동 배정을 저장하지 않는다', async () => {
-  replies['PUT /api/settings/card-dispatch'] = { body: { settings: { version: 3, nodeConcurrency: { default: 4 }, reviewMeetsDependency: false, startReleasedDependents: false } } };
-  replies['PUT /api/settings/card-orchestration'] = { status: 409, body: { detail: { error: { code: 'CARD_ORCHESTRATION_VERSION_CONFLICT', message: 'conflict' } } } };
-  const screen = await open('card-dispatch');
-  const saveDisabled = () => Boolean(screen.getByTestId('settings-scope-save').props.accessibilityState?.disabled);
-
-  fireEvent.changeText(screen.getByLabelText('기본값 동시 실행 상한'), '4');
-  fireEvent(screen.getByRole('switch', { name: '자동 배정 켜기' }), 'valueChange', true);
-  await save(screen);
-
-  expect(sent.map(request => request.path)).toEqual(['/api/settings/card-dispatch', '/api/settings/card-orchestration']);
-  expect(sent[1]!.body).toEqual({ expectedVersion: 5, policy: { ...policy, enabled: true } });
-  expect(screen.getByText('다른 곳에서 먼저 바뀌었습니다. 다시 불러와 주세요.')).toBeTruthy();
-  expect(screen.getByRole('button', { name: '다시 불러오기' })).toBeTruthy();
-  expect(screen.getByLabelText('기본값 동시 실행 상한').props.value).toBe('4');
-  expect(screen.getByRole('switch', { name: '자동 배정 켜기' }).props.value).toBe(true);
-  expect(saveDisabled()).toBe(true);
-
-  replies['GET /api/settings/card-orchestration'] = { body: orchestration(6) };
-  replies['PUT /api/settings/card-orchestration'] = { body: { settings: { ...orchestration(7).settings, policy: { ...policy, enabled: true } } } };
-  fireEvent.press(screen.getByRole('button', { name: '다시 불러오기' }));
-  await settle();
-  expect(screen.queryByText('다른 곳에서 먼저 바뀌었습니다. 다시 불러와 주세요.')).toBeNull();
-  sent = [];
-  fireEvent(screen.getByRole('switch', { name: '자동 배정 켜기' }), 'valueChange', true);
-  await save(screen);
-  expect(sent).toEqual([{ method: 'PUT', path: '/api/settings/card-orchestration', body: { expectedVersion: 6, policy: { ...policy, enabled: true } } }]);
-});
