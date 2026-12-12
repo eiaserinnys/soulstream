@@ -13,7 +13,7 @@ import { formatTime } from "./format-time";
 import "../../v3-card-check-items.css";
 import "../../v3-card-chronicle-items.css";
 
-export function ChronicleItemRow({ item, checked, pending, expanded, readOnly = false, selectedRev, compareOpen = false,
+export function CardCheckItemRow({ item, checked, pending, expanded, readOnly = false, selectedRev, compareOpen = false,
   onConfirmChange, onToggleExpanded, onTargetItem, onSelectRevision, onToggleCompare, onOpenEvidence, onInternalLinkClick }: {
   item: CardCheckItem; checked: boolean; pending: boolean; expanded: boolean; readOnly?: boolean;
   selectedRev?: number; compareOpen?: boolean;

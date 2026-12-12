@@ -8,14 +8,14 @@ import { CardImageViewer, type CardImageCompare } from "../../CardImageViewer";
 import { useCardEvidenceViewer } from "../../CardEvidence";
 import { FoldedGroupToggle } from "../../FoldedGroupToggle";
 import { summarizeCardItems } from "../../card-item-summary";
-import { ChronicleItemRow } from "./ChronicleItemRow";
+import { CardCheckItemRow } from "./CardCheckItemRow";
 import { ChronicleRevisionCompare } from "./ChronicleRevisionCompare";
 import { evidenceSelection, orderedEvidenceSelections } from "./chronicle-item-evidence";
 import { comparisonPair, itemRevisions, selectedRevision } from "./chronicle-item-revisions";
 import "../../v3-card-check-items.css";
 import "../../v3-card-chronicle-items.css";
 
-export function ChronicleCheckItems({ items, pendingConfirmations = {}, onConfirmChange, onTargetItem, onOpenImage, readOnly = false }: {
+export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChange, onTargetItem, onOpenImage, readOnly = false }: {
   items?: readonly CardCheckItem[] | null; pendingConfirmations?: Readonly<Record<number, boolean>>;
   onConfirmChange(itemId: number, confirmed: boolean): void | Promise<void>; onTargetItem(itemId: number): void;
   onOpenImage?(src: string, alt: string, attachment?: ChatAttachmentItem): void; readOnly?: boolean;
@@ -143,7 +143,7 @@ const MemoItemRow = memo(function MemoItemRow({ item, checked, pending, expanded
   onOpenEvidence(id: number, rev: number, entry: CardItemEvidence): void;
   onInternalLinkClick: MouseEventHandler<HTMLAnchorElement>;
 }) {
-  return <ChronicleItemRow item={item} checked={checked} pending={pending} expanded={expanded} readOnly={readOnly}
+  return <CardCheckItemRow item={item} checked={checked} pending={pending} expanded={expanded} readOnly={readOnly}
     selectedRev={selectedRev} compareOpen={compareOpen} onInternalLinkClick={onInternalLinkClick}
     onToggleExpanded={() => onToggleExpanded(item.id)} onConfirmChange={confirmed => onConfirmChange(item.id, confirmed)}
     onTargetItem={() => onTargetItem(item.id)} onSelectRevision={rev => onSelectRevision(item.id, rev)}

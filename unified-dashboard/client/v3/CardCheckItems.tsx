@@ -1,1 +1,1 @@
-export { ChronicleCheckItems as CardCheckItems } from "./chronicle/items/ChronicleCheckItems";
+export { CardCheckItems } from "./chronicle/items/CardCheckItems";
