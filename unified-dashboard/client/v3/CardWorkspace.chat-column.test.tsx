@@ -41,7 +41,7 @@ async function loadingHarness(){
  await act(async()=>root.render(<LoadingHarness/>));
 }
 function width(value:number){Object.defineProperty(document.documentElement,'clientWidth',{configurable:true,value});Object.defineProperty(window,'innerWidth',{configurable:true,value});}
-const button=(selector:string)=>host.querySelector<HTMLButtonElement>(selector)!;
+const button=(selector:string)=>document.querySelector<HTMLButtonElement>(selector)!;
 const chat=()=>host.querySelector('[data-testid="v3-card-session-chat"]');
 async function click(selector:string){expect(button(selector)).toBeTruthy();await act(async()=>button(selector).click());}
 function expectLoadingChat(){
@@ -54,7 +54,7 @@ function expectLoadingChat(){
 async function open(){await click('[data-card-chat-toggle]');}
 beforeEach(async()=>{availableSessions=sessions;width(1440);vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(min-width: 820px)',media:query,addEventListener(){},removeEventListener(){}}));window.localStorage.clear();close=vi.fn();host=document.createElement('div');host.className='v3-shell';document.body.append(host);root=createRoot(host);await act(async()=>root.render(<Harness/>));});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.unstubAllGlobals();vi.restoreAllMocks();});
-it('keeps the list and opens the chat when a session is selected',async()=>{await act(async()=>{[...host.querySelectorAll<HTMLButtonElement>('[role=tab]')].find(item=>item.textContent?.includes('세션'))!.click();});await act(async()=>{const row=host.querySelector<HTMLButtonElement>('[data-card-section="sessions"] [data-session-id] .v3-run-open');expect(row).toBeTruthy();row!.click();});expect(host.querySelector('[data-testid="v3-card-rail"]')).not.toBeNull();expect(chat()).not.toBeNull();});
+it('keeps the list and opens the chat when a session is selected',async()=>{await click('[data-chronicle-menu]');await click('[data-chronicle-sessions]');await act(async()=>{const row=document.querySelector<HTMLButtonElement>('[data-card-section="sessions"] [data-session-id] .v3-run-open');expect(row).toBeTruthy();row!.click();});expect(host.querySelector('[data-testid="v3-card-rail"]')).not.toBeNull();expect(chat()).not.toBeNull();});
 it('opens a timeline session in the third column',async()=>{vi.spyOn(orchestratorSessionProvider,'fetchSessions').mockResolvedValue({sessions:[reviewSession]} as any);await act(async()=>{button(`[data-session-line="${reviewSession.agentSessionId}"]`).click();await Promise.resolve();});expect(host.querySelector('[data-testid="v3-card-rail"]')).not.toBeNull();expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();});
 it('closes only chat and reopens the same session',async()=>{await open();expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();await click('[aria-label="채팅 닫기"]');expect(chat()).toBeNull();expect(host.querySelector('[data-card-chat-toggle]')).not.toBeNull();await open();expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();});
 it('closes the chat before the workspace on Escape',async()=>{await open();await act(async()=>chat()!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));expect(chat()).toBeNull();expect(close).not.toHaveBeenCalled();await act(async()=>host.querySelector('[data-testid="v3-card-workspace"]')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));expect(close).toHaveBeenCalledOnce();});
@@ -66,3 +66,44 @@ it('hides fullscreen when no expansion callback is supplied',async()=>{await ope
 it('keeps the third column loading until the next card detail arrives',async()=>{await loadingHarness();await open();await click('[data-load-choice="1"]');expect(host.querySelector('[data-card-chat="column"]')).not.toBeNull();expectLoadingChat();await click('[data-load-detail]');expect(chat()?.querySelector('[data-session="session-two"]')).not.toBeNull();});
 it('keeps the third column until the new detail confirms there is no assignee',async()=>{await loadingHarness();await open();await click('[data-load-choice="2"]');expect(host.querySelector('[data-card-chat="column"]')).not.toBeNull();expectLoadingChat();await click('[data-load-detail]');expect(chat()).toBeNull();});
 it('opens the third column immediately while session information is loading',async()=>{availableSessions=[];useDashboardStore.setState({catalog:null});await loadingHarness();await open();expect(host.querySelector('[data-card-chat="column"]')).not.toBeNull();expectLoadingChat();expect(host.querySelector('[data-card-chat-toggle]')).toBeNull();await click('[data-load-session]');expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();expect(chat()?.querySelector('textarea')).toBe(document.activeElement);});
+
+it('opens a child session from the chronicle tree in the chat column',async()=>{
+ const child={...session2,sessionId:session2.agentSessionId,cardId:details[0]!.card.id,callerSessionId:reviewSession.agentSessionId};
+ const original=details[0]!;
+ details[0]={...original,descendantSessions:[child]} as typeof original;
+ vi.spyOn(orchestratorSessionProvider,'fetchSessions').mockResolvedValue({sessions} as any);
+ await act(async()=>root.render(<Harness/>));
+ await click('[data-chronicle-tree-toggle]');
+ await click(`[data-chronicle-session="${session2.agentSessionId}"]`);
+ expect(chat()?.querySelector(`[data-session="${session2.agentSessionId}"]`)).not.toBeNull();
+ details[0]=original;
+});
+it('shows check items and progress in the same scroll without tabs',()=>{
+ const pane=host.querySelector('[data-testid="card-detail"]')!;
+ expect(pane.querySelector('[role="tablist"]')).toBeNull();
+ const scroll=pane.querySelector('.v3-card-panel-scroll')!;
+ expect(scroll.querySelector('[data-chronicle-items]')).not.toBeNull();
+ expect(scroll.querySelector('[data-chronicle-timeline]')).not.toBeNull();
+});
+it('restores menu focus after notes and opens a selected history session in chat',async()=>{
+ await click('[data-chronicle-menu]');
+ await click('[data-chronicle-notes]');
+ expect(document.querySelector('[role="dialog"]')?.textContent).toContain('노트');
+ await act(async()=>document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
+ await vi.waitFor(()=>expect(document.activeElement).toBe(button('[data-chronicle-menu]')));
+ await click('[data-chronicle-menu]');
+ await click('[data-chronicle-sessions]');
+ const row=document.querySelector<HTMLButtonElement>('[data-card-section="sessions"] [data-session-id] .v3-run-open')!;
+ expect(row).toBeTruthy();
+ await act(async()=>row.click());
+ expect(document.querySelector('[role="dialog"]')).toBeNull();
+ expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();
+});
+it('marks the now line as my turn only while a question is open',async()=>{
+ expect(host.querySelector('[data-chronicle-now-label]')?.textContent).toBe('지금');
+ const original=details[0]!;
+ details[0]={...original,questions:[{id:'open',text:'질문',options:null,answer:null,askedAt:'2026-01-01',answeredAt:null}]} as typeof original;
+ await act(async()=>root.render(<Harness/>));
+ expect(host.querySelector('[data-chronicle-now-label]')?.textContent).toBe('내 차례');
+ details[0]=original;
+});

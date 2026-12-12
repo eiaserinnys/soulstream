@@ -393,5 +393,15 @@
   },
   "intermediateWorkCount": "途中の作業 {{count}}件",
   "earlierWorkCount": "以前の作業 {{count}}件",
-  "openNamedSession": "{{name}}のセッションを開く"
+  "openNamedSession": "{{name}}のセッションを開く",
+  "chronicleMyTurn": "自分の番",
+  "chronicleOthers": "他 {{count}}",
+  "chronicleTree": "セッションツリー",
+  "chronicleOpenSession": "セッションを開く",
+  "chronicleAssignee": "担当",
+  "chronicleMember": "メンバー",
+  "chronicleUnassigned": "担当なし",
+  "chronicleProgress": "経過",
+  "chronicleDependenciesMet": "先行 {{count}} 件完了",
+  "chronicleStarted": "{{date}} 開始"
 }

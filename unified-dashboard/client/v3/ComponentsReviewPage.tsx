@@ -1,4 +1,5 @@
-import { createI18n, dictionaries } from "@soulstream/i18n";
+import { assignedCardPreview, ExternalSenderSamples, DeliveryFailureSamples, ChronicleNowSamples } from "./chronicle/ComponentsReviewSamples";
+import { dictionaries } from "@soulstream/i18n";
 import { SessionFilesFolderReviewSample } from "./SessionFilesFolderReviewSample";
 import { SessionFilesPanel } from "./SessionFilesPanel";
 import { SessionFilesDiffReviewSample } from "./SessionFilesDiffReviewSample";
@@ -11,10 +12,8 @@ import { SystemMessage } from "@seosoyoung/soul-ui/components/chat/SystemMessage
 import { CollapsibleCaption } from "@seosoyoung/soul-ui/components/chat/CollapsibleCaption";
 import { LabeledDivider } from "@seosoyoung/soul-ui/components/chat/LabeledDivider";
 import { UserMessage } from "@seosoyoung/soul-ui/components/chat/UserMessage";
-import { InterventionMessage } from "@seosoyoung/soul-ui/components/chat/InterventionMessage";
-import type { ChatMessage } from "@seosoyoung/soul-ui/lib/flatten-tree";
 import { FolderPanelHeader, SessionPanelHeader } from "./WorkspacePanelHeaders";
-import { Button, DashboardIconCap, Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle, formatAssignedCardContextSnapshot } from "@seosoyoung/soul-ui";
+import { Button, DashboardIconCap, Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@seosoyoung/soul-ui";
 import { Folder, Layers, LayoutDashboard, List, MessageSquare, MoreHorizontal, Plus, RotateCcw, SendHorizontal, SquarePen, Star } from "lucide-react";
 import { CardDetailPane } from "./CardDetailPane";
 import { CardRowView } from "./CardRow";
@@ -26,7 +25,7 @@ import { CardHandoffSample } from "./CardHandoffSample";
 import { FolderDescriptionPanel } from "./FolderDescriptionPanel";
 import { ComponentsReviewControls } from "./ComponentsReviewControls";
 import { ProjectNavigationTree } from "./ProjectNavigationTree";
-import { reviewCard, reviewCardItems, reviewDeliveryFailureMessages, reviewDetail, reviewFolder, reviewFolders, reviewNow, reviewSession, reviewSessionFiles, reviewTitle } from "./components-review-fixtures";
+import { reviewCard, reviewCardItems, reviewDetail, reviewFolder, reviewFolders, reviewNow, reviewSession, reviewSessionFiles, reviewTitle } from "./components-review-fixtures";
 import "./components-review.css";
 import { PostItCardSamples } from "./PostItCardSamples";
 import { CardDependencySamples } from "./CardDependencySamples";
@@ -90,16 +89,6 @@ const reportTimelineSampleStatuses = exhaustiveList<ReportTimelineRowStatus>()([
   "done", "cancelled", "on_hold", "report", "answered", "withdrawn",
 ]);
 
-const assignedCardPreview = formatAssignedCardContextSnapshot({
-  total: 1, omitted: 0, capturedAt: "2026-10-02T01:00:00.000Z",
-  cards: [{
-    id: "860fe149-ae89-46bd-bb3e-b6115229edba",
-    title: "담당 카드 현황 매 턴 주입·외부 변경 알림",
-    status: "running",
-    latestCommentAt: "2026-10-02T00:55:00.000Z",
-    latestReportAt: "2026-10-02T00:40:00.000Z",
-  }],
-}, createI18n("ko").t, "ko");
 
 function Sample({ name, state, children }: { name: string; state: string; children: ReactNode }) {
   return <div className="v3-components-sample" data-component={name}>
@@ -115,32 +104,6 @@ function UsageShareRowsSample({ rows }: { rows: readonly UsageShareRowSampleItem
   </div>;
 }
 
-function ExternalSenderSamples({ presentation }: { presentation: "default" | "manuscript" }) {
-  const rows: ChatMessage[] = [
-    { id: "director", role: "user", treeNodeId: "director", treeNodeType: "user_message", content: "이 내용을 확인해 주세요.", callerInfo: { source: "browser", display_name: "디렉터" } },
-    { id: "agent", role: "user", treeNodeId: "agent", treeNodeType: "user_message", content: "조사 결과를 전합니다.", callerInfo: { source: "agent" }, agentInfo: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
-    { id: "link", role: "user", treeNodeId: "link", treeNodeType: "user_message", content: "접속 링크로 요청했습니다.", callerInfo: { source: "external", transport: "access_link", display_name: "외부 작업자" } },
-    { id: "webhook", role: "intervention", treeNodeId: "webhook", treeNodeType: "intervention", content: "웹훅에서 추가한 메시지입니다.", callerInfo: { source: "external", transport: "webhook", display_name: "알림 서비스" } },
-    { id: "long", role: "user", treeNodeId: "long", treeNodeType: "user_message", content: "긴 이름을 확인합니다.", callerInfo: { source: "external", transport: "access_link", display_name: "가".repeat(80) } },
-  ];
-  return <div data-testid={`external-sender-${presentation}`} style={{ minWidth: 0 }}>
-    {rows.map(msg => msg.role === 'intervention'
-      ? <InterventionMessage key={msg.id} msg={msg} presentation={presentation} />
-      : <UserMessage key={msg.id} msg={msg} presentation={presentation} />)}
-  </div>;
-}
-
-// 카드 #1524: 전달 장부 실패 표본. 앞의 두 말풍선만 실패 표시를 켜고 마지막은 대조군이다.
-function DeliveryFailureSamples() {
-  const failedIds = new Set(["review-delivery-failure-long", "review-delivery-failure-question"]);
-  return <div data-testid="review-delivery-failure-samples" style={{ minWidth: 0 }}>
-    {reviewDeliveryFailureMessages.map(msg => <div key={msg.id} data-testid={msg.id.replace(/^review-/, "review-sample-")}>
-      <UserMessage msg={msg} {...(failedIds.has(msg.id)
-        ? { deliveryFailure: { onRetry: () => {}, onRestore: () => {} } }
-        : {})} />
-    </div>)}
-  </div>;
-}
 
 export function ComponentsReviewPage() {
   const mobileMode = useMobilePlannerMode();
@@ -226,8 +189,9 @@ export function ComponentsReviewPage() {
           <p role="status" className="v3-components-label">{notice}</p>
           <section id="components-board" className="v3-detail-section">
             <Sample name="MobilePlannerTabs" state="360px"><MobilePlannerTabsReviewSample/></Sample>
-            <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·커멘트·세션·노트 탭 · 짧은·긴 대화 · 하단 입력창</p>
+            <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·경과·세션·노트 · 짧은·긴 대화 · 하단 입력창</p>
             <CardBoardSamples/>
+            <Sample name="ChronicleNow" state="실행 · 세션 없음 · 내 차례 · 긴 문구"><ChronicleNowSamples/></Sample>
             <Sample name="CardCheckItems / CardNotes" state="실제 항목 상태 · 확인함 묶음 · 노트 접기">
               <CardCheckItemsSamples/>
             </Sample>
