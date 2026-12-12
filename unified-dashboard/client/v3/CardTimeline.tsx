@@ -293,7 +293,11 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    const node=timeline.current?.querySelector<HTMLElement>(`[data-question-card="${jumpRequest.id}"]`);
    if(!host||!node)return;
    const hostRect=host.getBoundingClientRect(),rect=node.getBoundingClientRect();
-   host.scrollTop+=rect.top-hostRect.top-(host.clientHeight-rect.height)/2;
+   const head=node.closest<HTMLElement>("[data-chapter]")?.querySelector<HTMLElement>("[data-chapter-open-head]");
+   const headHeight=head?.offsetHeight??0;
+   const visible=host.clientHeight-headHeight;
+   const aligned=rect.height>visible?hostRect.top+headHeight:hostRect.top+(host.clientHeight-rect.height)/2;
+   host.scrollTop+=rect.top-Math.max(aligned,hostRect.top+headHeight);
   }));
   return ()=>cancelAnimationFrame(frame);
  },[jumpRequest,card.id]);

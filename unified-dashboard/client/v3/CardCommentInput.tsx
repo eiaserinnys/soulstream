@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { useFileUpload } from "@seosoyoung/soul-ui/hooks/useFileUpload";
 import { CardComposer } from "./CardComposer";
@@ -15,7 +15,12 @@ export const CardCommentInput = memo(function CardCommentInput({cardId,nodeId,se
  const uploadUrl=nodeId&&sessionId?`/api/attachments/sessions?nodeId=${encodeURIComponent(nodeId)}`:"";
  const localUpload=useFileUpload({uploadUrl:uploadController?"":uploadUrl,sessionId:sessionId??""});
  const upload=uploadController??localUpload;
- useEffect(()=>{upload.resetLocal();},[draftKey]);
+ const previousDraftKey=useRef(draftKey);
+ useEffect(()=>{
+  if(previousDraftKey.current===draftKey)return;
+  previousDraftKey.current=draftKey;
+  upload.resetLocal();
+ },[draftKey]);
  const ready=!pending&&!upload.isUploading&&!upload.files.some(file=>file.status==="error")&&Boolean(text.trim()||upload.files.length);
  const submit=async()=>{
   if(!ready)return;

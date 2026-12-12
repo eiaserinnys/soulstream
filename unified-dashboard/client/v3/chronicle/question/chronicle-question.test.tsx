@@ -182,7 +182,7 @@ describe("크로니클 질문 카드와 도크", () => {
     expect(withdrawnCard.querySelector("[data-question-body]")?.closest("[hidden]")).toBeNull();
 
     const longCard = container.querySelector<HTMLElement>('[data-question-card="long"]')!;
-    expect([...longCard.querySelectorAll(".v3-card-question-thread-label span")].map(node => node.textContent)).toEqual(["디렉터 되묻기", "보충 답", "디렉터 되묻기"]);
+    expect([...longCard.querySelectorAll(".v3-card-question-thread-label span")].map(node => node.textContent)).toEqual(["되묻기", "보충 답", "되묻기"]);
     expect(longCard.querySelectorAll(".v3-card-question-thread time")).toHaveLength(3);
     expect(longCard.querySelector(".v3-card-question-waiting-chip")?.textContent).toBe("담당 답 기다림");
     expect(longCard.textContent).toContain("보충 답을 기다립니다");

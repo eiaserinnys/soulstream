@@ -40,6 +40,10 @@ STICKY_HEAD = tuple({"rule": "overlap", "selector": selector,
                                      ".v3-card-question-card .v3-card-question-title, .v3-card-question-card .v3-card-question-title *",
                                      "span[class*='rounded-floor']",
                                      ".v3-card-question-answer-row, .v3-card-question-answer-row *"))
+FAILURE = ({"rule": "overlap", "selector": "[data-slot='toast-title']",
+            "why": "의도한 실패 순간: 500 응답을 알리는 오류 토스트가 390에서 뒤쪽 작업 목록 머리 단추를 덮는다(공용 토스트 표시)"},
+           {"rule": "console-error", "selector": "console",
+            "why": "의도한 500 응답을 브라우저가 자원 실패로 기록한다"})
 
 NOW = datetime.now(timezone.utc)
 def at(days, hour, minute=0, second=0):
@@ -139,6 +143,22 @@ def question(page, question_id):
     return detail(page).locator(f'[data-question-card="{question_id}"]')
 
 
+def shot(page, ctx, name):
+    detail(page).screenshot(path=str(ctx["out"] / f"{name}-{ctx['width']}-{ctx['theme']}.png"))
+
+
+def scroll_card_head_into_view(page, question_id):
+    pane(page).evaluate("""(host, id) => {
+      const node = document.querySelector(`[data-question-card="${id}"]`);
+      const head = node?.querySelector('.v3-card-question-card-head');
+      const sticky = node?.closest('[data-chapter]')?.querySelector('[data-chapter-open-head]');
+      if (!node || !head) return;
+      host.scrollTop += head.getBoundingClientRect().top - host.getBoundingClientRect().top
+        - (sticky?.offsetHeight ?? 0) - 8;
+    }""", question_id)
+    page.wait_for_timeout(200)
+
+
 def assert_no_overflow(page, ctx):
     seen = page.evaluate("() => ({scroll: document.documentElement.scrollWidth, width: innerWidth})")
     assert seen["scroll"] <= seen["width"] + 1, (ctx["name"], seen)
@@ -159,7 +179,7 @@ def cards(page, ctx):
     assert q2.locator(".v3-card-question-card-seq").inner_text() == "2/2"
     assert q1.locator(".v3-card-question-waiting-chip").inner_text() == "담당 답 기다림"
     labels = q1.locator(".v3-card-question-thread-label span").all_inner_texts()
-    assert labels == ["디렉터 되묻기", "보충 답", "디렉터 되묻기"], labels
+    assert labels == ["되묻기", "보충 답", "되묻기"], labels
     assert q1.locator(".v3-card-question-thread time").count() == 3
     assert "보충 답을 기다립니다" in q1.inner_text()
     assert "권함" in q1.inner_text() and "새 항목이 들어와도 순서가 유지됩니다." in q1.inner_text()
@@ -173,19 +193,24 @@ def cards(page, ctx):
     assert withdrawn.locator(".v3-card-question-title s").inner_text() == "색을 바꿀까요?"
     assert "방향이 바뀌었습니다" in withdrawn.inner_text()
     expect(withdrawn.locator("[data-question-body]")).to_be_hidden()
+    scroll_card_head_into_view(page, "q-withdrawn")
+    shot(page, ctx, "cards-withdrawn-collapsed")
     withdrawn.locator("[data-question-original]").click()
     expect(withdrawn.locator("[data-question-body]")).to_be_visible()
+    shot(page, ctx, "cards-withdrawn-open")
     answered = question(page, "q-answered")
     expect(answered).to_have_attribute("data-question-state", "answered")
     row = answered.locator("[data-question-answer-row]")
     assert "받은 답" in row.inner_text() and "항목명" in row.inner_text(), row.inner_text()
     assert answered.locator(".v3-card-question-thread-label span").all_inner_texts() == ["덧붙임"]
     expect(answered.locator("[data-question-body]")).to_be_hidden()
+    scroll_card_head_into_view(page, "q-answered")
+    shot(page, ctx, "cards-answered-collapsed")
     answered.locator("[data-question-expand]").click()
     expect(answered.locator("[data-question-body]")).to_be_visible()
+    shot(page, ctx, "cards-answered-open")
     expect(detail(page).locator('[data-testid="card-evidence-strip"]')).to_have_count(0)
-    q1.evaluate("el => el.scrollIntoView({block: 'center'})")
-    page.wait_for_timeout(200)
+    scroll_card_head_into_view(page, "q-open-1")
     overflow = assert_no_overflow(page, ctx)
     note(ctx, questions=["q-open-1", "q-open-2", "q-answered", "q-withdrawn"], labels=labels,
          waiting=q1.locator(".v3-card-question-waiting-chip").inner_text(),
@@ -249,6 +274,31 @@ def answer(page, ctx):
     return detail(page)
 
 
+def answer_failure(page, ctx):
+    fake = prepare(page, ctx)
+    head = detail(page).locator("[data-question-dock-head]")
+    head.locator("[data-question-switch]").nth(1).click()
+    fake.hold_answer = True
+    try:
+        bar = detail(page).locator('[data-testid="card-decide-bar"]')
+        bar.get_by_role("button", name="받기", exact=True).click()
+        answered = question(page, "q-open-2")
+        expect(answered).to_have_attribute("data-question-state", "answered", timeout=5000)
+        assert fake.held_answer, "답 요청이 서버 응답을 기다리지 않는다"
+        fake.held_answer[0].fulfill(status=500, json={"error": "답을 저장하지 못했습니다."})
+        expect(answered).to_have_attribute("data-question-state", "open", timeout=5000)
+        expect(head.locator("[data-question-dock-title]")).to_have_text("이전 기록을 더 받아 볼까요?", timeout=5000)
+        alert = bar.locator('[role="alert"]')
+        expect(alert).to_have_text("답을 보내지 못했습니다.", timeout=5000)
+        overflow = assert_no_overflow(page, ctx)
+        note(ctx, state=answered.get_attribute("data-question-state"),
+             dock_title=head.locator("[data-question-dock-title]").inner_text(),
+             alert=alert.inner_text(), overflow=overflow)
+    finally:
+        fake.hold_answer = False
+    return detail(page)
+
+
 def jump(page, ctx):
     prepare(page, ctx)
     found = detail(page).locator("[data-chapter]").filter(has_text="정렬 기준을 어느 쪽으로 맞출까요?").first
@@ -265,9 +315,19 @@ def jump(page, ctx):
     q1 = question(page, "q-open-1")
     box = q1.bounding_box()
     view = pane(page).bounding_box()
-    assert box and view, (box, view)
-    assert box["y"] >= view["y"] - 1 and box["y"] + box["height"] <= view["y"] + view["height"] + 1, (box, view)
-    note(ctx, chapter=chapter.get_attribute("data-open"), question_box=box, pane_box=view)
+    head = chapter.locator("[data-chapter-open-head]")
+    head_box = head.bounding_box()
+    title_box = q1.locator(".v3-card-question-title").bounding_box()
+    assert box and view and head_box and title_box, (box, view, head_box, title_box)
+    assert box["y"] >= view["y"] - 1 and box["y"] < view["y"] + view["height"], (box, view)
+    if box["height"] <= view["height"] - head_box["height"] + 1:
+        assert box["y"] + box["height"] <= view["y"] + view["height"] + 1, (box, view)
+    head_bottom = head_box["y"] + head_box["height"]
+    assert box["y"] >= head_bottom - 1, (box, head_box)
+    assert title_box["y"] >= view["y"] - 1 and title_box["y"] + title_box["height"] <= view["y"] + view["height"] + 1, (title_box, view)
+    assert title_box["y"] >= head_bottom - 1, (title_box, head_box)
+    note(ctx, chapter=chapter.get_attribute("data-open"), question_box=box, pane_box=view,
+         head_box=head_box, title_box=title_box)
     return detail(page)
 
 
@@ -279,6 +339,7 @@ def item_target(page, ctx):
     text = chip.inner_text()
     assert "항목 4" in text and "영상과 파일을 확인합니다" in text, text
     assert detail(page).locator('[data-testid="card-evidence-strip"]').count() == 0
+    shot(page, ctx, "item-target-chip")
     chip.locator("button").click()
     cleared = detail(page).locator("[data-card-input-target]")
     assert cleared.count() == 1 and cleared.get_attribute("data-target-kind") == "free", cleared.inner_text()
@@ -299,7 +360,8 @@ def scenario(probe):
         ("cards", cards, [1440, 390], ()),
         ("dock", dock_state, [1440, 390], ()),
         ("answer", answer, [1440, 390], ()),
-        ("jump", jump, [1440], ()),
+        ("answer-failure", answer_failure, [1440, 390], FAILURE),
+        ("jump", jump, [1440, 390], ()),
         ("item-target", item_target, [1440, 390], ()),
     ]:
         probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=allowed + extra)
