@@ -267,6 +267,7 @@ export interface SessionStatusLiteralFile {
 
 /** 새 줄이 생기면 시험이 깨진다. 다른 뜻이면 note에 적는다. */
 export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
+  { file: "src/archive/archive_run.ts", comparisons: 0, lists: 0, sql: 1, note: "archive_runs 실행 기록 상태이며 세션 상태가 아니다" },
   { file: "src/attachments/attachment_poster_ffmpeg.ts", comparisons: 0, lists: 1, sql: 0, note: "ffprobe 명령의 error 로그 수준이며 세션 상태가 아니다." },
   { file: "src/cards/card_assignee_error.ts", comparisons: 3, lists: 0, sql: 0, note: "담당 세션의 종료 상태와 사유로 자동 재개와 카드 막힘 대상을 판정한다." },
   { file: "src/cards/card_capacity.ts", comparisons: 0, lists: 0, sql: 5, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },

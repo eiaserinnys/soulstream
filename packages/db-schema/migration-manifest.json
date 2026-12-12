@@ -44,6 +44,10 @@
     {
       "id": "011_search_index_slim.sql",
       "sha256": "18195e1f6518d96191b46d0a94fa51150a83bc921dcfa0c6d7647898eb0e6cad"
+    },
+    {
+      "id": "012_archive_runs.sql",
+      "sha256": "7fb75e0500de60f1234e8afc9d544dda48795efa9b079a9d5fc4e0dec5ec6a10"
     }
   ]
 }
