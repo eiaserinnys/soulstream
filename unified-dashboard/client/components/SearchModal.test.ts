@@ -8,7 +8,6 @@ import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useDashboardStore,
-  type ChatFocusTarget,
   type CatalogState,
   type SessionSummary,
 } from "@seosoyoung/soul-ui";
@@ -16,7 +15,7 @@ import type {
   SearchNavigationResult,
   SearchSessionResult,
 } from "../hooks/useSessionSearch";
-import type { SearchResultItem } from "@soulstream/search-contract";
+import type { ChatFocusTarget, SearchResultItem } from "@soulstream/search-contract";
 
 const searchHarness = vi.hoisted(() => ({
   results: [] as SearchResultItem[],

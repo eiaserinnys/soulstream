@@ -12,9 +12,7 @@ import {
   useUiEventTracker,
   useSessionMenu,
   applyCatalogSessionDisplayName,
-  resolveSearchChatFocus,
   cn,
-  type ChatFocusTarget,
   type SessionSummary,
 } from "@seosoyoung/soul-ui";
 import { Search } from "lucide-react";
@@ -25,7 +23,9 @@ import {
   type SearchNavigationResult,
 } from "../hooks/useSessionSearch";
 import {
+  resolveSearchChatFocus,
   searchEventTypeLabel,
+  type ChatFocusTarget,
   type SearchEventCategory,
   type SearchMatchSource,
   type SearchResultItem,

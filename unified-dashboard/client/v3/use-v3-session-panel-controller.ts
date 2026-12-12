@@ -3,9 +3,9 @@ import { useCallback, useMemo, useRef, useState, type Dispatch, type SetStateAct
 import {
   useDashboardStore,
   type CatalogState,
-  type ChatFocusTarget,
   type SessionSummary,
 } from "@seosoyoung/soul-ui";
+import type { ChatFocusTarget } from "@soulstream/search-contract";
 import type { PageApiClient } from "@seosoyoung/soul-ui/page";
 import { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";

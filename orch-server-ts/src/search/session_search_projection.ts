@@ -3,39 +3,9 @@ import {
   buildSessionSearchUrl,
   compactSearchQuery,
 } from "@soulstream/search-contract";
+import type { SessionSearchResult } from "@soulstream/search-contract";
 
 export type SessionSearchCandidateRow = Record<string, unknown>;
-
-export type SessionSearchResult = {
-  readonly session_id: string;
-  readonly card_id: string | null;
-  readonly card_number: number | null;
-  readonly card_title: string | null;
-  readonly card_status: string | null;
-  readonly folder_id: string | null;
-  readonly node_id: string | null;
-  readonly status: string | null;
-  readonly created_at: string | null;
-  readonly backend: string | null;
-  readonly agent_name: string | null;
-  readonly review_required: boolean;
-  readonly title: string;
-  readonly excerpt: string;
-  readonly updated_at: string | null;
-  readonly folder_name: string | null;
-  readonly parent_session_id: string | null;
-  readonly best_match: {
-    readonly event_id: number | null;
-    readonly match_source: string;
-    readonly excerpt: string;
-  };
-  readonly evidence: readonly {
-    readonly source: string;
-    readonly event_id: number | null;
-    readonly excerpt: string;
-  }[];
-  readonly session_url: string;
-};
 
 type ScoredCandidate = {
   readonly sessionId: string;
@@ -125,6 +95,7 @@ export function projectSessionSearchResults(
           event_id: eventId,
           match_source: best.evidence.source,
           excerpt,
+          event_type: best.evidence.event_type,
         },
         evidence,
         session_url: buildSessionSearchUrl({
@@ -181,6 +152,7 @@ function addRankedCandidates(
       source: matchSource,
       event_id: isEventAnchor ? numberValueOrNull(row.id) : null,
       excerpt: buildSearchPreview(rawExcerpt, originalQuery),
+      event_type: isEventAnchor ? stringValue(row.event_type) : null,
     };
     keepBestCandidate(candidates, {
       sessionId,
@@ -233,6 +205,7 @@ function addPrimaryFolderTitleMatches(
         source: "folder_name",
         event_id: null,
         excerpt: buildSearchPreview(title, originalQuery),
+        event_type: null,
       },
       row,
     });
@@ -258,6 +231,7 @@ function folderEvidenceForSession(
       source: kind,
       event_id: null,
       excerpt: buildSearchPreview(stringValue(row.folder_evidence_title) ?? "", originalQuery),
+      event_type: null,
     }));
 }
 
