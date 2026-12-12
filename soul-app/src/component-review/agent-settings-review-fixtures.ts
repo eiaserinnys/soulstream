@@ -13,7 +13,7 @@ export const failure = (status: number, body: object) => new ApiHttpError(`ê³µê°
 const profile = (agent_id: string, name: string, overrides: Partial<AgentProfile> = {}): AgentProfile => ({
   agent_id, name, context_bundles: [], atom_contexts: [], effective_atom_contexts: [], default_preset: 'public-model', aliases: [],
   allowed_tools: null, disallowed_tools: null, always_load_tools: null, claude_permission_mode: null,
-  backend: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null,
+  backend: null, max_turns: null, context_scope: null, claude_auto_memory_enabled: null, requires_trusted_execution: null,
   node_bindings: [{ node_id: 'public-node', workspace_dir: '/home/public/workspace' }],
   has_portrait: false, portrait: null, version: 1, created_at: '2026-10-04T00:00:00Z', updated_at: '2026-10-04T00:00:00Z',
   ...overrides,

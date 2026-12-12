@@ -30,7 +30,7 @@ const profile = (extra: Record<string, unknown> = {}) => ({
   agent_id: 'sample-writer', name: '견본 작성자',
   context_bundles: [], atom_contexts: [], effective_atom_contexts: [], default_preset: null, aliases: [],
   allowed_tools: ['SampleRead'], disallowed_tools: null, always_load_tools: null, claude_permission_mode: null,
-  backend: 'claude', max_turns: null, context_scope: null, dedicated_purpose: null,
+  backend: 'claude', max_turns: null, context_scope: null,
   claude_auto_memory_enabled: null, requires_trusted_execution: null,
   node_bindings: [
     { node_id: 'alpha-node', workspace_dir: '/sample/alpha', overrides: {} },

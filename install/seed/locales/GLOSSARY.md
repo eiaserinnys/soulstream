@@ -21,7 +21,6 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 페르소나와 기본 프로필 | `seosoyoung` | 서소영 | Seo Soyoung | ソ・ソヨン | Seo Soyoung |
 | 영구 세션 기본 프로필 | `seosoyoung-pas` | 서소영 (PAS) | Seo Soyoung (PAS) | ソ・ソヨン(PAS) | Seo Soyoung (PAS) |
-| 카드 실행 판단 프로필 | `card-orchestrator` | 카드 오케스트레이터 | Card orchestrator | カードオーケストレーター | 卡片编排器 |
 | 카드 담당 | `card-lead` | 서한설 | Seo Hanseol | ソ・ハンソル | Seo Hanseol |
 | 조사원 | `researcher` | 유리 | Yuri | ユリ | Yuri |
 | 구현원 | `builder` | 흑요 | Heugyo | フギョ | Heugyo |

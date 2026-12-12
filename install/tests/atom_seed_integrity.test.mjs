@@ -48,10 +48,10 @@ function seedTexts(seed) {
 
 test('seed shape: schema and roots', () => {
   assert.equal(SEED.schema_version, 1);
-  assert.equal(SEED.entries.length, 229);
-  assert.equal(CARDS.length, 191);
+  assert.equal(SEED.entries.length, 223);
+  assert.equal(CARDS.length, 185);
   assert.equal(SYMLINKS.length, 38);
-  assert.equal(Object.keys(SEED.exported_keys).length, 25);
+  assert.equal(Object.keys(SEED.exported_keys).length, 24);
   const roots = SEED.entries.filter((entry) => (entry.parent ?? null) === null).map((entry) => entry.title);
   assert.deepEqual(roots, ['에이전트', '프로젝트', '실수 사례']);
 });
@@ -95,10 +95,10 @@ test('validateSeed accepts the approved seed and rejects contract violations', (
   assert.throws(() => validateSeed(badExport), /does not exist/);
 });
 
-test('buildCreatePayload: 191 creates, seed order, positions, body under the Fastify limit', () => {
+test('buildCreatePayload: 185 creates, seed order, positions, body under the Fastify limit', () => {
   const installId = '00000000-0000-4000-8000-000000000000';
   const payload = buildCreatePayload(SEED, installId);
-  assert.equal(payload.creates.length, 191);
+  assert.equal(payload.creates.length, 185);
   assert.deepEqual(payload.creates.map((item) => item.temp_id), CARDS.map((entry) => entry.key));
   const size = Buffer.byteLength(JSON.stringify(payload));
   assert.ok(size < 1_048_576, `batch body is ${size} bytes`);

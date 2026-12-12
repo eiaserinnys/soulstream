@@ -128,8 +128,7 @@ describe("card execution refusal reasons", () => {
     const runtime = await createCardDispatchRuntime({ defaultExecutionNodeId: ()=>"node-a",
       sqlResolver: { resolveSql: async () => h.liveSql, close: async () => undefined },
       router, bridge: {}, availability, notifier: {}, admin: {}, broadcaster: { append: () => undefined }, warn: vi.fn(),
-      onFolderHeaderUpdated: async () => undefined, usageSnapshot: () => ({}), ensureSystemFolder: async () => undefined,
-      validateFolder: async () => true, resolveSessionOwner: async () => null, findUserByEmail: async () => null,
+      onFolderHeaderUpdated: async () => undefined, resolveSessionOwner: async () => null, findUserByEmail: async () => null,
     } as never);
     try {
       const cardId = await newCard(modelPreset);

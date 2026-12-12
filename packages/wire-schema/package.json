@@ -20,7 +20,6 @@
     "./claude-account-usage": "./src/claude_account_usage.ts",
     "./session-delivery": "./src/session_delivery.ts",
     "./persistent-jev-candidates": "./src/persistent_jev_candidates.ts",
-    "./card-orchestration": "./src/card_orchestration.ts",
     "./card-attachments": "./src/card_attachments.ts",
     "./attachments": "./src/attachments.ts",
     "./attachment-path-notes": "./src/attachment_path_notes.ts",

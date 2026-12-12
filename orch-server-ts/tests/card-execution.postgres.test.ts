@@ -129,7 +129,7 @@ describe("user card execution transport",()=>{
       bridge:bridge as any,
       availability:{resolveForNode:()=>({available:true}),requireAvailable:()=>undefined} as any,
       notifier:{} as any,admin:{} as any,broadcaster:{append:()=>undefined} as any,warn:vi.fn(),
-      onFolderHeaderUpdated:async()=>undefined,usageSnapshot:()=>({}) as any,ensureSystemFolder:async()=>undefined,validateFolder:async()=>true,
+      onFolderHeaderUpdated:async()=>undefined,
       resolveSessionOwner,findUserByEmail,
     });
     try{

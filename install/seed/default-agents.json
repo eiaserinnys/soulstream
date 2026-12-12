@@ -79,7 +79,6 @@
           "mcp__soulstream__update_card_brief",
           "mcp__soulstream__start_card_work",
           "mcp__soulstream__transfer_card_assignee",
-          "mcp__soulstream__update_card_orchestration_settings",
           "mcp__soulstream__add_card_item",
           "mcp__soulstream__add_card_note",
           "mcp__soulstream__report_card_item",
@@ -161,25 +160,6 @@
         "seosoyoung_skills_pas:1"
       ],
       "portrait": "assets/portraits/seosoyoung-pas.png"
-    },
-    {
-      "agent_id": "card-orchestrator",
-      "name": {
-        "ko": "카드 오케스트레이터",
-        "en": "Card orchestrator",
-        "ja": "カードオーケストレーター",
-        "zh-Hans": "卡片编排器"
-      },
-      "requires_backend": "claude",
-      "workspace_dir": "@WORKSPACE@",
-      "profile": {
-        "backend": "claude",
-        "dedicated_purpose": "card_orchestration_decision",
-        "context_scope": "minimal"
-      },
-      "atom_contexts": [
-        "card_orchestrator_root:5"
-      ]
     },
     {
       "agent_id": "card-lead",

@@ -15,7 +15,6 @@ import { registerClaudeRuntimeTools } from "./tools/claude_runtime.js";
 import { registerCustomViewTools } from "./tools/custom_view.js";
 import { registerMultiNodeTools } from "./tools/multi_node.js";
 import { registerPageTools } from "./tools/page.js";
-import { registerCardOrchestrationTools } from "./tools/card_orchestration.js";
 import { registerRecurringJobTools } from "./tools/recurring_jobs.js";
 import { registerReflectTools } from "./tools/reflect.js";
 import { registerFolderTools } from "./tools/folder.js";
@@ -60,7 +59,6 @@ export function buildMcpServer(runtime: McpRuntime, access?: McpToolAccess): Mcp
   registerWorktreeTools(inventoryServer, runtime);
   registerRecurringJobTools(inventoryServer, runtime);
   registerOrchestratorTools(inventoryServer, runtime, Object.values(ownedAgentTools));
-  registerCardOrchestrationTools(inventoryServer, runtime);
   registerExternalLlmTools(inventoryServer, runtime);
   registerChatUiTools(inventoryServer, runtime);
   registerAttachmentTools(inventoryServer, runtime);

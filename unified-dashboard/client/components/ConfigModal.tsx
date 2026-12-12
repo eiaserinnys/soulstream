@@ -74,7 +74,6 @@ export interface ConfigModalApi {
   request: typeof fetch;
   recurring: typeof import("./RecurringJobsTab").recurringJobsApi;
   cards: typeof import("@seosoyoung/soul-ui/cards/card-api").cardRequest;
-  orchestration: import("./CardOrchestrationSettingsForm").CardOrchestrationSettingsService;
   nodes: ReturnType<typeof import("../store/orchestrator-store").useOrchestratorStore.getState>["nodes"];
   assignment: import("../v3/AgentNodeAssignmentFields").AssignmentData;
 }
@@ -224,7 +223,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               ) : selectedDefinition?.id === "installation" ? (
                 <InstallationSettingsTab request={api?.request} />
               ) : selectedDefinition?.id === "card_dispatch" ? (
-                <CardDispatchTab api={api?.cards} orchestration={api?.orchestration} />
+                <CardDispatchTab api={api?.cards} />
               ) : selectedDefinition?.id === "coding_agents" ? (
                 <CodingAgentsTab request={api?.request} sampleNodes={api?.nodes} />
               ) : selectedDefinition?.id === "git_repos" ? (

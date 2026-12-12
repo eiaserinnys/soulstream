@@ -14,11 +14,11 @@ const WAKE_TEXT = "[검증 대기 시각] 기다리던 것: 배포 확인. 확�
 
 let h: PagePostgresHarness, cards: CardControlPlaneService;
 let dispatcher: CardDispatcher;
-let clock = BASE, orchestrationEnabled = false;
+let clock = BASE;
 let sequence = 0;
 const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director" };
 const key = () => `verification-wake-${++sequence}`;
-const messages = vi.fn(async (_sessionId: string, _text: string, _admission?: unknown,
+const messages = vi.fn(async (_sessionId: string, _text: string,
   _changeDelivery?: { deliveryId: string }) => {});
 const delivered = new Set<string>();
 const abandoned: { deliveryId: string; reason: string }[] = [];
@@ -32,7 +32,7 @@ beforeAll(async () => {
   await h.sql`INSERT INTO folders(id,name) VALUES('wake','검증 대기')`;
   await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status) VALUES('owner','node','worker','model','running')`;
   await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES
-    ('card_dispatch','{"nodeConcurrency":{"default":2}}','test'),('card_orchestration','{"enabled":false}','test')`;
+    ('card_dispatch','{"nodeConcurrency":{"default":2}}','test')`;
   const sql = createFolderContentSqlAdapter(h.liveSql);
   const repo = new CardDispatchRepository(async () => sql);
   cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, change => { changes.push(change); });
@@ -43,7 +43,6 @@ beforeAll(async () => {
     deliveryExists: async deliveryId => delivered.has(deliveryId),
     abandonDelivery: async (deliveryId, reason) => { abandoned.push({ deliveryId, reason }); },
     warn, now: () => clock,
-    orchestration: { enabled: async () => orchestrationEnabled, kick: async () => {}, ownsSession: async () => false },
   });
 }, 60000);
 afterAll(async () => { await dispatcher?.drain(); await h?.cleanup(); });
@@ -52,7 +51,6 @@ beforeEach(async () => {
   await h.sql`DELETE FROM folder_operations`;
   await h.sql`DELETE FROM cards`;
   clock = BASE;
-  orchestrationEnabled = false;
   messages.mockClear(); warn.mockClear(); delivered.clear(); abandoned.length = 0; changes.length = 0;
 });
 
@@ -78,15 +76,14 @@ async function stored(id: string) {
   return (await h.sql<Record<string, unknown>[]>`SELECT * FROM cards WHERE id=${id}`)[0]!;
 }
 
-it.each([true, false])("wakes the assignee at the deadline with a deterministic delivery (orchestration %s)", async enabled => {
-  orchestrationEnabled = enabled;
+it("wakes the assignee at the deadline with a deterministic delivery", async () => {
   const id = await makeWaitCard();
   const generation = await due(id);
   clock = BASE;
   await dispatcher.checkLimits();
   expect(messages).toHaveBeenCalledTimes(1);
   expect(messages.mock.calls[0]![1].startsWith(`${WAKE_TEXT}\n\n## 카드 현황`)).toBe(true);
-  expect(messages.mock.calls[0]).toEqual([owners.get(id)!, expect.any(String), undefined,
+  expect(messages.mock.calls[0]).toEqual([owners.get(id)!, expect.any(String),
     expect.objectContaining({ deliveryId: `card-verify-wake:${id}:${generation}`, actorKind: "system", actorSessionId: null })]);
   const row = await stored(id);
   expect(row).toMatchObject({ status: "running", wake_at: null, waiting_for: null });
@@ -158,7 +155,7 @@ it.each([true, false])("wakes when all predecessors are met (already met: %s)", 
   }
   await dispatcher.checkLimits();
   expect(messages).toHaveBeenCalledOnce();
-  expect(messages).toHaveBeenCalledWith(owners.get(id), expect.stringContaining("선행 카드 완료"), undefined, expect.any(Object));
+  expect(messages).toHaveBeenCalledWith(owners.get(id), expect.stringContaining("선행 카드 완료"), expect.any(Object));
   expect((await stored(id)).status).toBe("running");
 });
 

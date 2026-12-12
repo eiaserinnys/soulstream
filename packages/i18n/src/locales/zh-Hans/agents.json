@@ -45,7 +45,6 @@
       "model": "模型",
       "maxTurns": "最大轮数",
       "contextScope": "上下文范围",
-      "dedicatedPurpose": "专用目的",
       "autoMemory": "自动记忆",
       "trustedExecution": "需要可信执行",
       "on": "开启",

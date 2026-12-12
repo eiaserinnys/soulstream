@@ -25,7 +25,7 @@ describe("an answer that leaves the card status unchanged survives an unavailabl
   // changeDelivery and routes it through sendCardChangeOnce; a message without
   // one goes straight to the router and leaves no delivery record. The router
   // always fails here, as it does while the node is away.
-  const messages = vi.fn<CardDispatcherOptions["sendMessage"]>(async (sessionId, text, _admission, changeDelivery) => {
+  const messages = vi.fn<CardDispatcherOptions["sendMessage"]>(async (sessionId, text, changeDelivery) => {
     const parsed = intervenePayload(sessionId, {
       text,
       ...(changeDelivery ? { delivery_id: changeDelivery.deliveryId, delivery_intent: "durable_next_turn",

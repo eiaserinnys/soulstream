@@ -1,4 +1,4 @@
-"""card2294_app_sessions_probe의 배치 단언: 기본 모델 행의 두 고르기, 노드 상한 숫자 칸, 후보 두 칸."""
+"""card2294_app_sessions_probe의 배치 단언: 기본 모델 행의 두 고르기, 노드 상한 숫자 칸."""
 from __future__ import annotations
 
 from playwright.sync_api import expect
@@ -56,14 +56,4 @@ def check_limits(page, text_of, lang, wide):
     assert inputs[0]['width'] < group['width'] / 2, f'숫자 칸이 묶음 폭 절반보다 넓다 {found}'
     assert close_to(found['toggle']['right'], *[item['right'] for item in inputs]), f'숫자 칸 끝선이 스위치 끝선과 다르다 {found}'
     assert long['ellipsis'] and long['height'] <= long['lineHeight'] + 1 and 0 < long['width'] and long['right'] <= inputs[0]['left'], f'긴 노드 ID가 한 줄 말줄임이 아니다 {found}'
-    boxes = {}
-    for name in ('priorityAgent', 'priorityPreset', 'priorityNode', 'priorityMinRemaining'):
-        label = text_of(lang, 'jobs', f'dispatch.{name}').replace('{{priority}}', '1')
-        boxes[name] = page.get_by_test_id('settings-detail-card-dispatch').get_by_label(label, exact=True).bounding_box()
-    for left, right in (('priorityAgent', 'priorityPreset'), ('priorityNode', 'priorityMinRemaining')):
-        a, b = boxes[left], boxes[right]
-        if wide:
-            assert close_to(a['y'], b['y']) and close_to(a['width'], b['width']), f'{left}와 {right}가 한 줄이 아니다 {boxes}'
-        else:
-            assert b['y'] >= a['y'] + a['height'] and close_to(a['x'], b['x']), f'{left}와 {right}가 한 열이 아니다 {boxes}'
     return found

@@ -6,7 +6,6 @@ import type { Logger } from "pino";
 import type { AgentLoginCommandHandler } from "../upstream/agent_login_commands.js";
 import { NodeGitService } from "../node_git/node_git_service.js";
 import { runBoundedProcess } from "../worktree/worktree_process.js";
-import type { AuthorizeOrchestrationWorker } from "../upstream/task_runtime_commands.js";
 import type { FileAttachmentStore } from "../attachments/file_manager.js";
 import type { ClaudeAuthService } from "../auth/claude_auth.js";
 import type { ProviderUsageCommandHandler } from "../auth/provider_usage.js";
@@ -32,7 +31,6 @@ import {
   type RunnerProcessComposition,
 } from "./runner_process_composition.js";
 import type { WorkerCompositionParams } from "./worker_composition_types.js";
-import type { PurposeDecisionRunner } from "../card-orchestration/purpose_runner.js";
 import type { SessionIsolationComposition } from "./session_isolation_composition.js";
 import { loadBundledIsolationPolicy } from "../security/session_isolation_policy.js";
 import { ISOLATION_POLICY_UNAVAILABLE } from "../security/session_execution_policy.js";
@@ -89,8 +87,6 @@ interface WorkerUpstreamCompositionParams {
   runnerProcess: RunnerProcessComposition | undefined;
   runnerRecoveryCoordinator: RunnerRecoveryCoordinator | undefined;
   runnerRegistrationScanCache: RunnerRegistrationScanCache;
-  decisionRunner?: Pick<PurposeDecisionRunner, "create" | "cancel" | "prepare">;
-  authorizeOrchestrationWorker?: AuthorizeOrchestrationWorker;
 }
 
 export function composeWorkerUpstreamAdapter({
@@ -113,8 +109,6 @@ export function composeWorkerUpstreamAdapter({
   runnerProcess,
   runnerRecoveryCoordinator,
   runnerRegistrationScanCache,
-  decisionRunner,
-  authorizeOrchestrationWorker,
 }: WorkerUpstreamCompositionParams): UpstreamAdapter {
   const { env, logger, agentRegistry, agentProfileSource } = worker;
   registerWorkspaceService(reflectionRuntime, new WorkspaceService(agentRegistry, reflectionRuntime.worktreeService));
@@ -176,8 +170,6 @@ export function composeWorkerUpstreamAdapter({
         runnerRegistrationScanCache,
       ),
       ...(agentProfileSource ? { agentProfileSource } : {}),
-      ...(decisionRunner ? { decisionRunner } : {}),
-      ...(authorizeOrchestrationWorker ? { authorizeOrchestrationWorker } : {}),
     },
   );
 }

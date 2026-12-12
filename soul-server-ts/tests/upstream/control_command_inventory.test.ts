@@ -39,7 +39,7 @@ describe("control command inventory", () => {
     }).sort();
     const inventoryTypes = CONTROL_COMMAND_INVENTORY.map(({ type }) => type).sort();
 
-    expect(inventoryTypes).toHaveLength(68);
+    expect(inventoryTypes).toHaveLength(66);
     expect(new Set(inventoryTypes).size).toBe(inventoryTypes.length);
     expect(inventoryTypes).toEqual(handlerTypes);
     expect(inventoryTypes).toEqual([...CONTROL_COMMAND_TYPES].sort());
@@ -73,8 +73,6 @@ describe("control command inventory", () => {
     expect(CONTROL_COMMAND_INVENTORY).toEqual([
       { type: "health_check", family: "health", policy: "health" },
       { type: "create_session", family: "session", policy: "durable_mutation" },
-      { type: "create_card_orchestration_decision", family: "session", policy: "durable_mutation" },
-      { type: "prepare_card_orchestration_decision", family: "session", policy: "bounded_result" },
       { type: "interrupt_session", family: "session", policy: "durable_mutation" },
       { type: "delete_session", family: "session", policy: "durable_mutation" },
       { type: "acknowledge_session_review", family: "session", policy: "durable_mutation" },
@@ -156,7 +154,6 @@ describe("control command inventory", () => {
       expect(boundedResultTimeoutMs(commandType, 900)).toBe(14_500);
     }
     expect(boundedResultTimeoutMs("provider_usage_get", 900)).toBe(45_500);
-    expect(boundedResultTimeoutMs("prepare_card_orchestration_decision", 900)).toBe(14_500);
     expect(boundedResultTimeoutMs("test_mcp_server", 900)).toBe(14_500);
     expect(boundedResultTimeoutMs("preview_agent_mcp", 900)).toBe(5_000);
     expect(boundedResultTimeoutMs("preview_agent_context", 900)).toBe(9_000);

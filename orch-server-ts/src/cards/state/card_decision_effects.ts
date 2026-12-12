@@ -2,7 +2,7 @@ import type { DecisionAction } from './card_decision.js';
 import { type CardWriteStep, bind, literal, type CardBinding } from './card_write_intent.js';
 type WriteStage=NonNullable<NonNullable<DecisionAction['params']>['stage']>;
 import { and, or, not } from 'xstate';
-import { CARD_DECISION_SOURCES, CARD_COMMAND_ENTRANCES, CARD_COMMAND_CALLERS } from './card_decision_inventory.js';
+import { CARD_COMMAND_SOURCES, CARD_COMMAND_ENTRANCES, CARD_COMMAND_CALLERS } from './card_decision_inventory.js';
 import { CARD_FACT_VALUES, TARGETS, type CardDecisionCommand } from './card_decision_facts.js';
 import { permitted, inside, any, fact } from './card_decision_guards.js';
 export const COMMAND_LABELS:Record<CardDecisionCommand,string>={CREATE:'카드를 만든다',SET_STATUS:'상태를 옮긴다',REQUEST_REVIEW:'검수를 요청한다',HUMAN_INPUT:'사용자가 담당에게 말한다',ASK_QUESTION:'질문을 올린다',ANSWER_QUESTION:'질문에 답한다',WITHDRAW_QUESTION:'질문을 철회한다',ADD_COMMENT:'커멘트를 남긴다',START_WORK:'작업 착수를 확인한다',CONFIRM_EXECUTION:'서버가 실행을 확인한다',DISPATCH:'서버가 실행을 배정한다',BLOCK_FOR_LIMIT:'현재 담당의 한도 종료를 기록한다',RESUME_SHORT_LIMIT:'짧은 한도 시각이 되어 잇는다',RESUME_LONG_LIMIT:'시각 없는 한도 예약을 잇는다',RESUME_VERIFICATION:'검증 시각이 되어 잇는다',NOTE_MISSING:'담당 에이전트 없음을 적는다',BULK_SET_STATUS:'여러 카드의 상태를 옮긴다',MERGE_SOURCE:'시작 전 카드를 합쳐 닫는다',UPDATE_UNSTARTED:'시작 전 카드를 고친다',SAVE_EXECUTION_SETTINGS:'실행 설정을 저장한다',PATCH_CARD_CONTROL:'담당과 보관을 고친다',REGISTER_REPLACEMENT:'등록된 새 담당으로 바꾼다',RELEASE_RESERVATION:'지워지는 세션의 한도 예약을 푼다'};
@@ -40,7 +40,7 @@ const complete=()=>write({completed_kind:bind('completion.kind'),completed_sessi
 const claim=(stage:WriteStage='state')=>[mark('writeAssignee',stage),write({assignee_session_id:bind('actor.session'),assignee_agent_id:literal(null)},stage)];
 function put(region:string,c:CardDecisionCommand,target:string|undefined,conditions:any[]=[],actions:DecisionAction[]=[],description=COMMAND_LABELS[c]) {
  const list=effects[region]![c]??=[];
- list.push({...(target?{target:`#${target}`} : {}),guard:permitted(c,...conditions),actions,description,meta:{command:c,label:description,callers:CARD_COMMAND_CALLERS[c],sources:CARD_DECISION_SOURCES[c],entrances:CARD_COMMAND_ENTRANCES[c],rule:COMMAND_RULES[c]??COMMAND_LABELS[c]}});
+ list.push({...(target?{target:`#${target}`} : {}),guard:permitted(c,...conditions),actions,description,meta:{command:c,label:description,callers:CARD_COMMAND_CALLERS[c],sources:CARD_COMMAND_SOURCES[c],entrances:CARD_COMMAND_ENTRANCES[c],rule:COMMAND_RULES[c]??COMMAND_LABELS[c]}});
 }
 function patchExtras(c:CardDecisionCommand,target:string,extra:DecisionAction[]=[]){
  const general=['SET_STATUS','BULK_SET_STATUS','REQUEST_REVIEW','HUMAN_INPUT'].includes(c);
@@ -119,7 +119,7 @@ for(const c of ['SET_STATUS','BULK_SET_STATUS','REQUEST_REVIEW','START_WORK','AD
  put('reservation',c,undefined,[changed,inside('r_verify')],[mark('clearLimit',c==='ADD_COMMENT'?'claim':'state')]);
 }
 function augment(region:string,c:CardDecisionCommand,condition:any,actions:DecisionAction[]) {
- const list=effects[region]![c]??[{guard:permitted(c),actions:[],description:COMMAND_LABELS[c],meta:{command:c,label:COMMAND_LABELS[c],callers:CARD_COMMAND_CALLERS[c],sources:CARD_DECISION_SOURCES[c],entrances:CARD_COMMAND_ENTRANCES[c],rule:COMMAND_RULES[c]??COMMAND_LABELS[c]}}];
+ const list=effects[region]![c]??[{guard:permitted(c),actions:[],description:COMMAND_LABELS[c],meta:{command:c,label:COMMAND_LABELS[c],callers:CARD_COMMAND_CALLERS[c],sources:CARD_COMMAND_SOURCES[c],entrances:CARD_COMMAND_ENTRANCES[c],rule:COMMAND_RULES[c]??COMMAND_LABELS[c]}}];
  effects[region]![c]=list.flatMap(rule=>[
  {...rule,guard:and([rule.guard,condition]),actions:[...rule.actions,...actions]},
  {...rule,guard:and([rule.guard,not(condition)])},

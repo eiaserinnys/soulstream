@@ -69,7 +69,6 @@ import {
   type SessionIsolationTurnGate,
 } from "../security/session_isolation_turn.js";
 
-import { assertGenericTaskExecution } from "./task_orchestration_purpose.js";
 import { ExecutionAdmissionInFlightError } from "./execution_admission_errors.js";
 import type { CompletionNotifier } from "./completion_notifier.js";
 import { TaskExecutorFinalizer } from "./task_executor_finalizer.js";
@@ -479,7 +478,6 @@ export class TaskExecutor {
     agent: AgentProfile,
     activation?: ExecutionActivation,
   ): Promise<void> {
-    assertGenericTaskExecution(task, agent);
     // Any actual execution start (explicit retry or a new delivery) reopens the
     // drain that a preparation failure closed.
     task.queuedTerminalResumeBlocked = undefined;
@@ -1434,7 +1432,6 @@ export class TaskExecutor {
     task: Task,
     registration: RunnerRegistration,
   ): Promise<boolean> {
-    assertGenericTaskExecution(task, registration.config?.agent);
     // Recovery may retain only an already-terminal task with no current execution registration.
     // Finalization retention runs after the central ACK and has a separate lifecycle.
     if (!isTerminalTaskStatus(task.status) || task.executionRegistration !== undefined) {
@@ -1486,7 +1483,6 @@ export class TaskExecutor {
     activation?: ExecutionActivation,
     executionSlotHeld = false,
   ): Promise<void> {
-    assertGenericTaskExecution(task, agent);
     if (task.runner) throw concurrentExecutionError(task);
     this.attachRunner(task, runner);
     holdActivation(task, activation);
@@ -1544,7 +1540,6 @@ export class TaskExecutor {
     terminalObservation?: RecoveredRunnerTerminalObservation,
     onAdoptionApplication?: (application?: RunnerAdoptionApplication) => void,
   ): Promise<void> {
-    assertGenericTaskExecution(task, agent);
     if (task.runner) {
       throw new Error(`Task ${task.agentSessionId} already has a runner`);
     }
@@ -1653,7 +1648,6 @@ export class TaskExecutor {
     onAdoptionApplication?: (application?: RunnerAdoptionApplication) => void,
   ): Promise<void> {
     // 가드는 기존 호출 규약대로 동기 예외다. 재부착은 턴 판정을 다시 하지 않는다.
-    assertGenericTaskExecution(task, registration.config?.agent);
     return this.recoverRegisteredRunnerAfterGuard(
       task,
       registration,

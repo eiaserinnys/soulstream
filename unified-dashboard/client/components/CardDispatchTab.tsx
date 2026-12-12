@@ -3,10 +3,9 @@ import { useTranslation } from "react-i18next";
 import { Button, FrameLoading, Input, Switch } from "@seosoyoung/soul-ui";
 import { CardApiError, cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import { useOrchestratorStore } from "../store/orchestrator-store";
-import { CardOrchestrationSettingsForm } from "./CardOrchestrationSettingsForm";
 import { V3ErrorNotice } from "../v3/V3ErrorNotice";
 interface DispatchSettings {version:number;nodeConcurrency:Record<string,number>;reviewMeetsDependency?:boolean;startReleasedDependents?:boolean}
-export function CardDispatchTab({ api = cardRequest, orchestration }: { api?: typeof cardRequest; orchestration?: import("./CardOrchestrationSettingsForm").CardOrchestrationSettingsService } = {}) {
+export function CardDispatchTab({ api = cardRequest }: { api?: typeof cardRequest } = {}) {
  const { t } = useTranslation();
  const nodes=useOrchestratorStore(s=>s.nodes);
  const [settings,setSettings]=useState<DispatchSettings|null>(null),[values,setValues]=useState<Record<string,number>>({}),[pending,setPending]=useState(false),[error,setError]=useState<string|null>(null),[saved,setSaved]=useState(false),[loadError,setLoadError]=useState<string|null>(null);
@@ -24,5 +23,5 @@ export function CardDispatchTab({ api = cardRequest, orchestration }: { api?: ty
    <label className="flex items-center justify-between gap-4 text-sm"><span><span className="block">{t("jobs.dispatch.startReleasedDependents")}</span><span className="block text-muted-foreground">{t("jobs.dispatch.startReleasedHelp")}</span></span><Switch aria-label={t("jobs.dispatch.startReleasedDependents")} checked={startReleasedDependents} disabled={pending} onCheckedChange={setStartReleasedDependents}/></label>
   </section>:null}
   {error?<p role="alert" className="text-destructive-foreground text-sm" data-v3-selectable-content="true">{error}</p>:null}{saved?<p role="status" className="text-sm" data-v3-selectable-content="true">{t("jobs.common.saved")}</p>:null}<Button type="submit" disabled={!settings||pending}>{t("jobs.common.save")}</Button>
- </form><CardOrchestrationSettingsForm service={orchestration}/></div>;
+ </form></div>;
 }

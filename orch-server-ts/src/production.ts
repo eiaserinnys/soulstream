@@ -152,7 +152,6 @@ import {
 import { createLivePushRegistrationRepository } from "./runtime/live_push_registration_repository.js";
 import { createLiveUiEventRepository } from "./runtime/live_ui_event_repository.js";
 import { createPageUpdatedEmitter } from "./runtime/page_updated_broadcaster.js";
-import { createCardOrchestrationAccess } from "./cards/card_orchestration_access.js";
 import { createCardDispatchRuntime } from "./cards/card_dispatch_runtime.js";
 import { CardDispatchRepository } from "./cards/card_dispatch_repository.js";
 import { resolveCardOwnerEmail } from "./cards/card_question_board.js";
@@ -970,12 +969,6 @@ export async function createLiveProductionApplication(
   });
   const adminAccess = createAgentAccessProvider({ provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore }, resolveSessionOwner });
-  const orchestrationAccess = createCardOrchestrationAccess({
-    resolveSessionOwner,
-    getSession: async id => (await persistenceRepositoryProvider()).sessionReads.getSession(id),
-    listFolders: async () => providers.folderRoutes.provider.listFolders(),
-    findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
-  });
   cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
     isInventoryPending: sessionReconciliation.isInventoryPending,
     availability:providers.modelPresetAvailability,notifier:pushNotifier,admin:providers.adminUsersRoutes.provider,
@@ -1011,21 +1004,12 @@ export async function createLiveProductionApplication(
       if (outcome.failed.length > 0)
         context.warn(`카드 질문 ${questionId} 판 게시: 성공 ${outcome.placed.length}, 실패 ${outcome.failed.length}`);
     },
-    usageSnapshot: () => usageSummaryService.getSummary(),
-    validateFolder: orchestrationAccess.validateFolder,
     resolveSessionOwner,
     findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
     attachmentImport: providers.attachmentRoutes.assetUpload === undefined ? undefined : {
       readSource: providers.attachmentSourceRead,
       commits: providers.attachmentRoutes.assetUpload.commits,
       repository: providers.attachmentRoutes.assetUpload.repository,
-    },
-    ensureSystemFolder: async input => {
-      if (!folderProjectIdentityService) throw new Error("Folder identity service is unavailable");
-      await folderProjectIdentityService.create({
-        name: "⚙️ 작업 배정 · 시스템",reservedId:input.reservedId,parentFolderId:input.parentFolderId,
-        actor:{actorKind:"system",actorSessionId:null,actorUserId:null},idempotencyKey:input.idempotencyKey,
-      });
     },
     onFolderHeaderUpdated:()=>broadcastCatalogSnapshot(providers.folderRoutes.provider,runtimeServices.sessionBroadcaster)});
   cardDispatcher=cardDispatchRuntime.dispatcher;
@@ -1320,7 +1304,10 @@ export async function createLiveProductionApplication(
       profileRepository: providers.agentProfileRoutes.repository,
       bundleRepository: providers.agentProfileRoutes.bundleRepository,
     },
-    persistentDefaultsRoutes: { ...adminAccess, ...orchestrationAccess, service: persistentDefaults },
+    persistentDefaultsRoutes: { ...adminAccess, service: persistentDefaults, resolveCaller: async sessionId => {
+      const owner = await resolveSessionOwner(sessionId);
+      return owner ? { ownerEmail: owner.ownerEmail, purpose: null } : null;
+    } },
     modelCatalogRoutes: { ...adminAccess, service: modelCatalog, nodes: () => registry.listConnectedNodesAdvertised(), onSaved: () => { void modelPresetSecretSync?.sendAll(); } },
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
     sessionIsolationRoutes: { ...adminAccess, service: sessionIsolationSettings },
@@ -1329,17 +1316,6 @@ export async function createLiveProductionApplication(
     summarySettingsRoutes: { ...adminAccess, service: summarySettings },
     coordinatorSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
-    cardOrchestrationRoutes: {
-      ...cardDispatchRuntime.orchestrationSettingsRoutes,
-      ...adminAccess,
-      ...orchestrationAccess,
-      authBearerToken: config.auth_bearer_token,environment:config.environment,nodeCredentials: nodeCredentialStore,
-    },
-    cardOrchestrationDecisionRoutes: {
-      authBearerToken:config.auth_bearer_token,environment:config.environment,nodeCredentials: nodeCredentialStore,
-      authorizeDecision:cardDispatchRuntime.authorizeDecision,
-      authorizeWorker:cardDispatchRuntime.authorizeWorker,
-    },
   });
   if (overrides.pageGate) app.addHook("preHandler", async request => {
     const params = request.params as Record<string, unknown> | undefined;

@@ -51,7 +51,7 @@ export function registerChatUiTools(server: McpServer, runtime: McpRuntime): voi
       if (!sessionId) return errorResult("호출 세션 정보를 찾을 수 없습니다.");
 
       const task = runtime.taskManager.getTask(sessionId);
-      if (!task?.executionRegistration || task.orchestrationPurpose) {
+      if (!task?.executionRegistration) {
         return errorResult("실행 중인 세션에서만 사용할 수 있습니다.");
       }
 

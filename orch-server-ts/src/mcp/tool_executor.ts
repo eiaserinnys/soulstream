@@ -2,7 +2,6 @@ import { sessionMessageHandlers } from "./session_message_handlers.js";
 import { externalAccessHandlers } from "./external_access_handlers.js";
 import { externalLlmHandlers } from "./external_llm_handlers.js";
 import { clusterHandlers } from "./cluster_handlers.js";
-import { cardOrchestrationHandlers } from "./card_orchestration_handlers.js";
 import { ownedAgentHandlers } from "./owned_agent_handlers.js";
 import { recurringJobHandlers } from "./recurring_job_handlers.js";
 import { z } from "zod";
@@ -28,7 +27,6 @@ export const mcpToolHandlers = {
   ...externalAccessHandlers,
   ...externalLlmHandlers,
   ...clusterHandlers,
-  ...cardOrchestrationHandlers,
   ...recurringJobHandlers,
   ...ownedAgentHandlers,
   ...folderObjectHandlers,

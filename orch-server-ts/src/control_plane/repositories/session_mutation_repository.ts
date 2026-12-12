@@ -117,11 +117,11 @@ export class SessionMutationRepository {
       // returns the original decision even when an administrator changed policy.
       // FOR SHARE serializes this read with the admin CAS UPDATE, so the inserted
       // session and its policy version always belong to one ordering.
-      const centralPolicy = hasCentralCallerInfo
+      const reviewPolicy = hasCentralCallerInfo
         ? await readSessionReviewPolicy(sql, { lock: "share" })
         : undefined;
-      const review = centralPolicy
-        ? evaluateInitialSessionReview(sanitizedInput.callerInfo, centralPolicy)
+      const review = reviewPolicy
+        ? evaluateInitialSessionReview(sanitizedInput.callerInfo, reviewPolicy)
         : {
             reviewRequired: sanitizedInput.reviewRequired ?? false,
             reviewState: sanitizedInput.reviewState ?? "not_required",
@@ -147,8 +147,8 @@ export class SessionMutationRepository {
         ok: true,
         reviewRequired: review.reviewRequired,
         reviewState: review.reviewState,
-        reviewDecision: centralPolicy ? "central_policy" : "legacy_worker",
-        policyVersion: centralPolicy?.version ?? null,
+        reviewDecision: reviewPolicy ? "central_policy" : "legacy_worker",
+        policyVersion: reviewPolicy?.version ?? null,
         _registrationWireContract: wireContract,
         _registrationRequestHash: exactRequestHash,
       } as const;
@@ -227,10 +227,10 @@ export class SessionMutationRepository {
           actorSessionId: sanitizedInput.worktreeActorSessionId,
           ownerFolderId: sanitizedInput.ownerFolderId,
         });
-        const centralPolicy = await readSessionReviewPolicy(sql, { lock: "share" });
+        const reviewPolicy = await readSessionReviewPolicy(sql, { lock: "share" });
         const review = evaluateInitialSessionReview(
           sanitizedInput.callerInfo ?? null,
-          centralPolicy,
+          reviewPolicy,
         );
         await sql`
           SELECT session_register_with_model_preset(
@@ -256,7 +256,7 @@ export class SessionMutationRepository {
           reviewRequired: review.reviewRequired,
           reviewState: review.reviewState,
           reviewDecision: "central_policy",
-          policyVersion: centralPolicy.version,
+          policyVersion: reviewPolicy.version,
         } as const;
       },
     );

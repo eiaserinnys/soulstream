@@ -62,7 +62,6 @@ function createGuardedApp() {
   app.get("/api/agent-profiles/runtime", async () => ({ profiles: [] }));
   app.put("/api/agent-profiles/:agent_id", async () => ({ ok: true }));
   app.post("/api/execute", async () => ({ ok: true }));
-  app.post("/api/card-orchestration/host/:operation", async () => ({ ok: true }));
   app.post("/api/sessions/:session_id/intervene", async () => ({
     type: "intervene_ack",
     status: "ok",
@@ -91,12 +90,6 @@ describe("node credential route allowlist", () => {
       app.inject({
         method: "POST",
         url: "/api/execute",
-        headers: { authorization: "Bearer node-token" },
-        payload: {},
-      }),
-      app.inject({
-        method: "POST",
-        url: "/api/card-orchestration/host/execute",
         headers: { authorization: "Bearer node-token" },
         payload: {},
       }),

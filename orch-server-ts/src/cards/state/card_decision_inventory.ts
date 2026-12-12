@@ -32,7 +32,7 @@ export const CARD_RUNTIME_DECISION_CALLS={
  RELEASE_RESERVATION:[deletion],
 } as const;
 export const CARD_RUNTIME_DECISION_IMPORTERS=[control,'cards/card_orchestration_repository.ts','cards/card_server_evidence_reader.ts','cards/card_work_lifecycle.ts','cards/card_remaining_evidence_reader.ts','cards/card_maintenance_service.ts','cards/card_maintenance_tx.ts','cards/control_plane/card_patch.ts','control_plane/repositories/session_card_replacement.ts','session/session_deletion_repository.ts'] as const;
-export const CARD_DECISION_SOURCES={
+export const CARD_COMMAND_SOURCES={
  CREATE:[control,'createCardMutation'],SET_STATUS:[control,'setCardStatus'],REQUEST_REVIEW:[control,'requestCardReview'],HUMAN_INPUT:[control,'resumeBlockedCardOnHumanInput'],ASK_QUESTION:[control,'askQuestion'],ANSWER_QUESTION:[control,'answerQuestion'],WITHDRAW_QUESTION:[control,'withdrawQuestion'],ADD_COMMENT:[control,'applyAddCommentTx'],START_WORK:[control,'startCardWork'],CONFIRM_EXECUTION:[control,'recordExecution'],DISPATCH:[control,'recordDispatch'],BLOCK_FOR_LIMIT:[control,'blockCardForLimit'],RESUME_SHORT_LIMIT:[control,'resumeLimitedCard'],RESUME_LONG_LIMIT:[control,'resumeDispatchedCard'],RESUME_VERIFICATION:[control,'resumeVerificationCard'],NOTE_MISSING:[control,'noteMissingAssignee'],BULK_SET_STATUS:['cards/card_maintenance_service.ts','bulkSetCardStatus'],MERGE_SOURCE:['cards/card_maintenance_service.ts','mergeCards'],UPDATE_UNSTARTED:['cards/card_maintenance_service.ts','updateUnstartedCard'],SAVE_EXECUTION_SETTINGS:[control,'saveExecutionSettings'],PATCH_CARD_CONTROL:[control,'patchCard'],REGISTER_REPLACEMENT:['control_plane/repositories/session_card_replacement.ts','applySessionCardReplacement'],RELEASE_RESERVATION:['session/session_deletion_repository.ts','deleteSession'],
 } as const satisfies Record<CardDecisionCommand,readonly [string,string]>;
 export const CARD_RUNTIME_SQL_WRITERS=[
@@ -51,7 +51,7 @@ export const CARD_COMMAND_ENTRANCES:Record<CardDecisionCommand,readonly ('human'
 };
 
 export const CARD_COMMAND_CALLERS:Record<CardDecisionCommand,readonly string[]>={
- ...Object.fromEntries(Object.entries(CARD_DECISION_SOURCES).map(([command,source])=>[command,[source.join('#')]])) as unknown as Record<CardDecisionCommand,readonly string[]>,
+ ...Object.fromEntries(Object.entries(CARD_COMMAND_SOURCES).map(([command,source])=>[command,[source.join('#')]])) as unknown as Record<CardDecisionCommand,readonly string[]>,
  CREATE:[`${control}#createCard`,`${control}#createCardTx`,`${control}#createCardMutation`],
  SET_STATUS:[`${control}#setCardStatus`,deletion],
  PATCH_CARD_CONTROL:[`${control}#patchCard`,deletion],
