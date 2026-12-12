@@ -21,6 +21,7 @@ export type CardReminderFacts = {
   cardVersion: number;
   cardStatus: CardStatus;
   blockedKind: CardRow["blocked_kind"];
+  unclaimed: boolean;
   statusEpochUs: string;
   rootSessionId: string;
   rootStatus: string;
@@ -37,6 +38,7 @@ export type CardReminderFacts = {
   pendingExecution: boolean;
   lastRootTurnEndedAt: Date | null;
   latestRootDeliveryId: string | null;
+  latestRootDeliveryConsumed: boolean | null;
 };
 /** 루트 세션이 정상 종료했고 한도 중단이 아닐 때만 상태 확인 대상이다. */
 function isTerminalRoot(facts: CardReminderFacts): boolean {
@@ -61,6 +63,7 @@ export function buildCardStatusReminder(facts: CardReminderFacts, rootEnded: boo
     if (facts.activeTree || Boolean(facts.activeBackgroundTasks) || facts.pendingDeliveries || facts.unregisteredCompletions || !facts.rootEndedAfterStatus) return null;
     kind = "stalled";
     text = `[카드 상태 확인] 카드 ${facts.cardId}는 진행 중인데 담당 세션과 맡긴 작업 세션이 모두 멈췄습니다.`;
+    if (facts.unclaimed) text += " 이 실행을 맡으려면 get_card로 현재 판을 확인하고 start_card_work를 호출하세요.";
   }
   return { sessionId: facts.rootSessionId, text, actorKind: "system", actorSessionId: null,
     deliveryId: kind === "comment_unhandled"

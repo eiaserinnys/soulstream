@@ -60,7 +60,7 @@ function makeDispatcher(options: Options = {}) {
       rootTerminationReason: terminal.termination_reason, rootTerminationDetail: terminal.termination_detail, rootTerminationEventId: terminal.termination_event_id,
       activeDescendants: false, activeTree: false, pendingDeliveries: false, unhandledCommentId: null,
       unregisteredCompletions: false, rootEndedAfterStatus: true, pendingExecution: false,
-      lastRootTurnEndedAt: new Date(), latestRootDeliveryId: null,
+      unclaimed: false, lastRootTurnEndedAt: new Date(), latestRootDeliveryId: null, latestRootDeliveryConsumed: null,
     }]; }),
     settings: vi.fn(async () => ({ nodeConcurrency: { default: 1 } })),
     queued: vi.fn(async () => []),
