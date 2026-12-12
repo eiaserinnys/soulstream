@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useFileUpload } from "@seosoyoung/soul-ui/hooks/useFileUpload";
 import { useCardComposerFold, useCardDecision } from "../CardDecideState";
 import { useAuth, useAgentPortraitUrlResolver, useDashboardStore, useGlassSurface } from "@seosoyoung/soul-ui";
-import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
+import { selectCardNowHistory, useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { cardMutationKey, cardQuestionChoiceAnswer, cardQuestionTextAnswer } from "@seosoyoung/soul-ui/cards/card-api";
 import { cardExecutionState, subscribeCardExecution } from "@seosoyoung/soul-ui/cards/card-execution";
 import type { CardStatusControl, CardStatusHandle } from "../CardStatusPicker";
@@ -24,6 +24,8 @@ export function useCardDetailController(props:CardDetailPaneProps){
  const {t,i18n}=useTranslation();
  const {cardId,folders,onOpenSession,initialSessionId,sampleDetail,sampleExecution,onSampleChange}=props;
  const storedCard=useCardStore(s=>s.byId[cardId]);const storedDetail=useCardStore(s=>s.details[cardId]);const error=useCardStore(s=>s.errors[cardId]);
+ const olderNowHistory=useCardStore(s=>s.olderNowHistory[cardId]);
+ const storedNowHistory=useCardStore(s=>selectCardNowHistory(s,cardId));
  const pendingConfirmations=useCardStore(s=>s.pendingItemConfirmations[cardId]??EMPTY_PENDING_CONFIRMATIONS);
  const [localSample,setLocalSample]=useState(sampleDetail);
  const sampleUpload=useLocalDialogueUpload();
@@ -33,7 +35,7 @@ export function useCardDetailController(props:CardDetailPaneProps){
   if(onSampleChange)onSampleChange(update);
   else setLocalSample(current=>current?update(current):current);
  };
- const detail=activeSample??storedDetail,card=activeSample?.card??storedCard;
+ const detail=activeSample??(storedDetail&&storedNowHistory!==storedDetail.nowHistory?{...storedDetail,nowHistory:storedNowHistory}:storedDetail),card=activeSample?.card??storedCard;
  const catalogAssignee=useDashboardStore(s=>s.catalog?.sessionList?.find(session=>session.agentSessionId===card?.assigneeSessionId));
  const {user}=useAuth();
  const scroll=useRef<HTMLDivElement>(null);
@@ -206,6 +208,11 @@ export function useCardDetailController(props:CardDetailPaneProps){
   }
   await useCardStore.getState().confirmItem(cardId,itemId,confirmed,t);
  };
+ const streamTotal=detail?.nowHistoryTotal??null;
+ const streamCursor=olderNowHistory?.nextCursor??detail?.nowHistoryCursor??null;
+ const streamStatus=olderNowHistory?.status==="loading"?"loading" as const:olderNowHistory?.status==="error"?"error" as const:"idle" as const;
+ const loadOlderHistory=useCallback(()=>{void useCardStore.getState().loadOlderNowHistory(cardId,t);},[cardId,t]);
+ const olderHistory=useMemo(()=>activeSample||streamTotal==null?undefined:{total:streamTotal,cursor:streamCursor,status:streamStatus,onLoad:loadOlderHistory},[activeSample,streamTotal,streamCursor,streamStatus,loadOlderHistory]);
  if(!card)return {ready:false as const,error,t,cardId};
  const decideQuestion=openQuestion?{
   view:cardQuestionDetailView(openQuestion,detail?.comments??[],card.title),
@@ -227,5 +234,5 @@ export function useCardDetailController(props:CardDetailPaneProps){
   changeColor:async(latest,color:CardColor)=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,color,version:latest.version+1}}));else await useCardStore.getState().mutate(cardId,"",{color},"PATCH",t);},
  };
 
- return {ready:true as const,t,cardId,card,detail,error,execution,scroll,trackScroll,stopFollowing,dock,surface,webglActive,stopFollowingOnInteraction,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations,dockHeight};
+ return {ready:true as const,t,cardId,card,detail,olderHistory,error,execution,scroll,trackScroll,stopFollowing,dock,surface,webglActive,stopFollowingOnInteraction,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations,dockHeight};
 }
