@@ -92,18 +92,18 @@ test('저장 스코프와 전체 필터를 한 정본에서 갱신·초기화한
   expect(useSearchStore.getState().filters).toEqual(DEFAULT_SEARCH_FILTERS);
 });
 
-test('옛 persisted 필터에서 tools와 비허용 값을 제거하고 남은 사람용 필터를 보존한다', () => {
+test('저장된 필터의 tools 범주는 다시 읽어도 남고 모르는 값과 중복은 버린다', () => {
   const migrated = migrateSearchPersistedState({
     scope: 'messages',
     filters: {
       ...DEFAULT_SEARCH_FILTERS,
-      eventCategories: ['tools', 'thinking', 'future-category'],
+      eventCategories: ['tools', 'thinking', 'future-category', 'tools'],
     },
   }) as {
     filters: { eventCategories: string[] };
   };
 
-  expect(migrated.filters.eventCategories).toEqual(['thinking']);
+  expect(migrated.filters.eventCategories).toEqual(['tools', 'thinking']);
 });
 
 test('옛 persisted 필터에 없던 포함 범위는 모두 꺼진 상태로 이관한다', () => {
@@ -132,7 +132,7 @@ test('옛 persisted 필터에 없던 포함 범위는 모두 꺼진 상태로 �
   });
 });
 
-test('옛 tools 전용 persisted 필터를 hydration하면 기본 메시지·응답으로 복구한다', async () => {
+test('tools 전용 persisted 필터를 hydration해도 tools를 유지한다', async () => {
   jest.spyOn(SecureStore, 'getItemAsync').mockResolvedValue(JSON.stringify({
     state: {
       scope: 'messages',
@@ -152,7 +152,7 @@ test('옛 tools 전용 persisted 필터를 hydration하면 기본 메시지·응
   expect(useSearchStore.getState()).toMatchObject({
     scope: 'messages',
     filters: {
-      eventCategories: ['messages', 'responses'],
+      eventCategories: ['tools'],
     },
     recentQueries: ['needle'],
   });

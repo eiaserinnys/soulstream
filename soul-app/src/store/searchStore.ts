@@ -11,20 +11,13 @@ import {
   type SearchFilters,
   type SearchScope,
 } from '../../../packages/search-contract/src/search_model';
-import type { SearchEventCategory } from '../../../packages/search-contract/src/search_core';
+import {
+  isSearchEventCategory,
+  type SearchEventCategory,
+} from '../../../packages/search-contract/src/search_core';
 import { isRecord } from '../../../packages/wire-schema/src/json_record';
 
-export type HumanSearchEventCategory =
-  | 'messages'
-  | 'responses'
-  | 'thinking';
-
 const SEARCH_STORE_VERSION = 2;
-const HUMAN_SEARCH_EVENT_CATEGORIES = [
-  'messages',
-  'responses',
-  'thinking',
-] as const satisfies readonly HumanSearchEventCategory[];
 
 interface SearchState {
   query: string;
@@ -173,9 +166,8 @@ function normalizePersistedSearchEventCategories(
     return [...DEFAULT_SEARCH_FILTERS.eventCategories];
   }
   const categories = value.filter(
-    (item): item is HumanSearchEventCategory =>
-      typeof item === 'string'
-      && HUMAN_SEARCH_EVENT_CATEGORIES.includes(item as HumanSearchEventCategory),
+    (item): item is SearchEventCategory =>
+      typeof item === 'string' && isSearchEventCategory(item),
   );
   const uniqueCategories = [...new Set(categories)];
   return uniqueCategories.length > 0

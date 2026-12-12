@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Folder } from '../../api/types';
-import type { HumanSearchEventCategory } from '../../store/searchStore';
+import type { SearchEventCategory } from '../../../../packages/search-contract/src/search_core';
 import {
   DEFAULT_SEARCH_FILTERS,
   type SearchFilters,
@@ -22,7 +22,7 @@ export const PERIOD_KEYS: Array<[SearchPeriod, string]> = [
   ['30d', 'app-sessions:search.thirtyDays'],
   ['all', 'cards:period.all'],
 ];
-const EVENT_KEYS: Array<[HumanSearchEventCategory, string]> = [
+const EVENT_KEYS: Array<[SearchEventCategory, string]> = [
   ['messages', 'ui:chat.message'],
   ['responses', 'app-sessions:search.response'],
   ['thinking', 'app-sessions:search.thinking'],
@@ -116,9 +116,7 @@ export function SearchFilterModal({
           title={translate('app-sessions:search.utteranceTypes')}
           values={filters.eventCategories}
           options={EVENT_KEYS.map(([category, key]) => [category, translate(key)] as const)}
-          onChange={(eventCategories) => onChange({
-            eventCategories: eventCategories as HumanSearchEventCategory[],
-          })}
+          onChange={(eventCategories) => onChange({ eventCategories })}
           styles={styles}
         />
       </ScrollView>
